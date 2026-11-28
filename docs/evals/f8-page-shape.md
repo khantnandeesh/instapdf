@@ -1,5 +1,49 @@
 # Key checks: F8 Crop, Resize, Flip, N-up
 
+## Run 2 (2026-11-28): re-check of the lost checks
+
+**Verdict: FAIL.** Resize, N-up and Flip pass. Crop still fails: the two options it lacked are there and write the right boxes, but a box drawn by hand in the crop dialog lands on the wrong part of an upright page at 1280×632, 1366×657 and 390×664 (G-13).
+
+| Tool | Run 2 verdict | Lost |
+|---|---|---|
+| Crop | **FAIL** | G-13: a hand-drawn box is misplaced (G-1's options themselves are in) |
+| Resize | **PASS** | none (G-14 open, does not lose a check) |
+| Flip | **PASS** | none (not re-run; run 1 result stands) |
+| N-up | **PASS** | none |
+
+- Run: 2026-11-28, 22:50–23:14 UTC, by parity-evaluator. Lean re-check (workflow step 5): only the run 1 gaps, plus one look that each page works end to end.
+- Candidate: staging, `/api/health` reported `b2736849ce65f12a5696207c318cb1335ed3146d` at the start and at the end.
+- Reference: **no request sent, 0 tasks**. Compared against the run 1 cache (`ref/`, captured 19:03–19:07 UTC).
+- Independent: read the spec, `workflow.md`, `mission.md` and the run 1 note. No source code, no builder notes.
+- Harness: Playwright (headless Chromium, scale 1), 1280×632 and 390×664; the dialog also at 1366×657, 1280×900 and 1920×969. Outputs checked with pikepdf and pypdfium2. 22 runs with an output, all with 0 non-GET requests, 0 page errors, 0 console errors.
+- Evidence (not in git): `/mnt/project-files/evals-cache/f8-page-shape/run2/` (captures, outputs, `scripts/`). New made-up test file: `files/plain40.pdf` (40 numbered A4 pages).
+
+| Gap | Result | Evidence |
+|---|---|---|
+| G-1 Crop: typed margins | **closed** | "Cut per side, mm" Top 10, Right 20, Bottom 30, Left 40 on `shape.pdf`: the A4 pages come out `[113.4 85.0 538.6 813.5]` pt, which is 40 / 30 / 20 / 10 mm from left / bottom / right / top; result line "150 × 257 mm"; syntax clean |
+| G-1 Crop: a box per page | **closed as an option; drawing it by hand fails (G-13)** | "A box per page" on, page 1 cut 10 mm a side, page 2 Top 50 and Left 60, page 4 Top 5 and Right 70: output page 1 is 190 × 277 mm, page 2 140 × 237 mm at left 60 mm, page 4 212.9 × 197.9 mm, pages 3, 5 and 6 keep the shared box; going back shows each page's own values |
+| G-2 Resize: typed size | **closed** | Custom 100 × 150 mm gives 283.5 × 425.2 pt on all six pages (the turned page reads 100 × 150 too); 5 × 7 in at 390 gives 360 × 504 pt. 5 mm or letters: "Enter a width and a height, 10 to 5,080 mm", button waits |
+| G-2 Resize: papers and size labels | **closed** | List is A1, A2, A3, A4, A5, A6, Letter, Legal, Tabloid / Ledger, Executive: every paper in the cached reference list (its Ledger and Tabloid are one entry here, and a page gets it the way it lies: 792 × 1224 upright, 1224 × 792 for the landscape and the turned page). A1 1683.8 × 2383.9, A2 1190.5 × 1683.8, A6 297.6 × 419.5, Executive 522 × 756 pt. Tiles read "A4 → A6", "Letter → 100 × 150 mm" |
+| G-3 N-up: 32 per sheet | **closed** | `plain40.pdf`, 32: status "40 pages · 2 sheets"; sheet 1 holds pages 1–32, eight across and four down in reading order, sheet 2 holds 33–40; syntax clean; same at 390 |
+| G-4 Resize description "or any size" | closed by G-2 (now true); the wording itself was not re-read | |
+| G-5 `og:image` | still open, not re-tested | |
+| G-6 N-up rewrote dates, Producer, Creator | **closed** | Title, Author, Subject, Creator, Producer, CreationDate and ModDate of the output equal the source's on `plain40.pdf` and `shape.pdf`; three runs (two at 1280, one at 390) give the same SHA-256 `2356253e…` |
+| G-7 speed, G-8 output size, G-12 coverage | still open, not re-tested | |
+| G-9 Fit to content cut other pages | not re-tested; the button now reads "Fit to all pages" when one box is used | |
+| G-10 spec wording, G-11 tile wording | spec now says "one size per page size" (closed); G-11 not re-tested | |
+
+New in run 2:
+
+- **G-13 (Crop, blocks).** In the "What should stay?" dialog the page picture is narrower than its frame whenever the window is short (frame 332 px wide; the A4 picture is 157 px at 1280×632, 175 px at 1366×657, 180 of 302 px at 390×664), but the box is placed and read against the frame, not the picture. Seen two ways. (a) The box for typed cuts is drawn off the page: with Left 40, Right 20 it sits 63–300 px into the frame while the page ends at 157 px. (b) A box drawn by mouse gives a different crop from the one drawn: at 1280×632, open `/crop-pdf`, add `shape.pdf`, Choose area, Set area, drag from 5% to 95% of the page picture's width and height, Done, Crop PDF. The fields then read Left 5, Right 115.7 mm and the output page is 89 mm wide (`[14.1 33.3 267.4 807.9]`), not about 189 mm. Same at 1366×657 (100 mm) and 390×664 (113 mm). At 1280×900 and 1920×969 the picture fills the frame and the crop matches. Heights are right everywhere. Fix: size the box layer to the page picture (or make the picture fill the frame) so that the box, the mouse and the output agree at every window size. The run 1 capture `shots/crop-area-1280-area.png` shows the same misfit; I missed it then.
+- **G-14 (Resize, UI, does not lose a check).** In Custom mode at 1280, 1366 and 1920 px the width and height fields are 37 px wide (30 px at 1024) and show one digit: "100" and "150" read "1" and "1" (`run2/rz-c100x150-loaded.png`). The tiles do show "→ 100 × 150 mm". Make the fields wide enough for five characters. At 390 they are 101 px and fine.
+- Layout and result screen: all three pages have their options in the top row and More options, no side panel, no sideways scroll at 1280 or 390, and the result screen's preview shows page 1 of the output (checked on Crop, Resize custom and N-up 32).
+
+To pass: fix G-13. Then re-run Crop's dialog at 1280×632, 1366×657 and 390×664 with a drawn box, per page and shared.
+
+---
+
+## Run 1 (2026-11-28)
+
 **Verdict: FAIL.** Flip passes. Crop, Resize and N-up each lose one check, the same one: (1) options. The reference offers free options we do not have (Crop: a different box per page by hand and typed crop margins; Resize: a typed custom size and five more paper sizes; N-up: 32 per sheet). The spec lists all three under "Not yet" and no owner waiver is on record. Everything else is won or tied, and our output is better than the reference's on a file with mixed and turned pages in all three tools it was compared on. Speed is a tie on a small file, not a win.
 
 | Tool | Verdict | Checks | Lost |

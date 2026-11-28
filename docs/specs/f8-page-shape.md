@@ -91,5 +91,7 @@ Known limits, to do with F9: after Resize to a paper size, bookmarks and in-file
 - AC-1049: each Resize tile shows the page's size now, and "now → after" when the run will change it (a paper's name, else its sides).
 - AC-1050: Crop, one file with several pages: "A box per page" gives the page on show its own box; pages without one keep the shared box. Turning it off gives every page the box of the page on show.
 - AC-1051: with one box for all pages, the fit button reads "Fit to all pages" and fits the content of every page of every file, so no page loses content.
+- AC-1052 The area dialog's frame is exactly as wide as the page picture at every screen height, so a box drawn by hand is the box on the page (eval run 2: at 632 px tall the frame stayed wider and a full-page box kept 42% of the width).
+- AC-1053 Resize, Custom: a typed size ("297.5") reads whole in its field at 1024, 1280, tablets and phones; below 1024 the fields take a row of their own and the unit choice is never covered.
 - A negative margin says "A margin cannot be negative". Crop tiles are named "will be cropped" or "stays whole".
 - Review (28 Nov): a typed cut that leaves nothing is refused and the line under the page says so; boxes per page and a running fit end when the files change; the fit button keeps the focus while it measures; the dialog's page never shrinks under 140 px.

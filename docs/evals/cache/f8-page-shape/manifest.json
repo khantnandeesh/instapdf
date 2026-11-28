@@ -665,7 +665,61 @@
     99
    ]
   },
-  "axe_violations": 0, "axe_states": 30,
+  "axe_violations": 0,
+  "axe_states": 30,
   "observations": "See docs/evals/f8-page-shape.md. Same bytes on every run and both widths for crop, resize and flip; N-up bytes differ per run (it writes a new CreationDate/ModDate and sets Producer/Creator to the library name)."
+ },
+ "run2": {
+  "date": "2026-11-28T22:50Z-23:14Z",
+  "candidate_version": "b2736849ce65f12a5696207c318cb1335ed3146d",
+  "reference_tasks_used": 0,
+  "reference_requests": 0,
+  "compared_against": "run 1 cache (ref/)",
+  "raw_evidence": "/mnt/project-files/evals-cache/f8-page-shape/run2/",
+  "verdict": {
+   "crop": "FAIL",
+   "resize": "PASS",
+   "flip": "PASS (not re-run)",
+   "n-up": "PASS"
+  },
+  "gaps": {
+   "G-1": "options closed (typed cuts and a box per page write the right boxes); hand-drawn box fails, see G-13",
+   "G-2": "closed",
+   "G-3": "closed",
+   "G-4": "closed by G-2, wording not re-read",
+   "G-6": "closed",
+   "G-10": "closed in spec",
+   "G-5": "open, not re-tested",
+   "G-7": "open, not re-tested",
+   "G-8": "open, not re-tested",
+   "G-9": "not re-tested",
+   "G-11": "not re-tested",
+   "G-12": "open",
+   "G-13": "new, blocks Crop: area dialog reads and places the box against the frame, not the page picture, at 1280x632, 1366x657, 390x664; drawn 5-95% of page width gives an 89 mm wide page",
+   "G-14": "new, minor: Resize custom fields 37 px wide at desktop, show one digit"
+  },
+  "inputs_added": {
+   "plain40.pdf": {
+    "sha256": "18b2b5e09d365ffb0a36446eada46bf08b72158d0de9da4c40b496a07f4bd6b5",
+    "what": "40 numbered A4 pages, made up"
+   }
+  },
+  "outputs_sha256": {
+   "crop-typed-1280-shape.pdf": "c9b2ae9d39f203ea44e62ba2e7850a78280f10e59dad3f1ededbb8288c33ab67",
+   "crop-perpage-1280-shape.pdf": "ab76e7362ce3352065d3167024ec06dfd9402b6c05797d0764494d571ed45c46",
+   "crop-draw-1280-632-shape.pdf": "08f9e8520047b56d64f5eff1b165e1f3967c2052b4030d42c283307e90e8b3b9",
+   "crop-draw-1366-657-shape.pdf": "c5769f753c0e206502ae29ce75751c9bbd7a241c8f1eb14f36114cefc911f430",
+   "crop-draw-390-664-shape.pdf": "b0482c434b672be71c9dbffdaf2fa3338edf29eb8eea739be73349f8bfa245bd",
+   "rz-c100x150-shape.pdf": "3a32008cf8bd3505bb0b050565b1832c65dfd2c7aa986f5af07f155616f74769",
+   "rz-c5x7in-390-shape.pdf": "19454e8013647c9eae0614ad68f90bb406dd7222f57db5a90f0e239c8372889e",
+   "rz-a1-shape.pdf": "715d01673cd1aec90447c8b693e3ed088f8983f3ece7c5d823bc2261806c0ee0",
+   "rz-a2-shape.pdf": "2a13558b6e8bc475c7d8bef632b77033e87bf4db0e04c2065aa282692314193b",
+   "rz-a6-shape.pdf": "91deeff8bc356d7fa5e973803e1bb5049f1835a518f0e2ce632b768470033154",
+   "rz-tabloid-shape.pdf": "962f4ad475cec4d234fcfb13001d242e25f35252b014f4061f4245ba5b48e2db",
+   "rz-exec-390-shape.pdf": "53d9c4c5eec2f8d29be956b093e222e379e34d02ee76fa08bda6f1ea0a697bc8",
+   "nup32-plain40.pdf (3 runs)": "2356253e671fc72cfe044eba032e3c19adb739c8142d665ce29b9f96f654580e",
+   "nup32-shape-shape.pdf": "5a8c01f47f65f972a0af2d7d7b8162b36bf5b54555b0153f1d385e2b266643ab",
+   "nup4-shape-shape.pdf": "1053bea0a7873bc05b830492f3201027d5db66704fa52a0347216d3fe6c0a3f0"
+  }
  }
 }

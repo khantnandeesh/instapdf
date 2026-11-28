@@ -123,6 +123,14 @@
     transform: none;
     filter: none;
   }
+  /* The berry primary, disabled: a calm, solid cream button with readable muted words (5.0:1), flat. Half
+     see-through berry read as washed out and blurred into the page's grid (owner review, 28 Nov 2026). */
+  .mp-btn:is(:disabled, [aria-disabled="true"]):not(.mp-btn--ghost, .mp-btn--soft, .mp-btn--line, .mp-btn--outline, .mp-btn--tool, .mp-btn--plain) {
+    opacity: 1;
+    background: var(--sand);
+    color: var(--muted);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--subtle) 45%, var(--sand));
+  }
   .mp-btn--lg {
     font-size: 20px;
     padding: 16px 28px;
