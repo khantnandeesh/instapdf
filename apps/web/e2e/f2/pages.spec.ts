@@ -23,14 +23,14 @@ test("AC-48: every planned tool has a coming-soon page", async ({ request }) => 
   }
 });
 
-test("AC-49: coming-soon and placeholder pages are noindex; home, usable tools and the legal pages (Q1) are not", async ({ page }) => {
+test("AC-49: coming-soon pages and /licenses are noindex; home, usable tools, legal and trust pages are not", async ({ page }) => {
   const robots = async (path: string) => {
     await page.goto(path);
     return page.locator('meta[name="robots"]').getAttribute("content").catch(() => null);
   };
-  for (const path of ["/pdf-to-word", "/about", "/help", "/security"]) expect(await robots(path), path).toMatch(/noindex/);
+  for (const path of ["/pdf-to-word", "/licenses"]) expect(await robots(path), path).toMatch(/noindex/);
   // Indexable pages may carry an explicit "index" robots meta (SEO foundations), never noindex.
-  for (const path of ["/", "/rotate-pdf", "/merge-pdf", "/privacy", "/terms", "/cookies", "/licenses"]) expect(await robots(path), path).not.toMatch(/noindex/);
+  for (const path of ["/", "/rotate-pdf", "/merge-pdf", "/privacy", "/terms", "/cookies", "/about", "/help", "/security"]) expect(await robots(path), path).not.toMatch(/noindex/);
 });
 
 test("AC-49: every planned tool's coming-soon page carries noindex in the server HTML; / and usable tools do not", async ({ request }) => {
