@@ -60,6 +60,6 @@
 }
 /* Spinner `still`: shown many at once (a grid of files being read), the reduced-motion look always: the
    whole berry, standing, one opacity pulse (composited) instead of fifteen moving parts each. */
-.mp-berry.mp-berry--still { animation: ip-pulse 1.2s linear infinite; }
+.mp-berry.mp-berry--still { animation: ip-pulse var(--motion-pulse) var(--ease-move) infinite; }
 .mp-berry--still g { animation: none !important; transform: none !important; }
 .mp-berry--still :is(.halves, .juice, .slash, .lines, .flash, .splash, .tw) { display: none; }

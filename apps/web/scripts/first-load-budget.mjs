@@ -66,7 +66,8 @@ const BUDGET_KB = {
   // +1 kB (F6, 28 Nov): it sat at its limit and Compress added its entry to the registry every route loads.
   "/protect-pdf/page": [144, 154],
   // +1 kB entry (F10, 28 Nov): three more tools in the registry every route loads.
-  "/unlock-pdf/page": [140, 150],
+  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
+  "/unlock-pdf/page": [141, 151],
   // F10 document tools: the pick-pages flow with switches; the bare flow with one select; the bare flow with a form.
   "/remove-pdf-annotations/page": [146, 156],
   // Flatten: +1 kB for the pictures choice (a second select and its copy).
@@ -84,7 +85,8 @@ const BUDGET_KB = {
   "/pdf-to-jpg/page": [147, 157],
   "/extract-images/page": [143, 153],
   // +1 kB: the tool registry every page carries grew by Grayscale (F13).
-  "/pdf-to-text/page": [140, 150],
+  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
+  "/pdf-to-text/page": [141, 150],
   "/jpg-to-pdf/page": [152, 162],
   // The editor's landing (F16 AC-86), measured 124 / 140 on 26 Nov plus ~2 kB (the landing tool cap is 150);
   // its shell, pdf.js and engine are the editor JS budget below.
@@ -102,11 +104,16 @@ const CLOUD_BUDGET_KB = {
   // Alternate shares every first-load chunk with Organize but its page chunk (150.6 vs 150.8 kB after the
   // F4 + main tile-rule merge); 1 kB over its F5 budget, still under Organize's and Combine's 152.
   "/alternate-mix-pdf/page": [152, 162],
-  "/split-pdf/page": [151, 161],
-  "/split-pdf-by-bookmarks/page": [151, 161],
-  "/split-pdf-by-size/page": [145, 155],
-  "/split-pdf-by-text/page": [151, 161],
-  "/split-pdf-in-half/page": [147, 157],
+  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
+  "/split-pdf/page": [152, 162],
+  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
+  "/split-pdf-by-bookmarks/page": [152, 162],
+  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
+  "/split-pdf-by-size/page": [146, 155],
+  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
+  "/split-pdf-by-text/page": [152, 162],
+  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
+  "/split-pdf-in-half/page": [148, 157],
   "/crop-pdf/page": [147, 157],
   "/deskew-pdf/page": [149, 159],
   "/ocr-pdf/page": [147, 157],
@@ -138,7 +145,8 @@ const CLOUD_BUDGET_KB = {
   "/edit-pdf-metadata/page": [146, 156],
   // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
   "/pdf-to-jpg/page": [149, 159],
-  "/extract-images/page": [144, 154],
+  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
+  "/extract-images/page": [145, 154],
   "/pdf-to-text/page": [142, 152],
   "/jpg-to-pdf/page": [154, 164],
   // The editor's landing with the F23 caret, row and intake (E6): measured 128 / 144 on 26 Nov plus ~2 kB.

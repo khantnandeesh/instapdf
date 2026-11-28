@@ -132,6 +132,7 @@
   --motion-glide: 1.6s; /* one indeterminate progress glide */
   --motion-flow: 2.4s; /* one cycle of the jam's stripes */
   --motion-ring: 2.4s; /* the drop card's one-time ring */
+  --motion-creep: 10s; /* a wait, not motion: the navigation bar creeping towards 90% while a page is on its way */
 
   --z-header: 899;
   --z-header-link: 900;
