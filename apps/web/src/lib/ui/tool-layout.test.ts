@@ -1,6 +1,6 @@
 /**
  * F25 grep tests: the old layout is gone (AC-606, AC-657), the e2e hooks that §8 keeps still exist
- * (AC-652), and the dock variants match the new places (dock-bar: row and bar; dock-side: the settings panel).
+ * (AC-652), and the dock variants match the new places (dock-bar: row and bar; no side panel variant).
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -40,14 +40,14 @@ describe("F25 layout grep tests", () => {
     for (const id of kept) expect(text.includes(`"${id}"`), id).toBe(true);
   });
 
-  it("dock-bar: matches the top row and the bottom bar; dock-side: the settings panel", () => {
+  it("dock-bar: matches the top row and the bottom bar; there is no side panel variant (one layout for every tool)", () => {
     const css = read("app/globals.css");
     const bar = css.match(/@custom-variant dock-bar \{[\s\S]*?\n\}/)?.[0] ?? "";
     expect(bar).toContain('[data-ip-dock="bar"] *');
     expect(bar).toContain('[data-ip-dock="row"] *');
     expect(bar).toMatch(/@media \(width < 64rem\)/);
-    const side = css.match(/@custom-variant dock-side \{[\s\S]*?\n\}/)?.[0] ?? "";
-    expect(side).toContain('[data-ip-options="side"] *');
-    expect(side).toMatch(/@media \(width >= 64rem\)/);
+    expect(css).not.toContain("@custom-variant dock-side");
+    // No tool or shared component styles a side panel (owner, 28 Nov 2026: every tool's options sit in the top row).
+    expect(all.filter((f) => /dock-side:|ip-opt-side|data-ip-options/.test(f.text)).map((f) => f.p)).toEqual([]);
   });
 });

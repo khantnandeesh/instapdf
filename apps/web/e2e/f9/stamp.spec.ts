@@ -10,11 +10,9 @@ async function open(page: Page, slug: string, ...names: string[]) {
   await pick(page, ...names);
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
 }
-const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 
-/** Works on the options that sit in the side panel from 1024 px and in the More options sheet below. */
-async function inOptions(page: Page, change: (where: "side" | "more") => Promise<void>) {
-  if (wide(page)) return change("side");
+/** Works on the options behind More options (a popover from 1024 px, a sheet below). */
+async function inOptions(page: Page, change: (where: "more") => Promise<void>) {
   await page.getByRole("button", { name: /More options/ }).click();
   await change("more");
   await page.getByRole("dialog").getByRole("button", { name: "Done", exact: true }).click();
@@ -242,7 +240,8 @@ test.describe("Bates numbering", () => {
     await page.goto("/bates-numbering");
     await page.getByTestId("file-input").setInputFiles(fx("scan.pdf"));
     await expect(flow(page)).toHaveAttribute("data-state", "ready");
-    const panel = page.locator(".ip-opt-side").last();
+    await page.getByRole("button", { name: /More options/ }).click();
+    const panel = page.getByRole("dialog");
     const sizes = await panel.getByLabel("Text size", { exact: true }).locator("option").allTextContents();
     expect(sizes[0]).toBe("6");
     expect(sizes.at(-1)).toBe("60");
@@ -253,6 +252,7 @@ test.describe("Bates numbering", () => {
     // The result's name takes a prefix; what a file name cannot hold is dropped.
     await panel.getByLabel("Result name starts with", { exact: true }).fill("X9/-");
     expect(await panel.evaluate((e) => e.getBoundingClientRect().bottom)).toBeLessThanOrEqual(632);
+    await panel.getByRole("button", { name: "Done", exact: true }).click();
     await run(page);
     const out = await downloadResult(page);
     expect(out.name).toBe("X9-scan.pdf");

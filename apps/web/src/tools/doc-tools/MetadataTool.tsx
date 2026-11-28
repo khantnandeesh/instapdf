@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
 import { MoreOptions } from "@/components/page-select/MoreOptions";
-import { Group } from "@/components/page-select/OptionGroup";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { ProcessFn, ReadyFile } from "@/components/tool-flow/types";
 import { Button } from "@/components/ui/Button";
@@ -121,7 +120,7 @@ export function MetadataTool() {
       }}
       renderMore={(ctx) => (form.mode === "edit" ? <MoreOptions changed={0} disabled={ctx.disabled} content={{ extra: fields("more", ctx.readyFiles.length > 1) }} /> : null)}
       renderOptions={(ctx) => (
-        <div className="flex min-w-0 items-center gap-3 dock-side:flex-col dock-side:items-stretch dock-bar:flex-1">
+        <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
           <Prefill
             file={ctx.readyFiles[0]}
             onLoad={(found) => {
@@ -129,13 +128,7 @@ export function MetadataTool() {
               setLoaded(true);
             }}
           />
-          <div className="ip-opt-bar">{mode("bar")}</div>
-          <div className="ip-opt-side">
-            <Group n={1} title={c.step}>
-              {mode("side")}
-              {fields("side", ctx.readyFiles.length > 1)}
-            </Group>
-          </div>
+          {mode("bar")}
         </div>
       )}
     />

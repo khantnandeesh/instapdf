@@ -1,17 +1,10 @@
 @import "tailwindcss";
 @import "../styles/tokens.css";
+@import "../styles/motion.css";
 
-/* Tool options layout (docs/design/berrypdf.md "Fit the first screen", F25). `dock-side:` styles a
-   settings tool's options panel (data-ip-options="side", from 1024 px); `dock-bar:` the compact one-row
+/* Tool options layout (docs/design/berrypdf.md "Fit the first screen", F25). `dock-bar:` styles the compact one-row
    options, in the top row (data-ip-dock="row", from 1024 px) and the bottom dock (data-ip-dock="bar",
    below 1024 px). Options use these instead of lg:/max-lg: for their layout. */
-@custom-variant dock-side {
-  @media (width >= 64rem) {
-    &:where([data-ip-dock="side"] *, [data-ip-options="side"] *) {
-      @slot;
-    }
-  }
-}
 @custom-variant dock-bar {
   @media (width < 64rem) {
     @slot;
@@ -99,9 +92,9 @@
       0 10px 18px rgba(217, 43, 75, 0.22),
       inset 0 1px 0 rgba(255, 255, 255, 0.35);
     transition:
-      transform var(--dur-lift) var(--ease-out),
-      background-color var(--dur-base),
-      color var(--dur-base);
+      transform var(--motion-micro) var(--ease-out),
+      background-color var(--motion-quick) var(--ease-out),
+      color var(--motion-quick) var(--ease-out);
   }
   .mp-btn .light {
     font-weight: 500;
@@ -120,7 +113,7 @@
       0 1px 0 var(--brand-strong),
       0 3px 6px rgba(217, 43, 75, 0.2),
       inset 0 1px 0 rgba(255, 255, 255, 0.25);
-    transition-duration: var(--dur-press);
+    transition-duration: var(--motion-press);
   }
   .mp-btn:focus-visible,
   .mp-iconbtn:focus-visible,
@@ -218,7 +211,7 @@
       0 1px 0 var(--mp-outline-lip);
   }
   /* Working mode: an editing tool (EditorToolbar). Blueberry outline and label, no lift or press,
-     colour changes over dur-tool. */
+     colour changes over --motion-quick. */
   .mp-btn--tool {
     font: 500 14px/20px var(--font-display);
     padding: 8.5px 13.5px;
@@ -230,8 +223,8 @@
     border-radius: var(--radius-md);
     box-shadow: none;
     transition:
-      background-color var(--motion-quick),
-      color var(--motion-quick);
+      background-color var(--motion-quick) var(--ease-out),
+      color var(--motion-quick) var(--ease-out);
   }
   .mp-btn--tool:hover:not(:disabled),
   .mp-btn--tool:active:not(:disabled) {
@@ -305,9 +298,9 @@
     color: var(--brand-strong);
     cursor: pointer;
     transition:
-      background-color var(--dur-base),
-      color var(--dur-base),
-      transform var(--dur-lift);
+      background-color var(--motion-quick) var(--ease-out),
+      color var(--motion-quick) var(--ease-out),
+      transform var(--motion-micro) var(--ease-out);
   }
   .mp-iconbtn:hover:not(:disabled),
   .mp-iconbtn:active:not(:disabled) {
@@ -359,8 +352,8 @@
     color: inherit;
     opacity: 0.7;
     transition:
-      opacity var(--dur-base),
-      background-color var(--dur-base);
+      opacity var(--motion-quick) var(--ease-out),
+      background-color var(--motion-quick) var(--ease-out);
   }
   .mp-iconbtn--inherit:hover:not(:disabled),
   .mp-iconbtn--inherit:active:not(:disabled) {
@@ -396,7 +389,7 @@
     text-decoration: none;
     transition:
       transform var(--motion-quick) var(--ease-out),
-      border-color var(--motion-quick);
+      border-color var(--motion-quick) var(--ease-out);
   }
   /* The lift shadow sits on ::after and fades in (opacity), so no shadow is ever animated. */
   .mp-card::after {
@@ -449,7 +442,7 @@
     flex: none;
     display: grid;
     place-items: center;
-    transition: transform var(--dur-base) ease;
+    transition: transform var(--motion-quick) var(--ease-out);
   }
   .mp-halo::before {
     content: "";
@@ -458,14 +451,14 @@
     border-radius: 50%;
     background: var(--c, var(--brand));
     opacity: 0.16;
-    transition: opacity var(--dur-base);
+    transition: opacity var(--motion-quick) var(--ease-out);
   }
   .mp-halo svg {
     position: relative;
     width: 22px;
     height: 22px;
     color: var(--c, var(--brand));
-    transition: color var(--dur-base);
+    transition: color var(--motion-quick) var(--ease-out);
   }
   /* Hover (and keyboard focus): the disc fills, the icon turns white and tips 8 degrees. */
   .mp-card:hover .mp-halo,
@@ -517,7 +510,7 @@
   .mp-mark {
     flex: none;
     overflow: visible;
-    transition: transform var(--dur-move) ease-in-out;
+    transition: transform var(--motion-base) var(--ease-move);
   }
   .mp-brand:hover .mp-mark {
     transform: rotate(-14deg) scale(1.1);
@@ -533,8 +526,8 @@
     font: 400 16px/24px var(--font-sans);
     white-space: nowrap;
     transition:
-      background-color var(--dur-base),
-      color var(--dur-base);
+      background-color var(--motion-quick) var(--ease-out),
+      color var(--motion-quick) var(--ease-out);
   }
   .mp-navlink:hover,
   .mp-navlink[aria-current="page"] {
@@ -592,8 +585,8 @@
     font-size: 16px;
     line-height: 1.43;
     transition:
-      background-color var(--dur-base),
-      color var(--dur-base);
+      background-color var(--motion-quick) var(--ease-out),
+      color var(--motion-quick) var(--ease-out);
   }
   .mp-menu-row:hover {
     background: var(--band);
@@ -618,8 +611,8 @@
     font: 600 15px/1 var(--font-display);
     cursor: pointer;
     transition:
-      background-color var(--dur-base),
-      color var(--dur-base);
+      background-color var(--motion-quick) var(--ease-out),
+      color var(--motion-quick) var(--ease-out);
   }
   /* 320-359 px phones: narrower tabs so a tool's toolbar row fits (page tiles, owner 2026-11-26). */
   @media (max-width: 359px) {
@@ -645,7 +638,7 @@
     /* Deviation: --ip-field-line (3.39:1) instead of the bundle's #ecd5d9 (1.39:1), WCAG 1.4.11. */
     border: 1.5px solid var(--ip-field-line);
     border-radius: var(--radius-md);
-    transition: border-color var(--dur-fast) ease-in-out;
+    transition: border-color var(--motion-micro) var(--ease-move);
   }
   .ip-field:hover {
     border-color: var(--ip-field-line-hover);
@@ -680,7 +673,7 @@
     background: var(--surface);
     border: 1.5px solid var(--ip-field-line);
     border-radius: var(--radius-md);
-    transition: border-color var(--dur-fast) ease-in-out;
+    transition: border-color var(--motion-micro) var(--ease-move);
   }
   .ip-stepper:hover {
     border-color: var(--ip-field-line-hover);
@@ -705,8 +698,8 @@
     color: var(--ink);
     cursor: pointer;
     transition:
-      background-color var(--dur-fast),
-      color var(--dur-fast);
+      background-color var(--motion-micro) var(--ease-out),
+      color var(--motion-micro) var(--ease-out);
   }
   .ip-stepper__btn:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--brand-tint);
@@ -775,8 +768,8 @@
     cursor: pointer;
     font: 500 15px/20px var(--font-display);
     transition:
-      transform var(--dur-lift),
-      background-color var(--dur-base);
+      transform var(--motion-micro) var(--ease-out),
+      background-color var(--motion-quick) var(--ease-out);
   }
   .mp-choice:hover:not(:disabled) {
     transform: translateY(-1px);
@@ -847,7 +840,7 @@
     border-radius: 28px;
     /* Deviation: the off track is --ip-field-line (3.39:1), not #e6d3d6 (1.43:1), WCAG 1.4.11. */
     background: var(--ip-field-line);
-    transition: background-color var(--dur-move);
+    transition: background-color var(--motion-quick) var(--ease-out);
   }
   .mp-switch-track::before {
     content: "";
@@ -903,7 +896,7 @@
     color: var(--mp-alert-ok-ink);
     border: 1.5px solid var(--mp-alert-ok-border);
     font-weight: 600;
-    animation: mp-toast-in var(--motion-quick) var(--ease-out) both;
+    animation: ip-drop-in var(--motion-quick) var(--ease-out) both;
   }
   .mp-alert--danger {
     background: var(--mp-alert-danger-bg);
@@ -944,7 +937,7 @@
      fades up 8px (motion.md S7), so the page behind never shows through. The modal and sheet surfaces
      live in components/ui/dialog.css. */
   .mp-modal-in:not(.mp-viewer) > :not(h2) {
-    animation: mp-fade-up var(--motion-quick) var(--ease-out) both;
+    animation: ip-fade-up var(--motion-quick) var(--ease-out) both;
   }
 
   /* ---- Panel (page trays and tiles live in components/tool-flow/tool-flow.css) --------------------------------------------------- */
@@ -1008,7 +1001,7 @@
     text-decoration: none;
     font-size: 14px;
     line-height: 24px;
-    transition: color var(--dur-base);
+    transition: color var(--motion-quick) var(--ease-out);
   }
   .mp-footer__link:hover {
     color: var(--brand-strong);
@@ -1029,7 +1022,7 @@
     border-right: 1.5px solid currentColor;
     border-bottom: 1.5px solid currentColor;
     transform: translateY(-2px) rotate(45deg);
-    transition: transform var(--dur-base);
+    transition: transform var(--motion-quick) var(--ease-out);
   }
   .mp-footer__az[open] > summary::after {
     transform: translateY(1px) rotate(-135deg);
@@ -1157,7 +1150,7 @@
     transform-style: preserve-3d;
     will-change: transform;
     /* One drift, then rest: every berry is still by 4.8s (WCAG 2.2.2, motion.md rule 5). */
-    animation: mp-levitate calc(var(--d, 6s) * 0.58) ease-in-out calc(var(--delay, 0s) * 0.58) 1 both;
+    animation: ip-levitate calc(var(--d, 6s) * 0.58) var(--ease-move) calc(var(--delay, 0s) * 0.58) 1 both;
     filter: drop-shadow(0 calc(var(--s, 56px) * 0.26) calc(var(--s, 56px) * 0.16) rgba(150, 24, 50, 0.24));
   }
   .mp-floaty svg {
@@ -1225,60 +1218,25 @@
 }
 
 /* ---- Keyframes (motion.md) -------------------------------------------------------------------- */
-@keyframes mp-toast-in {
-  from {
-    transform: translateY(calc(var(--motion-rise) * -1));
-    opacity: 0;
-  }
-}
-@keyframes mp-levitate {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) rotateX(7deg) rotateY(-9deg) rotate(var(--r, 0deg));
-  }
-  50% {
-    transform: translate3d(0, calc(var(--amp, 10px) * -1), 0) rotateX(-5deg) rotateY(9deg) rotate(calc(var(--r, 0deg) + 4deg));
-  }
-}
 
 /* Small utilities still used by the shared flow (transform/opacity only). */
 @layer utilities {
   .ip-pulse {
-    animation: ip-pulse 1.4s ease-in-out infinite;
+    animation: ip-pulse var(--motion-pulse) var(--ease-move) infinite;
   }
   .ip-shake {
-    animation: ip-shake 240ms linear;
+    animation: ip-shake var(--motion-shake) linear;
   }
   .ip-fade-in {
-    animation: mp-fade-in var(--dur-base) ease-out both;
+    animation: ip-fade-in var(--motion-quick) var(--ease-out) both;
   }
   .ip-tooltip {
     /* 120ms fade after a 300ms hover delay (motion.md S9); the delay is a wait, not motion. */
-    animation: mp-fade-in var(--motion-micro) var(--ease-out) 300ms both;
+    animation: ip-fade-in var(--motion-micro) var(--ease-out) var(--motion-wait) both;
   }
 }
 
 
-@keyframes ip-pulse {
-  50% {
-    opacity: 0.55;
-  }
-}
-@keyframes ip-shake {
-  0%,
-  50%,
-  100% {
-    transform: translateX(0);
-  }
-  12.5%,
-  62.5% {
-    transform: translateX(-4px);
-  }
-  37.5%,
-  87.5% {
-    transform: translateX(4px);
-  }
-}
 
 
 /* ---- First paint (docs/design/motion.md S1, S2, T1, T7, T12): CSS keyframes, so nothing waits for
@@ -1288,41 +1246,42 @@
   /* Tool tiles rise in, 24ms apart; the whole grid has arrived by 400ms (items past the 9th arrive
      with the 9th). */
   .mp-rise > li {
-    animation: mp-rise-in var(--motion-quick) var(--ease-out) both;
+    animation: ip-rise-in var(--motion-quick) var(--ease-out) both;
   }
-  .mp-rise > li:nth-child(2) { animation-delay: 24ms; }
-  .mp-rise > li:nth-child(3) { animation-delay: 48ms; }
-  .mp-rise > li:nth-child(4) { animation-delay: 72ms; }
-  .mp-rise > li:nth-child(5) { animation-delay: 96ms; }
-  .mp-rise > li:nth-child(6) { animation-delay: 120ms; }
-  .mp-rise > li:nth-child(7) { animation-delay: 144ms; }
-  .mp-rise > li:nth-child(8) { animation-delay: 168ms; }
-  .mp-rise > li:nth-child(n + 9) { animation-delay: 192ms; }
+  .mp-rise > li:nth-child(2) { animation-delay: var(--motion-stagger); }
+  .mp-rise > li:nth-child(3) { animation-delay: calc(var(--motion-stagger) * 2); }
+  .mp-rise > li:nth-child(4) { animation-delay: calc(var(--motion-stagger) * 3); }
+  .mp-rise > li:nth-child(5) { animation-delay: calc(var(--motion-stagger) * 4); }
+  .mp-rise > li:nth-child(6) { animation-delay: calc(var(--motion-stagger) * 5); }
+  .mp-rise > li:nth-child(7) { animation-delay: calc(var(--motion-stagger) * 6); }
+  .mp-rise > li:nth-child(8) { animation-delay: calc(var(--motion-stagger) * 7); }
+  .mp-rise > li:nth-child(n + 9) { animation-delay: calc(var(--motion-stagger) * 8); }
   /* Hero: line, button and note fade up 40ms apart, done by 400ms. The h1 is the largest paint, so it
      shows at once (AC-55). */
   .mp-hero > p,
   .mp-hero > div {
-    animation: mp-fade-up var(--motion-base) var(--ease-out) both;
+    animation: ip-fade-up var(--motion-base) var(--ease-out) both;
   }
-  .mp-hero > p:first-of-type { animation-delay: 40ms; }
-  .mp-hero > div { animation-delay: 60ms; }
-  .mp-hero > p.mp-hero__note { animation-delay: 80ms; }
+  .mp-hero > p:first-of-type { animation-delay: var(--motion-stagger); }
+  .mp-hero > div { animation-delay: calc(var(--motion-stagger) * 2); }
+  .mp-hero > p.mp-hero__note { animation-delay: calc(var(--motion-stagger) * 3); }
   .mp-intro > h1,
   .mp-enter {
-    animation: mp-fade-up var(--motion-base) var(--ease-out) both;
+    animation: ip-fade-up var(--motion-base) var(--ease-out) both;
   }
   /* Panels (drop card, result) rise in: no overshoot on a core flow. */
   .mp-pop-in {
-    animation: mp-pop-in var(--motion-base) var(--ease-out) both;
+    animation: ip-rise-in var(--motion-base) var(--ease-out) both;
   }
   /* The success tick: the one overshoot, 200ms starting 80ms in. */
   .mp-tick-in {
-    animation: mp-tick-in var(--motion-quick) var(--ease-pop) 80ms both;
+    --motion-from-scale: 0.6;
+    animation: ip-scale-in var(--motion-quick) var(--ease-pop) var(--motion-tick-delay) both;
   }
   /* The empty-state card rises in, then a pale ring (::after, opacity only) glows once to invite a
      drop: still by 2.8s (WCAG 2.2.2). */
   .mp-dropcard {
-    animation: mp-pop-in var(--motion-base) var(--ease-out) both;
+    animation: ip-rise-in var(--motion-base) var(--ease-out) both;
   }
   .mp-dropcard::after {
     content: "";
@@ -1333,7 +1292,7 @@
     box-shadow: 0 0 0 8px rgba(217, 43, 75, 0.07);
     opacity: 0;
     pointer-events: none;
-    animation: mp-ring-once 2.4s ease-in-out 400ms 1;
+    animation: ip-ring-once var(--motion-ring) var(--ease-move) var(--motion-base) 1;
     transition: opacity var(--motion-quick) var(--ease-out);
   }
   /* After an in-app click the page swaps in place: its skeleton first (components/site/PendingPage.tsx),
@@ -1348,46 +1307,11 @@
   }
   /* The floating selection bar rises in. */
   .mp-rise-in {
-    animation: mp-pop-in var(--motion-quick) var(--ease-out) both;
+    animation: ip-rise-in var(--motion-quick) var(--ease-out) both;
   }
   /* Rendered page thumbnails ease in (fade + settle from 98%). */
   .mp-thumb-in {
-    animation: mp-thumb-in var(--motion-quick) var(--ease-out) both;
-  }
-}
-@keyframes mp-rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--motion-rise)) scale(0.98);
-  }
-}
-@keyframes mp-fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-@keyframes mp-pop-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--motion-rise)) scale(0.98);
-  }
-}
-@keyframes mp-tick-in {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-}
-@keyframes mp-thumb-in {
-  from {
-    opacity: 0;
-    transform: scale(0.98);
-  }
-}
-@keyframes mp-ring-once {
-  50% {
-    opacity: 1;
+    animation: ip-scale-in var(--motion-quick) var(--ease-out) both;
   }
 }
 

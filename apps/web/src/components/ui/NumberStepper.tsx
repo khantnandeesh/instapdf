@@ -117,7 +117,7 @@ export function NumberStepper({
           <PlusIcon size={18} />
         </button>
       </span>
-      <LazyFieldBubble id={errId} error={shown && !valid ? error : null} className="dock-side:absolute dock-side:top-full dock-side:left-0" />
+      <LazyFieldBubble id={errId} error={shown && !valid ? error : null} />
     </span>
   );
 }

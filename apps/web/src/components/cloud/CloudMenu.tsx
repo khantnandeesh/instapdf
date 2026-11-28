@@ -338,7 +338,7 @@ function renderEntries(entries: MenuEntry[], sheet: boolean, menuId: string, cho
         className={cx(
           "flex h-11 w-full items-center gap-2 rounded-[9px] px-3 text-start text-[15px] whitespace-nowrap outline-none [@media(pointer:fine)]:lg:h-10",
           sheet && "h-12 text-[16px]",
-          "transition-colors duration-(--dur-base) hover:bg-band hover:text-brand-strong focus:bg-band focus:text-brand-strong disabled:text-muted disabled:opacity-60",
+          "transition-colors duration-(--motion-quick) hover:bg-band hover:text-brand-strong focus:bg-band focus:text-brand-strong disabled:text-muted disabled:opacity-60",
         )}
         onClick={() => choose(entry)}
       >

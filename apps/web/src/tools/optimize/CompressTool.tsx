@@ -1,11 +1,9 @@
 "use client";
 import { useRemembered } from "@/components/page-select/hooks";
 import { MoreOptions } from "@/components/page-select/MoreOptions";
-import { Group } from "@/components/page-select/OptionGroup";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { ProcessFn } from "@/components/tool-flow/types";
 import { Select } from "@/components/ui/Select";
-import { Switch } from "@/components/ui/Switch";
 import { warmPlainImages } from "@/lib/pdf/pdfjs";
 import { warmWorker } from "@/lib/pdf/worker-client";
 import { flowTool } from "@/tools/registry";
@@ -22,7 +20,7 @@ const PPIS = ["72", "100", "150", "220", "300", "keep"] as const;
 type Ppi = (typeof PPIS)[number];
 type Remembered = { quality: Quality; ppi: Ppi; gray: boolean; fonts: boolean; media: boolean };
 /** 150 ppi stays sharp on a printed page and on a zoomed screen; slimmer fonts change nothing that shows, so they are on. */
-const defaults: Remembered = { quality: "regular", ppi: "150", gray: false, fonts: true, media: false };
+const defaults: Remembered = { quality: "regular", ppi: "150", gray: false, fonts: true, media: true };
 const QUALITY_KEYS = Object.keys(QUALITIES) as Quality[];
 const check = (s: Record<string, unknown>): Partial<Remembered> => ({
   ...(QUALITY_KEYS.includes(s.quality as Quality) ? { quality: s.quality as Quality } : {}),
@@ -65,21 +63,10 @@ export function CompressTool() {
         void import("@/lib/pdf/compress-run");
         warmPlainImages();
       }}
-      renderMore={(ctx) => <MoreOptions changed={Number(opts.ppi !== defaults.ppi) + Number(opts.gray) + Number(!opts.fonts) + Number(opts.media)} disabled={ctx.disabled} content={{ togglesTitle: c.extras, toggles: extras("more"), extra: ppi("more") }} />}
+      renderMore={(ctx) => <MoreOptions changed={Number(opts.ppi !== defaults.ppi) + Number(opts.gray) + Number(!opts.fonts) + Number(!opts.media)} disabled={ctx.disabled} content={{ togglesTitle: c.extras, toggles: extras("more"), extra: ppi("more") }} />}
       renderOptions={() => (
-        <div className="flex min-w-0 items-center gap-3 dock-side:flex-col dock-side:items-stretch dock-bar:flex-1">
-          <div className="ip-opt-bar min-w-0 dock-bar:flex-1">{quality("bar")}</div>
-          <div className="ip-opt-side">
-            <Group n={1} title={c.step}>
-              {quality("side")}
-              {ppi("side")}
-            </Group>
-            <Group n={2} title={c.extras}>
-              {extras("side").map(({ value, ...t }) => (
-                <Switch key={t.id} {...t} checked={value} spread />
-              ))}
-            </Group>
-          </div>
+        <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
+          <div className="min-w-0 dock-bar:flex-1">{quality("bar")}</div>
         </div>
       )}
     />

@@ -8,7 +8,8 @@
 .mp-viewer {
   overflow: hidden;
   background: transparent;
-  animation: ip-pv-in var(--motion-quick) var(--ease-out);
+  --motion-from-opacity: 0.4;
+  animation: ip-fade-in var(--motion-quick) var(--ease-out);
 }
 /* The scrim: dark enough that a white page reads, berry-warm like the rest. */
 .mp-viewer::backdrop {
@@ -77,12 +78,8 @@
   height: 100%;
 }
 .ip-pv__canvas--in {
-  animation: ip-pv-in var(--motion-micro) var(--ease-out);
-}
-@keyframes ip-pv-in {
-  from {
-    opacity: 0.4;
-  }
+  --motion-from-opacity: 0.4;
+  animation: ip-fade-in var(--motion-micro) var(--ease-out);
 }
 
 /* Phones: prev, counter and next in a bottom bar, in reach of the thumb. */

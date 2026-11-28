@@ -56,13 +56,8 @@
 /* Badges that appear (part disc, pick tick, solid trash): fade + scale 0.9 -> 1, 120ms (P1, P4). */
 @media (prefers-reduced-motion: no-preference) {
   .ip-badge-in {
-    animation: ip-badge-in var(--motion-micro) var(--ease-out) both;
-  }
-}
-@keyframes ip-badge-in {
-  from {
-    opacity: 0;
-    transform: scale(0.9);
+    --motion-from-scale: 0.9;
+    animation: ip-scale-in var(--motion-micro) var(--ease-out) both;
   }
 }
 
@@ -163,12 +158,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .ip-cut {
-    animation: ip-cut-in var(--dur-base) var(--ease-out) both;
-  }
-}
-@keyframes ip-cut-in {
-  from {
-    transform: scaleY(0);
+    animation: ip-grow-y var(--motion-quick) var(--ease-out) both;
   }
 }
 
@@ -262,14 +252,14 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .ip-flip {
-    transition: transform var(--dur-move) var(--ease-standard);
+    transition: transform var(--motion-base) var(--ease-move);
   }
 }
 
 /* Deskew: the page picture turned inside its frame (the frame clips it), as the result will be. */
 @media (prefers-reduced-motion: no-preference) {
   .ip-tilt {
-    transition: transform var(--dur-move) var(--ease-standard);
+    transition: transform var(--motion-base) var(--ease-move);
   }
 }
 
@@ -282,4 +272,23 @@
   outline-offset: -1.5px;
   box-shadow: 0 0 0 999px color-mix(in srgb, var(--ink-black) 34%, transparent);
   pointer-events: none;
+}
+
+/* Split in half: where a page will be cut, a dashed berry line across it (up and down, or side to side). */
+.ip-cut-line {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  border-top: 2px dashed var(--brand);
+  transform: translateY(-1px);
+  pointer-events: none;
+}
+.ip-cut-line[data-across] {
+  top: 0;
+  bottom: 0;
+  right: auto;
+  border-top: 0;
+  border-left: 2px dashed var(--brand);
+  transform: translateX(-1px);
 }

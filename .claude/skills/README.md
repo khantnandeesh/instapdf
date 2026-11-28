@@ -12,6 +12,12 @@ Our own docs always win over a skill. Where they disagree, follow `CLAUDE.md`, `
 | `seo` | site-analyst, frontend-engineer, parity-evaluator | Evidence-led technical SEO from Lighthouse SEO audits and Google Search guidance: crawl and index controls, canonical and hreflang consistency, rendered metadata, structured data eligibility, AI-crawler controls. It refuses to invent ranking weights. | [addyosmani/web-quality-skills](https://github.com/addyosmani/web-quality-skills/tree/afa8da9/skills/seo) @ `afa8da9` | MIT (`LICENSE`, from the repo root) |
 | `core-web-vitals` | frontend-engineer, code-reviewer, parity-evaluator | LCP, INP and CLS: measure field and lab data first, then fix the cause (references per metric). Backs our phone budgets (LCP ≤ 2.5 s, CLS ≤ 0.1). | same repo @ `afa8da9` | MIT (`LICENSE`, from the repo root) |
 | `performance` | frontend-engineer, parity-evaluator | Loading performance and the measurement workflow (`references/MEASUREMENT.md`, `RUM.md`) that `core-web-vitals` points to. | same repo @ `afa8da9` | MIT (`LICENSE`, from the repo root) |
+| `gsap-core` | frontend-engineer, code-reviewer (when `lib/motion` changes) | GreenSock's own guide to the core API: `fromTo`, transform aliases, `clearProps`, `overwrite`, `immediateRender` pitfalls, eases, `gsap.matchMedia()` for reduced motion. | [greensock/gsap-skills](https://github.com/greensock/gsap-skills/tree/aed9cfd/skills/gsap-core) @ `aed9cfd` | MIT (`LICENSE`, from the repo root) |
+| `gsap-timeline` | frontend-engineer | Timelines: the position parameter, labels, defaults, playback. For a motion that has steps (the result card, then its tick). | same repo @ `aed9cfd` | MIT (`LICENSE`, from the repo root) |
+| `gsap-performance` | frontend-engineer, code-reviewer | Transform and opacity only, `will-change` only on what moves, `quickTo` for values that change every frame, stagger instead of many tweens, clean up what you start. | same repo @ `aed9cfd` | MIT (`LICENSE`, from the repo root) |
+| `gsap-plugins` | frontend-engineer | Plugin registration and **Flip** (`getState` → change → `from`), which our list moves use. The other plugins it covers are not ours to use (override 9). | same repo @ `aed9cfd` | MIT (`LICENSE`, from the repo root) |
+| `gsap-react` | frontend-engineer, code-reviewer | Why GSAP in React needs a scope and a cleanup on unmount, and what goes wrong without them. We follow the reasoning, not the `@gsap/react` hook (override 9). | same repo @ `aed9cfd` | MIT (`LICENSE`, from the repo root) |
+| `gsap-utils` | frontend-engineer | `gsap.utils` helpers (`clamp`, `mapRange`, `snap`, `toArray`, `selector`). Part of core, so nothing extra to load. | same repo @ `aed9cfd` | MIT (`LICENSE`, from the repo root) |
 
 ## House overrides
 
@@ -25,6 +31,15 @@ These skills are general advice. On BerryPDF:
 6. **Not for us.** Server-side rules about Vercel hosting (fluid compute, `@vercel/analytics`) don't apply: we deploy to Cloud Run. "URL reflects state" applies to lists, filters and tabs, not to a file workspace (files never go in the URL).
 7. **Rich results.** Google no longer shows HowTo (since Sept 2023) or FAQ (since 7 May 2026) rich results, and the Rich Results Test dropped them. We keep HowTo and FAQPage markup that matches visible text (Google still reads it to understand the page), but we expect rich results only for BreadcrumbList and WebApplication, and we don't add markup for SERP effects that no longer exist. Never AggregateRating or Review without real on-page reviews.
 8. **Privacy and CSP.** No skill advice overrides rule 4 (nothing uploaded on browser tools) or the strict CSP.
+9. **GSAP** (the `gsap-*` skills). `docs/design/motion.md` is the spec and wins. Where the skills say otherwise:
+   - **One door.** Only `apps/web/src/lib/motion/engine.ts` imports `gsap`, and it is lazy-loaded; components call `lib/motion` with a preset name (`enter`, `exit`, `flip`, `swap`), never a duration or a GSAP option. The skills' examples call `gsap.to(".box", …)` from components; we don't (`motion-rules.test.ts` fails the build).
+   - **Core plus Flip only.** `gsap-plugins` says every plugin is free to use. We still add no plugin (ScrollTrigger, ScrollSmoother, SplitText, Draggable, CustomEase, DrawSVG, MorphSVG and the rest) without a design review, because each one costs first-load budget and most of them make the kind of motion we ban. `gsap-scrolltrigger` is left out on purpose: scroll-triggered reveals and parallax are banned (motion.md rule 5).
+   - **No `@gsap/react` and no `useGSAP`.** `gsap-react` says to prefer the hook. Our hooks in `lib/motion/react.ts` do the same job (layout effect, cleanup, nothing on the server) without a second package in a route's first load. Its rules on scoping, cleanup and never running GSAP during SSR still apply.
+   - **Reduced motion.** `engine.ts` has the single `gsap.matchMedia()`, and tweens are not created inside its context (a context lives as long as the page and would keep finished tweens alive). Under reduced motion every preset is a 120ms fade or instant (motion.md §3), not `duration: 0` per call.
+   - **Timing.** The skills' defaults (0.5s, `power1.out`, `back`, `elastic`, `bounce`) don't apply. Use the tokens: 120 / 200 / 320ms, a 400ms cap including stagger, `power3.out` in, `power2.in` out, `power2.inOut` for moves, and `back.out(1.4)` only on the two success ticks. No repeat, yoyo or loop outside the busy indicators.
+   - **Fades.** `gsap-core` prefers `autoAlpha`. We animate `opacity` and make a leaving element `inert` and `aria-hidden` at the start of its exit, so it is skipped by clicks, focus and screen readers while it fades; entering elements are clickable from frame 0. Every tween clears what it set (`clearProps`) and touches `transform` only when the preset moves.
+   - **No GSDevTools, markers or helpers in shipped code**, which the skills say too.
+   - **Licence.** `gsap-plugins` and its index say GSAP is free for commercial use. That doesn't lift the pre-premium gate in motion.md §2: before any paid tier, re-check the GSAP Standard License in writing or swap the engine.
 
 ## How to use them
 
@@ -54,3 +69,9 @@ SEO skills, by GitHub stars on 26 Nov 2026:
 - **seo-geo-claude-skills** (aaron-he-zhu, about 260 stars, Apache-2.0) and **seo-skills** (SE Ranking, about 220 stars, MIT): mostly content and keyword marketing, built around their own APIs and Google account scripts.
 - **seo-claude-code-skills** (ccforseo, 3 stars): no licence.
 - **web-quality-audit** and **accessibility** / **best-practices** (same repo as `seo`): the audit ships a shell script and overlaps `web-design-guidelines`; axe already covers accessibility.
+
+From [greensock/gsap-skills](https://github.com/greensock/gsap-skills) @ `aed9cfd` (28 Nov 2026; owner asked for it; MIT, Markdown only, no scripts or hooks). We took six of its eight skills (table above) and left out:
+
+- **gsap-scrolltrigger**: scroll-linked reveals, pinning and parallax are banned on BerryPDF (`docs/design/motion.md` rule 5), and ScrollTrigger is not in our engine. Having it loaded would invite exactly that motion.
+- **gsap-frameworks**: Vue, Nuxt and Svelte. We use React only, and it points to example projects we don't vendor.
+- The repo's `examples/`, `assets/`, `.cursor-plugin/` and `.github/` instructions are demos and other tools' copies of the same text.

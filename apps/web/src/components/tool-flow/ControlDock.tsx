@@ -19,11 +19,9 @@ const Popover = dynamic(() => import("../ui/Popover").then((m) => m.Popover), { 
  *   slot (status + primary, the pill, the error, Download) right-aligned in a box that never resizes.
  * - `layout="bar"` (below 1024px): today's strawberry-cream dock fixed to the bottom (F4/F5 P-3 rows).
  *   While fixed, its measured height goes to --ip-dock-actual so the pages and the footer stay clear.
- * - `layout="side"`: a settings tool's row (§4): the options live in the side panel, so the row holds
- *   only the slot.
  *
- * Options style themselves with the `dock-side:` / `dock-bar:` variants (globals.css): `dock-bar:` covers
- * both the row and the bar, so every compact form renders unchanged in both.
+ * Options style themselves with the `dock-bar:` variant (globals.css): it covers both the row and the bar,
+ * so every compact form renders unchanged in both.
  */
 export function ControlDock({
   label,
@@ -42,7 +40,7 @@ export function ControlDock({
   rowOptionsComplete,
 }: {
   label: string;
-  layout: "row" | "bar" | "side";
+  layout: "row" | "bar";
   optionsDisabled: boolean;
   options: ReactNode;
   /** What the action slot holds now (status + primary, the pill, the error or Download). */
@@ -72,7 +70,7 @@ export function ControlDock({
   const optionsButton = useRef<HTMLButtonElement>(null);
   const full = density === "full";
   const bar = layout === "bar";
-  const hasOptions = !bare && layout !== "side" && options != null && options !== false;
+  const hasOptions = !bare && options != null && options !== false;
   const inline = hasOptions && !full;
   const sheetMode = hasOptions && full;
   const noOptions = !inline && !sheetMode;
@@ -82,7 +80,7 @@ export function ControlDock({
   // placeholders, so Download takes the primary's exact box and nothing in the bar moves (CLS 0). Rows the
   // slot does not share (the inline options) go; the bar's height change is not a shift (tool-flow.css
   // .ip-dock-anchor).
-  const rawOptions = layout !== "side" && options != null && options !== false;
+  const rawOptions = options != null && options !== false;
   const rawMore = !!more || !!add;
   const ghost = bar && !!bare && (rawMore || (!!start && !(rawOptions && !full)));
   const ghostOnly = ghost && !rawMore; // the slot shares the row only from 390 px (below, it has its own row)

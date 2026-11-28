@@ -69,6 +69,11 @@ test.describe("indexable pages", () => {
 
       // The social image exists, is a PNG, and is served by us.
       expect(h.ogImage).toMatch(new RegExp(`^${SITE_ORIGIN.replace(/[.]/g, "\\.")}/`));
+      // A tool page shows its own card, not the site-wide one, to X/Twitter as well.
+      if (tools.some((t) => `/${t.slug}` === path)) {
+        expect(new URL(h.ogImage!).pathname).toBe(`${path}/opengraph-image`);
+        expect(new URL((await page.locator('meta[name="twitter:image"]').getAttribute("content"))!).pathname).toBe(`${path}/opengraph-image`);
+      }
       const img = await request.get(h.ogImage!.replace(SITE_ORIGIN, ""));
       expect(img.status()).toBe(200);
       expect(img.headers()["content-type"]).toBe("image/png");

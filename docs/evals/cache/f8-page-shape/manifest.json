@@ -1,0 +1,671 @@
+{
+ "feature": "f8-page-shape",
+ "captured": "2026-11-28T19:03:40Z/19:07:09Z/19:07:42Z",
+ "expires": "2026-12-28",
+ "raw_evidence": "/mnt/project-files/evals-cache/f8-page-shape/ (files/, ref/, out/, shots/, lh/, scripts/)",
+ "comparisons": "/mnt/project-files/comparisons/f8-page-shape/",
+ "candidate_version": "56b8d5251b389c4a4cdcad0efd5e7d114a91a544",
+ "reference_tasks_used": 3,
+ "reference_page_loads": 4,
+ "harness": "Playwright headless Chromium, 1280x632 and 390x664 (reference 390 captured by resizing the same session); Lighthouse 12.8.2 mobile x3 per page; axe-core injected; pikepdf + pypdfium2 for outputs",
+ "inputs": {
+  "blank.pdf": {
+   "bytes": 1308,
+   "sha256": "fb888c61bf04508ceafdcd805493afa7ac59e9d03c3b21aecde948003d57cd0d"
+  },
+  "broken.pdf": {
+   "bytes": 34,
+   "sha256": "7c417b3261bbfabf59ea488f5ff51c0f61e6c9f9902ba55838ef3da5704c7dad"
+  },
+  "locked.pdf": {
+   "bytes": 12761,
+   "sha256": "d6d368b98da36eea353dbdd8a4cbd2048ee3e762e6ec9ea73023899e2ddd4e6d"
+  },
+  "not-a-pdf.txt": {
+   "bytes": 22,
+   "sha256": "8898bf6e006d19149cf06a2983fe0538332879a4bf36d7e9a06bee3f80f90664"
+  },
+  "plain8.pdf": {
+   "bytes": 10821,
+   "sha256": "42bca20b0deea119fd79003c09c907a885be7eca914b597900cf9f2e1076ac80"
+  },
+  "shape.pdf": {
+   "bytes": 7654,
+   "sha256": "dc0d609de412bfcb8a11a6cc79046efe475ccdd292314460f075e4af5b532c78"
+  }
+ },
+ "reference": {
+  "crop": {
+   "time_utc": "2026-11-28T19:03:40.515Z",
+   "input": "shape.pdf",
+   "settings": "Automatic (same crop size across all pages), the preselected option",
+   "options_visible_after_file_ms": 458,
+   "click_to_result_ms": "not captured: task accepted at 779 ms, first status poll at 1514 ms; my probe did not look inside the result frame",
+   "output": {
+    "bytes": 7190,
+    "sha256": "b81696a681d6b473d472a94e5f07cd32a992163303766fb6ba5d3f105f6433ef"
+   },
+   "observations": "Three choices: Automatic, Automatic maximum crop, Preview pages & select. Output: one CropBox/TrimBox [59,70,743,782] on every page, the union of content over all pages regardless of page size, so it is wider than the A4 pages; turned page gets [-186.7,59,525.3,743], content flush against one edge. MediaBox untouched. Text, 12 links, 6 bookmarks kept. Syntax clean. Its guide text and form fields also list cropping pages separately and typed crop margins (not opened live)."
+  },
+  "resize": {
+   "time_utc": "2026-11-28T19:07:09.854Z",
+   "input": "shape.pdf",
+   "settings": "Change page size, Letter, all pages",
+   "options_visible_after_file_ms": 521,
+   "click_to_download_visible_ms": 1570,
+   "output": {
+    "bytes": 5245,
+    "sha256": "c74730942fe0ee6dbe3513fbfeb0d58e4cc3ddff8cc65158c84da60ba2274a24"
+   },
+   "observations": "Choices: Add margins and padding / Change page size. Paper list: Custom size, A1-A6, Letter, Legal, Ledger, Tabloid, Executive. Margin fields top/left/right/bottom with inch/cm (seen in the form, not opened). Page thumbnails with page selection and a size label per page (current and new). Output: content scaled and centred, landscape page kept landscape; on the turned page the content is off centre by 26 pt each way. Links moved with content, 6 bookmarks kept. Syntax clean."
+  },
+  "nup": {
+   "time_utc": "2026-11-28T19:07:42.401Z",
+   "input": "shape.pdf",
+   "settings": "4 per sheet, Horizontal, other defaults",
+   "options_visible_after_file_ms": 357,
+   "click_to_download_visible_ms": 1362,
+   "output": {
+    "bytes": 5599,
+    "sha256": "526bab4daf243f8bd5d5af773ff6b180f24e908ad184d39868f303d804c1f2c4"
+   },
+   "observations": "Style tiles 2-up, 4-up, 4-up vertical, 8-up, 8-up vertical. More options: pages per sheet 2/4/8/16/32, ordering Horizontal/Vertical, Preserve original page size, Right to left. Output: 2 sheets 1190.6x1683.8; cells sized by the first page, so the landscape page overflows the sheet and is cut, and the turned page overlaps its neighbour. Web links kept (some listed twice: 4 syntax warnings), in-file links kept but all point at sheet 1, bookmarks dropped."
+  },
+  "flip": {
+   "task": "none",
+   "page_load_utc": "2026-11-28T19:22:22Z (about)",
+   "observations": "Options after choosing the file (upload only, no task): Horizontally / Vertically, one choice for the whole file, no page thumbnails. Options visible 592 ms after choosing the file."
+  },
+  "limits_text_on_page": "Free service for documents up to 200 pages or 50 MB and 3 tasks per hour",
+  "network": "POST /api/files/upload-check, POST /api/files/upload on file choice; POST /api/tasks on run"
+ },
+ "candidate": {
+  "runs": {
+   "crop-area-1280": {
+    "fileToButtonMs": 1439,
+    "clickToDownloadMs": 548,
+    "fileToDownloadMs": 1987,
+    "outSize": 8412,
+    "non_get_requests": 0,
+    "sha256": "178be74c1a5103d619c5f2a1da6828299254b96bf17eba2563929a9ae7f7c846"
+   },
+   "crop-area-390": {
+    "fileToButtonMs": 1307,
+    "clickToDownloadMs": 512,
+    "fileToDownloadMs": 1819,
+    "outSize": 8506,
+    "non_get_requests": 0,
+    "sha256": "fac500bc08cc59ebe53ab19d80e2ac237b27b99599e52bd356395a8602260297"
+   },
+   "crop-asym-1280": {
+    "fileToButtonMs": 1138,
+    "clickToDownloadMs": 519,
+    "fileToDownloadMs": 1657,
+    "outSize": 8412,
+    "non_get_requests": 0,
+    "sha256": "178be74c1a5103d619c5f2a1da6828299254b96bf17eba2563929a9ae7f7c846"
+   },
+   "crop-blank-1280": {
+    "fileToButtonMs": null,
+    "clickToDownloadMs": null,
+    "fileToDownloadMs": null,
+    "outSize": null,
+    "non_get_requests": 0
+   },
+   "crop-def-1280-t1": {
+    "fileToButtonMs": 1339,
+    "clickToDownloadMs": 492,
+    "fileToDownloadMs": 1831,
+    "outSize": 8460,
+    "non_get_requests": 0,
+    "sha256": "42133014e1bd1f2eb3d8c1d968e677ace10b60e436b88e8bd63d826698c3c86b"
+   },
+   "crop-def-1280-t2": {
+    "fileToButtonMs": 1139,
+    "clickToDownloadMs": 824,
+    "fileToDownloadMs": 1963,
+    "outSize": 8460,
+    "non_get_requests": 0,
+    "sha256": "42133014e1bd1f2eb3d8c1d968e677ace10b60e436b88e8bd63d826698c3c86b"
+   },
+   "crop-def-1280-t3": {
+    "fileToButtonMs": 1337,
+    "clickToDownloadMs": 855,
+    "fileToDownloadMs": 2192,
+    "outSize": 8460,
+    "non_get_requests": 0,
+    "sha256": "42133014e1bd1f2eb3d8c1d968e677ace10b60e436b88e8bd63d826698c3c86b"
+   },
+   "crop-def-390-t1": {
+    "fileToButtonMs": 1211,
+    "clickToDownloadMs": 490,
+    "fileToDownloadMs": 1701,
+    "outSize": 8460,
+    "non_get_requests": 0,
+    "sha256": "42133014e1bd1f2eb3d8c1d968e677ace10b60e436b88e8bd63d826698c3c86b"
+   },
+   "crop-def-390-t2": {
+    "fileToButtonMs": 1168,
+    "clickToDownloadMs": 1079,
+    "fileToDownloadMs": 2247,
+    "outSize": 8460,
+    "non_get_requests": 0,
+    "sha256": "42133014e1bd1f2eb3d8c1d968e677ace10b60e436b88e8bd63d826698c3c86b"
+   },
+   "crop-def-390-t3": {
+    "fileToButtonMs": 1168,
+    "clickToDownloadMs": 932,
+    "fileToDownloadMs": 2100,
+    "outSize": 8460,
+    "non_get_requests": 0,
+    "sha256": "42133014e1bd1f2eb3d8c1d968e677ace10b60e436b88e8bd63d826698c3c86b"
+   },
+   "crop-each-1280": {
+    "fileToButtonMs": 1266,
+    "clickToDownloadMs": 470,
+    "fileToDownloadMs": 1736,
+    "outSize": 8494,
+    "non_get_requests": 0,
+    "sha256": "6aac39532eb304c4ac7389288c556d0bbd2b11497202d720ffbedaaebdf29e8b"
+   },
+   "crop-each-390": {
+    "fileToButtonMs": 1207,
+    "clickToDownloadMs": 484,
+    "fileToDownloadMs": 1691,
+    "outSize": 8494,
+    "non_get_requests": 0,
+    "sha256": "6aac39532eb304c4ac7389288c556d0bbd2b11497202d720ffbedaaebdf29e8b"
+   },
+   "crop-fit-1280": {
+    "fileToButtonMs": 1289,
+    "clickToDownloadMs": 512,
+    "fileToDownloadMs": 1801,
+    "outSize": 8506,
+    "non_get_requests": 0,
+    "sha256": "fac500bc08cc59ebe53ab19d80e2ac237b27b99599e52bd356395a8602260297"
+   },
+   "err-crop-broken-390": {
+    "fileToButtonMs": null,
+    "clickToDownloadMs": null,
+    "fileToDownloadMs": null,
+    "outSize": null,
+    "non_get_requests": 0
+   },
+   "err-crop-broken": {
+    "fileToButtonMs": null,
+    "clickToDownloadMs": null,
+    "fileToDownloadMs": null,
+    "outSize": null,
+    "non_get_requests": 0
+   },
+   "err-crop-locked-390": {
+    "fileToButtonMs": null,
+    "clickToDownloadMs": null,
+    "fileToDownloadMs": null,
+    "outSize": null,
+    "non_get_requests": 0
+   },
+   "err-crop-locked": {
+    "fileToButtonMs": null,
+    "clickToDownloadMs": null,
+    "fileToDownloadMs": null,
+    "outSize": null,
+    "non_get_requests": 0
+   },
+   "err-crop-not-a-pdf": {
+    "fileToButtonMs": null,
+    "clickToDownloadMs": null,
+    "fileToDownloadMs": null,
+    "outSize": null,
+    "non_get_requests": 0
+   },
+   "err-nup-locked": {
+    "fileToButtonMs": null,
+    "clickToDownloadMs": null,
+    "fileToDownloadMs": null,
+    "outSize": null,
+    "non_get_requests": 0
+   },
+   "flip-lr-1280-t1": {
+    "fileToButtonMs": 1102,
+    "clickToDownloadMs": 497,
+    "fileToDownloadMs": 1599,
+    "outSize": 9633,
+    "non_get_requests": 0,
+    "sha256": "7312d0266e49619dd3fdb63df3cc49493e1524d947bff983ffae24e8b0d13829"
+   },
+   "flip-lr-1280-t2": {
+    "fileToButtonMs": 1075,
+    "clickToDownloadMs": 1064,
+    "fileToDownloadMs": 2139,
+    "outSize": 9633,
+    "non_get_requests": 0,
+    "sha256": "7312d0266e49619dd3fdb63df3cc49493e1524d947bff983ffae24e8b0d13829"
+   },
+   "flip-lr-1280-t3": {
+    "fileToButtonMs": 1023,
+    "clickToDownloadMs": 1063,
+    "fileToDownloadMs": 2086,
+    "outSize": 9633,
+    "non_get_requests": 0,
+    "sha256": "7312d0266e49619dd3fdb63df3cc49493e1524d947bff983ffae24e8b0d13829"
+   },
+   "flip-lr-390-t1": {
+    "fileToButtonMs": 1039,
+    "clickToDownloadMs": 554,
+    "fileToDownloadMs": 1593,
+    "outSize": 9633,
+    "non_get_requests": 0,
+    "sha256": "7312d0266e49619dd3fdb63df3cc49493e1524d947bff983ffae24e8b0d13829"
+   },
+   "flip-lr-390-t2": {
+    "fileToButtonMs": 1073,
+    "clickToDownloadMs": 941,
+    "fileToDownloadMs": 2014,
+    "outSize": 9633,
+    "non_get_requests": 0,
+    "sha256": "7312d0266e49619dd3fdb63df3cc49493e1524d947bff983ffae24e8b0d13829"
+   },
+   "flip-lr-390-t3": {
+    "fileToButtonMs": 944,
+    "clickToDownloadMs": 1146,
+    "fileToDownloadMs": 2090,
+    "outSize": 9633,
+    "non_get_requests": 0,
+    "sha256": "7312d0266e49619dd3fdb63df3cc49493e1524d947bff983ffae24e8b0d13829"
+   },
+   "flip-pick-1280": {
+    "fileToButtonMs": 1088,
+    "clickToDownloadMs": 455,
+    "fileToDownloadMs": 1543,
+    "outSize": 8494,
+    "non_get_requests": 0,
+    "sha256": "9f21a1273f55b0034926ed9d044a20ede28bba6a9e9e066d2fdba0b145b1eec9"
+   },
+   "flip-pick-390": {
+    "fileToButtonMs": 1015,
+    "clickToDownloadMs": 515,
+    "fileToDownloadMs": 1530,
+    "outSize": 8197,
+    "non_get_requests": 0,
+    "sha256": "dd205e6205d43b25ffa83110b850c3cb41bdc92724738d79de338f62afb61ec8"
+   },
+   "flip-tb-1280": {
+    "fileToButtonMs": 1175,
+    "clickToDownloadMs": 460,
+    "fileToDownloadMs": 1635,
+    "outSize": 9632,
+    "non_get_requests": 0,
+    "sha256": "e48b74a9b9fd87e3312d32b7eba048b38c5e6433f132d12666318e8ff2621c94"
+   },
+   "nup-16-1280": {
+    "fileToButtonMs": 999,
+    "clickToDownloadMs": 659,
+    "fileToDownloadMs": 1658,
+    "outSize": 11445,
+    "non_get_requests": 0,
+    "sha256": "38af914a5eb229fc45287b7ef93813226cd64314bdeff3b2bcef4966fb08baf5"
+   },
+   "nup-2-1280": {
+    "fileToButtonMs": 1055,
+    "clickToDownloadMs": 663,
+    "fileToDownloadMs": 1718,
+    "outSize": 9303,
+    "non_get_requests": 0,
+    "sha256": "3a1171380c4dbc7bcb6280caffc7ddff8c8cc9eff582f288525c0794338bc36e"
+   },
+   "nup-4-1280-t1": {
+    "fileToButtonMs": 1035,
+    "clickToDownloadMs": 480,
+    "fileToDownloadMs": 1515,
+    "outSize": 8997,
+    "non_get_requests": 0,
+    "sha256": "b695c6e267390ce84a4913fc694ea2163d18e1d47d7925c8975970a59d2f95a5"
+   },
+   "nup-4-1280-t2": {
+    "fileToButtonMs": 1054,
+    "clickToDownloadMs": 607,
+    "fileToDownloadMs": 1661,
+    "outSize": 8997,
+    "non_get_requests": 0,
+    "sha256": "9f58449b5b1d7c10bd9ece9c9d86cde730312488663be25e07207a57be0e0a20"
+   },
+   "nup-4-1280-t3": {
+    "fileToButtonMs": 1136,
+    "clickToDownloadMs": 660,
+    "fileToDownloadMs": 1796,
+    "outSize": 8997,
+    "non_get_requests": 0,
+    "sha256": "dc5bd953569f71443f661b7d9b491fb24d347217ff66aa70332300af99df5adc"
+   },
+   "nup-4-390-t1": {
+    "fileToButtonMs": 1112,
+    "clickToDownloadMs": 519,
+    "fileToDownloadMs": 1631,
+    "outSize": 8997,
+    "non_get_requests": 0,
+    "sha256": "be000cedaea469838b0d0a40d625b4923879e200e5bbf11e01c3d4bae61e898e"
+   },
+   "nup-4-390-t2": {
+    "fileToButtonMs": 972,
+    "clickToDownloadMs": 638,
+    "fileToDownloadMs": 1610,
+    "outSize": 8998,
+    "non_get_requests": 0,
+    "sha256": "3fbf61b4e4ddb359e93a32b4e93dbfa2ac7d28ad55156697d635ae6ad575f38b"
+   },
+   "nup-4-390-t3": {
+    "fileToButtonMs": 1031,
+    "clickToDownloadMs": 784,
+    "fileToDownloadMs": 1815,
+    "outSize": 8998,
+    "non_get_requests": 0,
+    "sha256": "7864e272ba18a0d60ec3ae9b6b3b8fc8f2d9332582164ea5f67269a63de0f001"
+   },
+   "nup-4down-1280": {
+    "fileToButtonMs": 1126,
+    "clickToDownloadMs": 637,
+    "fileToDownloadMs": 1763,
+    "outSize": 11712,
+    "non_get_requests": 0,
+    "sha256": "d122049ef0b546f28e00e788daf784b8da436cd0e372a2e47e3b8dfc2b9e01bf"
+   },
+   "nup-4keep-1280": {
+    "fileToButtonMs": 1046,
+    "clickToDownloadMs": 606,
+    "fileToDownloadMs": 1652,
+    "outSize": 9003,
+    "non_get_requests": 0,
+    "sha256": "24f14107f338c6dabccf5e394b31326c8eedd714e8ec7ac5217040ff4ec44931"
+   },
+   "nup-4plain-1280": {
+    "fileToButtonMs": 1142,
+    "clickToDownloadMs": 533,
+    "fileToDownloadMs": 1675,
+    "outSize": 11715,
+    "non_get_requests": 0,
+    "sha256": "a21c8e76d018fe9df063caa1cec34d67ff69cfc98ca75769c072ddbcf43ee8a7"
+   },
+   "nup-4rtl-1280": {
+    "fileToButtonMs": 1025,
+    "clickToDownloadMs": 522,
+    "fileToDownloadMs": 1547,
+    "outSize": 11725,
+    "non_get_requests": 0,
+    "sha256": "3a0e6ecc42b7d13ee30e7dd3090210b1b7018de080d027f31e63b920d662fad3"
+   },
+   "nup-4rtl-390": {
+    "fileToButtonMs": 1035,
+    "clickToDownloadMs": 516,
+    "fileToDownloadMs": 1551,
+    "outSize": 11727,
+    "non_get_requests": 0,
+    "sha256": "36bfeb45e2f773af66d6692ca4617a33e36f257a346a80ec6409b2b00149cb2b"
+   },
+   "nup-8-1280": {
+    "fileToButtonMs": 1092,
+    "clickToDownloadMs": 651,
+    "fileToDownloadMs": 1743,
+    "outSize": 11427,
+    "non_get_requests": 0,
+    "sha256": "4fc66fdaf13a7b9a78e4556ed61836dcb0f6afda8855baf7c278ba7b54082777"
+   },
+   "resize-a3-1280": {
+    "fileToButtonMs": 1128,
+    "clickToDownloadMs": 635,
+    "fileToDownloadMs": 1763,
+    "outSize": 10379,
+    "non_get_requests": 0,
+    "sha256": "69415f8e71be130d09d681295f9badf61f8c6b2b0a89ebe61b267e110be50717"
+   },
+   "resize-bad-1280": {
+    "fileToButtonMs": 1047,
+    "clickToDownloadMs": null,
+    "fileToDownloadMs": null,
+    "outSize": null,
+    "non_get_requests": 0
+   },
+   "resize-def-1280": {
+    "fileToButtonMs": 1169,
+    "clickToDownloadMs": 618,
+    "fileToDownloadMs": 1787,
+    "outSize": 10309,
+    "non_get_requests": 0,
+    "sha256": "a414cb070a75cfbf6028d7487aec437febeed4fe5cac97f3255523ece7257868"
+   },
+   "resize-empty-1280": {
+    "fileToButtonMs": 1088,
+    "clickToDownloadMs": null,
+    "fileToDownloadMs": null,
+    "outSize": null,
+    "non_get_requests": 0
+   },
+   "resize-in-1280": {
+    "fileToButtonMs": 1229,
+    "clickToDownloadMs": 497,
+    "fileToDownloadMs": 1726,
+    "outSize": 7944,
+    "non_get_requests": 0,
+    "sha256": "6fdb2b62d3b3112b551b1bac678a83580ef276981cd0d790a75e552c802f8dbd"
+   },
+   "resize-letter-1280-t1": {
+    "fileToButtonMs": 1042,
+    "clickToDownloadMs": 501,
+    "fileToDownloadMs": 1543,
+    "outSize": 10172,
+    "non_get_requests": 0,
+    "sha256": "9816685d151afa5b03e560c7ddaed171837a4fc1472dd11e704fa9437fee98e5"
+   },
+   "resize-letter-1280-t2": {
+    "fileToButtonMs": 1064,
+    "clickToDownloadMs": 794,
+    "fileToDownloadMs": 1858,
+    "outSize": 10172,
+    "non_get_requests": 0,
+    "sha256": "9816685d151afa5b03e560c7ddaed171837a4fc1472dd11e704fa9437fee98e5"
+   },
+   "resize-letter-1280-t3": {
+    "fileToButtonMs": 1167,
+    "clickToDownloadMs": 683,
+    "fileToDownloadMs": 1850,
+    "outSize": 10172,
+    "non_get_requests": 0,
+    "sha256": "9816685d151afa5b03e560c7ddaed171837a4fc1472dd11e704fa9437fee98e5"
+   },
+   "resize-letter-390-t1": {
+    "fileToButtonMs": 1024,
+    "clickToDownloadMs": 514,
+    "fileToDownloadMs": 1538,
+    "outSize": 10172,
+    "non_get_requests": 0,
+    "sha256": "9816685d151afa5b03e560c7ddaed171837a4fc1472dd11e704fa9437fee98e5"
+   },
+   "resize-letter-390-t2": {
+    "fileToButtonMs": 1078,
+    "clickToDownloadMs": 711,
+    "fileToDownloadMs": 1789,
+    "outSize": 10172,
+    "non_get_requests": 0,
+    "sha256": "9816685d151afa5b03e560c7ddaed171837a4fc1472dd11e704fa9437fee98e5"
+   },
+   "resize-letter-390-t3": {
+    "fileToButtonMs": 1095,
+    "clickToDownloadMs": 753,
+    "fileToDownloadMs": 1848,
+    "outSize": 10172,
+    "non_get_requests": 0,
+    "sha256": "9816685d151afa5b03e560c7ddaed171837a4fc1472dd11e704fa9437fee98e5"
+   },
+   "resize-m10-1280": {
+    "fileToButtonMs": 990,
+    "clickToDownloadMs": 585,
+    "fileToDownloadMs": 1575,
+    "outSize": 8540,
+    "non_get_requests": 0,
+    "sha256": "7b2606a79375a8947bd2bbdda01ad568d056348c25e7ad105b8948d66152c327"
+   },
+   "resize-pick-1280": {
+    "fileToButtonMs": 1007,
+    "clickToDownloadMs": 507,
+    "fileToDownloadMs": 1514,
+    "outSize": 8725,
+    "non_get_requests": 0,
+    "sha256": "b0337485d656f1c9f9f7cee3b4aa06474502f64fc69bfd34023e8e18f91d0f87"
+   },
+   "resize-sides-1280": {
+    "fileToButtonMs": 1034,
+    "clickToDownloadMs": 488,
+    "fileToDownloadMs": 1522,
+    "outSize": 8552,
+    "non_get_requests": 0,
+    "sha256": "c71b0b36c883409aa4010b40bc730eb8b8653c7b83e045c5c40f07d9e0bf749c"
+   },
+   "resize-sides-390": {
+    "fileToButtonMs": 991,
+    "clickToDownloadMs": 522,
+    "fileToDownloadMs": 1513,
+    "outSize": 8552,
+    "non_get_requests": 0,
+    "sha256": "c71b0b36c883409aa4010b40bc730eb8b8653c7b83e045c5c40f07d9e0bf749c"
+   }
+  },
+  "medians": {
+   "crop-def-1280": {
+    "file_to_download_ms": [
+     1831,
+     1963,
+     2192
+    ],
+    "median": 1963,
+    "click_to_download_ms": [
+     492,
+     824,
+     855
+    ],
+    "median_click": 824
+   },
+   "crop-def-390": {
+    "file_to_download_ms": [
+     1701,
+     2247,
+     2100
+    ],
+    "median": 2100,
+    "click_to_download_ms": [
+     490,
+     1079,
+     932
+    ],
+    "median_click": 932
+   },
+   "resize-letter-1280": {
+    "file_to_download_ms": [
+     1543,
+     1858,
+     1850
+    ],
+    "median": 1850,
+    "click_to_download_ms": [
+     501,
+     794,
+     683
+    ],
+    "median_click": 683
+   },
+   "resize-letter-390": {
+    "file_to_download_ms": [
+     1538,
+     1789,
+     1848
+    ],
+    "median": 1789,
+    "click_to_download_ms": [
+     514,
+     711,
+     753
+    ],
+    "median_click": 711
+   },
+   "flip-lr-1280": {
+    "file_to_download_ms": [
+     1599,
+     2139,
+     2086
+    ],
+    "median": 2086,
+    "click_to_download_ms": [
+     497,
+     1064,
+     1063
+    ],
+    "median_click": 1063
+   },
+   "flip-lr-390": {
+    "file_to_download_ms": [
+     1593,
+     2014,
+     2090
+    ],
+    "median": 2014,
+    "click_to_download_ms": [
+     554,
+     941,
+     1146
+    ],
+    "median_click": 941
+   },
+   "nup-4-1280": {
+    "file_to_download_ms": [
+     1515,
+     1661,
+     1796
+    ],
+    "median": 1661,
+    "click_to_download_ms": [
+     480,
+     607,
+     660
+    ],
+    "median_click": 607
+   },
+   "nup-4-390": {
+    "file_to_download_ms": [
+     1631,
+     1610,
+     1815
+    ],
+    "median": 1631,
+    "click_to_download_ms": [
+     519,
+     638,
+     784
+    ],
+    "median_click": 638
+   }
+  },
+  "lighthouse_performance": {
+   "crop-pdf": [
+    98,
+    100,
+    100
+   ],
+   "resize-pdf": [
+    100,
+    99,
+    96
+   ],
+   "flip-pdf": [
+    99,
+    98,
+    98
+   ],
+   "n-up-pdf": [
+    99,
+    100,
+    99
+   ]
+  },
+  "axe_violations": 0, "axe_states": 30,
+  "observations": "See docs/evals/f8-page-shape.md. Same bytes on every run and both widths for crop, resize and flip; N-up bytes differ per run (it writes a new CreationDate/ModDate and sets Producer/Creator to the library name)."
+ }
+}

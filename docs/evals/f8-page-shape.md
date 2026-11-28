@@ -1,0 +1,147 @@
+# Key checks: F8 Crop, Resize, Flip, N-up
+
+**Verdict: FAIL.** Flip passes. Crop, Resize and N-up each lose one check, the same one: (1) options. The reference offers free options we do not have (Crop: a different box per page by hand and typed crop margins; Resize: a typed custom size and five more paper sizes; N-up: 32 per sheet). The spec lists all three under "Not yet" and no owner waiver is on record. Everything else is won or tied, and our output is better than the reference's on a file with mixed and turned pages in all three tools it was compared on. Speed is a tie on a small file, not a win.
+
+| Tool | Verdict | Checks | Lost |
+|---|---|---|---|
+| Crop | **FAIL** | 4 win, 3 tie, 1 lose | 1 options (G-1) |
+| Resize | **FAIL** | 5 win, 2 tie, 1 lose | 1 options (G-2) |
+| Flip | **PASS** | 4 win, 3 tie, 1 not compared (output: no reference task) | none |
+| N-up | **FAIL** | 4 win, 3 tie, 1 lose | 1 options (G-3) |
+
+- Run: 2026-11-28, 19:02–19:35 UTC, by parity-evaluator. Lean key checks (workflow step 5), not an every-AC run.
+- Candidate: staging https://web-staging-qzq5fa2g7q-uc.a.run.app (`/crop-pdf`, `/resize-pdf`, `/flip-pdf`, `/n-up-pdf`). `/api/health` reported `56b8d5251b389c4a4cdcad0efd5e7d114a91a544` at the start and at the end.
+- Reference: https://www.sejda.com/crop-pdf, /resize-pdf, /n-up-pdf, /flip-pdf. **3 tasks used, at 19:03:40, 19:07:09 and 19:07:42 UTC** (one each for Crop, Resize, N-up; none for Flip), all inside the booked 19:02–19:55 window. 4 page loads, one per tool (the Flip load at about 19:22:22 chose the file to read the options and started no task). Only made-up files were sent.
+- Independent: I read the spec, `workflow.md`, `mission.md`, the four discovery pages (URLs and the reference's own guide text) and the F6 eval for format. No source code.
+- Harness: Playwright (headless Chromium), 1280×632 and 390×664; first-screen fit also at 1366×657, 1536×730 and 1920×969; Lighthouse 12.8.2 (mobile, 3 runs per page); axe-core injected. Outputs checked with pikepdf (boxes, links, bookmarks, metadata, syntax check) and pypdfium2 (text, and a render of every page to find where the content sits).
+- Evidence (not in git): `/mnt/project-files/evals-cache/f8-page-shape/` (`files/`, `ref/`, `out/`, `shots/`, `lh/`, `scripts/`). Side by side, reference left: `/mnt/project-files/comparisons/f8-page-shape/`. Notes and hashes: `docs/evals/cache/f8-page-shape/manifest.json`.
+
+## Test files (all made up)
+
+| File | Size | What it is |
+|---|---|---|
+| `shape.pdf` | 7,654 B | 6 pages: A4 upright ×3 (content in different places), one A4 page turned 90° (`/Rotate 90`), one A4 landscape, one Letter. Each page has a frame, a red square at the content's top left and a green one at its bottom right, 7 lines of text, a web link, an in-file link and a bookmark |
+| `plain8.pdf` | 10,821 B | 8 identical A4 pages, numbered, for N-up order |
+| `blank.pdf` | 1,308 B | One empty page: nothing to trim |
+| `locked.pdf` | 12,761 B | `plain8.pdf` with an open password |
+| `broken.pdf`, `not-a-pdf.txt` | 34 B, 22 B | A damaged file and a wrong-type file |
+
+## Pass bar
+
+| Gate | Bar | Result | OK |
+|---|---|---|---|
+| Key checks | none lost | Crop, Resize, N-up: **1 lose each (options)**. Flip: none | **no** |
+| Real use on staging | works end to end | 57 runs, 4 tools, both widths, every option, picked pages, 5 error files | yes |
+| Lighthouse performance, mobile | ≥ 90 | Crop 98 / 100 / 100, Resize 100 / 99 / 96, Flip 99 / 98 / 98, N-up 99 / 100 / 99 | yes |
+| axe critical | none | 0 violations of any level in 30 states | yes |
+
+## Reference tasks
+
+| # | Time (UTC) | Tool, settings | File chosen → options shown | Click → Download shown | Outcome |
+|---|---|---|---|---|---|
+| 1 | 19:03:40 | Crop, "Automatic" (same crop size across all pages; the preselected choice) | 0.46 s | **not captured** (task accepted at 0.78 s, first status poll at 1.51 s; my probe did not look inside the result frame) | 7,190 B, 6 pages. One crop box `[59 70 743 782]` on every page |
+| 2 | 19:07:09 | Resize, Change page size → Letter, all pages | 0.52 s | 1.57 s | 5,245 B, 6 pages, all Letter; the landscape page stays landscape |
+| 3 | 19:07:42 | N-up, 4 per sheet, Horizontal, other defaults | 0.36 s | 1.36 s | 5,599 B, 2 sheets of 1190.6 × 1683.8 pt |
+
+All three used `shape.pdf`. Each file choice sent `POST /api/files/upload-check` and `POST /api/files/upload`; each run sent `POST /api/tasks`.
+
+## Key checks: Crop
+
+| # | Check | Reference | BerryPDF | Result | Captures |
+|---|---|---|---|---|---|
+| 1 | Options | Automatic (one size for all pages); Automatic maximum (each page as tight as possible); Preview pages & select. Its guide and form fields also list **cropping pages separately** and **typed crop margins** (`marginTop…`, `areaWidth`, `areaHeight`, `unit`). I did not open the preview mode live | Trim margins with Same crop on every page (on) or each page on its own; Choose area: one box for every page, moved by mouse or keyboard, Fit to content, result size in mm. The tiles show what stays before the run. **No box per page by hand, no typed values** | **lose** (G-1) | `02-crop-loaded-1280`, `11-crop-area-dialog-ours-1280` |
+| 2 | Output | One box for all six pages, the union of every page's content whatever the page size: it is wider than the A4 pages (743 > 595 pt), so upright pages keep a 30–90 pt band on the right. On the turned page the content ends up flush against the right edge with 60 pt spare on the left. Text, 12 links, 6 bookmarks kept; syntax clean | One box per page size: the three A4 upright pages 486 × 732 pt, the turned and the landscape page both 687 × 518, Letter 500 × 689. All content inside with 8–55 pt around it; the turned page is balanced. Each page on its own: 7–15 pt around the content on every page. Text identical, 12 links, 6 bookmarks, metadata kept; syntax clean. An off-centre box lands on the reader's side of the turned page (AC-1021) | win | `10-crop-output-auto` |
+| 3 | Speed | Options 0.46 s after the file; run time not captured | File chosen → button usable 1.14–1.49 s. File chosen → Download, median of 3: **1.96 s** at 1280 (1.83, 1.96, 2.19), 2.10 s at 390 | tie (G-7) | |
+| 4 | Steps | Choose file, Continue, Download: 3 | Choose file, Crop PDF, Download: 3 | tie | |
+| 5 | Privacy | Uploads the file, then posts a task | 0 non-GET requests. CSP `connect-src 'self'`. "Done on this device. Never uploaded." | win | `ref/crop-pdf-netlog-*.json` |
+| 6 | Limits and errors | Its page states 200 pages or 50 MB and 3 tasks an hour. Error states not run | 20 files, 100 MB each. Empty page: "No white margins to trim", button waits. `.txt`: named and skipped. Damaged file: named, with a Repair PDF link. Locked file: password prompt, Skip this file | win | `shots/crop-blank-1280-blank`, `shots/err-crop-*` |
+| 7 | Phone, 390 | No sideways scroll. Continue is at y=1020, below the 664 fold | No sideways scroll in any state. Crop PDF and Download on a bottom bar (y=602–650). The area dialog and More options fit the screen | win | `02-crop-loaded-390`, `03-crop-result-390` |
+| 8 | Lighthouse / axe | not run | Performance 98 / 100 / 100, accessibility 100, best practices 100. axe: 0 violations in 10 states | pass (tie) | `lh/crop-pdf-*.json` |
+
+## Key checks: Resize
+
+| # | Check | Reference | BerryPDF | Result | Captures |
+|---|---|---|---|---|---|
+| 1 | Options | Add margins (four sides, inch / cm) or Change page size: **Custom size (typed width and height), A1, A2**, A3, A4, A5, **A6**, Letter, Legal, **Ledger**, Tabloid, **Executive**. Click pages to change only those. **Each page is labelled with its size now and after** | Page size: A3, A4, A5, Letter, Legal, Tabloid. Margins: one value or each side, mm / in. Click pages to change only those. No custom size, 6 papers against 11, no size shown on the pages | **lose** (G-2) | `02-resize-loaded-1280`, `02-resize-loaded-390` |
+| 2 | Output, Letter | Scaled to fit and centred on five pages. **On the turned page the content is 26 pt off centre both ways** (left gap 138 pt, right 67). Links moved with the content, 6 bookmarks; syntax clean | The same five pages match the reference to the point. **The turned page is centred** (112 / 93 pt). Links moved with the content, 6 bookmarks, metadata kept; syntax clean. Margins 10 mm, per-side, inches, A3, A5 on two picked pages and the default A4 all measure right; sides are the reader's on the turned page | win | `10-resize-output-letter` |
+| 3 | Speed | Options 0.52 s after the file; click → Download 1.57 s: about 2.1 s | File chosen → Download, median of 3: **1.85 s** at 1280 (1.54, 1.86, 1.85), 1.79 s at 390 | tie (G-7) | |
+| 4 | Steps | Choose file, Change page size, pick a size, Resize PDF, Download: 5 | Choose file, pick a size, Resize, Download: 4 | win | |
+| 5 | Privacy | Uploads the file, then posts a task | 0 non-GET requests | win | `ref/resize-pdf-netlog-*.json` |
+| 6 | Limits and errors | As Crop. Not run | A margin that is empty or negative: "Enter a margin", button waits. File errors as Crop | win | `shots/resize-bad-1280-bad` |
+| 7 | Phone, 390 | No sideways scroll with a file loaded; Resize PDF at y=604 | No sideways scroll; options and Resize on the bottom bar; the per-side sheet fits | tie | `02-resize-loaded-390` |
+| 8 | Lighthouse / axe | not run | Performance 100 / 99 / 96, accessibility 100, best practices 100. axe: 0 violations in 6 states | pass (tie) | `lh/resize-pdf-*.json` |
+
+## Key checks: Flip
+
+No reference task was booked for Flip; its options come from one page load with the file chosen.
+
+| # | Check | Reference | BerryPDF | Result | Captures |
+|---|---|---|---|---|---|
+| 1 | Options | Horizontally / Vertically, one choice for the whole file, no page view | Left to right / Top to bottom; the pages on screen show the mirror at once; click pages to flip only those | win | `02-flip-loaded-1280` |
+| 2 | Output | not run | Every marker lands at its mirror position on all six pages, both directions; on the turned page the direction is the reader's. Links move with the content. Two picked pages: the other four unchanged. Text still text (311 characters a page), 6 bookmarks, metadata kept; syntax clean. Same bytes in all 6 runs | not compared; correct on our side | `shots/flip-pick-1280-pick` |
+| 3 | Speed | Options 0.59 s after the file; run not timed | File chosen → Download, median of 3: 2.09 s at 1280 (1.60, 2.14, 2.09), 2.01 s at 390 | tie (not measured on the reference) | |
+| 4 | Steps | Choose file, Flip PDF, Download: 3 | Choose file, Flip, Download: 3 | tie | |
+| 5 | Privacy | Uploads the file on choosing it | 0 non-GET requests | win | `ref/flip-pdf-netlog-load.json` |
+| 6 | Limits and errors | As Crop. Not run | No limits hit; file errors as Crop | win | |
+| 7 | Phone, 390 | No sideways scroll; Flip PDF at y=402 | No sideways scroll; direction and Flip on the bottom bar; pages can be picked by touch | win | `02-flip-loaded-390` |
+| 8 | Lighthouse / axe | not run | Performance 99 / 98 / 98, accessibility 100, best practices 100. axe: 0 violations in 6 states | pass (tie) | `lh/flip-pdf-*.json` |
+
+## Key checks: N-up
+
+| # | Check | Reference | BerryPDF | Result | Captures |
+|---|---|---|---|---|---|
+| 1 | Options | Style tiles (2-up, 4-up, 8-up, each also vertical). Pages per sheet 2 / 4 / 8 / 16 / **32**. Horizontal / Vertical order. Preserve original page size. Right to left | Pages per sheet 2 / 4 / 8 / 16. Keep the paper size. Fill down, then across. Start from the right. The status shows pages and sheets. No 32 | **lose** (G-3), by one value | `02-nup-loaded-1280` |
+| 2 | Output, 4 per sheet | 2 sheets, 1190.6 × 1683.8 pt. Cells take the first page's size and pages are not fitted: **the landscape page runs off the sheet and is cut, and the turned page overlaps it**. Web links kept, some listed twice (4 syntax warnings); in-file links kept but all point at sheet 1; bookmarks dropped | 2 sheets of the same size. **Every page is fitted inside its cell**, the turned page placed as the reader saw it. Web links kept and moved with their page; in-file links and bookmarks dropped (the FAQ says so). Text still text. Syntax clean. 2, 8 and 16 per sheet, Keep the paper size, Fill down and Start from the right all place pages in the right order | win | `10-nup-output-4up` |
+| 3 | Speed | Options 0.36 s after the file; click → Download 1.36 s: about 1.7 s | File chosen → Download, median of 3: **1.66 s** at 1280 (1.52, 1.66, 1.80), 1.63 s at 390 | tie (G-7) | |
+| 4 | Steps | Choose file, 4-up tile, N-up PDF, Download: 4 | Choose file, 4, Arrange pages, Download: 4 | tie | |
+| 5 | Privacy | Uploads the file, then posts a task | 0 non-GET requests | win | `ref/n-up-pdf-netlog-*.json` |
+| 6 | Limits and errors | As Crop. Not run | Locked file: password prompt. Others as Crop | win | `shots/err-nup-locked-err` |
+| 7 | Phone, 390 | No sideways scroll. With More options open N-up PDF is at y=978, below the fold | No sideways scroll; choices and Arrange pages on the bottom bar; the More options sheet fits | win | `02-nup-loaded-390` |
+| 8 | Lighthouse / axe | not run | Performance 99 / 100 / 99, accessibility 100, best practices 100. axe: 0 violations in 8 states | pass (tie) | `lh/n-up-pdf-*.json` |
+
+## Real use on staging
+
+57 runs, `shape.pdf` unless noted. No page error, no console error and no non-GET request in any run.
+
+| Tool | Settings | Width | Out | Notes |
+|---|---|---|---|---|
+| Crop | default | 1280, 390 | 8,460 B | Same bytes in all 6 runs |
+| Crop | Same crop off | 1280, 390 | 8,494 B | Each page trimmed on its own; same bytes at both widths |
+| Crop | Choose area, box as offered | 1280 | 8,412 B | 10% in from every side, scaled to each page size |
+| Crop | Choose area, Fit to content | 1280, 390 | 8,506 B | Box is page 1's content; cuts into pages 2 and 5 (G-9) |
+| Crop | Choose area, box moved left and narrowed by keyboard | 1280 | 8,286 B | Reader's left 65% kept on every page, the turned one included |
+| Crop | `blank.pdf` | 1280 | none | "No white margins to trim", button waits |
+| Resize | Letter | 1280, 390 | 10,172 B | Same bytes in all 6 runs |
+| Resize | A4 (default), A3 | 1280 | 10,309 / 10,379 B | Letter page scaled and centred |
+| Resize | Margins 10 mm; 1 in; top 20 and left 5 with the rest 10 | 1280, 390 | 8,540 / 7,944 / 8,552 B | Page grows by exactly the typed amounts; content keeps its size |
+| Resize | A5 on pages 2 and 3 | 1280 | 8,725 B | Only those two changed; the turned one reads as landscape A5 |
+| Flip | Left to right; Top to bottom | 1280, 390 | 9,633 / 9,632 B | |
+| Flip | Pages 1 and 3; page 2 top to bottom | 1280, 390 | 8,494 / 8,197 B | Others untouched |
+| N-up | 4 | 1280, 390 | 8,997 B | Bytes differ run to run (G-6) |
+| N-up | 2; 4 with Keep the paper size | 1280 | 9,303 / 9,003 B | 3 sheets; 2 A4 sheets |
+| N-up | `plain8.pdf`: 4, 4 down, 4 from the right, 8, 16 | 1280, 390 | 11.4–11.7 kB | Order right in each; 8 and 16 give one sheet |
+| any | `not-a-pdf.txt`, `broken.pdf`, `locked.pdf` | 1280, 390 | none | Named and skipped; named with Repair PDF; password prompt |
+
+First-screen fit, all four tools at 1366×657, 1280×632, 1536×730, 1920×969 and 390×664: the main button is in view on load, with a file in, after scrolling 900 px and on the result. The pages area gets 89–97% of the width and 66–78% of the height on desktop, 84% of the height at 390. No sideways scroll anywhere.
+
+## Lighthouse, axe, SEO
+
+- Lighthouse mobile, 3 runs a page: performance 96–100 (LCP 1.4–2.2 s, TBT 60–210 ms, CLS 0, FCP 1.3–1.4 s). Accessibility 100 and best practices 100 on all 12 runs.
+- axe: 0 violations on landing, loaded, More options, the area dialog and result, at 1280 and 390, on all four tools (30 states).
+- Lab values only; no field data exists yet.
+- SEO: Lighthouse SEO 66 from one failed audit, `is-crawlable`: staging sends `x-robots-tag: noindex, nofollow` and `robots.txt` disallows all, which is right for staging. Each page has a unique title, a description, one h1, a canonical to `https://www.berrypdf.com/<slug>`, `index, follow`, JSON-LD (WebApplication, BreadcrumbList, HowTo, FAQPage), 5–6 FAQ answers, and is in the sitemap. The guide starts at y=692, below the first screen. Two findings: G-4 and G-5. Re-check on the public URL.
+
+## Gaps
+
+- **G-1 (Crop, check 1, blocks).** The reference lets a user set a different crop box on different pages by hand, and type exact crop margins; both free. We offer one hand-drawn box for all pages and no typed values. A file whose pages need different crops, where auto trim cannot find them (scans, pages with marks in the margin), can be done there and not here. Add a per-page box in the area dialog (it already steps through pages) and number fields for the box, or get a written owner waiver. Basis: the reference's own guide ("Crop PDF pages separately", "Specify precise crop margins in inches") and its form fields; I did not open that mode live.
+- **G-2 (Resize, check 1, blocks).** The reference has a typed custom size and A1, A2, A6, Ledger and Executive; we have six papers and no custom size. It also labels every page with its size now and after. Add custom width and height (mm / in), the missing papers, and the size under each tile; or get a waiver.
+- **G-3 (N-up, check 1, blocks, the smallest of the three).** The reference offers 32 per sheet; we stop at 16. Add 32, or get a waiver.
+- **G-4 (Resize, SEO, wording).** The meta description says "Resize PDF pages to A4, Letter **or any size**". That is not true today. Fixing G-2 makes it true; otherwise change the line.
+- **G-5 (all four, SEO).** `og:image` on each tool page is the site-wide `https://www.berrypdf.com/opengraph-image` with the alt "BerryPDF: free, private PDF tools". A per-tool image exists and answers 200 at `/<slug>/opengraph-image` but the page does not point to it.
+- **G-6 (N-up, output).** N-up writes a new CreationDate and ModDate and sets Producer and Creator to `pdf-lib (https://github.com/Hopding/pdf-lib)`. The other three tools and the reference keep the file's creation date and creator. Keep them, and the output will also be the same bytes on every run.
+- **G-7 (all four, speed, does not block).** On an 8 kB file we are not faster than the reference: 1.6–2.1 s from file to Download against about 1.7–2.1 s. The button takes 1.0–1.5 s to become usable after the file is chosen (the reference shows its options in 0.36–0.59 s), and a click made the moment it is usable takes 0.6–1.1 s against 0.5 s after a pause. Find what the first second is spent on. Large files were not timed on either side.
+- **G-8 (Crop, Resize, Flip, output size, minor).** Outputs are larger than the input and than the reference's: Resize 10,172 B against 5,245 B from a 7,654 B file; Crop 8,460 against 7,190; Flip 9,633. Resize leaves some streams unpacked. Small here; worth checking on a long text file.
+- **G-9 (Crop, behaviour).** Fit to content fits the page on show, and the box then applies to every page: fitted on page 1 it cut the top of page 2 and the frame of page 5. The tiles do show it. When one box is used for all pages, fit to the content of all of them, or say which pages lose content.
+- **G-10 (Crop, spec wording).** AC-1024 says Same crop gives every page of a file one size. On a file with mixed page sizes we give one size per page size (three here). That is the sensible result and the reference also ends up with three; the spec should say so.
+- **G-11 (Crop, wording, minor).** With trim marks on show the tile's label still reads "Page 1 of 6, no change". "Enter a margin" for a negative margin could say that a margin cannot be negative.
+- **G-12 (coverage).** Not compared on the reference: Flip output, Crop's run time, its preview crop mode, its other Crop and N-up settings, margins in Resize, and any error or limit state (limits are from its own page text). Same-size files were not sent to the reference, so the output wins rest on the mixed file. At 390 the reference's Resize and N-up landings reported a 600 px wide page straight after I narrowed the window; I did not count it, as it may come from the resize.

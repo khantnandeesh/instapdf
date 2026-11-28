@@ -1,18 +1,19 @@
 "use client";
 import "./layout.css";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { swap } from "@/lib/motion/flow";
 import { formatBytes } from "@/lib/pdf/naming";
 import { entryBlob, mimeOfName, storedZipEntries, type ZipEntrySlice } from "@/lib/pdf/zip-entries";
-import { openPdf } from "@/lib/pdf/pdfjs";
-import { renderPage } from "@/lib/pdf/thumbnails";
 import type { FlowTool } from "@/tools/registry";
 import { Button, buttonClasses } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { IconButton } from "../ui/IconButton";
-import { CheckIcon, DownloadIcon, DownloadSimpleIcon, FilesIcon, ShareIcon, ShieldIcon } from "../ui/icons";
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, DownloadIcon, DownloadSimpleIcon, EnlargeIcon, FilesIcon, ShareIcon, ShieldIcon } from "../ui/icons";
+import { Dialog } from "../ui/Dialog";
+import { FileViewer, viewKind, type ViewFile } from "../result-viewer/FileViewer";
 import { LinkButton } from "../ui/LinkButton";
 import { Notice } from "../ui/Notice";
+import { RowButton } from "../ui/RowButton";
 import { copy } from "./copy";
 import { slotCopy } from "./slot-copy";
 import { PrivacyNote } from "./notes";
@@ -150,9 +151,12 @@ export function ResultCard({
   onBack,
   announce,
   cloudLine,
+  wide,
   ref,
 }: {
   output: ToolOutput;
+  /** From 1024 px the preview scrolls inside the stage; below, it shows the start and opens full screen. */
+  wide?: boolean;
   tool: FlowTool;
   continueTargets: FlowTool[];
   onContinue: (target: FlowTool) => void;
@@ -187,6 +191,28 @@ export function ResultCard({
       setCanShare(false);
     }
   }, [file]);
+  // The file the preview shows: the result, or the entry of its ZIP picked in the list (stored entries: a slice, no copy).
+  const [slices, setSlices] = useState<ZipEntrySlice[] | null>(null);
+  const [pick, setPick] = useState(0);
+  const entryCount = output.entries?.length ?? 0;
+  useEffect(() => {
+    let alive = true;
+    setPick(0);
+    setSlices(null);
+    if (!isZip) return;
+    storedZipEntries(output.blob).then(
+      (s) => alive && setSlices(s && s.length === entryCount ? s : null),
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, [output.blob, isZip, entryCount]);
+  const view = useMemo<ViewFile | null>(() => {
+    if (!isZip) return { blob: output.blob, name: output.name, type: output.type };
+    const e = slices?.[pick];
+    return e ? { blob: entryBlob(output.blob, e, mimeOfName(e.name)), name: e.name, type: mimeOfName(e.name) } : null;
+  }, [output, isZip, slices, pick]);
   const pageCount = output.pageCount ?? output.entries?.reduce((s, e) => s + e.pageCount, 0) ?? 0;
   // "5 pages, 21 KB." A ZIP says how many files it holds (spec F4/F5 UI P-3 "Result").
   // An output that is not PDF pages names its own unit ("3 images", "1,204 words").
@@ -197,7 +223,7 @@ export function ResultCard({
 
   return (
     <section ref={ref} aria-labelledby={titleId} className="ip-result" data-testid="result">
-      <ResultPreview output={output} />
+      <ResultPreview output={output} view={view} wide={!!wide} pick={pick} count={isZip ? entryCount : 0} onPick={slices ? setPick : undefined} />
       <div className="ip-result__info">
         <h2 id={titleId} className="flex items-center gap-3 font-display text-[22px] leading-[1.2] font-semibold text-ink-black">
           <span className="mp-tick-in grid size-10 shrink-0 place-items-center rounded-full bg-[var(--mp-alert-ok-bg)] text-leaf">
@@ -214,7 +240,7 @@ export function ResultCard({
             {summary}
           </p>
         </div>
-        {isZip && output.entries && <EntryList output={output} entries={output.entries} announce={announce} />}
+        {isZip && output.entries && <EntryList output={output} entries={output.entries} slices={slices} pick={pick} onPick={setPick} announce={announce} />}
         {output.copyText !== undefined && <CopyText text={output.copyText} announce={announce} />}
         {canShare && (
           <Button
@@ -288,49 +314,42 @@ const ROWS_PHONE = 3;
  * which grows the list in place. Each row downloads its own file, sliced from the ZIP (stored entries,
  * nothing is copied), so a phone gets one part in one tap without unzipping.
  */
-function EntryList({ output, entries, announce }: { output: ToolOutput; entries: { name: string; pageCount: number; detail?: string }[]; announce: (message: string) => void }) {
-  const [all, setAll] = useState(false);
-  const [slices, setSlices] = useState<ZipEntrySlice[] | null>(null);
+function EntryList({ output, entries, slices, pick, onPick, announce }: { output: ToolOutput; entries: { name: string; pageCount: number; detail?: string }[]; slices: ZipEntrySlice[] | null; pick: number; onPick: (index: number) => void; announce: (message: string) => void }) {
+  const [more, setMore] = useState(false);
+  // The file on show is always in the list: stepping past the first rows opens the rest.
+  const all = more || pick >= ROWS_PHONE;
+  const setAll = setMore;
   const list = useRef<HTMLUListElement>(null);
-  // "Show all" removes itself: focus goes to the first row it revealed (its download button), not to body.
+  // "Show all" removes itself: focus goes to the first row it revealed, not to body.
   const revealAt = useRef(-1);
   useEffect(() => {
     const at = revealAt.current;
-    if (!all || at < 0) return;
+    if (!more || at < 0) return;
     revealAt.current = -1;
     const row = list.current?.children[at] as HTMLElement | undefined;
-    const target = row?.querySelector<HTMLElement>("[data-testid=entry-download]") ?? row;
+    const target = row?.querySelector<HTMLElement>("button") ?? row;
     if (target === row) row?.setAttribute("tabindex", "-1");
     target?.focus();
-  }, [all]);
-  useEffect(() => {
-    let alive = true;
-    storedZipEntries(output.blob).then(
-      (s) => alive && setSlices(s && s.length === entries.length ? s : null),
-      () => alive && setSlices(null),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [output.blob, entries.length]);
+  }, [more]);
   const shown = all ? entries : entries.slice(0, ROWS);
-  const more = all ? 0 : entries.length - ROWS;
+  const rest = all ? 0 : entries.length - ROWS;
   return (
-    <div className="rounded-[14px] border-[1.5px] border-sand bg-surface px-3 py-1" data-testid="result-well">
+    <div className="rounded-[14px] border-[1.5px] border-sand bg-surface p-1" data-testid="result-well">
       <ul ref={list} className="flex flex-col" data-testid="result-entries">
         {shown.map((e, i) => (
-          <li key={i} className={cx("flex h-11 items-center gap-2 text-sm", !all && i >= ROWS_PHONE && "max-sm:hidden")}>
-            <span className="min-w-0 flex-1">
+          <li key={i} className={cx("ip-entry", !all && i >= ROWS_PHONE && "max-sm:hidden")} data-current={slices && i === pick ? "" : undefined}>
+            {/* The row shows its file in the preview; the arrow beside it downloads that one file. */}
+            <RowButton className="ip-entry__pick" current={!!slices && i === pick} disabled={!slices} onClick={() => onPick(i)} data-testid="entry-pick">
               <span className="block truncate text-ink" title={e.name}>
                 {e.name}
               </span>
               <span className="block text-help text-muted tabular-nums">{e.detail ?? copy.pages(e.pageCount)}</span>
-            </span>
+            </RowButton>
             {slices && <EntryDownload name={e.name} blob={() => entryBlob(output.blob, slices[i], mimeOfName(e.name))} announce={announce} />}
           </li>
         ))}
       </ul>
-      {(more > 0 || (!all && entries.length > ROWS_PHONE)) && (
+      {(rest > 0 || (!all && entries.length > ROWS_PHONE)) && (
         <LinkButton
           onClick={() => {
             // The first row not shown yet: the 4th row on phones (it is rendered but hidden), else the 5th.
@@ -339,7 +358,7 @@ function EntryList({ output, entries, announce }: { output: ToolOutput; entries:
             revealAt.current = hidden >= 0 ? hidden : rows.length;
             setAll(true);
           }}
-          className={cx("text-[15px]", more <= 0 && "sm:hidden")}
+          className={cx("text-[15px]", rest <= 0 && "sm:hidden")}
         >
           {copy.showAll(entries.length)}
         </LinkButton>
@@ -416,84 +435,56 @@ function CopyText({ text, announce }: { text: string; announce: (message: string
   );
 }
 
-/** A blob: URL for the result's preview picture, revoked when the result goes. */
-function usePreviewUrl(blob: Blob | undefined): string | null {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!blob) return setUrl(null);
-    const u = URL.createObjectURL(blob);
-    setUrl(u);
-    return () => URL.revokeObjectURL(u);
-  }, [blob]);
-  return url;
-}
-
 /**
- * The output's first page, big (F25 §7): fitted whole into the preview box (no crop), drawn at the device
- * pixel ratio with a hairline edge. A ZIP shows its first part's first page and a quiet "1 / n files".
+ * The preview (F25 §7, owner 28 Nov 2026): the shared viewer on the file picked in the list. From 1024 px
+ * it scrolls through the file inside the stage; below, it shows the start, and a tap opens it full screen.
+ * A ZIP steps through its files here too ("1 / 3 files").
  */
-function ResultPreview({ output }: { output: ToolOutput }) {
-  const host = useRef<HTMLSpanElement>(null);
-  const isZip = output.type === "application/zip";
-  const count = isZip ? (output.entries?.length ?? 0) : 0;
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    let destroy: (() => void) | undefined;
-    // An image or text result brings its own preview: nothing to open as a PDF.
-    if (output.preview || output.previewText !== undefined) return;
-    (async () => {
-      let blob: Blob = output.blob;
-      if (isZip) {
-        const slices = await storedZipEntries(output.blob);
-        const first = slices?.[0];
-        if (!first) throw new Error("no entry");
-        blob = entryBlob(output.blob, first);
-      }
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      const r = await openPdf(bytes);
-      if (!r.ok) throw new Error("unreadable");
-      if (!alive) {
-        void r.pdf.task.destroy(); // unmounted while opening: nothing will clean up later
-        return;
-      }
-      destroy = () => void r.pdf.task.destroy();
-      const box = host.current;
-      // The longest side the box can hold; CSS fits the canvas into the box at the page's aspect.
-      const size = Math.min(1600, Math.max(240, box?.clientWidth ?? 0, box?.clientHeight ?? 0));
-      const canvas = await renderPage(r.pdf.doc, 0, size);
-      if (!alive) return;
-      canvas.className = "ip-fade-in shadow-paper outline outline-1 outline-sand";
-      canvas.setAttribute("role", "img");
-      canvas.setAttribute("aria-label", isZip ? "Preview of page 1 of the first file" : "Preview of page 1 of the result");
-      canvas.dataset.testid = "result-preview";
-      host.current?.replaceChildren(canvas);
-    })().catch(() => alive && setFailed(true));
-    return () => {
-      alive = false;
-      destroy?.();
-    };
-  }, [output, isZip]);
-  const picture = usePreviewUrl(output.preview);
-  return (
-    <div className="ip-result__preview" data-testid="result-preview-box">
-      {output.previewText !== undefined ? (
-        <pre className="ip-result__text ip-fade-in shadow-paper outline outline-1 outline-sand" aria-label="Start of the text" data-testid="result-preview">
-          {output.previewText}
-        </pre>
-      ) : output.preview ? (
-        // eslint-disable-next-line @next/next/no-img-element -- a blob: URL of the result, drawn as is
-        picture && <img src={picture} alt={isZip ? "Preview of the first image" : "Preview of the image"} className="ip-fade-in shadow-paper outline outline-1 outline-sand" data-testid="result-preview" />
-      ) : failed ? (
-        <FilesIcon size={64} className="text-brand-strong" />
-      ) : (
-        <span ref={host} className="ip-result__host" />
-      )}
-      {isZip && count > 1 && (
-        <span className="ip-result__counter" data-testid="result-counter">
-          {slotCopy.partsCounter(count)}
+function ResultPreview({ output, view, wide, pick, count, onPick }: { output: ToolOutput; view: ViewFile | null; wide: boolean; pick: number; count: number; onPick?: (index: number) => void }) {
+  const [full, setFull] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const files =
+    count > 1 ? (
+      <span className="ip-viewer__group">
+        {onPick && <IconButton size="sm" label={previewCopy.previous} icon={<ChevronLeftIcon size={16} />} disabled={pick <= 0} onClick={() => onPick(pick - 1)} />}
+        <span className="ip-viewer__num" data-testid="result-counter">
+          {slotCopy.partsCounter(count, pick + 1)}
         </span>
+        {onPick && <IconButton size="sm" label={previewCopy.next} icon={<ChevronRightIcon size={16} />} disabled={pick >= count - 1} onClick={() => onPick(pick + 1)} />}
+      </span>
+    ) : undefined;
+  // The tool's own picture or text of its first file stands in where the file cannot be drawn (a TIFF).
+  const viewer = (mode: "scroll" | "fit", controls?: ReactNode) =>
+    view ? <FileViewer key={pick} file={view} mode={mode} poster={pick === 0 ? output.preview : undefined} fallbackText={pick === 0 ? output.previewText : undefined} controls={controls} /> : <FileViewer file={{ blob: output.blob, name: output.name, type: "" }} mode="fit" poster={output.preview} fallbackText={output.previewText} controls={controls} />;
+  const canOpen = !!view && viewKind(view.type) !== "other";
+  return (
+    <div
+      className="ip-result__preview"
+      data-testid="result-preview-box"
+      // Below 1024 px a tap on the page opens it full screen (the corner button does the same for keys).
+      onClick={(e) => !wide && canOpen && (e.target as HTMLElement).closest("[data-testid=result-preview]") && setFull(true)}
+    >
+      {viewer(wide ? "scroll" : "fit", files)}
+      {canOpen && <IconButton ref={opener} variant="raised" className="absolute top-3 right-3 z-[1]" label={previewCopy.open} icon={<EnlargeIcon size={18} />} onClick={() => setFull(true)} data-testid="preview-open" />}
+      {canOpen && (
+        <Dialog open={full} variant="fullscreen" className="ip-result__full" title={previewCopy.title(view.name)} onClose={() => setFull(false)} returnFocusRef={opener}>
+          <div className="ip-result__fullbody" data-testid="preview-full">
+            <div className="ip-result__fullbar">
+              <span className="min-w-0 flex-1 truncate font-display text-[17px] font-semibold text-ink-black">{view.name}</span>
+              <IconButton variant="raised" label={previewCopy.close} icon={<CloseIcon size={18} />} onClick={() => setFull(false)} />
+            </div>
+            <div className="min-h-0 flex-1">{full && viewer("scroll", files)}</div>
+          </div>
+        </Dialog>
       )}
     </div>
   );
 }
+
+const previewCopy = {
+  open: "Open the preview full screen",
+  close: "Close the preview",
+  previous: "Previous file",
+  next: "Next file",
+  title: (name: string) => `Preview of ${name}`,
+};

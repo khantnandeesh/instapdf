@@ -1,0 +1,127 @@
+/*
+ * The shared file viewer of the result screen (FileViewer.tsx): a PDF's pages one under the other, a text
+ * sheet or a picture, with one floating bar (file switcher, zoom, page). No inline styles but the pages'
+ * measured sizes, set through the CSSOM.
+ */
+@layer components {
+  .ip-viewer {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+  }
+  .ip-viewer--fit {
+    align-items: center;
+    justify-content: center;
+  }
+  /* The one scroller of the viewer: down only, never sideways (a page is never wider than the box). */
+  .ip-viewer__scroll {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+    padding: 12px;
+    /* ip-scroll: pages (the result's preview; FileViewer.tsx marks the element) */
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    border-radius: 12px;
+  }
+  .ip-viewer__scroll:focus-visible {
+    outline-offset: -3px;
+  }
+  .ip-viewer__still {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 12px;
+  }
+  .ip-viewer__page {
+    flex: none;
+    overflow: hidden;
+    border-radius: var(--ip-page-radius);
+    background: var(--ip-paper);
+  }
+  .ip-viewer__page > canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .ip-viewer--fit > img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+  }
+  /* A text file: a sheet of paper. Still, it is cut at the box; scrolling, it runs on. */
+  .ip-viewer__text {
+    flex: none;
+    width: min(100%, 720px);
+    margin: 0;
+    padding: 24px 28px;
+    border-radius: var(--ip-page-radius);
+    background: var(--ip-paper);
+    color: var(--ink);
+    font: 14px/1.6 var(--font-ui);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+  .ip-viewer__text[data-cut] {
+    width: min(100%, 420px);
+    height: 100%;
+    padding: 20px 24px;
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 1.55;
+    mask-image: linear-gradient(#000 calc(100% - 56px), transparent);
+  }
+  .ip-viewer__more {
+    color: var(--muted);
+  }
+  /* One quiet pill on the preview's bottom edge: files, zoom, page. */
+  .ip-viewer__bar {
+    position: absolute;
+    left: 50%;
+    bottom: 12px;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: calc(100% - 24px);
+    height: 40px;
+    padding: 0 8px;
+    transform: translateX(-50%);
+    border-radius: 99px;
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 20px;
+    white-space: nowrap;
+  }
+  .ip-viewer__group {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .ip-viewer__group + .ip-viewer__num,
+  .ip-viewer__group + .ip-viewer__group {
+    border-inline-start: 1px solid var(--sand);
+    padding-inline-start: 10px;
+  }
+  .ip-viewer__num {
+    min-width: 3.5ch;
+    padding-inline: 4px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+}

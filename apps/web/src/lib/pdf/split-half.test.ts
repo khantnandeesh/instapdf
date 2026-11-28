@@ -128,3 +128,46 @@ describe("splitHalfPdf", () => {
   });
 });
 
+describe("cut line and pages left whole (F7 AC-951, AC-952)", () => {
+  const box = { x: 0, y: 0, width: 200, height: 100 };
+  it("the cut is where the reader sees it, for every rotation", () => {
+    expect(halfBoxes(box, 0, "sideBySide", 0.4)).toEqual([{ x: 0, y: 0, width: 80, height: 100 }, { x: 80, y: 0, width: 120, height: 100 }]);
+    // Turned half round, the reader's left is the page's right: the first part is still two fifths.
+    expect(halfBoxes(box, 180, "sideBySide", 0.4)).toEqual([{ x: 120, y: 0, width: 80, height: 100 }, { x: 0, y: 0, width: 120, height: 100 }]);
+    // Top / bottom: the top part is a quarter of the height.
+    expect(halfBoxes(box, 0, "topBottom", 0.25)).toEqual([{ x: 0, y: 75, width: 200, height: 25 }, { x: 0, y: 0, width: 200, height: 75 }]);
+    // The middle is what it always was.
+    expect(halfBoxes(box, 0, "sideBySide", 0.5)).toEqual(halfBoxes(box, 0, "sideBySide"));
+  });
+  it("the pages that are not spreads are the odd ones: tall among wide, or wide among tall for a top / bottom cut", async () => {
+    const { oddPages, cutAt } = await import("./split-half-options");
+    const tall = { width: 100, height: 200 };
+    const wide = { width: 200, height: 100 };
+    expect(oddPages([tall, wide, wide, wide])).toEqual([0]);
+    // Two spreads in an upright report: the spreads are cut, the report pages stay.
+    expect(oddPages([tall, tall, wide])).toEqual([0, 1]);
+    expect(oddPages([tall, tall, wide], "sideBySide")).toEqual([0, 1]);
+    expect(oddPages([tall, tall, wide], "topBottom")).toEqual([2]);
+    // No spread of that shape: every page is cut the way the direction says.
+    expect(oddPages([tall, tall])).toEqual([]);
+    expect(oddPages([wide, wide], "topBottom")).toEqual([]);
+    expect(oddPages([wide, wide])).toEqual([]);
+    expect(oddPages([])).toEqual([]);
+    expect([cutAt(0.1), cutAt(0.95), cutAt(Number.NaN), cutAt("x"), cutAt(0.4)]).toEqual([0.2, 0.8, 0.5, 0.5, 0.4]);
+  });
+  it("with no page picked the cover stays whole and the spreads are cut where the line is; picked pages are always cut", async () => {
+    const { PDFDocument } = await import("@cantoo/pdf-lib");
+    const doc = await PDFDocument.create();
+    doc.addPage([100, 200]);
+    doc.addPage([200, 100]);
+    doc.addPage([200, 100]);
+    const bytes = await doc.save();
+    const widths = async (b: Uint8Array) => (await PDFDocument.load(b)).getPages().map((p) => Math.round(p.getCropBox().width));
+    const auto = await splitHalfPdf({ bytes, cut: [0, 1, 2], all: true, options: { ...HALF_DEFAULTS, at: 0.4 } });
+    expect(await widths(auto.bytes)).toEqual([100, 80, 120, 80, 120]);
+    const picked = await splitHalfPdf({ bytes, cut: [0, 1, 2], options: HALF_DEFAULTS });
+    expect(picked.pageCount).toBe(6);
+    const off = await splitHalfPdf({ bytes, cut: [0, 1, 2], all: true, options: { ...HALF_DEFAULTS, wholeOdd: false } });
+    expect(off.pageCount).toBe(6);
+  });
+});

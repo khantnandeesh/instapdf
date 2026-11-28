@@ -14,7 +14,7 @@
 import { gsap } from "gsap";
 import { Flip } from "gsap/Flip";
 import type { Preset } from "./presets";
-import { CAP, DIST, DUR, EASE, STAGGER } from "./tokens";
+import { CAP, DELAY, DIST, DUR, EASE, STAGGER } from "./tokens";
 
 gsap.registerPlugin(Flip);
 
@@ -96,7 +96,7 @@ const INSTANT_WHEN_REDUCED = new Set<Preset>(["card", "list", "reorder", "filter
 const FROM: Record<Preset, Vars & { duration: number }> = {
   menu: { opacity: 0, scale: 0.96, y: -DIST.nudge, duration: DUR.quick },
   panel: { opacity: 0, y: -DIST.rise, duration: DUR.quick },
-  popover: { opacity: 0, scale: 0.96, y: DIST.nudge, duration: 0.14 },
+  popover: { opacity: 0, scale: 0.96, y: DIST.nudge, duration: DUR.micro },
   dialog: { opacity: 0, scale: 0.98, y: DIST.rise, duration: DUR.base },
   sheet: { opacity: 0, y: DIST.sheet, duration: DUR.base },
   overlay: { opacity: 0, duration: DUR.quick },
@@ -115,9 +115,9 @@ const FROM: Record<Preset, Vars & { duration: number }> = {
 const TO: Record<Preset, Vars & { duration: number }> = {
   menu: { opacity: 0, duration: DUR.micro },
   panel: { opacity: 0, y: -DIST.nudge, duration: DUR.micro },
-  popover: { opacity: 0, duration: 0.1 },
+  popover: { opacity: 0, duration: DUR.micro },
   dialog: { opacity: 0, scale: 0.98, duration: DUR.quick },
-  sheet: { opacity: 0, y: 24, duration: DUR.quick },
+  sheet: { opacity: 0, y: DIST.sheet * 0.75, duration: DUR.quick },
   overlay: { opacity: 0, duration: DUR.micro },
   toast: { opacity: 0, y: -DIST.nudge, duration: DUR.micro },
   card: { opacity: 0, scale: 0.96, duration: DUR.micro },
@@ -137,6 +137,18 @@ function pick(table: typeof FROM, p: Preset): (Vars & { duration: number }) | nu
   if (!reduced) return table[p];
   return INSTANT_WHEN_REDUCED.has(p) ? null : { opacity: 0, duration: DUR.micro };
 }
+
+/**
+ * The end state of an entrance: back to identity on what the preset moves, and nothing else. An
+ * opacity-only preset then writes no inline transform, which would make a containing block for fixed
+ * descendants mid-tween (GSAP writes translate3d(0,0,0) for a scale or y it is told to tween, even 1 → 1).
+ */
+const identity = (start: Vars): Vars => ({
+  opacity: 1,
+  ...("x" in start && { x: 0 }),
+  ...("y" in start && { y: 0 }),
+  ...("scale" in start && { scale: 1 }),
+});
 
 /** Hands an element mid CSS keyframe over to GSAP at its current look, so an exit starts from where it is. */
 function takeOver(el: HTMLElement) {
@@ -159,15 +171,10 @@ export function enter(el: HTMLElement | HTMLElement[], p: Preset): void {
   sync();
   track(
     gsap.fromTo(els, start, {
-      // Back to identity on what the preset moves, and nothing else: an opacity-only preset writes no
-      // inline transform (which would make a containing block for fixed descendants mid-tween).
-      opacity: 1,
-      ...("x" in start && { x: 0 }),
-      ...("y" in start && { y: 0 }),
-      ...("scale" in start && { scale: 1 }),
+      ...identity(start),
       duration,
       ease: ease(p),
-      delay: p === "tick" ? 0.08 : 0,
+      delay: p === "tick" ? DELAY.tick : 0,
       stagger: (i) => Math.min(i, inView.length - 1) * each,
       overwrite: "auto",
       clearProps: "transform,opacity",
@@ -250,7 +257,7 @@ export function swap(outEl: HTMLElement, inEl: HTMLElement, p: Preset): void {
   const { duration, ...start } = from;
   sync();
   track(gsap.fromTo(outEl, { opacity: 1 }, { opacity: 0, duration: DUR.micro, ease: EASE.in.gsap, overwrite: "auto", clearProps: "opacity" }));
-  track(gsap.fromTo(inEl, start, { opacity: 1, scale: 1, y: 0, duration, ease: ease(p), overwrite: "auto", clearProps: "transform,opacity" }));
+  track(gsap.fromTo(inEl, start, { ...identity(start), duration, ease: ease(p), overwrite: "auto", clearProps: "transform,opacity" }));
 }
 
 export function kill(el: HTMLElement): void {

@@ -219,9 +219,9 @@ for (const [project, sizes] of [
         });
       }
 
-      test("the settings fixture (F25 §4): the side panel and a tall one scroll with the page, never inside", async ({ page }) => {
+      test("the fixture tool: loaded and scrolled, nothing scrolls inside", async ({ page }) => {
         test.skip(!fixturesServed, FIXTURES_OFF);
-        for (const q of ["", "?tall=1"]) {
+        for (const q of [""]) {
           await page.goto(`/test-fixtures/settings-tool${q}`);
           await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
           await page.getByTestId("file-input").setInputFiles(fx("three-pages.pdf"));

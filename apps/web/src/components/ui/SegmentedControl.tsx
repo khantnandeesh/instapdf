@@ -62,7 +62,8 @@ export function SegmentedControl<T extends string>({
       aria-label={label}
       aria-disabled={disabled || undefined}
       onKeyDown={onKeyDown}
-      className={cx(tiles ? "grid grid-flow-col auto-cols-fr gap-3" : tabs ? "mp-tabs" : "mp-toolbar", fullWidth && (tiles ? "w-full" : "flex w-full"), className)}
+      // Tabs hug their labels: the pill is never stretched by a column it sits in (`fullWidth` is for the other looks).
+      className={cx(tiles ? "grid grid-flow-col auto-cols-fr gap-3" : tabs ? "mp-tabs w-fit max-w-full" : "mp-toolbar", fullWidth && (tiles ? "w-full" : !tabs && "flex w-full"), className)}
     >
       {options.map((o, i) => {
         const checked = i === current;

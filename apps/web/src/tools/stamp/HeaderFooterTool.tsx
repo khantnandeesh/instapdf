@@ -53,14 +53,14 @@ export function HeaderFooterTool() {
   };
   const rest = (where: string) => (
     <>
-      <Group n={1} title={c.header}>
+      <Group title={c.header}>
         <div className="ip-stamp-three">{PLACES.slice(0, 3).map((p) => field(where, p))}</div>
       </Group>
-      <Group n={2} title={c.footer}>
+      <Group title={c.footer}>
         <div className="ip-stamp-three">{PLACES.slice(3).map((p) => field(where, p))}</div>
         <p className="ip-stamp-hint">{c.tokens}</p>
       </Group>
-      <Group n={3} title={sc.stepLook}>
+      <Group title={sc.stepLook}>
         <StyleFields
           where={where}
           style={opts}
@@ -83,10 +83,9 @@ export function HeaderFooterTool() {
       run={flow.run}
       renderMore={(ctx) => <MoreOptions changed={filled} disabled={ctx.disabled} content={{ extra: rest("more") }} />}
       renderOptions={() => (
-        <div className="flex min-w-0 items-center gap-3 dock-side:flex-col dock-side:items-stretch dock-side:gap-7 dock-bar:flex-1">
+        <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
           {/* The bar holds the line most headers are; the panel lists all six. */}
-          <div className="ip-opt-bar flex min-w-0 flex-col gap-3.5 dock-bar:flex-1">{field("bar", "top-center")}</div>
-          <div className="ip-opt-side">{rest("side")}</div>
+          <div className="flex min-w-0 flex-col gap-3.5 dock-bar:flex-1">{field("bar", "top-center")}</div>
         </div>
       )}
     />

@@ -182,8 +182,8 @@ html[data-ed-box] .ed-wide {
   border-radius: 10px;
   color: var(--color-ink);
   transition:
-    background-color var(--dur-fast),
-    color var(--dur-fast);
+    background-color var(--motion-micro) var(--ease-out),
+    color var(--motion-micro) var(--ease-out);
 }
 .ed-ctl:hover:not(:disabled) {
   background: var(--color-hover);
@@ -366,7 +366,7 @@ html[data-ed-box] .ed-wide {
   border-radius: 16px;
   background: var(--surface);
   box-shadow: var(--shadow-menu);
-  animation: ip-popover-in 140ms var(--ease-out) both;
+  animation: ip-nudge-up var(--motion-micro) var(--ease-out) both;
 }
 .ed-dlcard__name {
   padding-right: 36px;
@@ -493,7 +493,7 @@ html[data-ed-box] .ed-wide {
   height: 44px;
   border-radius: 14px;
   color: var(--color-ink);
-  transition: color var(--dur-fast);
+  transition: color var(--motion-micro) var(--ease-out);
 }
 .ed-tool:hover {
   color: var(--color-brand-strong);
@@ -596,7 +596,7 @@ html[data-ed-box] .ed-wide {
   background: var(--surface);
   color: var(--color-ink-black);
   font-size: 15px;
-  transition: border-color var(--dur-fast);
+  transition: border-color var(--motion-micro) var(--ease-out);
 }
 .ed-field:hover {
   border-color: var(--color-field-line-hover);
@@ -631,7 +631,7 @@ html[data-ed-box] .ed-wide {
   height: 28px;
   border-radius: 99px;
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18);
-  transition: transform var(--dur-fast);
+  transition: transform var(--motion-micro) var(--ease-out);
 }
 .ed-swatch:hover {
   transform: scale(1.08);
@@ -932,7 +932,7 @@ html[data-ed-box] .ed-wide {
 }
 .ed-pagehead > * {
   opacity: 0;
-  transition: opacity var(--dur-base);
+  transition: opacity var(--motion-quick) var(--ease-out);
 }
 /* The number is a label and never takes the pointer. The actions show, and take the pointer, only while
    the pointer is in the page's top band (data-head, set by the canvas, EditorShell) or focus is in them:
@@ -1489,8 +1489,8 @@ html[data-ed-box] .ed-wide {
   outline: 1.5px solid transparent;
   outline-offset: 0;
   transition:
-    background-color var(--dur-base),
-    outline-color var(--dur-base);
+    background-color var(--motion-quick) var(--ease-out),
+    outline-color var(--motion-quick) var(--ease-out);
 }
 .ed-line:hover,
 .ed-lines:focus-visible .ed-line--active {
@@ -1587,7 +1587,7 @@ html[data-ed-box] .ed-wide {
   font: 500 11px/1.4 var(--font-sans, system-ui, sans-serif);
   white-space: nowrap;
   color: var(--color-ink);
-  animation: ed-hint-in var(--dur-base, 160ms) ease-out;
+  animation: ip-nudge-down var(--motion-quick) var(--ease-out);
 }
 /* Text lies right under the box: the hint goes over it instead. */
 .ed-input__hint--over {
@@ -1684,8 +1684,8 @@ html[data-ed-box] .ed-wide {
   color: var(--color-ink);
   cursor: pointer;
   transition:
-    background-color var(--dur-base, 160ms) ease-out,
-    border-color var(--dur-base, 160ms) ease-out;
+    background-color var(--motion-quick) var(--ease-out),
+    border-color var(--motion-quick) var(--ease-out);
 }
 .ed-input__pick:hover {
   background: color-mix(in srgb, var(--color-brand) 8%, transparent);
@@ -1698,12 +1698,6 @@ html[data-ed-box] .ed-wide {
 @media (max-width: 480px) {
   .ed-input__pick:nth-child(n + 3) {
     display: none;
-  }
-}
-@keyframes ed-hint-in {
-  from {
-    opacity: 0;
-    transform: translateY(-3px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1837,7 +1831,7 @@ html[data-ed-box] .ed-wide {
   background: color-mix(in srgb, var(--surface) 90%, transparent);
   box-shadow: 0 1px 3px rgb(58 20 30 / 0.2);
   opacity: 0;
-  transition: opacity var(--dur-fast);
+  transition: opacity var(--motion-micro) var(--ease-out);
 }
 .ed-thumb:hover .ed-thumb__more,
 .ed-thumb:focus-within .ed-thumb__more,
@@ -1922,7 +1916,7 @@ html[data-ed-box] .ed-wide {
   line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transition: border-color var(--dur-fast);
+  transition: border-color var(--motion-micro) var(--ease-out);
 }
 .ed-face:hover {
   border-color: var(--color-border-strong);
@@ -1980,7 +1974,7 @@ html[data-ed-box] .ed-wide {
   border: 1.5px solid var(--color-border);
   border-radius: 12px;
   background: var(--surface);
-  transition: border-color var(--dur-fast);
+  transition: border-color var(--motion-micro) var(--ease-out);
 }
 .ed-recent__use:hover {
   border-color: var(--color-brand);
@@ -2215,20 +2209,20 @@ html[data-ed-box] .ed-wide {
 @media (prefers-reduced-motion: no-preference) {
   /* docs/design/motion.md E1, E3, E5, E6, E8. */
   .ed-shell {
-    animation: ed-fade var(--motion-quick) var(--ease-out) both;
+    animation: ip-fade-in var(--motion-quick) var(--ease-out) both;
   }
   .ed-raster--in,
   .ed-thumb__canvas {
-    animation: ed-fade var(--motion-quick) var(--ease-out) both;
+    animation: ip-fade-in var(--motion-quick) var(--ease-out) both;
   }
   .ed-toast,
   .ed-recover,
   .ed-notice {
-    animation: ed-rise var(--motion-quick) var(--ease-out) both;
+    animation: ip-fade-up var(--motion-quick) var(--ease-out) both;
   }
   /* The hint pill rises in at full opacity: muted text on glass has no contrast to spare mid-fade. */
   .ed-hint {
-    animation: ed-rise-solid var(--motion-quick) var(--ease-out) both;
+    animation: ip-slide-up var(--motion-quick) var(--ease-out) both;
   }
   /* Anchored panels (E3): fade and lift in from the trigger, fade out (the panel stays in the top
      layer while it fades; Pop keeps its content, inert and hidden). */
@@ -2236,16 +2230,16 @@ html[data-ed-box] .ed-wide {
     opacity: 0;
     pointer-events: none;
     transition:
-      opacity 100ms var(--ease-in),
-      display 100ms allow-discrete,
-      overlay 100ms allow-discrete;
+      opacity var(--motion-micro) var(--ease-in),
+      display var(--motion-micro) allow-discrete,
+      overlay var(--motion-micro) allow-discrete;
   }
   .ed-pop[popover]:popover-open {
     opacity: 1;
     pointer-events: auto;
     transition:
-      opacity 140ms var(--ease-out),
-      transform 140ms var(--ease-out);
+      opacity var(--motion-micro) var(--ease-out),
+      transform var(--motion-micro) var(--ease-out);
   }
   @starting-style {
     .ed-pop[popover]:popover-open {
@@ -2257,57 +2251,24 @@ html[data-ed-box] .ed-wide {
      a fade would show both at once. */
   .ed-options,
   .ed-strip {
-    animation: ed-fade var(--motion-micro) var(--ease-out) both;
+    animation: ip-fade-in var(--motion-micro) var(--ease-out) both;
   }
   .ed-pulse {
-    animation: ed-pulse 400ms var(--ease-out) both;
+    animation: ip-fade-out var(--motion-base) var(--ease-out) both;
   }
   .ed-flash {
-    animation: ed-flash 400ms var(--ease-out) both;
+    animation: ip-flash var(--motion-base) var(--ease-out) both;
   }
   .ed-tool {
     transition:
-      color var(--dur-fast),
-      transform var(--dur-fast);
+      color var(--motion-micro) var(--ease-out),
+      transform var(--motion-micro) var(--ease-out);
   }
   .ed-tool:active {
     transform: scale(0.94);
   }
   .ed-guide {
-    animation: ed-fade 80ms ease-out both;
-  }
-}
-@keyframes ed-fade {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes ed-rise-solid {
-  from {
-    transform: translateY(var(--motion-rise));
-  }
-}
-@keyframes ed-rise {
-  from {
-    opacity: 0;
-    transform: translateY(var(--motion-rise));
-  }
-}
-@keyframes ed-pulse {
-  0% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-@keyframes ed-flash {
-  0%,
-  30% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
+    animation: ip-fade-in var(--motion-micro) var(--ease-out) both;
   }
 }
 /* ---- forced colours --------------------------------------------------------------------- */
@@ -2394,11 +2355,11 @@ html[data-ed-box] .ed-wide {
 }
 @media (prefers-reduced-motion: no-preference) {
   .ed-ring__bar {
-    transition: stroke-dashoffset 240ms linear;
+    transition: stroke-dashoffset var(--motion-quick) linear;
   }
   .ed-engine,
   .ed-tool__ring {
-    animation: ed-fade 160ms ease-out both;
+    animation: ip-fade-in var(--motion-quick) var(--ease-out) both;
   }
 }
 

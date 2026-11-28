@@ -24,8 +24,7 @@ const BUDGET_KB = {
   "/rotate-pdf/page": [142, 152],
   // F5 page tools (spec F4/F5 UI P-12).
   // +1 kB on four routes that sat at their limit: the registry every page carries grew by Grayscale and Repair (F13).
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/organize-pdf/page": [152, 162],
+  "/organize-pdf/page": [151, 161],
   "/combine-reorder-pdf/page": [152, 162],
   // +1 kB entry (F12, 27 Nov), as Extract below.
   "/alternate-mix-pdf/page": [151, 161],
@@ -35,7 +34,8 @@ const BUDGET_KB = {
   "/split-pdf-by-bookmarks/page": [150, 160],
   "/split-pdf-by-size/page": [144, 154],
   "/split-pdf-by-text/page": [150, 160],
-  "/split-pdf-in-half/page": [145, 155],
+  // +1 kB: the cut line on the tiles and its slider, and pages of another shape left whole (F7 key checks G-2, G-3).
+  "/split-pdf-in-half/page": [146, 156],
   "/crop-pdf/page": [145, 155],
   // +1 kB on thirteen more routes at their limit: the shared flow now fetches the run's code ahead of the click, offers Repair
   // on a file that will not open and shows a result's good news (F13 key checks M7, M9).
@@ -44,19 +44,16 @@ const BUDGET_KB = {
   "/deskew-pdf/page": [147, 157],
   // +1 kB: the names of 72 languages for the two lists (key check G-1); the data itself is fetched on use.
   "/ocr-pdf/page": [146, 156],
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/resize-pdf/page": [147, 157],
+  // +2 kB: the Custom size mode, five more papers and the size on every tile (F8 key check G-2).
+  "/resize-pdf/page": [148, 158],
   "/flip-pdf/page": [145, 155],
   "/n-up-pdf/page": [145, 155],
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
+  // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
   "/add-page-numbers/page": [151, 161],
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/bates-numbering/page": [152, 162],
+  "/bates-numbering/page": [151, 161],
   // +1 kB with Bates numbering: the pick-pages flow tells a page its place across files, and the stamp tokens grew.
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/pdf-header-footer/page": [151, 161],
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/watermark-pdf/page": [152, 162],
+  "/pdf-header-footer/page": [150, 160],
+  "/watermark-pdf/page": [151, 161],
   // +1 kB entry on Extract (F12, 27 Nov): three more tools in the registry every route loads, and the shared
   // LinkButton / IconButton variants.
   "/extract-pdf-pages/page": [146, 156],
@@ -67,14 +64,11 @@ const BUDGET_KB = {
   // budget (home, Split, Delete, PDF to JPG, JPG to PDF) move up 1 kB.
   // F11: Protect is the bare flow plus the password field and three switches; Unlock is the bare flow.
   // +1 kB (F6, 28 Nov): it sat at its limit and Compress added its entry to the registry every route loads.
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/protect-pdf/page": [145, 155],
+  "/protect-pdf/page": [144, 154],
   // +1 kB entry (F10, 28 Nov): three more tools in the registry every route loads.
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/unlock-pdf/page": [141, 151],
+  "/unlock-pdf/page": [140, 150],
   // F10 document tools: the pick-pages flow with switches; the bare flow with one select; the bare flow with a form.
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/remove-pdf-annotations/page": [147, 156],
+  "/remove-pdf-annotations/page": [146, 156],
   // Flatten: +1 kB for the pictures choice (a second select and its copy).
   "/flatten-pdf/page": [144, 154],
   // F13 Grayscale: the bare flow with one select.
@@ -86,14 +80,12 @@ const BUDGET_KB = {
   "/rename-pdf/page": [146, 156],
   "/pdf-bookmarks/page": [145, 155],
   "/edit-pdf-metadata/page": [145, 155],
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
+  // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
   "/pdf-to-jpg/page": [147, 157],
   "/extract-images/page": [143, 153],
   // +1 kB: the tool registry every page carries grew by Grayscale (F13).
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/pdf-to-text/page": [141, 151],
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/jpg-to-pdf/page": [153, 163],
+  "/pdf-to-text/page": [140, 150],
+  "/jpg-to-pdf/page": [152, 162],
   // The editor's landing (F16 AC-86), measured 124 / 140 on 26 Nov plus ~2 kB (the landing tool cap is 150);
   // its shell, pdf.js and engine are the editor JS budget below.
   "/edit-pdf/page": [126, 142],
@@ -103,34 +95,30 @@ const BUDGET_KB = {
 const CLOUD_BUDGET_KB = {
   ...BUDGET_KB,
   // +1 kB on six routes that sat at their limit (merge, combine, split, by bookmarks, by size, extract): the shared flow now takes damaged files for Repair (F13).
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/merge-pdf/page": [154, 163],
+  "/merge-pdf/page": [153, 163],
   "/rotate-pdf/page": [144, 154],
   "/organize-pdf/page": [153, 163],
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/combine-reorder-pdf/page": [154, 164],
+  "/combine-reorder-pdf/page": [153, 163],
   // Alternate shares every first-load chunk with Organize but its page chunk (150.6 vs 150.8 kB after the
   // F4 + main tile-rule merge); 1 kB over its F5 budget, still under Organize's and Combine's 152.
   "/alternate-mix-pdf/page": [152, 162],
   "/split-pdf/page": [151, 161],
   "/split-pdf-by-bookmarks/page": [151, 161],
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/split-pdf-by-size/page": [146, 156],
+  "/split-pdf-by-size/page": [145, 155],
   "/split-pdf-by-text/page": [151, 161],
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
   "/split-pdf-in-half/page": [147, 157],
   "/crop-pdf/page": [147, 157],
   "/deskew-pdf/page": [149, 159],
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/ocr-pdf/page": [148, 157],
+  "/ocr-pdf/page": [147, 157],
   // +1 kB on Alternate (preloads), Delete, Protect and Unlock, at their limit: the shared-flow changes of the F13 key checks (see the table above).
-  "/resize-pdf/page": [148, 158],
+  "/resize-pdf/page": [150, 160],
   "/flip-pdf/page": [147, 157],
   "/n-up-pdf/page": [147, 157],
   // +1 kB entry with Bates numbering (see the note in the table above).
   // +1 kB (28 Nov): Page numbers, Header and footer and Remove annotations were within 90 B of their limits (CI builds
   // differ from local ones by a few bytes) after the stamp tools gained the result name prefix.
-  "/add-page-numbers/page": [153, 162],
+  // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
+  "/add-page-numbers/page": [154, 163],
   "/bates-numbering/page": [153, 163],
   "/pdf-header-footer/page": [153, 162],
   "/watermark-pdf/page": [153, 163],
@@ -141,19 +129,16 @@ const CLOUD_BUDGET_KB = {
   "/protect-pdf/page": [146, 156],
   "/unlock-pdf/page": [142, 152],
   "/remove-pdf-annotations/page": [148, 158],
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/flatten-pdf/page": [146, 156],
+  "/flatten-pdf/page": [145, 155],
   "/compress-pdf/page": [147, 157],
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/grayscale-pdf/page": [146, 156],
+  "/grayscale-pdf/page": [145, 155],
   "/repair-pdf/page": [145, 155],
   "/rename-pdf/page": [147, 157],
   "/pdf-bookmarks/page": [147, 157],
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/edit-pdf-metadata/page": [147, 157],
-  "/pdf-to-jpg/page": [148, 158],
-  // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/extract-images/page": [145, 154],
+  "/edit-pdf-metadata/page": [146, 156],
+  // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
+  "/pdf-to-jpg/page": [149, 159],
+  "/extract-images/page": [144, 154],
   "/pdf-to-text/page": [142, 152],
   "/jpg-to-pdf/page": [154, 164],
   // The editor's landing with the F23 caret, row and intake (E6): measured 128 / 144 on 26 Nov plus ~2 kB.

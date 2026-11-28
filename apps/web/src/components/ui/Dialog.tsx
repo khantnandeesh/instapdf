@@ -216,7 +216,9 @@ export function Dialog({
         // The modal's one scroll region (only used when it is taller than the screen). A dialog with a long list
         // (the page picker) caps the list instead, so this never scrolls around a second scroller.
         <div className="flex max-h-[calc(100dvh-32px)] flex-col gap-4 overflow-y-auto overscroll-contain px-6 pt-5 pb-5" data-ip-scroll="overlay">
-          <div className={onCloseButton && "pe-9"}>
+          {/* The header row is at least as tall as the close button in its corner, even under a hidden title:
+              nothing below it can slide under the button. */}
+          <div className={onCloseButton && "min-h-7 pe-9"}>
             <h2 id={titleId} className="mp-modal__title break-words">
               {title}
             </h2>
