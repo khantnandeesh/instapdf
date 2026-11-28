@@ -27,7 +27,8 @@ class Fonts {
   /** Type 0 font dictionary to its target. */
   readonly byFont = new Map<PDFDict, Target>();
   readonly byFile = new Map<PDFRef, Target>();
-  private readonly seen = new Set<PDFObject>();
+  private readonly seen = new Map<PDFObject, Set<PDFDict | undefined>>();
+  private readonly walked = new Set<PDFDict>();
   sound = true;
   constructor(readonly doc: PDFDocument) {}
   look(o: PDFObject | undefined): PDFObject | undefined;
@@ -40,39 +41,51 @@ class Fonts {
     return this.look(o, PDFName)?.decodeText();
   }
 
-  /** Finds the fonts that qualify, and rules out every program that something else also draws with. */
+  /** The font program a font dictionary draws with, its own or its descendant's. */
+  programOf(font: PDFDict): PDFObject | undefined {
+    const kids = this.look(font.get(N("DescendantFonts")), PDFArray);
+    const holder = kids?.size() ? this.look(kids.get(0), PDFDict) : font;
+    return this.look(holder?.get(N("FontDescriptor")), PDFDict)?.get(N("FontFile2"));
+  }
+
+  /** Finds the fonts that qualify, and rules out every program that anything else also reaches. */
   find() {
-    const others = new Set<PDFRef>();
+    const accounted = new Set<PDFDict>();
     for (const [, o] of this.doc.context.enumerateIndirectObjects()) {
-      if (!(o instanceof PDFDict) || this.name(o.get(N("Type"))) !== "Font") continue;
-      const subtype = this.name(o.get(N("Subtype")));
-      if (subtype === "Type0") {
-        const kids = this.look(o.get(N("DescendantFonts")), PDFArray);
-        const kid = kids?.size() === 1 ? this.look(kids.get(0), PDFDict) : undefined;
-        const file = kid && this.look(kid.get(N("FontDescriptor")), PDFDict)?.get(N("FontFile2"));
-        const encoding = this.name(o.get(N("Encoding")));
-        const map = kid?.get(N("CIDToGIDMap"));
-        const plain = !!kid && this.name(kid.get(N("Subtype"))) === "CIDFontType2" && (encoding === "Identity-H" || encoding === "Identity-V") && (map === undefined || this.name(map) === "Identity");
-        const program = file instanceof PDFRef ? this.look(file, PDFRawStream) : undefined;
-        if (!(file instanceof PDFRef) || !program) continue;
-        let t = this.byFile.get(file);
-        if (!t) this.byFile.set(file, (t = { file, program, descendants: [], parents: [], used: new Set([0]), ok: true }));
-        if (!plain || !kid) t.ok = false;
-        else {
-          t.descendants.push(kid);
-          t.parents.push(o);
-          this.byFont.set(o, t);
-        }
-      } else if (subtype !== "CIDFontType2" && subtype !== "CIDFontType0") {
-        // A simple font names its glyphs through its own tables: its program is never cut.
-        const file = this.look(o.get(N("FontDescriptor")), PDFDict)?.get(N("FontFile2"));
-        if (file instanceof PDFRef) others.add(file);
+      if (!(o instanceof PDFDict) || this.name(o.get(N("Subtype"))) !== "Type0") continue;
+      const kids = this.look(o.get(N("DescendantFonts")), PDFArray);
+      const kid = kids?.size() === 1 ? this.look(kids.get(0), PDFDict) : undefined;
+      const descriptor = kid && this.look(kid.get(N("FontDescriptor")), PDFDict);
+      const file = descriptor?.get(N("FontFile2"));
+      const encoding = this.name(o.get(N("Encoding")));
+      const map = kid?.get(N("CIDToGIDMap"));
+      const plain = !!kid && this.name(kid.get(N("Subtype"))) === "CIDFontType2" && (encoding === "Identity-H" || encoding === "Identity-V") && (map === undefined || this.name(map) === "Identity");
+      const program = file instanceof PDFRef ? this.look(file, PDFRawStream) : undefined;
+      if (!(file instanceof PDFRef) || !program) continue;
+      let t = this.byFile.get(file);
+      if (!t) this.byFile.set(file, (t = { file, program, descendants: [], parents: [], used: new Set([0]), ok: true }));
+      if (!plain || !kid || !descriptor) t.ok = false;
+      else {
+        t.descendants.push(kid);
+        t.parents.push(o);
+        this.byFont.set(o, t);
+        accounted.add(descriptor);
       }
     }
-    for (const f of others) {
-      const t = this.byFile.get(f);
-      if (t) t.ok = false;
-    }
+    // Anything else in the file that names one of these programs (a simple font, a font written
+    // inside a resources dictionary, one this did not recognise) draws with it in a way not followed.
+    const scan = (o: PDFObject | undefined, depth: number) => {
+      if (depth > 40) return;
+      if (o instanceof PDFArray) for (const v of o.asArray()) scan(v, depth + 1);
+      else if (o instanceof PDFStream) scan(o.dict, depth + 1);
+      else if (o instanceof PDFDict) {
+        const file = o.get(N("FontFile2"));
+        const t = file instanceof PDFRef ? this.byFile.get(file) : undefined;
+        if (t && !accounted.has(o)) t.ok = false;
+        for (const [, v] of o.entries()) if (!(v instanceof PDFRef)) scan(v, depth + 1);
+      }
+    };
+    for (const [, o] of this.doc.context.enumerateIndirectObjects()) scan(o, 0);
     // A form field may set any text in the fonts the form lists: those stay whole.
     const form = this.look(this.doc.catalog.get(N("AcroForm")), PDFDict);
     const listed = this.look(this.look(form?.get(N("DR")), PDFDict)?.get(N("Font")), PDFDict);
@@ -89,8 +102,19 @@ class Fonts {
     const fonts = this.look(resources?.get(N("Font")), PDFDict);
     for (const run of use.runs) {
       const font = this.look(fonts?.get(N(run.font)), PDFDict);
-      const t = font && this.byFont.get(font);
-      if (!t) continue;
+      // Text in a font this cannot name (set outside this stream, or missing): nothing is certain.
+      if (!font) {
+        this.sound = false;
+        continue;
+      }
+      const t = this.byFont.get(font);
+      if (!t) {
+        // A font not counted above that still reaches one of the programs.
+        const file = this.programOf(font);
+        const other = file instanceof PDFRef ? this.byFile.get(file) : undefined;
+        if (other) other.ok = false;
+        continue;
+      }
       // Two bytes a glyph; an odd string is one this does not understand.
       if (run.bytes.length % 2) t.ok = false;
       for (let i = 0; i + 1 < run.bytes.length; i += 2) t.used.add((run.bytes[i] << 8) | run.bytes[i + 1]);
@@ -99,23 +123,45 @@ class Fonts {
     for (const name of use.draws) this.form(forms?.get(N(name)), resources);
     const patterns = this.look(resources?.get(N("Pattern")), PDFDict);
     for (const name of use.patterns) this.form(patterns?.get(N(name)), resources);
-    // A Type 3 font draws its letters with streams of its own, which may set text in turn.
-    for (const [, v] of fonts?.entries() ?? []) {
-      const font = this.look(v, PDFDict);
-      if (!font || this.seen.has(font) || this.name(font.get(N("Subtype"))) !== "Type3") continue;
-      this.seen.add(font);
-      const own = this.look(font.get(N("Resources")), PDFDict) ?? resources;
-      for (const [, proc] of this.look(font.get(N("CharProcs")), PDFDict)?.entries() ?? []) this.drawn(this.look(proc), own);
+    this.around(resources);
+  }
+  /** What a resources dictionary brings with it however the stream uses it: soft masks and Type 3 letters. */
+  around(resources: PDFDict | undefined) {
+    if (!resources || this.walked.has(resources)) return;
+    this.walked.add(resources);
+    for (const [, v] of this.look(resources.get(N("ExtGState")), PDFDict)?.entries() ?? []) {
+      const state = this.look(v, PDFDict);
+      // A graphics state can set the font itself, with no operator to read.
+      if (state?.has(N("Font"))) this.sound = false;
+      const mask = this.look(state?.get(N("SMask")), PDFDict);
+      if (mask) this.form(mask.get(N("G")), resources);
     }
+    // A Type 3 font draws its letters with streams of its own, which may set text in turn.
+    for (const [, v] of this.look(resources.get(N("Font")), PDFDict)?.entries() ?? []) {
+      const font = this.look(v, PDFDict);
+      if (!font || this.name(font.get(N("Subtype"))) !== "Type3") continue;
+      const own = this.look(font.get(N("Resources")), PDFDict) ?? resources;
+      for (const [, proc] of this.look(font.get(N("CharProcs")), PDFDict)?.entries() ?? []) if (this.first(this.look(proc), own)) this.drawn(this.look(proc), own);
+    }
+  }
+  /** True the first time a stream is met with these resources: the same stream means other fonts under others. */
+  first(s: PDFObject | undefined, resources: PDFDict | undefined): boolean {
+    if (!s) return false;
+    let with_ = this.seen.get(s);
+    if (!with_) this.seen.set(s, (with_ = new Set()));
+    if (with_.has(resources)) return false;
+    with_.add(resources);
+    return true;
   }
   /** A form, a tiling pattern or an appearance: a stream with (usually) resources of its own. */
   form(o: PDFObject | undefined, inherited: PDFDict | undefined) {
     const s = this.look(o);
-    if (!(s instanceof PDFStream) || this.seen.has(s)) return;
-    const subtype = this.name(s.dict.get(N("Subtype")));
-    if (subtype === "Image") return;
-    this.seen.add(s);
-    this.drawn(s, this.look(s.dict.get(N("Resources")), PDFDict) ?? inherited);
+    if (!(s instanceof PDFStream)) return;
+    if (this.name(s.dict.get(N("Subtype"))) === "Image") return;
+    const resources = this.look(s.dict.get(N("Resources")), PDFDict) ?? inherited;
+    if (!this.first(s, resources)) return;
+    // A picture's soft mask is a picture; a form's group may carry one through its own states, read with its resources.
+    this.drawn(s, resources);
   }
   drawn(s: PDFObject | undefined, resources: PDFDict | undefined) {
     if (!(s instanceof PDFStream)) return;

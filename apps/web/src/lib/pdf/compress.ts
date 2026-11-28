@@ -200,15 +200,31 @@ export function removeMedia(doc: PDFDocument): number {
     if (more instanceof PDFDict) for (const k of more.keys()) hush(more, k.decodeText());
   };
   let removed = 0;
-  for (const page of doc.getPages()) {
+  const gone = new Set<PDFObject>();
+  const pages = doc.getPages();
+  for (const page of pages) {
+    const annots = look(page.node.get(N("Annots")));
+    if (!(annots instanceof PDFArray)) continue;
+    for (const entry of annots.asArray()) {
+      const a = look(entry);
+      if (!(a instanceof PDFDict) || !MEDIA_ANNOTATIONS.has(name(a.get(N("Subtype"))) ?? "")) continue;
+      removed++;
+      gone.add(a);
+      if (entry instanceof PDFRef) gone.add(entry);
+    }
+  }
+  const isGone = (o: PDFObject | undefined) => !!o && (gone.has(o) || gone.has(look(o)!));
+  for (const page of pages) {
     hushAll(page.node);
     const annots = look(page.node.get(N("Annots")));
     if (!(annots instanceof PDFArray)) continue;
     const kept: PDFObject[] = [];
     for (const entry of annots.asArray()) {
       const a = look(entry);
-      if (a instanceof PDFDict && MEDIA_ANNOTATIONS.has(name(a.get(N("Subtype"))) ?? "")) {
-        removed++;
+      // With the film goes its pop-up note and any reply to it: they would hold on to it.
+      if (a instanceof PDFDict && (isGone(entry) || isGone(a.get(N("Parent"))) || isGone(a.get(N("IRT"))))) {
+        gone.add(a);
+        if (entry instanceof PDFRef) gone.add(entry);
         continue;
       }
       if (a instanceof PDFDict) hushAll(a);
@@ -220,6 +236,39 @@ export function removeMedia(doc: PDFDocument): number {
   }
   hush(doc.catalog, "OpenAction");
   hushAll(doc.catalog);
+  // Bookmarks and form fields can play a clip too. Each tree is walked once, however it is linked.
+  const met = new Set<PDFObject>();
+  const tree = (start: PDFObject | undefined, kids: string[], each: (d: PDFDict) => void) => {
+    const todo = [start];
+    while (todo.length) {
+      const o = look(todo.pop());
+      if (!o || met.has(o) || met.size > 200_000) continue;
+      met.add(o);
+      if (o instanceof PDFArray) todo.push(...o.asArray());
+      else if (o instanceof PDFDict) {
+        each(o);
+        for (const k of kids) todo.push(o.get(N(k)));
+      }
+    }
+  };
+  tree(doc.catalog.get(N("Outlines")), ["First", "Next"], hushAll);
+  const acro = look(doc.catalog.get(N("AcroForm")));
+  if (acro instanceof PDFDict) tree(acro.get(N("Fields")), ["Kids"], hushAll);
+  // The reading order may point at an annotation that is gone: that pointer goes with it.
+  if (gone.size) {
+    const points = (k: PDFObject | undefined) => {
+      const d = look(k);
+      return d instanceof PDFDict && name(d.get(N("Type"))) === "OBJR" && isGone(d.get(N("Obj")));
+    };
+    tree(doc.catalog.get(N("StructTreeRoot")), ["K"], (d) => {
+      const k = d.get(N("K"));
+      const v = look(k);
+      if (v instanceof PDFArray) {
+        const left = v.asArray().filter((x) => !points(x));
+        if (left.length !== v.size()) d.set(N("K"), doc.context.obj(left));
+      } else if (points(k)) d.delete(N("K"));
+    });
+  }
   const names = look(doc.catalog.get(N("Names")));
   if (names instanceof PDFDict && names.has(N("Renditions"))) {
     names.delete(N("Renditions"));
@@ -241,7 +290,8 @@ export async function compressPdf({ bytes, password, images, media, fonts }: Com
   onProgress?.(0.5);
   const out = await saveCompact(doc);
   onProgress?.(1);
-  // A locked file is always written afresh (unlocked, like every tool here); any other is never handed back larger.
-  const unchanged = !wasEncrypted && out.length >= bytes.length;
+  // A locked file is always written afresh (unlocked, like every tool here); any other is never handed back
+  // larger, unless video or sound was asked out and found: then the file without it is the answer.
+  const unchanged = !wasEncrypted && !gone && out.length >= bytes.length;
   return { bytes: unchanged ? bytes : out, pageCount: doc.getPageCount(), wasEncrypted, swapped: unchanged ? 0 : swapped, unchanged, fonts: unchanged ? 0 : slimmed, media: unchanged ? 0 : gone };
 }

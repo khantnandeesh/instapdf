@@ -234,7 +234,10 @@ describe("video, sound and fonts (F6)", () => {
     const sound = ctx.register(ctx.obj({ Type: "Annot", Subtype: "Sound", Rect: [120, 10, 140, 30], Sound: ctx.register(ctx.flateStream(noise(20_000), { Type: "Sound", R: 8000 })) }));
     const button = ctx.register(ctx.obj({ Type: "Annot", Subtype: "Link", Rect: [150, 10, 200, 30], A: { S: "Rendition", OP: 0, R: rendition, AN: screen, Next: { S: "GoTo", D: [page.ref, "Fit"] } } }));
     const note = ctx.register(ctx.obj({ Type: "Annot", Subtype: "Text", Rect: [210, 10, 230, 30], Contents: PDFName.of("x") }));
-    page.node.set(N("Annots"), ctx.obj([screen, sound, button, note]));
+    const popup = ctx.register(ctx.obj({ Type: "Annot", Subtype: "Popup", Rect: [120, 40, 200, 90], Parent: sound }));
+    page.node.set(N("Annots"), ctx.obj([screen, sound, button, note, popup]));
+    const mark = ctx.register(ctx.obj({ Title: PDFName.of("Play"), A: { S: "Rendition", OP: 0, R: rendition, AN: screen } }));
+    doc.catalog.set(N("Outlines"), ctx.obj({ Type: "Outlines", First: mark, Last: mark, Count: 1 }));
     doc.catalog.set(N("Names"), ctx.obj({ Renditions: { Names: [PDFName.of("film"), rendition] } }));
     await doc.attach(noise(5000), "sheet.bin", { mimeType: "application/octet-stream" });
     return doc.save();
@@ -258,7 +261,20 @@ describe("video, sound and fonts (F6)", () => {
     const names = doc.catalog.lookup(N("Names"), PDFDict);
     expect(names.has(N("Renditions"))).toBe(false);
     expect(names.has(N("EmbeddedFiles"))).toBe(true);
+    // The bookmark that played the film stays, and plays nothing.
+    const mark = doc.context.lookup(doc.catalog.lookup(N("Outlines"), PDFDict).get(N("First"))) as PDFDict;
+    expect(mark.has(N("Title")) && !mark.has(N("A"))).toBe(true);
+    expect([...doc.context.enumerateIndirectObjects()].some(([, o]) => o instanceof PDFDict && ["/Screen", "/Sound", "/Popup"].includes(String(o.get(N("Subtype")))))).toBe(false);
     expect([...doc.context.enumerateIndirectObjects()].some(([, o]) => o instanceof PDFRawStream && o.dict.get(N("Type")) === N("Sound"))).toBe(false);
+  });
+  it("AC-1653: asked to take out a clip the file only points to, the file comes back without it even when no smaller", async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([300, 200]);
+    page.node.set(N("Annots"), doc.context.obj([doc.context.register(doc.context.obj({ Type: "Annot", Subtype: "Movie", Rect: [10, 10, 110, 80], Movie: { F: PDFName.of("film.mp4") } }))]));
+    const bytes = await compressPdf({ bytes: await doc.save(), images: [] }).then((r) => r.bytes);
+    const r = await compressPdf({ bytes, images: [], media: true });
+    expect(r).toMatchObject({ media: 1, unchanged: false });
+    expect((await PDFDocument.load(r.bytes)).getPage(0).node.has(N("Annots"))).toBe(false);
   });
   it("AC-1648: with the font library handed in, a whole font keeps only what the file shows", async () => {
     const { readFile } = await import("node:fs/promises");

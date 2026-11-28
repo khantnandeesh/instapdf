@@ -59,11 +59,18 @@ describe("fontUsage (F6 slimmer fonts)", () => {
     expect(String.fromCharCode(...use.runs[0].bytes)).toBe("a(b)\\ (in) A\nz");
     expect([...use.runs[1].bytes]).toEqual([0x40]);
   });
-  it("AC-1642: steps over an inline picture, and says when a stream cannot be followed", () => {
-    const use = fontUsage(enc("/F1 1 Tf BI /W 1 /H 1 ID (Tj) x EI (ok) Tj"));
-    expect(use.runs.map((r) => String.fromCharCode(...r.bytes))).toEqual(["ok"]);
+  it("AC-1642: says when a stream cannot be followed with certainty", () => {
+    expect(fontUsage(enc("/F1 1 Tf (ok) Tj")).sound).toBe(true);
+    // An inline picture's data may hold anything, the letters that end it too.
+    expect(fontUsage(enc("/F1 1 Tf BI /W 1 /H 1 ID (Tj) x EI (ok) Tj")).sound).toBe(false);
     expect(fontUsage(enc("/F1 1 Tf (never closed Tj")).sound).toBe(false);
     expect(fontUsage(enc("BI /W 1 ID abc")).sound).toBe(false);
+    // A word that is no operator, a number no reader should accept, an operator inside an array.
+    expect(fontUsage(enc("/F1 1 Tf (a) Tj foo")).sound).toBe(false);
+    expect(fontUsage(enc("/F1 1 Tf [(A) --5 (B)] TJ")).sound).toBe(false);
+    expect(fontUsage(enc("/F1 1 Tf [(A) Tj (B)] TJ")).sound).toBe(false);
+    expect(fontUsage(enc(`/${"N".repeat(120)} 1 Tf (a) Tj`)).runs[0].font).toHaveLength(120);
+    expect(fontUsage(enc("q 1 0 0 1 5 5 cm BT /F1 9 Tf 1 0 0 1 0 0 Tm 0 g (a) Tj T* [(b)] TJ ET Q /GS1 gs 0 0 5 5 re f* W n /Tag <</MCID 0>> BDC EMC")).sound).toBe(true);
   });
 });
 
@@ -138,5 +145,71 @@ describe("slimFonts (F6)", () => {
     expect(slimFonts(again, kit).fonts).toBe(1);
     const map = decodePDFRawStream(fontParts(again).kid.lookup(N("CIDToGIDMap")) as PDFRawStream).decode();
     for (const g of whole.glyphsForString("QZW")) expect((map[g.id * 2] << 8) | map[g.id * 2 + 1], `glyph ${g.id}`).toBeGreaterThan(0);
+  });
+
+  /** The sample, with the first page's font name, its fonts and a way to add content to that page. */
+  async function open() {
+    const { doc, ttf } = await sample();
+    const again = await PDFDocument.load(await doc.save());
+    const p = again.getPage(0).node;
+    const fonts = p.Resources()!.lookup(N("Font"), PDFDict);
+    const name = (fonts.keys()[0] as PDFName).toString();
+    const whole = fontkit.create(ttf as never) as unknown as { glyphsForString(s: string): { id: number }[] };
+    const hex = (s: string) => whole.glyphsForString(s).map((g) => g.id.toString(16).padStart(4, "0")).join("");
+    const ctx = again.context;
+    const draw = (src: string) => {
+      const c = p.get(N("Contents"))!;
+      p.set(N("Contents"), ctx.obj([...(c instanceof PDFArray ? c.asArray() : [c as PDFRef]), ctx.register(ctx.stream(src))]));
+    };
+    const kept = (text: string) => {
+      const map = decodePDFRawStream(fontParts(again).kid.lookup(N("CIDToGIDMap")) as PDFRawStream).decode();
+      return whole.glyphsForString(text).every((g) => ((map[g.id * 2] << 8) | map[g.id * 2 + 1]) > 0);
+    };
+    return { again, p, fonts, name, hex, ctx, draw, kept };
+  }
+  it("AC-1649: glyphs shown only inside a soft mask are kept", async () => {
+    const { again, p, fonts, name, hex, ctx, draw, kept } = await open();
+    const group = ctx.register(ctx.stream(`BT ${name} 9 Tf <${hex("QZ")}> Tj ET`, { Type: "XObject", Subtype: "Form", BBox: [0, 0, 100, 100], Resources: { Font: fonts } }));
+    p.Resources()!.set(N("ExtGState"), ctx.obj({ GS1: { SMask: { Type: "Mask", S: "Luminosity", G: group } } }));
+    draw("/GS1 gs 0 0 10 10 re f");
+    expect(slimFonts(again, kit).fonts).toBe(1);
+    expect(kept("QZ")).toBe(true);
+  });
+  it("AC-1650: text in a font no operator of its stream names leaves every font whole", async () => {
+    // A form that shows text with the font its caller set.
+    const one = await open();
+    one.p.Resources()!.set(N("XObject"), one.ctx.obj({ Fm0: one.ctx.register(one.ctx.stream(`BT <${one.hex("Q")}> Tj ET`, { Type: "XObject", Subtype: "Form", BBox: [0, 0, 100, 100] })) }));
+    one.draw(`${one.name} 9 Tf /Fm0 Do`);
+    expect(slimFonts(one.again, kit).fonts).toBe(0);
+    // A graphics state that sets the font.
+    const two = await open();
+    two.p.Resources()!.set(N("ExtGState"), two.ctx.obj({ GS1: { Font: [two.fonts.get(two.fonts.keys()[0])!, 9] } }));
+    expect(slimFonts(two.again, kit).fonts).toBe(0);
+  });
+  it("AC-1651: a form with no resources of its own is read again for each page that draws it", async () => {
+    const { again, p, name, hex, ctx, draw, kept } = await open();
+    const form = ctx.register(ctx.stream(`BT ${name} 9 Tf <${hex("Q")}> Tj ET`, { Type: "XObject", Subtype: "Form", BBox: [0, 0, 100, 100] }));
+    // The second page draws the form first, under resources where that name is another font (not one to slim).
+    const second = again.getPage(1).node;
+    const other = ctx.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica" });
+    second.set(N("Resources"), ctx.obj({ Font: { [name.slice(1)]: other }, XObject: { Fm0: form } }));
+    second.set(N("Contents"), ctx.register(ctx.stream("/Fm0 Do")));
+    again.catalog.lookup(N("Pages"), PDFDict).set(N("Kids"), ctx.obj([again.getPage(1).ref, again.getPage(0).ref]));
+    p.Resources()!.set(N("XObject"), ctx.obj({ Fm0: form }));
+    draw("/Fm0 Do");
+    const reloaded = await PDFDocument.load(await again.save());
+    expect(slimFonts(reloaded, kit).fonts).toBe(1);
+    const map = decodePDFRawStream(fontParts(reloaded).kid.lookup(N("CIDToGIDMap")) as PDFRawStream).decode();
+    void kept;
+    const whole = fontkit.create(new Uint8Array(await readFile("src/lib/seo/fonts/fredoka-600.ttf")) as never) as unknown as { glyphsForString(s: string): { id: number }[] };
+    const g = whole.glyphsForString("Q")[0].id;
+    expect((map[g * 2] << 8) | map[g * 2 + 1]).toBeGreaterThan(0);
+  });
+  it("AC-1652: a program that a font written inside a resources dictionary also draws with stays whole", async () => {
+    const { again, p, ctx } = await open();
+    const { descriptor } = fontParts(again);
+    const file = descriptor.get(N("FontFile2"))!;
+    p.Resources()!.lookup(N("Font"), PDFDict).set(N("Plain"), ctx.obj({ Subtype: "TrueType", BaseFont: "Other", FontDescriptor: { Type: "FontDescriptor", FontName: "Other", FontFile2: file } }));
+    expect(slimFonts(again, kit).fonts).toBe(0);
   });
 });
