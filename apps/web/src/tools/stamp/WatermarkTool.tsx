@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useRemembered } from "@/components/page-select/hooks";
 import { MoreOptions } from "@/components/page-select/MoreOptions";
-import { Step } from "@/components/page-select/Step";
 import { Button } from "@/components/ui/Button";
 import { useLiveState } from "@/components/ui/live-state";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -100,7 +99,7 @@ export function WatermarkTool() {
     );
   const strength = (where: string) => <Select id={`mark-opacity-${where}`} label={c.opacity} value={opts.opacity} options={STRENGTHS} onChange={(opacity) => setOpts({ opacity })} />;
   const rest = (where: string) => (
-    <Group n={2} title={sc.stepLook}>
+    <Group title={sc.stepLook}>
       <div className="grid grid-cols-2 gap-2.5">
         <Select id={`mark-layout-${where}`} label={c.layout} value={opts.layout} options={LAYOUTS} onChange={(layout) => setOpts({ layout })} />
         <Select id={`mark-angle-${where}`} label={c.angle} value={opts.angle} options={ANGLES} onChange={(angle) => setOpts({ angle })} />
@@ -123,15 +122,13 @@ export function WatermarkTool() {
         run={flow.run}
         renderMore={(ctx) => <MoreOptions changed={changed} disabled={ctx.disabled} content={{ extra: rest("more") }} />}
         renderOptions={() => (
-          <div className="flex min-w-0 items-center gap-3 dock-side:flex-col dock-side:items-stretch dock-side:gap-7 dock-bar:flex-1">
+          <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
             <div className="flex min-w-0 flex-col gap-3.5 dock-bar:flex-1">
-              <Step n={1}>{sc.stepWhat}</Step>
               <div className="flex min-w-0 items-center gap-3">
                 <SegmentedControl look="tabs" label={c.kind} value={opts.kind} options={KINDS} onChange={(kind) => setOpts({ kind })} className="shrink-0" />
                 {what("bar")}
               </div>
             </div>
-            <div className="ip-opt-side">{rest("side")}</div>
           </div>
         )}
       />

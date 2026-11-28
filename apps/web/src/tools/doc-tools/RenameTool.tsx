@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLiveState, useRemembered } from "@/components/page-select/hooks";
 import { MoreOptions } from "@/components/page-select/MoreOptions";
-import { Group } from "@/components/page-select/OptionGroup";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { FlowApi, ProcessFn, ReadyFile, ToolOutput } from "@/components/tool-flow/types";
 import { Button } from "@/components/ui/Button";
@@ -136,7 +135,7 @@ export function RenameTool() {
         }}
         renderMore={(ctx) => <MoreOptions changed={opts.pattern.trim() && opts.pattern.trim() !== RENAME_PATTERN ? 1 : 0} disabled={ctx.disabled} content={{ extra: <div className="flex flex-col gap-2">{pattern("more")}{preview}</div> }} />}
         renderOptions={(ctx) => (
-          <div className="flex min-w-0 items-center gap-3 dock-side:flex-col dock-side:items-stretch dock-bar:flex-1">
+          <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
             <ReadTexts
               files={ctx.readyFiles}
               asked={asked}
@@ -154,18 +153,9 @@ export function RenameTool() {
                 setPoints((all) => ({ ...all, [id]: pts }));
               }}
             />
-            <div className="ip-opt-bar ip-doc-two ip-doc-next min-w-0 dock-bar:flex-1">
+            <div className="ip-doc-two ip-doc-next min-w-0 dock-bar:flex-1">
               {choose("bar")}
               <p className="ip-doc-note" aria-hidden="true">{area && firstName && !firstName.kept.length ? firstName.names[0] : ""}</p>
-            </div>
-            <div className="ip-opt-side">
-              <Group n={1} title={c.stepText}>
-                {choose("side")}
-              </Group>
-              <Group n={2} title={c.stepName}>
-                {pattern("side")}
-                {preview}
-              </Group>
             </div>
           </div>
         )}

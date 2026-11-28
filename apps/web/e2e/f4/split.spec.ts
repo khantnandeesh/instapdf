@@ -421,7 +421,8 @@ test("ZIP result: more than 4 entries show 4 (3 on a phone), then Show all grows
   await expect(rows).toHaveCount(12);
   await expect(page.getByRole("button", { name: "Download twelve-12.pdf" })).toBeVisible();
   // Show all removes itself; focus lands on the first row it revealed, not on the page body.
-  await expect(page.getByRole("button", { name: isDesktop(info.project.name) ? "Download twelve-5.pdf" : "Download twelve-4.pdf" })).toBeFocused();
+  // The row itself: it picks the file for the preview, and its download button is the next stop.
+  await expect(page.getByTestId("entry-pick").nth(isDesktop(info.project.name) ? 4 : 3)).toBeFocused();
 });
 
 test("Fit the first screen: at 1366x657 the top row holds the steps, then More options, then the status, all on screen", async ({ page }, info) => {

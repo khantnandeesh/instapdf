@@ -23,16 +23,6 @@ function ScopeIcon({ filled }: { filled: [boolean, boolean, boolean] }) {
   );
 }
 
-/** A numbered option step: the number in a soft berry disc, then the Fredoka title (decorative; the group has its own label). */
-function Step({ n, children }: { n: number; children: React.ReactNode }) {
-  return (
-    <span className="mp-step hidden dock-side:flex" aria-hidden="true">
-      <span className="mp-step__n">{n}</span>
-      {children}
-    </span>
-  );
-}
-
 const scopes: { value: RotateScope; label: string; shortLabel: string; icon: React.ReactNode }[] = [
   { value: "all", label: "All pages", shortLabel: "All", icon: <ScopeIcon filled={[true, true, true]} /> },
   { value: "odd", label: "Odd pages", shortLabel: "Odd", icon: <ScopeIcon filled={[true, false, true]} /> },
@@ -126,19 +116,17 @@ export function RotateTool() {
         // BerryPDF working mode: numbered steps, ChoiceTiles for the scope, the rotate actions as
         // blueberry editing tools, Reset as a bare soft button (tint on hover); the berry primary sits below in the dock.
         // In the bottom bar (dock-bar) the same controls fold into one row; labels stay from 1024 px.
-        <div className="flex items-center gap-3 dock-side:flex-col dock-side:items-stretch dock-side:gap-7">
+        <div className="flex items-center gap-3">
           <div className="flex min-w-0 flex-col gap-3.5 dock-bar:flex-1 lg:dock-bar:max-w-[420px]">
-            <Step n={1}>Apply to</Step>
             <SegmentedControl look="tiles" label="Apply to" value={scope} options={scopes} onChange={setScope} fullWidth />
           </div>
           <div className="flex flex-col gap-3.5">
-            <Step n={2}>Rotate</Step>
-            <div className="flex items-center gap-3 dock-side:flex-col dock-side:items-start">
-              <div className="mp-toolbar dock-side:flex dock-side:w-full">
-                <Button variant="tool" className="max-lg:size-11 max-lg:px-0 dock-side:flex-1" iconStart={<RotateLeftIcon size={18} />} aria-label="Rotate left" title="Rotate left" onClick={() => rotateAll(ctx, -90)}>
+            <div className="flex items-center gap-3">
+              <div className="mp-toolbar">
+                <Button variant="tool" className="max-lg:size-11 max-lg:px-0" iconStart={<RotateLeftIcon size={18} />} aria-label="Rotate left" title="Rotate left" onClick={() => rotateAll(ctx, -90)}>
                   <span className="hidden lg:inline">Rotate left</span>
                 </Button>
-                <Button variant="tool" className="max-lg:size-11 max-lg:px-0 dock-side:flex-1" iconStart={<RotateRightIcon size={18} />} aria-label="Rotate right" title="Rotate right" onClick={() => rotateAll(ctx, 90)}>
+                <Button variant="tool" className="max-lg:size-11 max-lg:px-0" iconStart={<RotateRightIcon size={18} />} aria-label="Rotate right" title="Rotate right" onClick={() => rotateAll(ctx, 90)}>
                   <span className="hidden lg:inline">Rotate right</span>
                 </Button>
               </div>

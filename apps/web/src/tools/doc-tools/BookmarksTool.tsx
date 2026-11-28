@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useLiveState } from "@/components/page-select/hooks";
-import { Group } from "@/components/page-select/OptionGroup";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { ProcessFn, ReadyFile } from "@/components/tool-flow/types";
 import { Button } from "@/components/ui/Button";
@@ -105,18 +104,11 @@ export function BookmarksTool() {
         canRun={canRun}
         onReset={() => setFile(undefined)}
         renderOptions={(ctx) => (
-          <div className="flex min-w-0 items-center gap-3 dock-side:flex-col dock-side:items-stretch dock-bar:flex-1">
+          <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
             <TellFile file={ctx.readyFiles[0]} onFile={(f) => setFile((was) => (was?.id === f?.id ? was : f))} />
-            <div className="ip-opt-bar ip-doc-two ip-doc-next min-w-0 dock-bar:flex-1">
+            <div className="ip-doc-two ip-doc-next min-w-0 dock-bar:flex-1">
               {edit("bar")}
               {count}
-            </div>
-            <div className="ip-opt-side">
-              <Group n={1} title={c.step}>
-                {edit("side")}
-                {count}
-                <p className="ip-doc-note">{c.note}</p>
-              </Group>
             </div>
           </div>
         )}

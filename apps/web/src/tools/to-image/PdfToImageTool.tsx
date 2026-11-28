@@ -1,7 +1,6 @@
 "use client";
 import { useRemembered } from "@/components/page-select/hooks";
 import { MoreOptions } from "@/components/page-select/MoreOptions";
-import { Step } from "@/components/page-select/Step";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { PAGE_IMAGE_DPI, type PageImageDpi, type PageImageFormat, type PageImageOptions } from "@/lib/pdf/page-images";
 import { flowTool } from "@/tools/registry";
@@ -50,10 +49,8 @@ export function PdfToImageTool() {
         />
       )}
       renderOptions={() => (
-        <div className="flex min-w-0 items-center gap-3 dock-side:flex-col dock-side:items-stretch dock-side:gap-3.5 max-sm:flex-1 max-sm:flex-wrap">
-          <Step n={1}>{c.stepFormat}</Step>
+        <div className="flex min-w-0 items-center gap-3 max-sm:flex-1 max-sm:flex-wrap">
           <SegmentedControl look="tabs" label={c.format} value={opts.format} options={FORMATS} onChange={(format) => setOpts({ format })} className="shrink-0" />
-          <Step n={2}>{c.stepSize}</Step>
           <SegmentedControl look="tabs" label={c.size} value={String(opts.dpi)} options={SIZES} onChange={(v) => setOpts({ dpi: Number(v) as PageImageDpi })} className="shrink-0" />
         </div>
       )}

@@ -1,13 +1,11 @@
 "use client";
 import { useRef, useState } from "react";
 import { MoreOptions } from "@/components/page-select/MoreOptions";
-import { Step } from "@/components/page-select/Step";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { ProcessFn } from "@/components/tool-flow/types";
 import { cx } from "@/components/ui/cx";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { Select } from "@/components/ui/Select";
-import { Switch } from "@/components/ui/Switch";
 import { ALLOW_ALL, canProtect, ownerSameAsOpen, passwordTooLong, passwordUnfit, restricts, type ProtectAllow, type ProtectOptions, type ProtectStrength } from "@/lib/pdf/protect-options";
 import { runInWorker } from "@/lib/pdf/worker-client";
 import { flowTool } from "@/tools/registry";
@@ -28,7 +26,7 @@ export function protectCheck(o: ProtectOptions): true | string {
   return true;
 }
 
-/** Protect (spec F11 §2): a password to open the file, and what people may do with it. A settings tool (F25 §4). */
+/** Protect (spec F11 §2): a password to open the file, and what people may do with it. */
 export function ProtectTool() {
   const [openPassword, setOpenPassword] = useState("");
   const [ownerPassword, setOwnerPassword] = useState("");
@@ -47,9 +45,9 @@ export function ProtectTool() {
   };
 
   const copying = (id: string) => ({ id: `${id}-copy`, label: c.copy, value: allow.copy, onChange: (copy: boolean) => setAllow((a) => ({ ...a, copy })) });
-  const printing = (id: string) => <Select id={`${id}-print`} label={c.print} hideLabel={id === "side"} value={allow.print} options={PRINTS.map((value) => ({ value, label: c.prints[value] }))} onChange={(print) => setAllow((a) => ({ ...a, print }))} />;
-  const editing = (id: string) => <Select id={`${id}-edit`} label={c.edit} hideLabel={id === "side"} value={allow.edit} options={EDITS.map((value) => ({ value, label: c.edits[value] }))} onChange={(edit) => setAllow((a) => ({ ...a, edit }))} />;
-  const cipher = (id: string) => <Select id={`${id}-strength`} label={c.strength} hideLabel={id === "side"} value={strength} options={STRENGTHS.map((value) => ({ value, label: c.strengths[value] }))} onChange={setStrength} />;
+  const printing = (id: string) => <Select id={`${id}-print`} label={c.print} value={allow.print} options={PRINTS.map((value) => ({ value, label: c.prints[value] }))} onChange={(print) => setAllow((a) => ({ ...a, print }))} />;
+  const editing = (id: string) => <Select id={`${id}-edit`} label={c.edit} value={allow.edit} options={EDITS.map((value) => ({ value, label: c.edits[value] }))} onChange={(edit) => setAllow((a) => ({ ...a, edit }))} />;
+  const cipher = (id: string) => <Select id={`${id}-strength`} label={c.strength} value={strength} options={STRENGTHS.map((value) => ({ value, label: c.strengths[value] }))} onChange={setStrength} />;
   // Always in place and last, shown once something is switched off: the panel and the sheet never shift (polish rules).
   const owner = (id: string) => (
     <div className={cx(!restricts(allow) && "invisible")} aria-hidden={!restricts(allow) || undefined} inert={!restricts(allow)}>
@@ -82,20 +80,9 @@ export function ProtectTool() {
             ),
           }} />}
       renderOptions={() => (
-        <div className="flex min-w-0 items-center gap-3 dock-side:flex-col dock-side:items-stretch dock-side:gap-7 dock-bar:flex-1">
+        <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
           <div className="flex min-w-0 flex-col gap-3.5 dock-bar:flex-1">
-            <Step n={1}>{c.stepPassword}</Step>
             <PasswordInput id="protect-open" label={c.password} placeholder={c.passwordPlaceholder} value={openPassword} onChange={setOpenPassword} autoComplete="new-password" />
-          </div>
-          <div className="hidden flex-col gap-1.5 dock-side:flex">
-            <Step n={2}>{c.stepAllow}</Step>
-            <div className="flex flex-col gap-3">
-              {printing("side")}
-              {editing("side")}
-              <Switch {...(({ value, ...t }) => ({ ...t, checked: value }))(copying("side"))} spread />
-              {cipher("side")}
-              {owner("side")}
-            </div>
           </div>
         </div>
       )}

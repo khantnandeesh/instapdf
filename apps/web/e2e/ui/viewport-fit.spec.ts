@@ -14,8 +14,6 @@ import { fx, makeRunnable, toolFixtures } from "../support/flow";
 const usable = tools.filter((t) => isUsable(t) && t.flow);
 /** Tools with no options at all (F4/F5 §3e, §3g): their bar holds the status, history and primary only. */
 const NO_OPTIONS = new Set(["organize-pdf", "alternate-mix-pdf", "pdf-to-text", "extract-images", "unlock-pdf", "repair-pdf"]);
-/** Settings tools (F25 §4): from 1024 px the options are a side panel beside the pages, under the top row. */
-const SIDE_PANEL = 340;
 /** Loads the test file (and a second one where the tool needs it). */
 async function loadFiles(page: Page, slug: string) {
   await page.getByTestId("file-input").setInputFiles(toolFixtures(slug));
@@ -127,24 +125,22 @@ for (const tool of usable) {
         await expect(row).toHaveAttribute("data-ip-dock", "row");
         await expectInViewport(page, row, "top row (loaded)");
         const rowBox = (await row.boundingBox())!;
-        const settings = tool.flow?.layout === "settings";
-        if (settings) await expectInViewport(page, page.getByTestId("dock-options"), "options in the side panel");
-        else if (NO_OPTIONS.has(tool.slug)) await expect(row.getByTestId("dock-options").or(page.getByTestId("options-button"))).toHaveCount(0);
-        // Inline options, a full-density tool's row options (from 1280 px) or its More options trigger.
-        else await expectInViewport(page, row.locator(":is([data-testid=dock-options], [data-testid=dock-row-options], [data-testid=options-button]):visible").first(), "options in the top row");
+        if (NO_OPTIONS.has(tool.slug)) await expect(row.getByTestId("dock-options").or(page.getByTestId("options-button"))).toHaveCount(0);
+        // Inline options, a full-density tool's row options (from 1280 px) or its More options trigger (Clear annotations has only that).
+        else await expectInViewport(page, row.locator(":is([data-testid=dock-options], [data-testid=dock-row-options], [data-testid=options-button], [data-testid=dock-more]):visible").first(), "options in the top row");
         // Tools with a Files / Pages view (Merge opens on files): the pages checks below run on the pages.
         const pagesView = page.getByRole("radio", { name: "Pages", exact: true });
         if (await pagesView.count()) await pagesView.click();
         const pages = page.getByTestId("pages-scroll");
         await expectInViewport(page, pages, "pages area");
         const box = (await pages.boundingBox())!;
-        expect(box.width, "pages use the full content width").toBeGreaterThanOrEqual(Math.min(width, 1280) - 120 - (settings ? SIDE_PANEL : 0));
+        expect(box.width, "pages use the full content width").toBeGreaterThanOrEqual(Math.min(width, 1280) - 120);
         // From 1440 the row and the stage widen past the 1280 column, up to 1856px with 32px gutters (G-14).
         if (width >= 1440) {
           const wide = Math.min(width - 64, 1856);
           const toolRow = (await page.getByTestId("tool-intro").boundingBox())!;
           expect(toolRow.width, "the top row widens on a large screen").toBeGreaterThanOrEqual(wide - 2);
-          expect(box.width, "the pages widen with it").toBeGreaterThanOrEqual(wide - 120 - (settings ? SIDE_PANEL : 0));
+          expect(box.width, "the pages widen with it").toBeGreaterThanOrEqual(wide - 120);
         }
         expect(box.height, "pages get at least half of the screen height").toBeGreaterThanOrEqual(height * 0.5 - 40);
         // 60 pages overflow the area (wait for the grid to lay out, e.g. right after a view switch).

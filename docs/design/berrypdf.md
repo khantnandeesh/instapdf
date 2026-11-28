@@ -153,7 +153,7 @@ Every tool page is a working surface, not a document. The user arrives to do one
 2. **Budget the height, don't hope.** The first screen is `100dvh`: header (`--ip-header-h`: 64px below 768px, 72px from 768px) + head (`--ip-intro-h`, 76px, empty) or the top row (64px, loaded) + the work area: `--ip-work-h` = `clamp(320px, 100dvh − header − head − 20px, 640px)` for the picker card, or the stage `--ip-stage-h` = `max(320px, 100dvh − header − 64px − 16px)` once loaded (8px above and below it). Everything that must be seen first lives in those rows. Never size a first-screen element from the screen resolution or with a fixed pixel height taller than `--ip-work-h`. Below about 480px of viewport height at ≥ 1024px the 320px floor wins; the primary still sticks to the bottom of the screen. Browsers without `dvh` use `100vh`.
 3. **Pure CSS, no measuring for fit.** Heights come from tokens and `dvh`, so the server HTML already fits (no jump on hydration, no CLS). JavaScript measuring is allowed only for the fixed bottom dock's clearance (`--ip-dock-actual`), below 1024px. The first screen (empty state) never depends on it.
 4. **One line of head.** The tool page head is the `h1` only (owner override 2), one line from 1024px. Nothing else (no subtitle, no banner, no notice) may sit between the header and the workspace on arrival; notices float (NoticeStack) instead of pushing the workspace down.
-5. **Dense options.** From 1024px the options run in the top row, and the rest go behind More options (a popover under its button). Settings tools use numbered steps with short labels in their side panel; no panel title. If a tool's options are taller than the first screen, the panel runs past the fold and the page scrolls to them (never an inner scroller); the primary action stays pinned on screen. Aim to fit every option of a tool without scrolling at 1366x657: if they don't, reconsider the options (group, collapse "More options") before accepting the scroll.
+5. **Dense options.** From 1024px the options run in the top row, and the rest go behind More options (a popover under its button). Every tool uses this one layout: no tool has a side options panel (owner, 28 Nov 2026). Aim to fit every option of a tool without scrolling at 1366x657: if they don't, reconsider the options (group, collapse "More options") before accepting the scroll.
 6. **Once a file is in, the options fold into the top row (≥ 1024px).** The `h1`, the compact options, More options, Undo│Redo and the action slot share one 64px row sticky under the header (`ControlDock layout="row"`, `data-ip-dock="row"`); the stage under it takes the full content width and the rest of the screen (`--ip-stage-h`): its tools row stays at the top and the pages scroll inside it with a slim, squarish BerryPDF scroll bar, shown only when the pages overflow. The page itself does not need to scroll. Options style themselves with the `dock-side:` / `dock-bar:` variants (globals.css), never `lg:` for layout: `dock-bar:` covers the row and the bottom dock, `dock-side:` a settings tool's side panel. The bottom bar (`layout="bar"`) exists only below 1024px, where the page scrolls as usual (an inner scroller on a phone fights the thumb).
 7. **The picker card fits the first screen.** In the empty state the picker card is centred, both ways, in `--ip-work-h`; there is no options panel beside it.
 8. **Result screen and dialogs fit too.** Download, the result preview and "keep going" are on the first screen at 1366x657. The bigger page view fills the viewport less a slim row of chrome (see [Modals](#modals)), so its arrows and × are always on screen; any dialog fits the screen the same way.
@@ -166,7 +166,7 @@ Every tool page is a working surface, not a document. The user arrives to do one
 |---|---|
 | 1280x632, 1366x657, 1536x730, 1440x789, 1920x969 | real browser viewports of the common laptop and desktop screens |
 | 1280x720, 1366x768, 1536x864, 1440x900, 1920x1080 | full-screen / kiosk, and what most tools are tested at |
-| 1024x768 | tablet landscape: first width with the side panel |
+| 1024x768 | tablet landscape: first width with the top row |
 | 768x1024 | tablet portrait: bottom dock |
 | 360x640, 390x664, 412x839 | small Android, iPhone with Safari bars, Pixel 7 with Chrome bars |
 
@@ -196,6 +196,8 @@ One component per repeated element. A tool composes these and never styles its o
 | Icon-only buttons (ghost, soft, `onDark` on a scrim, `inherit` on a tinted notice) | `IconButton` | `components/ui/IconButton.tsx` |
 | Text-link actions ("Back to pages", "Show 3 more", a link in a sentence) | `LinkButton` | `components/ui/LinkButton.tsx` |
 | Choice chips and view switches | `SegmentedControl` | `components/ui/SegmentedControl.tsx` |
+| A list row that picks its item (the result's files) | `RowButton` | `components/ui/RowButton.tsx` |
+| The result's file preview (PDF pages, text, pictures; zoom, full screen) | `FileViewer` | `components/result-viewer/FileViewer.tsx` |
 | Menus and popovers | `MenuButton`, `Popover` | `components/ui/Menu.tsx`, `Popover.tsx` |
 | Dialogs | `Dialog` | `components/ui/Dialog.tsx` |
 | Notices | `Notice` in the one `NoticeStack` | `components/ui/Notice.tsx`, `tool-flow/NoticeStack.tsx` |

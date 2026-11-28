@@ -1,11 +1,9 @@
 "use client";
 import { useRemembered } from "@/components/page-select/hooks";
 import { MoreOptions } from "@/components/page-select/MoreOptions";
-import { Group } from "@/components/page-select/OptionGroup";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { ProcessFn } from "@/components/tool-flow/types";
 import { Select } from "@/components/ui/Select";
-import { Switch } from "@/components/ui/Switch";
 import type { GrayWhat } from "@/lib/pdf/grayscale-run";
 import { warmPlainImages } from "@/lib/pdf/pdfjs";
 import { warmWorker } from "@/lib/pdf/worker-client";
@@ -62,20 +60,8 @@ export function GrayscaleTool() {
       }}
       renderMore={(ctx) => <MoreOptions changed={Number(opts.blackText) + Number(opts.smaller)} disabled={ctx.disabled} content={{ togglesTitle: c.extras, toggles: extras("more") }} />}
       renderOptions={() => (
-        <div className="flex min-w-0 items-center gap-3 dock-side:flex-col dock-side:items-stretch dock-bar:flex-1">
-          <div className="ip-opt-bar min-w-0 dock-bar:flex-1">{what("bar")}</div>
-          <div className="ip-opt-side">
-            <Group n={1} title={c.step}>
-              {what("side")}
-              <p className="ip-doc-note">{c.note[opts.what]}</p>
-            </Group>
-            <Group n={2} title={c.extras}>
-              {extras("side").map((t) => (
-                <Switch key={t.id} id={t.id} label={t.label} checked={t.value} onChange={t.onChange} spread />
-              ))}
-              <p className="ip-doc-note">{c.extrasNote}</p>
-            </Group>
-          </div>
+        <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
+          <div className="min-w-0 dock-bar:flex-1">{what("bar")}</div>
         </div>
       )}
     />

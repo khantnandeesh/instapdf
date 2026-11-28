@@ -5,7 +5,7 @@ export const protectCopy = {
   passwordPlaceholder: "Password",
   stepAllow: "People may",
   print: "Printing",
-  // Each choice reads on from "People may", so the side panel needs no label above it.
+  // Each choice reads on from "People may".
   prints: { any: "Print in any quality", low: "Print in draft quality only", none: "No printing" },
   copy: "Copy text and images",
   edit: "Changes",

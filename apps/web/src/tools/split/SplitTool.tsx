@@ -5,7 +5,7 @@ import { planFiles, useDebouncedAnnounce, useLazyModule, useLiveState, useRememb
 import { MoreOptions } from "@/components/page-select/MoreOptions";
 import { RangeField, type RangeFieldHandle } from "@/components/page-select/RangeField";
 import type { SelFile } from "@/components/page-select/selection";
-import { Step, StripGlyph } from "@/components/page-select/Step";
+import { StripGlyph } from "@/components/page-select/Step";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { FlowApi, LoadedFile, ProcessFn } from "@/components/tool-flow/types";
 import { ScissorsIcon } from "@/components/ui/icons";
@@ -404,9 +404,8 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
   {titleFilter(containsId, "min-w-0 w-[150px] shrink max-sm:hidden")}
             </div>
           ) : (
-            <div className="flex min-w-0 items-center gap-3 dock-side:flex-col dock-side:items-stretch dock-side:gap-7 max-sm:flex-1">
+            <div className="flex min-w-0 items-center gap-3 max-sm:flex-1">
               <div className="flex shrink-0 flex-col gap-3.5">
-                <Step n={1}>{c.mode}</Step>
                 <SegmentedControl
                   look="tiles"
                   label={c.mode}
@@ -414,7 +413,7 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
                   options={modes}
                   onChange={setKind}
                   fullWidth
-                  className="max-lg:hidden dock-side:grid-flow-row dock-side:grid-cols-2 dock-bar:w-auto dock-bar:auto-cols-max dock-bar:gap-2.5 dock-bar:max-xl:hidden"
+                  className="max-lg:hidden dock-bar:w-auto dock-bar:auto-cols-max dock-bar:gap-2.5 dock-bar:max-xl:hidden"
                 />
                 {/* Where the four pills don't fit beside a field (below 1024 px, and the row at 1024–1279, F25
                     §3.4): a native select "Split" (one tap on touch). */}
@@ -428,7 +427,6 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
               <div className="flex min-w-0 flex-1 flex-col gap-3.5 empty:hidden dock-bar:flex-row dock-bar:items-center">
                 {split.kind === "everyN" && (
                   <>
-                    <Step n={2}>{c.perFile}</Step>
                     <div className="flex shrink-0 items-center gap-2.5">
                       <span aria-hidden="true" className="hidden text-sm font-semibold whitespace-nowrap text-ink xl:dock-bar:inline">
                         {c.perFile}
@@ -450,7 +448,6 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
                 )}
                 {split.kind === "custom" && (
                   <>
-                    <Step n={2}>{c.parts}</Step>
                     <RangeField
                       ref={partsField}
                       label={c.parts}

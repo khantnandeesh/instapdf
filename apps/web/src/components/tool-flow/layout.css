@@ -145,14 +145,23 @@
     height: 48px;
     min-width: 0;
   }
+  /* In the row the slot is at least its box and grows leftwards, into the row's free space, for a longer
+     status beside a long primary ("Type a header or footer" + "Add header and footer"): the status stays
+     on one line while there is room and wraps to two before it would push the options. */
   [data-ip-dock="row"] .ip-slot {
-    flex: none;
-    width: 300px;
+    flex: 0 1 auto;
+    width: fit-content;
+    min-width: 300px;
+    max-width: 480px;
     margin-inline-start: auto;
+  }
+  [data-ip-dock="row"] .ip-slot__status {
+    flex: 1 1 auto;
   }
   @media (min-width: 1280px) {
     [data-ip-dock="row"] .ip-slot {
-      width: 340px;
+      min-width: 340px;
+      max-width: 520px;
     }
   }
   .ip-slot--editor {
@@ -525,53 +534,37 @@
     height: min(55dvh, 520px);
     min-height: 220px;
   }
-  .ip-result__host {
+  .ip-result__fullbody {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    background: var(--cream);
+  }
+  .ip-result__fullbar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    height: 56px;
+    padding: 0 12px 0 20px;
+    border-bottom: 1px solid var(--sand);
+    background: var(--surface);
+  }
+  /* A ZIP's rows: the row picks the file the preview shows; the picked one is tinted, with one radius. */
+  .ip-entry {
     display: flex;
     align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 100%;
-    min-width: 0;
-    min-height: 0;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 8px 0 0;
+    border-radius: 10px;
+    font-size: 14px;
   }
-  /* A text result: the start of the text on a sheet of paper, cut at the box (the file holds the rest). */
-  .ip-result__text {
-    width: min(100%, 420px);
-    height: 100%;
-    margin: 0;
-    padding: 20px 24px;
-    overflow: hidden;
-    border-radius: var(--ip-page-radius);
-    background: var(--ip-paper);
-    color: var(--ink);
-    font: 13px/1.55 var(--font-ui);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    text-align: start;
-    mask-image: linear-gradient(#000 calc(100% - 56px), transparent);
+  .ip-entry[data-current] {
+    background: var(--milk);
   }
-  .ip-result__preview :is(canvas, img) {
-    display: block;
-    width: auto;
-    height: auto;
-    max-width: 100%;
-    max-height: 100%;
-  }
-  /* Centred on the preview's bottom edge, over the page, so it reads as part of the page at every width
-     (in the corner of the whole column it floated far from the page on desktop). */
-  .ip-result__counter {
-    position: absolute;
-    left: 50%;
-    bottom: 12px;
-    transform: translateX(-50%);
-    padding: 2px 10px;
-    border-radius: 99px;
-    background: var(--surface);
-    box-shadow: var(--shadow-card);
-    color: var(--muted);
-    font-size: 13px;
-    line-height: 20px;
-    font-variant-numeric: tabular-nums;
+  .ip-entry:not([data-current]) .ip-entry__pick:not(:disabled):hover {
+    background: color-mix(in srgb, var(--milk) 55%, transparent);
   }
   .ip-result__info {
     display: flex;

@@ -2,11 +2,9 @@
 import { useEffect, useRef } from "react";
 import { useRemembered } from "@/components/page-select/hooks";
 import { MoreOptions } from "@/components/page-select/MoreOptions";
-import { Group } from "@/components/page-select/OptionGroup";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { ProcessFn } from "@/components/tool-flow/types";
 import { Select } from "@/components/ui/Select";
-import { Switch } from "@/components/ui/Switch";
 import { isOcrLanguage, languageForLocale, OCR_DEFAULT, OCR_LANGUAGES } from "@/lib/ocr/languages";
 import type { OcrOutput } from "@/lib/ocr/ocr-run";
 import { warmWorker } from "@/lib/pdf/worker-client";
@@ -54,7 +52,7 @@ export function OcrTool() {
     <Select id={`ocr-second-${where}`} label={c.second} value={opts.second} options={[{ value: "", label: c.none }, ...LANGUAGES.filter((l) => l.value !== opts.language)]} onChange={(v) => setOpts({ second: v })} />
   );
   const output = (where: string) => (
-    <Select id={`ocr-output-${where}`} label={c.output} hideLabel={where === "side"} value={opts.output} options={OUTPUTS.map((value) => ({ value, label: c.outputs[value] }))} onChange={(v) => setOpts({ output: v })} />
+    <Select id={`ocr-output-${where}`} label={c.output} value={opts.output} options={OUTPUTS.map((value) => ({ value, label: c.outputs[value] }))} onChange={(v) => setOpts({ output: v })} />
   );
   const skip = (where: string) => ({ id: `ocr-replace-${where}`, label: c.replace, value: opts.replace, onChange: (replace: boolean) => setOpts({ replace }) });
   const changed = Number(!!opts.second) + Number(opts.output !== defaults.output) + Number(opts.replace);
@@ -83,20 +81,8 @@ export function OcrTool() {
         />
       )}
       renderOptions={() => (
-        <div className="flex min-w-0 items-center gap-3 dock-side:flex-col dock-side:items-stretch dock-bar:flex-1">
-          <div className="ip-opt-bar min-w-0 dock-bar:flex-1">{language("bar")}</div>
-          <div className="ip-opt-side">
-            <Group n={1} title={c.stepLanguage}>
-              {language("side")}
-              {second("side")}
-              <p className="ip-doc-note">{c.languageNote}</p>
-            </Group>
-            <Group n={2} title={c.stepResult}>
-              {output("side")}
-              <Switch {...(({ value, ...t }) => ({ ...t, checked: value }))(skip("side"))} spread />
-              <p className="ip-doc-note">{c.resultNote}</p>
-            </Group>
-          </div>
+        <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
+          <div className="min-w-0 dock-bar:flex-1">{language("bar")}</div>
         </div>
       )}
     />

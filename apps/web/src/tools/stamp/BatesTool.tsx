@@ -1,7 +1,6 @@
 "use client";
 import { useRemembered } from "@/components/page-select/hooks";
 import { MoreOptions } from "@/components/page-select/MoreOptions";
-import { Step } from "@/components/page-select/Step";
 import { Select } from "@/components/ui/Select";
 import { TextInput } from "@/components/ui/TextInput";
 import { BATES_DIGITS, BATES_LIMITS, BATES_STYLES, batesNumber, batesTemplate, cleanNamePrefix, PLACES, STAMP_LINE_HEIGHT, type BatesRun, type BatesStyle, type Place, type Stamp } from "@/lib/pdf/stamp";
@@ -30,8 +29,6 @@ const PLACE_OPTIONS = PLACES.map((value) => ({ value, label: sc.place[value] }))
 const STYLE_OPTIONS = BATES_STYLES.map((b) => ({ value: b.value, label: c.styles[b.value] }));
 // The last choice gives the line a strip of its own: the page grows at that edge, and what is on it is not covered.
 const EDGE_OPTIONS = [...MARGIN_OPTIONS, { value: "room" as const, label: c.room }];
-// In the side panel the box stands without its label, so each choice names the edge itself.
-const EDGE_OPTIONS_SIDE = EDGE_OPTIONS.map((o) => (o.value === "room" ? o : { ...o, label: c.edges[o.value] }));
 const edge = (o: Remembered) => MARGINS[o.margin === "room" ? "normal" : o.margin];
 // Beside a line of the reader's own the box is narrow: the count alone.
 const DIGIT_COUNTS = BATES_DIGITS.map((d) => ({ value: String(d), label: String(d) }));
@@ -72,7 +69,7 @@ function runOf(o: Remembered): BatesRun | null {
 
 /**
  * Bates numbering (spec F9 §4): one running number on every page of every file, counted on from
- * file to file in the order shown, with the reader's own text before it. A settings tool on the
+ * file to file in the order shown, with the reader's own text before it. On the
  * stamping engine; the pages show their numbers before the run.
  */
 export function BatesTool() {
@@ -95,14 +92,14 @@ export function BatesTool() {
   );
   const changed = (Object.keys(defaults) as (keyof Remembered)[]).filter((k) => k !== "place" && opts[k] !== defaults[k]).length;
   const position = (where: string) => <Select id={`bates-place-${where}`} label={c.position} hideLabel={where === "bar"} value={opts.place} options={PLACE_OPTIONS} onChange={(place) => setOpts({ place })} />;
-  const margin = (where: string) => <Select id={`bates-margin-${where}`} label={sc.margin} hideLabel={where === "side"} value={opts.margin} options={where === "side" ? EDGE_OPTIONS_SIDE : EDGE_OPTIONS} onChange={(margin) => setOpts({ margin })} />;
+  const margin = (where: string) => <Select id={`bates-margin-${where}`} label={sc.margin} value={opts.margin} options={EDGE_OPTIONS} onChange={(margin) => setOpts({ margin })} />;
   // The file number shows only where the line uses it.
   const counts = countsFiles(opts);
   const own = opts.style === "custom";
   const start = (where: string) => <TextInput id={`bates-start-${where}`} label={c.start} value={opts.start} maxLength={9} inputMode="numeric" onChange={(start) => setOpts({ start })} />;
   const doc = (where: string) => <TextInput id={`bates-doc-${where}`} label={c.doc} value={opts.doc} maxLength={5} inputMode="numeric" onChange={(doc) => setOpts({ doc })} />;
-  const number = (where: string, n: number) => (
-    <Group n={n} title={c.stepNumber}>
+  const number = (where: string) => (
+    <Group title={c.stepNumber}>
       {/* Your own line takes a row, so the first row holds three and the panel still ends above the fold. */}
       <div className={own ? "ip-bates-own" : "grid grid-cols-2 gap-2.5"}>
         <Select id={`bates-style-${where}`} label={c.style} value={opts.style} options={STYLE_OPTIONS} onChange={(style) => setOpts({ style })} />
@@ -125,7 +122,7 @@ export function BatesTool() {
         </div>
       )}
       <StyleFields where={`bates-${where}`} style={opts} sizes={SIZES} onChange={setOpts} oneRow />
-      <TextInput id={`bates-name-${where}`} label={c.name} hideLabel={where === "side"} placeholder={where === "side" ? c.namePlaceholder : undefined} value={opts.name} maxLength={60} onChange={(name) => setOpts({ name })} />
+      <TextInput id={`bates-name-${where}`} label={c.name} value={opts.name} maxLength={60} onChange={(name) => setOpts({ name })} />
     </Group>
   );
   return (
@@ -144,25 +141,22 @@ export function BatesTool() {
           content={{
             extra: (
               <>
-                <Group n={1} title={sc.stepWhere}>
+                <Group title={sc.stepWhere}>
                   {margin("more")}
                 </Group>
-                {number("more", 2)}
+                {number("more")}
               </>
             ),
           }}
         />
       )}
       renderOptions={() => (
-        <div className="flex min-w-0 items-center gap-3 dock-side:flex-col dock-side:items-stretch dock-side:gap-6 dock-bar:flex-1">
+        <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
           <div className="flex min-w-0 flex-col gap-3.5 dock-bar:flex-1">
-            <Step n={1}>{sc.stepWhere}</Step>
-            <div className="ip-opt-pair">
+            <div>
               {position("bar")}
-              <div className="ip-opt-side">{margin("side")}</div>
             </div>
           </div>
-          <div className="ip-opt-side">{number("side", 2)}</div>
         </div>
       )}
     />
