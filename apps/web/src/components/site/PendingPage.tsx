@@ -22,7 +22,7 @@ import { createPortal } from "react-dom";
 import { inAppHref } from "@/lib/perf/nav-links";
 import { holdNav } from "@/lib/perf/nav-progress";
 import { PageBlank } from "../tool-flow/PageBlank";
-import { loadedSkeleton } from "../tool-flow/skeleton-loader";
+import { loadedSkeleton, primeSkeleton } from "../tool-flow/skeleton-loader";
 
 const BYPASS = /^\/(?:api|cloud|cloud-mock|test-fixtures|_next)(?:\/|$)/;
 
@@ -31,6 +31,8 @@ type Pending = { from: string; to: string };
 export function PendingPage() {
   const path = usePathname();
   const [pending, setPending] = useState<Pending | null>(null);
+  // Re-renders once ToolSkeleton arrives, for a click that beat its fetch (PageBlank meanwhile).
+  const [, setSkeletonIn] = useState(false);
   // Shown only while the address is still the old page's: the render that moves it drops the skeleton.
   const showing = pending !== null && pending.from === path;
 
@@ -44,6 +46,7 @@ export function PendingPage() {
       document.documentElement.dataset.ipNav = "";
       if (BYPASS.test(url.pathname)) return;
       const from = location.pathname;
+      if (!loadedSkeleton()) void primeSkeleton().then(() => setSkeletonIn(true));
       window.clearTimeout(wait);
       window.clearTimeout(giveUp);
       wait = window.setTimeout(() => {
