@@ -16,6 +16,7 @@ export function TextInput({
   onEnter,
   className,
   inputMode,
+  invalid,
 }: {
   id: string;
   label: string;
@@ -28,7 +29,9 @@ export function TextInput({
   onEnter?: () => void;
   className?: string;
   /** The on-screen keyboard to offer ("numeric" for a page number). */
-  inputMode?: "text" | "numeric";
+  inputMode?: "text" | "numeric" | "decimal";
+  /** What is typed is not usable (the reason is said beside the field). */
+  invalid?: boolean;
 }) {
   return (
     <div className={cx("flex min-w-0 flex-col gap-1.5", className)}>
@@ -43,6 +46,7 @@ export function TextInput({
         disabled={disabled}
         maxLength={maxLength}
         inputMode={inputMode}
+        aria-invalid={invalid || undefined}
         spellCheck={false}
         autoComplete="off"
         onChange={(e) => onChange(e.target.value)}

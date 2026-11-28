@@ -43,7 +43,8 @@ const BUDGET_KB = {
   "/deskew-pdf/page": [147, 157],
   // +1 kB: the names of 72 languages for the two lists (key check G-1); the data itself is fetched on use.
   "/ocr-pdf/page": [146, 156],
-  "/resize-pdf/page": [146, 156],
+  // +2 kB: the Custom size mode, five more papers and the size on every tile (F8 key check G-2).
+  "/resize-pdf/page": [148, 158],
   "/flip-pdf/page": [145, 155],
   "/n-up-pdf/page": [145, 155],
   "/add-page-numbers/page": [150, 160],
@@ -107,7 +108,7 @@ const CLOUD_BUDGET_KB = {
   "/deskew-pdf/page": [149, 159],
   "/ocr-pdf/page": [147, 157],
   // +1 kB on Alternate (preloads), Delete, Protect and Unlock, at their limit: the shared-flow changes of the F13 key checks (see the table above).
-  "/resize-pdf/page": [148, 158],
+  "/resize-pdf/page": [150, 160],
   "/flip-pdf/page": [147, 157],
   "/n-up-pdf/page": [147, 157],
   // +1 kB entry with Bates numbering (see the note in the table above).

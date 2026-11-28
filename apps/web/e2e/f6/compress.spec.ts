@@ -22,7 +22,7 @@ async function choose(page: Page, o: { quality?: string; ppi?: string; gray?: bo
   if (o.ppi) await page.locator(`#compress-ppi-${wide(page) ? "side" : "more"}`).selectOption(o.ppi);
   if (o.gray) await page.getByRole("switch", { name: "Pictures in grey" }).check({ force: true });
   if (o.fonts !== undefined) await page.getByRole("switch", { name: "Slimmer fonts" }).setChecked(o.fonts, { force: true });
-  if (o.media) await page.getByRole("switch", { name: "Remove video and sound" }).check({ force: true });
+  if (o.media !== undefined) await page.getByRole("switch", { name: "Remove video and sound" }).setChecked(o.media, { force: true });
   if (!wide(page)) await page.keyboard.press("Escape");
 }
 /** Every picture of a file: its packing, colours and size in pixels, largest first. */
@@ -103,14 +103,14 @@ test.describe("Compress", () => {
 
   test("AC-1634: the choices are remembered for the next visit", async ({ page }) => {
     await open(page, "photo.pdf");
-    await choose(page, { quality: "good", ppi: "220", fonts: false, media: true });
+    await choose(page, { quality: "good", ppi: "220", fonts: false, media: false });
     await page.reload();
     await page.getByTestId("file-input").setInputFiles(fx("photo.pdf"));
     await expect(page.locator(`#compress-quality-${wide(page) ? "side" : "bar"}`)).toHaveValue("good");
     if (!wide(page)) await page.getByTestId("more-options").click();
     await expect(page.locator(`#compress-ppi-${wide(page) ? "side" : "more"}`)).toHaveValue("220");
     await expect(page.getByRole("switch", { name: "Slimmer fonts" })).not.toBeChecked();
-    await expect(page.getByRole("switch", { name: "Remove video and sound" })).toBeChecked();
+    await expect(page.getByRole("switch", { name: "Remove video and sound" })).not.toBeChecked();
   });
 
   test("AC-1635: nothing is sent anywhere while a file is compressed", async ({ page }) => {
@@ -148,7 +148,8 @@ test.describe("Compress", () => {
 
   test("AC-1636: fonts keep only the glyphs shown unless switched off; video and sound go only when asked, and the result says so", async ({ page }) => {
     const buffer = await fontAndFilm();
-    const whole = await sizeOf(page, buffer, { fonts: false });
+    // Video and sound go by default (owner, 28 Nov); kept here to weigh the fonts alone.
+    const whole = await sizeOf(page, buffer, { fonts: false, media: false });
     await expect(flow(page)).not.toContainText("removed");
     // The choice above is remembered, so it is switched back on.
     const slim = await sizeOf(page, buffer, { fonts: true });

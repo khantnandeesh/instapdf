@@ -5,7 +5,7 @@ import { MoreOptions } from "@/components/page-select/MoreOptions";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { TextInput } from "@/components/ui/TextInput";
-import { isPaper, marginsFrom, PAPERS, SIDES, type LengthUnit, type MarginText, type Paper } from "@/lib/pdf/page-shape-options";
+import { isPaper, marginsFrom, PAPERS, SIDES, sizeFrom, sizeName, type LengthUnit, type MarginText, type Paper } from "@/lib/pdf/page-shape-options";
 import type { ResizeOptions } from "@/lib/pdf/resize";
 import { USER_ERROR } from "@/lib/pdf/user-error";
 import { runInWorker } from "@/lib/pdf/worker-client";
@@ -15,12 +15,14 @@ import { resizeCopy as c } from "./copy";
 
 const tool = flowTool("resize-pdf");
 
-type Mode = "size" | "margins";
-type Remembered = { mode: Mode; paper: Paper; unit: LengthUnit } & MarginText;
-const defaults: Remembered = { mode: "size", paper: "a4", unit: "mm", all: "10", top: "", right: "", bottom: "", left: "" };
+type Mode = "size" | "custom" | "margins";
+type Remembered = { mode: Mode; paper: Paper; unit: LengthUnit; width: string; height: string } & MarginText;
+const defaults: Remembered = { mode: "size", paper: "a4", unit: "mm", width: "210", height: "297", all: "10", top: "", right: "", bottom: "", left: "" };
 const short = (v: unknown): v is string => typeof v === "string" && v.length <= 8;
 const check = (s: Record<string, unknown>): Partial<Remembered> => ({
-  ...(s.mode === "size" || s.mode === "margins" ? { mode: s.mode } : {}),
+  ...(s.mode === "size" || s.mode === "custom" || s.mode === "margins" ? { mode: s.mode } : {}),
+  ...(short(s.width) ? { width: s.width } : {}),
+  ...(short(s.height) ? { height: s.height } : {}),
   ...(isPaper(s.paper) ? { paper: s.paper } : {}),
   ...(s.unit === "mm" || s.unit === "in" ? { unit: s.unit } : {}),
   ...(short(s.all) ? { all: s.all } : {}),
@@ -28,6 +30,7 @@ const check = (s: Record<string, unknown>): Partial<Remembered> => ({
 });
 const MODES: { value: Mode; label: string }[] = [
   { value: "size", label: c.size },
+  { value: "custom", label: c.custom },
   { value: "margins", label: c.margins },
 ];
 const UNITS: { value: LengthUnit; label: string }[] = [
@@ -36,11 +39,29 @@ const UNITS: { value: LengthUnit; label: string }[] = [
 ];
 const PAPER_OPTIONS = (Object.keys(PAPERS) as Paper[]).map((value) => ({ value, label: PAPERS[value].label }));
 
-/** What the engine gets, or null while the margins as typed are not usable. */
+/** What the engine gets, or null while the numbers as typed are not usable. */
 function optionsFrom(o: Remembered): ResizeOptions | null {
   if (o.mode === "size") return { mode: "size", width: PAPERS[o.paper].width, height: PAPERS[o.paper].height };
+  if (o.mode === "custom") {
+    const size = sizeFrom(o.width, o.height, o.unit);
+    return size && { mode: "size", ...size, exact: true };
+  }
   const margins = marginsFrom(o, o.unit);
   return margins && { mode: "margins", margins };
+}
+
+/** Why the run must wait, in words. */
+function needs(o: Remembered): string {
+  if (o.mode === "custom") return c.needsSize(o.unit);
+  return [o.all, ...SIDES.map((k) => o[k])].some((t) => t.trim().startsWith("-")) ? c.negative : c.needs;
+}
+
+/** The size a page will have, as the reader sees it, in points. */
+function sizeAfter(page: { width: number; height: number }, options: ResizeOptions): { width: number; height: number } {
+  if (options.mode === "margins") return { width: page.width + options.margins.left + options.margins.right, height: page.height + options.margins.top + options.margins.bottom };
+  if (options.exact) return { width: options.width, height: options.height };
+  const [long, short] = [Math.max(options.width, options.height), Math.min(options.width, options.height)];
+  return page.width > page.height ? { width: long, height: short } : { width: short, height: long };
 }
 
 /**
@@ -51,16 +72,26 @@ export function ResizeTool() {
   const [opts, setOpts, optsLive] = useRemembered(tool.slug, defaults, check);
   const id = useId();
   const sidesSet = SIDES.filter((k) => opts[k].trim()).length;
+  const options = optionsFrom(opts);
   return (
     <PickPagesFlow
       tool={tool}
       verb="resized"
       gridHint={c.gridHint}
       primaryLabel={c.primary}
-      canRun={() => (optionsFrom(opts) ? true : c.needs)}
+      canRun={() => (options ? true : needs(opts))}
+      decorate={(applies, { file, index }) => {
+        // Each page says its size now and, when the run will change it, the size it gets.
+        const page = file.pages?.[index];
+        if (!page) return {};
+        const now = sizeName(page.width, page.height, opts.unit);
+        const next = applies && options ? sizeAfter(page, options) : page;
+        const after = sizeName(next.width, next.height, opts.unit);
+        return after === now ? { badge: now, label: c.tile(index + 1, file.pageCount, now) } : { badge: `${now} → ${after}`, label: c.tile(index + 1, file.pageCount, now, after) };
+      }}
       run={async (sources, signal, onProgress) => {
         const options = optionsFrom(optsLive.current);
-        if (!options) throw new Error(USER_ERROR + c.needs);
+        if (!options) throw new Error(USER_ERROR + needs(optsLive.current));
         const out = await runInWorker(
           { kind: "resize", zipName: tool.flow.outputName?.(sources.map((s) => s.name)) ?? "", options, files: sources.map((s) => ({ name: s.name, source: s.source, password: s.password, pages: s.pages })) },
           { signal, onProgress },
@@ -90,14 +121,23 @@ export function ResizeTool() {
           : undefined
       }
       renderOptions={() => (
-        <div className="flex min-w-0 items-center gap-3 max-sm:flex-1">
-          <SegmentedControl look="tabs" label={c.mode} value={opts.mode} options={MODES} onChange={(mode) => setOpts({ mode })} className="shrink-0" />
+        <div className="flex min-w-0 items-center gap-3 max-sm:flex-1 max-sm:flex-wrap max-sm:gap-2">
+          <SegmentedControl look="tabs" label={c.mode} value={opts.mode} options={MODES} onChange={(mode) => setOpts({ mode })} className="shrink-0 max-sm:w-full" />
           {/* One slot of one width for both modes: nothing beside it moves when the mode changes. */}
-          <div className="flex w-[200px] min-w-0 items-center gap-2 max-sm:flex-1">
+          <div className="flex w-[232px] min-w-0 items-center gap-2 max-sm:w-full max-sm:flex-none">
             {opts.mode === "size" ? (
               <div className="min-w-0 flex-1">
                 <Select id={`${id}-paper`} label={c.paper} hideLabel value={opts.paper} options={PAPER_OPTIONS} onChange={(paper) => setOpts({ paper: paper as Paper })} />
               </div>
+            ) : opts.mode === "custom" ? (
+              <>
+                <TextInput id={`${id}-width`} label={`${c.width}, ${opts.unit}`} hideLabel value={opts.width} maxLength={8} inputMode="decimal" onChange={(width) => setOpts({ width })} className="min-w-0 flex-1" />
+                <span aria-hidden="true" className="text-sm text-muted">
+                  ×
+                </span>
+                <TextInput id={`${id}-height`} label={`${c.height}, ${opts.unit}`} hideLabel value={opts.height} maxLength={8} inputMode="decimal" onChange={(height) => setOpts({ height })} className="min-w-0 flex-1" />
+                <SegmentedControl look="tabs" label={c.unit} value={opts.unit} options={UNITS} onChange={(unit) => setOpts({ unit })} className="shrink-0" />
+              </>
             ) : (
               <>
                 <TextInput id={`${id}-all`} label={`${c.margin}, ${opts.unit}`} hideLabel value={opts.all} maxLength={8} onChange={(all) => setOpts({ all })} className="min-w-0 flex-1" />
