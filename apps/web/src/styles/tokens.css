@@ -6,7 +6,7 @@
  *
  * Three layers:
  * 1. BerryPDF's own tokens, with BerryPDF's names and exact values (--brand, --sand, --cat-*,
- *    --space-*, --dur-*, --z-*; radius, shadow, easing, families and type styles live in
+ *    --space-*, --motion-*, --z-*; radius, shadow, easing, families and type styles live in
  *    `@theme static` below so Tailwind emits them under the same names).
  * 2. Our --ip-* role tokens, mapped onto BerryPDF. Feature code keeps using these names.
  * 3. `@theme inline`: Tailwind utilities (bg-surface, text-fg-muted, bg-brand, bg-sand, ...).
@@ -112,14 +112,6 @@
   --space-8: 60px;
   --space-9: 120px;
 
-  --dur-fast: 0.15s; /* focus ring */
-  --dur-base: 0.2s; /* hovers: card lift, fills, icon tilt */
-  --dur-move: 0.3s; /* transforms: logo, modal in, switch */
-  --dur-tool: 0.4s; /* editor toolbar colour changes */
-  --dur-loader: 2.6s; /* one berry loader cycle */
-  --dur-press: 0.04s; /* motion.md: the button press, 40ms */
-  --dur-lift: 0.12s; /* motion.md: button lift, control press */
-
   /* Motion system (docs/design/motion.md §3). lib/motion/tokens.ts mirrors these numbers (a unit
      test checks they agree). Nothing runs longer than 400ms end to end, stagger included. */
   --motion-instant: 0ms; /* reduced motion; direct manipulation (drag, pinch, handles) */
@@ -130,6 +122,16 @@
   --motion-rise: 8px; /* enters: y +8 -> 0 (cards, dialogs, the result) */
   --motion-nudge: 4px; /* popovers, menus, toasts, exits */
   --motion-sheet: 32px; /* bottom sheets: y +32 -> 0 */
+  /* The only other times any CSS may use (motion-rules.test.ts allows nothing else). */
+  --motion-press: 40ms; /* the button press going down */
+  --motion-tick-delay: 80ms; /* the success tick starts this far into the result's entrance */
+  --motion-wait: 300ms; /* a wait, not motion: tooltip hover delay, the processing card's anti-flicker */
+  --motion-shake: 240ms; /* invalid input */
+  --motion-spin: 0.8s; /* one spinner turn */
+  --motion-pulse: 1.6s; /* one busy pulse */
+  --motion-glide: 1.6s; /* one indeterminate progress glide */
+  --motion-flow: 2.4s; /* one cycle of the jam's stripes */
+  --motion-ring: 2.4s; /* the drop card's one-time ring */
 
   --z-header: 899;
   --z-header-link: 900;
@@ -282,15 +284,13 @@
   --shadow-tool-lift: rgba(74, 99, 217, 0.16) 0px 3px 10px 0px;
   --shadow-window: rgba(217, 43, 75, 0.1) 0px 6px 16px 0px;
 
-  --ease-standard: ease-in-out;
-  --ease-enter: ease-out;
-  --ease-progress-a: cubic-bezier(0.65, 0.815, 0.735, 0.395);
-  --ease-progress-b: cubic-bezier(0.165, 0.84, 0.44, 1);
-  --ease-loader: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-pop: cubic-bezier(0.34, 1.4, 0.64, 1); /* overshoot: only the result tick and the download tick (motion.md §3) */
   --ease-out: cubic-bezier(0.215, 0.61, 0.355, 1); /* every enter (GSAP power3.out) */
   --ease-in: cubic-bezier(0.55, 0.085, 0.68, 0.53); /* every exit (GSAP power2.in) */
   --ease-move: cubic-bezier(0.455, 0.03, 0.515, 0.955); /* FLIP moves, the rail pill, reorder (GSAP power2.inOut) */
+  /* Tailwind's `transition-*` utilities use these when no duration-(--motion-*) / ease-* class is given. */
+  --default-transition-duration: var(--motion-quick);
+  --default-transition-timing-function: var(--ease-out);
 
   /* One family everywhere: Fredoka, self-hosted with next/font (layout.tsx defines --font-fredoka).
      BerryPDF has no second font: the App styles ("ui") and code use it too. */

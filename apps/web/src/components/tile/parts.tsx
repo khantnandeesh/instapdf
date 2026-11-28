@@ -29,7 +29,7 @@ export function TilePage({ size, rotation = 0, className, children, ...rest }: {
   return (
     <span
       {...rest}
-      className={cx("relative block overflow-hidden rounded-(--ip-page-radius) bg-paper shadow-paper transition-transform duration-(--dur-move) ease-standard", className)}
+      className={cx("relative block overflow-hidden rounded-(--ip-page-radius) bg-paper shadow-paper transition-transform duration-(--motion-base) ease-move", className)}
       style={{ ...pageBoxStyle(size), transform: pageTransform(size, rotation) }}
     >
       {children}
@@ -93,7 +93,7 @@ export function TileCorner({ children, onToggle, hint, className, ...rest }: { o
       className={cx(
         "absolute top-0.5 right-0.5 z-[2] grid size-8 place-items-center",
         onToggle ? "cursor-pointer" : "pointer-events-none",
-        hint && "opacity-0 transition-opacity duration-(--dur-base) group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 [@media(hover:none)]:opacity-100",
+        hint && "opacity-0 transition-opacity duration-(--motion-quick) group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 [@media(hover:none)]:opacity-100",
         className,
       )}
     >
@@ -114,7 +114,7 @@ export function TileRemove({ className, ...rest }: Omit<IconButtonProps, "icon" 
       {...rest}
       icon={<CloseIcon size={16} />}
       className={cx(
-        "absolute top-0 right-0 z-[2] bg-surface-raised text-brand-strong opacity-0 transition-[background-color,color,transform,opacity] duration-(--dur-fast)",
+        "absolute top-0 right-0 z-[2] bg-surface-raised text-brand-strong opacity-0 transition-[background-color,color,transform,opacity] duration-(--motion-micro)",
         "group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
         "hover:rotate-90 hover:bg-brand hover:text-white focus-visible:bg-brand focus-visible:text-white motion-reduce:hover:rotate-0",
         className,
@@ -146,7 +146,7 @@ export function TileActions({ children, className, ...rest }: { children: ReactN
       className={cx(
         "absolute bottom-1.5 left-1/2 z-10 flex -translate-x-1/2 gap-1.5 rounded-lg border-[1.5px] border-sand bg-surface-raised p-1.5 shadow-menu",
         "max-sm:bottom-0 max-sm:gap-0 max-sm:border-0 max-sm:bg-surface-raised/90 max-sm:p-0",
-        "opacity-0 transition-opacity duration-(--dur-base) group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(hover:none)]:opacity-100",
+        "opacity-0 transition-opacity duration-(--motion-quick) group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(hover:none)]:opacity-100",
         className,
       )}
     >

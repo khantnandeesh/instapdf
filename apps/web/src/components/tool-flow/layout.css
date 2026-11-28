@@ -365,7 +365,7 @@
     border-radius: var(--radius-lg);
     background: var(--surface);
     outline: none;
-    animation: ip-pill-in var(--motion-micro) var(--ease-out) both;
+    animation: ip-fade-in var(--motion-micro) var(--ease-out) both;
   }
   .ip-pill:focus-visible {
     outline: 3px solid var(--ip-focus);
@@ -391,7 +391,7 @@
     border: 2.5px solid var(--brand-tint);
     border-top-color: var(--brand);
     border-radius: 50%;
-    animation: ip-spin 900ms linear infinite;
+    animation: ip-spin var(--motion-spin) linear infinite;
   }
   .ip-pill__pos {
     color: var(--brand);
@@ -406,7 +406,8 @@
     border-radius: 50%;
     background: var(--leaf);
     color: #fff;
-    animation: mp-tick-in var(--motion-quick) var(--ease-pop) both;
+    --motion-from-scale: 0.6;
+    animation: ip-scale-in var(--motion-quick) var(--ease-pop) both;
   }
   .ip-pill__text {
     position: relative;
@@ -442,7 +443,7 @@
     color: var(--muted);
     font: 500 15px/1 var(--font-display);
     cursor: pointer;
-    transition: background-color var(--dur-fast);
+    transition: background-color var(--motion-micro) var(--ease-out);
   }
   .ip-pill__cancel-x {
     display: none;
@@ -485,13 +486,13 @@
   .ip-pill__bar--glide > i {
     width: 25%;
     transform: none;
-    animation: mp-jam-glide 1.6s linear infinite;
+    animation: ip-jam-glide var(--motion-glide) linear infinite;
   }
   @media (prefers-reduced-motion: reduce) {
     /* The spinner carries state: it pulses instead of turning (deviation 7, F1 U-4); the glide stops. */
     .ip-pill__spin {
       border-color: var(--brand);
-      animation: ip-pulse 1.6s ease-in-out infinite !important;
+      animation: ip-pulse var(--motion-pulse) var(--ease-move) infinite !important;
     }
     .ip-pill__bar--glide > i {
       width: 30%;
@@ -513,7 +514,7 @@
     flex-direction: column;
     gap: 20px;
     padding: 16px 0 24px;
-    animation: ip-result-in var(--motion-base) var(--ease-out) both;
+    animation: ip-rise-in var(--motion-base) var(--ease-out) both;
   }
   .ip-result__preview {
     position: relative;
@@ -621,7 +622,7 @@
     border-radius: var(--radius-panel);
     background: var(--surface);
     box-shadow: var(--shadow-menu);
-    animation: ip-popover-in 140ms var(--ease-out) both;
+    animation: ip-nudge-up var(--motion-micro) var(--ease-out) both;
   }
   .ip-popover__body {
     /* ip-scroll: overlay (the popover's own body; never a second scroller in the page) */
@@ -665,28 +666,6 @@
   }
 }
 
-@keyframes ip-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes ip-pill-in {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes ip-popover-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-@keyframes ip-result-in {
-  from {
-    opacity: 0;
-    transform: translateY(var(--motion-rise, 8px)) scale(0.98);
-  }
-}
 
 /* Compact choice pills (the one-row options, dock-bar): a smaller tick tucked 5px over the corner, so it never
    reaches the next pill across the 10px gap (polish rule: badges stay on their own element). Tool pages only,

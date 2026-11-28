@@ -11,11 +11,15 @@
  *   loop animates anything outside lib/motion.
  * - Every CSS animation is covered by the global reduced-motion kill switch.
  * - lib/motion/tokens.ts agrees with the CSS custom properties in styles/tokens.css.
+ * - One abstraction (owner, 28 Nov 2026: "apply one place and it shows everywhere"): every @keyframes lives
+ *   in styles/motion.css; every CSS duration and delay is a --motion-* token; every easing is an --ease-*
+ *   token (or linear / steps()); Tailwind classes and inline styles use the same tokens; lib/motion/engine.ts
+ *   takes every duration from tokens.ts. A one-off animation fails here with its file and rule.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CAP, DIST, DUR, EASE, STAGGER } from "./tokens";
+import { CAP, DELAY, DIST, DUR, EASE, STAGGER } from "./tokens";
 
 const SRC = join(__dirname, "..", "..");
 
@@ -41,8 +45,8 @@ const forbiddenInTransition = (prop: string) => FORBIDDEN.test(prop) && !TRANSIT
 
 /** Repeating loops that carry state (the busy pulse, spinners, the jam while work runs) and one-shot
  *  decorations that are allowed to outlast the cap (they stop within 5s, WCAG 2.2.2). */
-const LOOPS = new Set(["mp-jam-flow", "mp-jam-glide", "ip-pulse", "ip-spin", "ed-spin"]);
-const LONG_ONCE = new Set(["mp-levitate", "mp-ring-once"]);
+const LOOPS = new Set(["ip-jam-flow", "ip-jam-glide", "ip-pulse", "ip-spin"]);
+const LONG_ONCE = new Set(["ip-levitate", "ip-ring-once"]);
 /** The berry loader is a loader (it runs only while work runs); its timings are per element. */
 const LOADER_FILES = new Set(["components/berry/berry-loader.css"]);
 
@@ -81,7 +85,7 @@ function ms(token: string): number | null {
   const m = token.match(/^(-?[\d.]+)(ms|s)$/);
   return m ? Number(m[1]) * (m[2] === "s" ? 1000 : 1) : null;
 }
-const isTime = (t: string) => /^(-?[\d.]+)(ms|s)$/.test(t) || /^var\(--(dur|motion)-/.test(t);
+const isTime = (t: string) => /^(-?[\d.]+)(ms|s)$/.test(t) || /^var\(--motion-/.test(t);
 
 /** Each declaration `prop: value` in a CSS text, with the selector of its rule (roughly). */
 function declarations(css: string, props: RegExp) {
@@ -246,8 +250,90 @@ describe("motion rules (docs/design/motion.md §4)", () => {
     expect(t("--motion-nudge")).toBe(`${DIST.nudge}px`);
     expect(t("--motion-sheet")).toBe(`${DIST.sheet}px`);
     for (const k of ["out", "in", "move", "pop"] as const) expect(t(`--ease-${k}`), k).toBe(EASE[k].css);
+    expect(ms(t("--motion-tick-delay")!)).toBe(DELAY.tick * 1000);
     // The cap holds for the longest preset plus a full stagger.
     expect(DUR.base).toBeLessThanOrEqual(CAP);
     expect(DUR.quick + STAGGER.max).toBeLessThanOrEqual(CAP + 1e-9);
+  });
+});
+
+/** The shared keyframes and the files allowed their own (the berry loader is artwork, with per-part timings). */
+const MOTION_CSS = "styles/motion.css";
+const OWN_TIMINGS = new Set([...LOADER_FILES, "styles/tokens.css"]);
+const SHARED_KEYFRAMES = new Set(keyframes(CSS.find((f) => f.path === MOTION_CSS)?.text ?? "").map((k) => k.name));
+
+/** A time an animation or transition may use: a --motion-* token, or calc() of them. */
+const tokenTime = (t: string) => /^var\(--motion-[\w-]+\)$/.test(t) || /^calc\((?:[^()]|\([^()]*\))*var\(--motion-[\w-]+\)(?:[^()]|\([^()]*\))*\)$/.test(t);
+const rawTime = (t: string) => /^-?[\d.]+m?s$/.test(t) || /^var\(--dur-/.test(t);
+/** An easing an animation or transition may use. */
+const tokenEase = (t: string) => /^var\(--ease-(out|in|move|pop)\)$/.test(t) || t === "linear" || /^steps\(/.test(t);
+const rawEase = (t: string) => /^(ease|ease-in|ease-out|ease-in-out|step-start|step-end)$/.test(t) || /^cubic-bezier\(/.test(t) || /^var\(--ease-(?!out\)|in\)|move\)|pop\))/.test(t);
+/** The words of one comma part of a shorthand, keeping function calls whole. */
+const words = (part: string): string[] => part.match(/[\w-]+\((?:[^()]|\([^()]*\))*\)|[^\s]+/g) ?? [];
+
+describe("motion is one abstraction (styles/motion.css + tokens + lib/motion)", () => {
+  it("every @keyframes lives in styles/motion.css", () => {
+    expect(SHARED_KEYFRAMES.size).toBeGreaterThan(0);
+    const bad = CSS.filter((f) => f.path !== MOTION_CSS && !LOADER_FILES.has(f.path)).flatMap((f) =>
+      keyframes(f.text).map((k) => `${f.path}: @keyframes ${k.name} (move it to ${MOTION_CSS}, or use one that is there)`),
+    );
+    expect(bad).toEqual([]);
+  });
+
+  it("every animation names a keyframe from styles/motion.css", () => {
+    const bad: string[] = [];
+    for (const f of CSS.filter((c) => !LOADER_FILES.has(c.path))) {
+      for (const d of declarations(f.text, /^(animation|animation-name)$/)) {
+        for (const part of splitTop(d.value)) {
+          const name = words(part).find((w) => /^[a-z][\w-]*$/i.test(w) && /-/.test(w) && !rawEase(w) && !/^(ease|linear|steps)/.test(w) && !/^(infinite|both|forwards|backwards|none|alternate|reverse|normal|paused|running)$/.test(w));
+          if (name && !SHARED_KEYFRAMES.has(name)) bad.push(`${f.path} (${d.at}): ${name}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("every CSS duration and delay is a --motion-* token, and every easing an --ease-* token", () => {
+    const bad: string[] = [];
+    for (const f of CSS.filter((c) => !OWN_TIMINGS.has(c.path))) {
+      for (const d of declarations(f.text, /^(animation|transition)(-duration|-delay|-timing-function)?$/)) {
+        if (d.value === "none" || /^var\(--motion-instant\)$/.test(d.value)) continue;
+        for (const part of splitTop(d.value)) {
+          const w = words(part);
+          for (const x of w) {
+            if (rawTime(x)) bad.push(`${f.path} (${d.at}): ${d.prop} uses ${x}; use a --motion-* token`);
+            if (rawEase(x)) bad.push(`${f.path} (${d.at}): ${d.prop} uses ${x}; use var(--ease-out|in|move|pop) or linear`);
+          }
+          // A shorthand with a time names its easing too (the browser default `ease` is not ours).
+          if ((d.prop === "animation" || d.prop === "transition") && w.some(tokenTime) && !w.some(tokenEase) && !w.includes("allow-discrete"))
+            bad.push(`${f.path} (${d.at}): ${d.prop}: ${part} names no easing`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("Tailwind classes and inline styles use the same tokens", () => {
+    const bad: string[] = [];
+    for (const f of CODE.filter((c) => /\.tsx?$/.test(c.path) && !c.path.startsWith("lib/motion/"))) {
+      for (const m of f.text.matchAll(/(?<![\w-])(duration|delay)-(\d+|\[[^\]]+\]|\((?!--motion-)[^)]*\))(?![\w-])/g)) bad.push(`${f.path}: ${m[0]} (use ${m[1]}-(--motion-…))`);
+      for (const m of f.text.matchAll(/(?<![\w-])ease-(in-out|\[[^\]]+\]|\([^)]*\))(?![\w-])/g)) bad.push(`${f.path}: ${m[0]} (use ease-out, ease-in, ease-move or ease-pop)`);
+      for (const m of f.text.matchAll(/(?<![\w-])animate-(spin|ping|pulse|bounce|\[[^\]]+\])(?![\w-])/g)) bad.push(`${f.path}: ${m[0]} (use a class backed by styles/motion.css)`);
+      for (const m of f.text.matchAll(/\b(animation|transition)(Duration|Delay|TimingFunction)?\s*:\s*[`"']([^`"']+)[`"']/g)) {
+        for (const x of splitTop(m[3]).flatMap(words)) {
+          if (rawTime(x)) bad.push(`${f.path}: inline ${m[1]}${m[2] ?? ""} uses ${x}`);
+          if (rawEase(x)) bad.push(`${f.path}: inline ${m[1]}${m[2] ?? ""} uses ${x}`);
+        }
+      }
+      // A computed delay or duration (a stagger) multiplies the token: `calc(var(--motion-stagger) * ${i})`.
+      for (const m of f.text.matchAll(/\b(animation|transition)(Duration|Delay)\s*:\s*`[^`]*\$\{[^`]*\}\s*m?s`/g)) bad.push(`${f.path}: ${m[0]}`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("the GSAP presets take every duration and delay from tokens.ts", () => {
+    const engine = CODE.find((c) => c.path === "lib/motion/engine.ts")!.text;
+    const bad = [...engine.matchAll(/\b(duration|delay)\s*:\s*(?:[^,}\n]*\?\s*)?[\d.]+(?![\w.])/g)].map((m) => m[0]).filter((m) => !/:\s*0$/.test(m) && !/\?\s*DELAY/.test(m));
+    expect(bad).toEqual([]);
   });
 });

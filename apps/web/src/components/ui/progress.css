@@ -35,7 +35,7 @@
     width: 100%;
     transform: translateX(calc(var(--p, 0) * 1% - 100%));
     transition: transform var(--motion-quick) var(--ease-out);
-    animation: mp-jam-flow 2.4s linear infinite;
+    animation: ip-jam-flow var(--motion-flow) linear infinite;
   }
 
   /* Indeterminate jam: a short segment glides across the track. */
@@ -43,21 +43,8 @@
     width: 34%;
     transform: none;
     animation:
-      mp-jam-flow 2.4s linear infinite,
-      mp-jam-glide 1.4s var(--ease-standard, ease-in-out) infinite;
+      ip-jam-flow var(--motion-flow) linear infinite,
+      ip-jam-glide var(--motion-glide) var(--ease-move) infinite;
   }
 }
 
-@keyframes mp-jam-glide {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(300%);
-  }
-}
-@keyframes mp-jam-flow {
-  to {
-    background-position: 24px 0;
-  }
-}

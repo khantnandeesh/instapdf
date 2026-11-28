@@ -229,7 +229,7 @@ export function SegmentGrid({
           onPointerDown={(e) => onPointerDown(e, card)}
           className={cx(
             "ip-no-callout relative w-full touch-pan-y self-start [grid-area:thumb]",
-            "transition-opacity duration-(--dur-base)",
+            "transition-opacity duration-(--motion-quick)",
             dragKey === card.key && "opacity-40 outline-2 outline-offset-2 outline-brand outline-dashed",
           )}
         >
@@ -315,7 +315,7 @@ export function SegmentGrid({
           mix
             ? "mp-rise-tiles grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(min(var(--ip-mix-card-min),100%),1fr))] sm:gap-5"
             : "mp-rise-tiles ip-tile-grid",
-          dimmed && "opacity-60 transition-opacity duration-(--dur-base)",
+          dimmed && "opacity-60 transition-opacity duration-(--motion-quick)",
         )}
         data-testid="segment-grid"
       >
@@ -351,7 +351,7 @@ export function SegmentGrid({
                 onPointerDown={(e) => onPointerDown(e, card)}
                 className={cx(
                   "ip-no-callout ip-tile__box relative grid touch-pan-y place-items-center rounded-(--ip-page-radius)",
-                  "transition-opacity duration-(--dur-base)",
+                  "transition-opacity duration-(--motion-quick)",
                   dragKey === card.key && "opacity-40 outline-2 outline-offset-2 outline-brand outline-dashed",
                 )}
               >
@@ -462,7 +462,7 @@ export function SegmentGrid({
 export function ShortcutsHelp() {
   return (
     <details className="mt-4 text-sm">
-      <summary className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-pill px-3 text-muted transition-colors duration-(--dur-base) hover:bg-band hover:text-brand-strong">{c.shortcuts}</summary>
+      <summary className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-pill px-3 text-muted transition-colors duration-(--motion-quick) hover:bg-band hover:text-brand-strong">{c.shortcuts}</summary>
       <ul className="mt-2 grid gap-1.5 text-muted sm:grid-cols-2">
         <li>
           <Kbd>Alt</Kbd> + <Kbd>←</Kbd> <Kbd>→</Kbd> move the focused file or page
