@@ -57,7 +57,8 @@ export function TileBadge({ children, muted, inline, className, ...rest }: { mut
       {...rest}
       className={cx(
         !inline && BADGE_SPOT,
-        "grid h-6 min-w-6 place-items-center rounded-pill bg-surface-raised px-2 font-display text-help font-semibold tabular-nums shadow-menu",
+        // One line, cut with "…" when the page is too narrow for it (a size, "A4 → Letter").
+        "block h-6 max-w-[calc(100%-0.75rem)] min-w-6 truncate rounded-pill bg-surface-raised px-2 text-center font-display text-help leading-6 font-semibold tabular-nums shadow-menu",
         muted ? "text-muted" : "text-brand-strong",
         className,
       )}

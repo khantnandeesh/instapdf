@@ -60,7 +60,33 @@ test.describe("Resize", () => {
   });
 });
 
+test.describe("Resize, typed size", () => {
+  test("AC-1049: a typed width and height is the size every page gets; each page shows its size now and after", async ({ page }) => {
+    await open(page, "resize-pdf", "three-pages.pdf");
+    // The fixture is A4 and the default paper is A4: nothing to become.
+    await expect(tiles(page).first().getByRole("button").first()).toHaveAttribute("aria-label", "Page 1 of 3, A4");
+    await page.getByRole("radio", { name: "Custom" }).click();
+    const width = page.getByLabel("Width, mm", { exact: true });
+    await width.fill("");
+    await expect(status(page)).toHaveText("Enter a width and a height");
+    await expect(primary(page)).toBeDisabled();
+    await width.fill("100");
+    await page.getByLabel("Height, mm", { exact: true }).fill("50");
+    await expect(tiles(page).first().getByRole("button").first()).toHaveAttribute("aria-label", "Page 1 of 3, A4, becomes 100 × 50 mm");
+    await run(page);
+    expect(await sizes((await downloadResult(page)).bytes)).toEqual([[283, 142], [283, 142], [283, 142]]);
+  });
+});
+
 test.describe("N-up", () => {
+  test("AC-1045: 32 per sheet is on offer and counts the sheets", async ({ page }) => {
+    await open(page, "n-up-pdf", "twelve.pdf");
+    await page.getByRole("radio", { name: "32", exact: true }).click();
+    await expect(status(page)).toHaveText("12 pages · 1 sheet");
+    await run(page);
+    expect(await sizes((await downloadResult(page)).bytes)).toHaveLength(1);
+  });
+
   test("AC-1030, AC-1035: the status counts the sheets and the file has that many", async ({ page }) => {
     await open(page, "n-up-pdf", "twelve.pdf");
     await expect(status(page)).toHaveText("12 pages · 6 sheets");
@@ -112,5 +138,30 @@ test.describe("Crop", () => {
     await open(page, "crop-pdf", "full-bleed.pdf");
     await expect(status(page)).toHaveText("No white margins to trim");
     await expect(primary(page)).toBeDisabled();
+  });
+
+  test("AC-1050, AC-1051: typed cuts move the box; a box for each page crops that page alone; Fit to all pages holds every page", async ({ page }) => {
+    await open(page, "crop-pdf", "three-pages.pdf");
+    const [w, h] = (await sizes(await fixtureBytes("three-pages.pdf")))[0];
+    await page.getByRole("radio", { name: "Choose area" }).click();
+    await page.getByTestId("choose-area").click();
+    const dialog = page.getByRole("dialog");
+    // One box for all pages, fitted to all of them: no page loses content.
+    await expect(dialog.getByTestId("fit-content")).toHaveText("Fit to all pages");
+    await dialog.getByTestId("fit-content").click();
+    await expect(dialog.getByTestId("fit-content")).toHaveText("Fit to all pages");
+    // A box per page: page 2 gets typed cuts, the others keep the shared box.
+    await dialog.getByRole("switch", { name: "A box per page" }).click();
+    await expect(dialog.getByTestId("fit-content")).toHaveText("Fit to content");
+    await dialog.getByRole("button", { name: "Next page" }).click();
+    for (const side of ["Top", "Right", "Bottom", "Left"]) await dialog.getByLabel(side, { exact: true }).fill("25.4");
+    await expect(dialog.getByTestId("area-text")).toHaveText(`Result: ${Math.round((w - 144) / (72 / 25.4))} × ${Math.round((h - 144) / (72 / 25.4))} mm`);
+    await expectNoSeriousAxeViolations(page, "Crop, area dialog with a box for each page");
+    await dialog.getByRole("button", { name: "Done", exact: true }).click();
+    await run(page);
+    const out = await sizes((await downloadResult(page)).bytes);
+    expect(out[1]).toEqual([w - 144, h - 144]);
+    expect(out[0]).toEqual(out[2]);
+    expect(out[0]).not.toEqual(out[1]);
   });
 });

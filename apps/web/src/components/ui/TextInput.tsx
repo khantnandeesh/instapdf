@@ -28,7 +28,7 @@ export function TextInput({
   onEnter?: () => void;
   className?: string;
   /** The on-screen keyboard to offer ("numeric" for a page number). */
-  inputMode?: "text" | "numeric";
+  inputMode?: "text" | "numeric" | "decimal";
 }) {
   return (
     <div className={cx("flex min-w-0 flex-col gap-1.5", className)}>

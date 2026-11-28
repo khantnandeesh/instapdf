@@ -51,6 +51,11 @@ export function CropTool() {
   const [area, setArea, areaLive] = useLiveState<Area | null>(null);
   const [measured, setMeasured, measuredLive] = useLiveState<Measured>({});
   const [open, setOpen] = useState(false);
+  // Choose area: a box of its own for some pages of the (single) file, and whether that is on.
+  const [each, setEach] = useState(false);
+  const [own, setOwn] = useState<Record<number, Area>>({});
+  // "Fit to all pages" waits for every page to be measured.
+  const [fitting, setFitting] = useState(false);
   const [areaDialog, setAreaDialog] = useState<DialogModule | null>(null);
 
   const onFilesChange = useCallback((all: LoadedFile[]) => {
@@ -85,7 +90,7 @@ export function CropTool() {
 
   // Trim margins: every page is measured once, one after the other, behind the pages on screen.
   useEffect(() => {
-    if (opts.mode !== "auto" || !trim) return;
+    if ((opts.mode !== "auto" && !fitting) || !trim) return;
     const todo = loaded.flatMap((f) => Array.from({ length: f.pageCount }, (_, i) => [f.id, i] as const)).filter(([id, i]) => !measuredLive.current[id]?.[i]);
     let stop = false;
     let cancel = () => {};
@@ -128,17 +133,25 @@ export function CropTool() {
       clearTimeout(timer);
       if (batch.length) flush();
     };
-  }, [opts.mode, trim, loaded, measure, measuredLive, setMeasured]);
+  }, [opts.mode, fitting, trim, loaded, measure, measuredLive, setMeasured]);
 
   const total = loaded.reduce((n, f) => n + f.pageCount, 0);
   const done = loaded.reduce((n, f) => n + (measured[f.id]?.filter(Boolean).length ?? 0), 0);
   const allMeasured = total > 0 && done === total;
+  const perPage = each && loaded.length === 1;
+
+  // One box for every page, fitted: the smallest box that holds the content of all of them.
+  useEffect(() => {
+    if (!fitting || !allMeasured || !trim) return;
+    setArea(trim.unionArea(loaded.flatMap((f) => (measured[f.id] ?? []).filter((a): a is Area => !!a))));
+    setFitting(false);
+  }, [fitting, allMeasured, trim, loaded, measured, setArea]);
 
   /** What stays of each page, per file: the chosen box, each page's own ink box, or one box that holds every page's ink. */
   const areas = useMemo(() => {
     const out: Record<string, (Area | undefined)[]> = {};
     for (const f of loaded) {
-      if (opts.mode === "area") out[f.id] = Array.from({ length: f.pageCount }, () => area ?? undefined);
+      if (opts.mode === "area") out[f.id] = Array.from({ length: f.pageCount }, (_, i) => (perPage ? own[i] : undefined) ?? area ?? undefined);
       else if (!opts.sameSize || !trim) out[f.id] = measured[f.id] ?? [];
       else {
         // One crop for the file needs every page measured first: a page not seen yet could reach further out.
@@ -149,7 +162,7 @@ export function CropTool() {
       }
     }
     return out;
-  }, [loaded, opts.mode, opts.sameSize, area, measured, trim]);
+  }, [loaded, opts.mode, opts.sameSize, area, perPage, own, measured, trim]);
   const areasLive = useRef(areas);
   areasLive.current = areas;
   const cropped = loaded.reduce((n, f) => n + (areas[f.id]?.filter((a) => a && !whole(a)).length ?? 0), 0);
@@ -178,16 +191,20 @@ export function CropTool() {
         onReset={() => {
           setArea(null);
           setMeasured({});
+          setOwn({});
+          setEach(false);
+          setFitting(false);
         }}
         canRun={() => {
-          if (opts.mode === "area") return area ? (whole(area) ? c.nothing : true) : c.needsArea;
+          if (opts.mode === "area") return area ? (cropped ? true : c.nothing) : c.needsArea;
           if (!allMeasured) return c.measuring(done, total);
           return cropped ? true : c.nothing;
         }}
         readyStatus={() => c.status(cropped)}
         decoratePage={(file, index) => {
           const keep = areas[file.id]?.[index];
-          return { pendingDelta: 0, inScope: false, ...(keep && !whole(keep) ? { keep } : {}) };
+          const cut = !!keep && !whole(keep);
+          return { pendingDelta: 0, inScope: false, label: c.tile(index + 1, file.pageCount, cut), ...(cut ? { keep } : {}) };
         }}
         renderMore={(ctx) => (
           <MoreOptions
@@ -223,9 +240,23 @@ export function CropTool() {
           onClose={() => setOpen(false)}
           file={loaded[0]}
           api={apiRef.current}
-          area={area}
-          onChange={setArea}
-          onFit={(index) => loaded[0] && measure(loaded[0].id, index, setArea, false)}
+          areaOf={(index) => (perPage ? own[index] : undefined) ?? area}
+          onChange={(next, index) => (perPage ? setOwn((o) => ({ ...o, [index]: next })) : setArea(next))}
+          fitting={fitting}
+          onFit={(index) => {
+            const file = loaded[0];
+            if (!file) return;
+            if (perPage) measure(file.id, index, (a) => setOwn((o) => ({ ...o, [index]: a })), false);
+            else if (total === 1) measure(file.id, index, setArea, false);
+            else setFitting(true);
+          }}
+          each={loaded.length === 1 && total > 1 ? each : undefined}
+          onEach={(on, index) => {
+            // Back to one box: the page on show keeps its box, and every page takes it.
+            if (!on) setArea(own[index] ?? area);
+            setOwn({});
+            setEach(on);
+          }}
         />
       )}
     </>

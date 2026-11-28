@@ -9,9 +9,9 @@ import { loadForEdit } from "./rotate";
 
 export { NUP_COUNTS, NUP_DEFAULTS, type NupCount, type NupOptions } from "./page-shape-options";
 
-/** Columns and rows for a sheet of pages shaped `width` × `height`: the grid that keeps the sheet closest to a page's shape, on its side for 2 and 8. */
+/** Columns and rows for a sheet of pages shaped `width` × `height`: the grid that keeps the sheet closest to a page's shape, on its side for 2, 8 and 32. */
 export function nupGrid(perSheet: NupCount, width: number, height: number): { cols: number; rows: number } {
-  const [a, b] = { 2: [2, 1], 4: [2, 2], 8: [4, 2], 16: [4, 4] }[perSheet];
+  const [a, b] = { 2: [2, 1], 4: [2, 2], 8: [4, 2], 16: [4, 4], 32: [8, 4] }[perSheet];
   // Upright pages sit side by side; pages that are already wide stack instead.
   return width <= height ? { cols: a, rows: b } : { cols: b, rows: a };
 }
@@ -28,14 +28,16 @@ export type NupInput = { bytes: Uint8Array; password?: string; options: NupOptio
 export async function nupPdf({ bytes, password, options }: NupInput, onProgress?: (fraction: number) => void): Promise<{ bytes: Uint8Array; pageCount: number; wasEncrypted: boolean }> {
   const { doc: source, wasEncrypted } = await loadForEdit(bytes, password);
   const pages = source.getPages();
-  const out = await PDFDocument.create();
-  for (const [get, set] of [
-    [() => source.getTitle(), (v: string) => out.setTitle(v)],
-    [() => source.getAuthor(), (v: string) => out.setAuthor(v)],
-    [() => source.getSubject(), (v: string) => out.setSubject(v)],
-  ] as const) {
-    const value = get();
-    if (value) set(value);
+  // The file's own details (title, author, the program that made it, its dates) stay as they were: the same file in gives the same bytes out.
+  const out = await PDFDocument.create({ updateMetadata: false });
+  const info = source.context.trailerInfo.Info && source.context.lookup(source.context.trailerInfo.Info);
+  if (info instanceof PDFDict) {
+    const kept = out.context.obj({});
+    for (const [key, raw] of info.entries()) {
+      const value = source.context.lookup(raw);
+      if (value instanceof PDFString || value instanceof PDFHexString) kept.set(key, value);
+    }
+    out.context.trailerInfo.Info = out.context.register(kept);
   }
   if (!pages.length) return { bytes: await out.save(), pageCount: 0, wasEncrypted };
   const first = shownBox(pages[0]);

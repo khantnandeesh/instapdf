@@ -18,22 +18,25 @@ export type PageSeo = {
   description: string;
   /** Keep the page out of the index (coming-soon pages, utility pages). */
   noindex?: boolean;
+  /** The page's folder has its own `opengraph-image` file: the page then names no image, so the file's is used. */
+  ownCard?: boolean;
 };
 
 /**
  * The site-wide card (src/app/opengraph-image.tsx). A page's own `openGraph` replaces its parent's,
- * which would drop the inherited image, so every page names it; a segment's own
- * `opengraph-image` file (tool pages) still wins, as file metadata has priority.
+ * which would drop the inherited image, so every page names it, except a page whose folder has its
+ * own `opengraph-image` file (`ownCard`, the tool pages): an image named here would win over that file.
  */
 const defaultImage = { url: "/opengraph-image", width: OG_SIZE.width, height: OG_SIZE.height, alt: "BerryPDF: free, private PDF tools" };
 
-export function pageMetadata({ path, title, description, noindex }: PageSeo): Metadata {
+export function pageMetadata({ path, title, description, noindex, ownCard }: PageSeo): Metadata {
+  const images = ownCard ? {} : { images: [defaultImage] };
   return {
     title: { absolute: title },
     description,
     alternates: { canonical: path, languages: noindex ? undefined : languageAlternates(path) },
-    openGraph: { type: "website", siteName: SITE_NAME, url: path, title, description, locale: "en_US", images: [defaultImage] },
-    twitter: { card: "summary_large_image", title, description, images: [defaultImage] },
+    openGraph: { type: "website", siteName: SITE_NAME, url: path, title, description, locale: "en_US", ...images },
+    twitter: { card: "summary_large_image", title, description, ...images },
     robots: noindex ? { index: false, follow: true } : { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 },
   };
 }
@@ -47,6 +50,8 @@ export function toolMetadata(tool: Tool): Metadata {
     title: planned ? `${tool.name} (coming soon) | ${SITE_NAME}` : toolPageTitle(tool.slug),
     description: seo?.description ?? tool.summary,
     noindex: planned,
+    // Every usable tool has its own page folder with a card; planned tools share the coming-soon page.
+    ownCard: !planned,
   });
 }
 
