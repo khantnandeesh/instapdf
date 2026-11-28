@@ -55,6 +55,28 @@ export function pageScale(
   return { scale: fit, reduced: fit < want - 1e-9 };
 }
 
+/**
+ * The canvas as an uncompressed 8-bit grey picture (binary PGM, "P5"), for the text recogniser (OCR).
+ * Tesseract works in grey anyway, and reads PGM with no decoding: a 300 dpi A4 page skips a PNG encode
+ * here and a PNG decode in the recogniser (about 9 MB of grey instead of a 35 MB RGBA round trip
+ * through zlib). Luma weights are BT.601, as Leptonica's own RGB-to-grey.
+ */
+export function canvasPgm(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): Blob {
+  const { width: w, height: h } = canvas;
+  const rgba = ctx.getImageData(0, 0, w, h).data;
+  return new Blob([pgmHeader(w, h), rgbaToGrey(rgba)], { type: "image/x-portable-graymap" });
+}
+
+/** The PGM header for a w × h 8-bit picture. */
+export const pgmHeader = (w: number, h: number) => new TextEncoder().encode(`P5\n${w} ${h}\n255\n`);
+
+/** RGBA bytes to one grey byte per pixel (BT.601 luma, integer weights summing to 256). */
+export function rgbaToGrey(rgba: Uint8ClampedArray | Uint8Array): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(rgba.length >> 2);
+  for (let i = 0, j = 0; j < out.length; i += 4, j++) out[j] = (rgba[i] * 77 + rgba[i + 1] * 150 + rgba[i + 2] * 29) >> 8;
+  return out;
+}
+
 export const canvasBlob = (canvas: HTMLCanvasElement, type: string, quality?: number) =>
   new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
 

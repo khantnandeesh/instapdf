@@ -430,7 +430,7 @@ export default function EditablePageGrid({
                     <PageThumb fileId={t.fileId} index={t.sourceIndex} scale={pageTurnScale(t.size, t.rotation)} />
                   ) : (
                     <span className="grid h-full w-full place-items-center bg-band">
-                      {t.status === "locked" ? <LockIcon size={24} className="text-muted" /> : <Spinner size={20} label={t.accessibleName} className="text-brand-strong" />}
+                      {t.status === "locked" ? <LockIcon size={24} className="text-muted" /> : <Spinner still size={20} label={t.accessibleName} className="text-brand-strong" />}
                     </span>
                   )}
                 </TilePage>

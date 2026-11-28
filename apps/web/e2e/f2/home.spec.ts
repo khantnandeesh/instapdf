@@ -483,14 +483,15 @@ test.describe("privacy, accessibility, layout", () => {
     expect(scripts.filter((s) => /pdf\.worker|pdfjs/i.test(s.url)).map((s) => s.url)).toEqual([]);
   });
 
-  test("fonts: one self-hosted variable Fredoka file is preloaded (not four static weights), and the page loads no other font", async ({ page, request }) => {
+  test("fonts: one self-hosted variable Fredoka file (the core subset) is preloaded, and the page loads no other font", async ({ page, request }) => {
     await page.goto("/", { waitUntil: "networkidle" });
     const preloads = await page.locator('link[rel="preload"][as="font"]').evaluateAll((ls) => ls.map((l) => (l as HTMLLinkElement).href));
     expect(preloads).toHaveLength(1);
     const origin = new URL(page.url()).origin;
     expect(new URL(preloads[0]).origin).toBe(origin);
     const bytes = (await (await request.get(preloads[0])).body()).length;
-    expect(bytes, "variable latin file, about 30 KB").toBeLessThanOrEqual(36 * 1024);
+    // The core subset (scripts/fonts/subset-fredoka.py): ASCII and our punctuation, all weights.
+    expect(bytes, "variable core file, about 20 KB").toBeLessThanOrEqual(22 * 1024);
     const fonts = await page.evaluate(() => performance.getEntriesByType("resource").filter((e) => /\.woff2?($|\?)/.test(e.name)).map((e) => e.name));
     expect(new Set(fonts).size).toBe(1);
     // Every weight we use comes from that one face.

@@ -93,7 +93,8 @@ export const AREAS = {
 export const OUTSIDE = { "crates/": ["f16", "f24"] };
 
 /** Spec folders (or files) that visit every page: they run whenever any app file changes. */
-export const ALWAYS = ["ui", "seo", "q1", "smoke.spec.ts"];
+// perf: loading on slow links (service worker, early pick, in-app clicks); the root layout carries it to every page.
+export const ALWAYS = ["ui", "seo", "q1", "perf", "smoke.spec.ts"];
 
 /** The specs the cloud rows run (the build with cloud sources on, ci.yml). */
 export const CLOUD_SPECS = ["e2e/f23/", "e2e/q1/csp.spec.ts", "e2e/f1/", "e2e/f3/", "e2e/f5/", "e2e/ui/", "e2e/seo/"];

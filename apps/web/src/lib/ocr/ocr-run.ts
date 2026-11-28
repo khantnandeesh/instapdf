@@ -7,7 +7,7 @@
  */
 import type { ToolOutput } from "@/components/tool-flow/types";
 import { derivedName, pdfOutputName, uniqueNames } from "@/lib/pdf/naming";
-import { canvasBlob, drawPage } from "@/lib/pdf/page-images";
+import { canvasPgm, drawPage } from "@/lib/pdf/page-images";
 import { countWords, pageText, type TextPiece } from "@/lib/pdf/page-text";
 import { openPdf } from "@/lib/pdf/pdfjs";
 import { USER_ERROR } from "@/lib/pdf/user-error";
@@ -149,7 +149,8 @@ async function readFile(src: OcrSource, opts: OcrOptions, pool: Reader[], signal
           onPage();
           continue;
         }
-        const drawn = await drawPage(page as never, DPI, signal, (c) => canvasBlob(c, "image/png"), `Page ${n} of ${src.name}`);
+        // Grey PGM, read from a CPU-backed canvas (willReadFrequently): no PNG encode here, no decode in the recogniser.
+        const drawn = await drawPage(page as never, DPI, signal, async (c, ctx) => canvasPgm(c, ctx), `Page ${n} of ${src.name}`, true);
         canvas = drawn.canvas;
         picture = drawn.blob;
       } finally {

@@ -101,6 +101,9 @@ jobs:
       - run: pnpm build
       - name: First-load JS budget
         run: node apps/web/scripts/first-load-budget.mjs apps/web
+      # HTML + blocking CSS + preloaded fonts of key pages: what a slow phone waits on before the first paint (docs/perf/loading.md).
+      - name: Critical-path budget
+        run: node apps/web/scripts/critical-bytes.mjs apps/web
 
   # The browser tests, one machine per row of the plan's matrix. Each builds the app itself (warm
   # cache, under a minute), which is quicker than waiting for another job's build.

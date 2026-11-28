@@ -30,7 +30,7 @@ export function FileCard({ file, onRemove }: { file: LoadedFile; onRemove: () =>
             <PageThumb fileId={file.id} index={0} />
           </TilePage>
         ) : file.status === "loading" ? (
-          <Spinner size={24} label={`Reading ${file.name}`} className="text-brand-strong" />
+          <Spinner still size={24} label={`Reading ${file.name}`} className="text-brand-strong" />
         ) : (
           <LockIcon size={28} className="text-muted" />
         )}

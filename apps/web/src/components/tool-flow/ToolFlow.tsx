@@ -2,6 +2,8 @@
 import "../ui/dialog.css";
 import "./tool-flow.css";
 import "./layout.css";
+// The berry spinner's sizes and motion (Spinner, busy buttons): kept off the site-wide sheet, so the home page never loads it.
+import "@/components/berry/berry-loader.css";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { cloneElement, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";

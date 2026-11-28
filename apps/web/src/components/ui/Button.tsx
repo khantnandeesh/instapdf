@@ -44,17 +44,24 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant;
   size?: ButtonSize;
   busy?: boolean;
+  /**
+   * Shows the busy look from server HTML on, while the page is still loading: when a pick or drop
+   * lands before the page's code runs (components/site/EarlyIntakeScript.tsx sets
+   * `<html data-ip-waking>`), CSS hides the label and shows the spinner, with no render needed.
+   * The text is what assistive tech reads meanwhile (it becomes the button's name).
+   */
+  wake?: string;
   iconStart?: ReactNode;
   iconEnd?: ReactNode;
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = "secondary", size = "md", busy = false, iconStart, iconEnd, className, children, type = "button", ...rest },
+  { variant = "secondary", size = "md", busy = false, wake, iconStart, iconEnd, className, children, type = "button", ...rest },
   ref,
 ) {
   return (
     <button ref={ref} type={type} aria-busy={busy || undefined} className={buttonClasses(variant, size, className)} {...rest}>
-      <span className={cx("inline-flex items-center gap-[inherit]", busy && "invisible")}>
+      <span className={cx("inline-flex items-center gap-[inherit]", busy && "invisible", wake && "ip-wake-label")}>
         {iconStart}
         {children}
         {iconEnd}
@@ -62,6 +69,12 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {busy && (
         <span className="absolute inset-0 grid place-items-center">
           <Spinner size={20} />
+        </span>
+      )}
+      {wake && !busy && (
+        <span className="ip-wake absolute inset-0 place-items-center">
+          <Spinner size={20} />
+          <span className="sr-only">{wake}</span>
         </span>
       )}
     </button>

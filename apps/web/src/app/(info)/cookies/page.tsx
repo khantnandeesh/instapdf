@@ -3,7 +3,8 @@
  * Our own plain-language text. Placeholders (<Fill>): effective date, contact email.
  * Verified against the code on 2026-11-23 (backlog Q1): the app sets no cookies
  * (e2e AC-54) and uses exactly the two storage keys listed below (src/lib/recent-tools.ts,
- * src/components/tool-flow/ToolFlow.tsx). Update this page if that changes.
+ * src/components/tool-flow/ToolFlow.tsx), plus the service worker's caches of the site's own pages
+ * and code (scripts/sw/, 28 Nov). Update this page if that changes.
  */
 import type { Metadata } from "next";
 import "./stack-table.css";
@@ -24,7 +25,7 @@ export default function CookiesPage() {
     <LegalPage title="Cookies and browser storage" intro={<p>BerryPDF doesn&apos;t use cookies. Here is the little we do keep in your browser, and how to remove it.</p>}>
       <Summary>
         <li>No cookies: not ours, and not from advertisers or analytics services.</li>
-        <li>Two small browser-storage entries that make the site easier to use. Neither leaves your device.</li>
+        <li>Two small browser-storage entries that make the site easier to use, and a copy of our own pages and code so they open faster. None of it leaves your device.</li>
         <li>Nothing here tracks you, so there is no consent banner.</li>
       </Summary>
 
@@ -38,7 +39,7 @@ export default function CookiesPage() {
       <Section id="storage" title="What we keep in your browser">
         <p>
           Web browsers let a site keep small notes on your device (&quot;local storage&quot; and &quot;session storage&quot;). Unlike cookies, they are not sent to
-          our servers with each request. We use them for two conveniences:
+          our servers with each request. A site can also keep a copy of its own pages (&quot;cache storage&quot;). We use them for these conveniences:
         </p>
         {/* Stacks on phones (ip-stack-table) instead of scrolling sideways. */}
         <div>
@@ -80,11 +81,21 @@ export default function CookiesPage() {
                 <td className={cell} data-label="What it holds and why">The page-preview size you picked with the size slider in a tool, so it stays the same while you work.</td>
                 <td className={cell} data-label="How long">Until you close the tab</td>
               </tr>
+              <tr>
+                <td className={cell} data-label="Name">
+                  <Code>{f.pageCache}</Code>, <Code>{f.staticCache}</Code>
+                </td>
+                <td className={cell} data-label="Type">Cache storage</td>
+                <td className={cell} data-label="What it holds and why">
+                  A copy of our own pages and code that you loaded, so they open at once next time and a tool you used still works offline. Never your files.
+                </td>
+                <td className={cell} data-label="How long">Pages until our next update; code until it is replaced or you clear it</td>
+              </tr>
             </tbody>
           </table>
         </div>
         <p>
-          The files you open in a tool are held in your browser&apos;s memory only while the tool page is open. They are not written to storage and are gone when you
+          The files you open in a tool are held in your browser&apos;s memory only while the tool page is open. They are not written to any storage and are gone when you
           close or leave the page.
         </p>
       </Section>

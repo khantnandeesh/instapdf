@@ -1,6 +1,8 @@
 "use client";
 import "@/components/ui/dialog.css";
 import "./editor.css";
+// The berry spinner's sizes and motion (Spinner, busy buttons): kept off the site-wide sheet, so the home page never loads it.
+import "@/components/berry/berry-loader.css";
 /**
  * Edit PDF (F16 E1): the route component. The landing is the shared F1 pieces only (title, drop
  * card, limits, privacy), so the route's first-load JS stays small (AC-86). The editor shell,

@@ -61,6 +61,8 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_CLOUD_LIST: CLOUD_ON ? configuredProviders().join(",") : "",
     NEXT_PUBLIC_CLOUD_NAMES: CLOUD_ON ? providerList(configuredProviders()) : "",
     NEXT_PUBLIC_CLOUD_MOCK: process.env.NEXT_PUBLIC_CLOUD_MOCK ?? "",
+    // The service worker's kill switch (scripts/sw/build.mjs): "off" unregisters it everywhere.
+    NEXT_PUBLIC_SW: process.env.IP_SW === "off" ? "off" : "",
   },
   poweredByHeader: false,
   reactStrictMode: true,
@@ -112,6 +114,8 @@ const nextConfig: NextConfig = {
       ...Object.entries(CLOUD_COOP).map(([route, value]) => ({ source: `/cloud/${route}`, headers: [{ key: "Cross-Origin-Opener-Policy", value }] })),
       // After the base headers, so it wins (the last rule setting a key does).
       ...Object.entries(CLOUD_REFERRER).map(([route, value]) => ({ source: `/cloud/${route}`, headers: [{ key: "Referrer-Policy", value }] })),
+      // The service worker (scripts/sw/build.mjs) is checked on every visit so a release reaches it at once.
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
       // Content-addressed library files never change; manifest.json names the current ones.
       { source: "/fonts/lib/:dir(index|families|fonts)/:path*", headers: [immutable] },
       { source: "/fonts/lib/manifest.json", headers: [{ key: "Cache-Control", value: "public, max-age=300" }] },
