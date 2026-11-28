@@ -18,12 +18,12 @@ No page is redrawn by any of the four: text stays text, pictures keep their reso
 |---|---|---|
 | Privacy | Files are uploaded | Done on the device |
 | Flip | One choice for the whole file; result seen after the run | The pages on screen are mirrored live; click pages to flip only those |
-| Resize | Paper size or margins, by typed pages | Same, plus click pages to change only those; millimetres or inches; landscape pages keep landscape paper |
-| Crop | Auto, auto maximum, or draw | Trim margins in one click with every page showing what stays before the run; one box for all pages or each page on its own; Fit to content in the box dialog; result size shown in mm |
-| N-up | 2 to 32 per sheet | 2, 4, 8, 16; the status says how many sheets come out; rotated pages are placed as the reader saw them |
+| Resize | Paper size, typed size or margins, by typed pages; sizes shown per page | Same papers and a typed size, plus click pages to change only those; millimetres or inches; landscape pages keep landscape paper; every page shows its size now and after |
+| Crop | Auto, auto maximum, or draw | Trim margins in one click with every page showing what stays before the run; one box for all pages or a box for each page; typed cuts per side in mm; Fit to content (of every page when one box is used); result size shown in mm |
+| N-up | 2 to 32 per sheet | 2, 4, 8, 16, 32; the status says how many sheets come out; rotated pages are placed as the reader saw them |
 | Limits | Daily task, page and size limits | None |
 
-Not yet: crop boxes that differ per page by hand, 32-up, a typed custom paper size.
+Not yet: a box for each page when several files are open (the dialog shows the first file; one box is used for all).
 
 ## 2. Flip (`lib/pdf/flip.ts`)
 
@@ -59,7 +59,7 @@ grows so pages keep full size. Each page is placed as a form of itself. Links ar
 - AC-1012 A paper size scales the content to fit, centred; a wide page gets the paper on its side. AC-1013 A turned page that reads upright gets upright paper.
 - AC-1014 Unpicked pages stay. AC-1015 A margin that is not a usable number keeps the button waiting.
 - AC-1020 Choose area: every page keeps the box. AC-1021 The box is the reader's on a turned page. AC-1022 A box that is the whole page changes nothing.
-- AC-1023 Trim margins finds the content of each page. AC-1024 The tiles show what stays; Same crop gives every page of a file one size.
+- AC-1023 Trim margins finds the content of each page. AC-1024 The tiles show what stays; Same crop gives every page of a file the same crop: one size when the pages are one size, one size per page size otherwise.
 - AC-1025 Fit to content sets the box to the shown page's content; the dialog shows the result size. AC-1026 Nothing to trim: the button waits and says so.
 - AC-1030 N pages per sheet in reading order; a short last sheet is fine. AC-1031 Keep the paper size shrinks pages onto the first page's paper.
 - AC-1032 Column order and right-to-left place pages accordingly. AC-1033 Turned pages are placed as shown. AC-1034 Text stays text.
@@ -81,3 +81,15 @@ The result shows the first eight "Keep going" tools and a "More tools" chip for 
 - AC-1044: a paper size that is not a usable size leaves the page as it was.
 
 Known limits, to do with F9: after Resize to a paper size, bookmarks and in-file links still open the right page but not the exact spot; after Flip, a stamp or a filled field moves to the mirrored place but its own drawing is not mirrored.
+
+## More options (28 Nov, after key checks run 1)
+
+- AC-1045: N-up offers 32 per sheet (eight across, four down for upright pages).
+- AC-1046: N-up keeps the file's title, author, maker and dates; the same file gives the same bytes on every run.
+- AC-1047: Resize has a Custom mode: a typed width and height (mm or in, 10 mm to 200 in) used as typed. Papers: A1 to A6, Letter, Legal, Tabloid / Ledger (one sheet; a page gets it the way it lies), Executive.
+- AC-1048: Crop's box dialog has four fields, the cut from each side in mm; a typed value moves that edge only.
+- AC-1049: each Resize tile shows the page's size now, and "now → after" when the run will change it (a paper's name, else its sides).
+- AC-1050: Crop, one file with several pages: "A box per page" gives the page on show its own box; pages without one keep the shared box. Turning it off gives every page the box of the page on show.
+- AC-1051: with one box for all pages, the fit button reads "Fit to all pages" and fits the content of every page of every file, so no page loses content.
+- A negative margin says "A margin cannot be negative". Crop tiles are named "will be cropped" or "stays whole".
+- Review (28 Nov): a typed cut that leaves nothing is refused and the line under the page says so; boxes per page and a running fit end when the files change; the fit button keeps the focus while it measures; the dialog's page never shrinks under 140 px.

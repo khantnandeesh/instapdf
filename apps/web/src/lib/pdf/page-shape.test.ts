@@ -157,6 +157,8 @@ describe("N-up (F8 AC-1030 to AC-1034)", () => {
     expect(nupGrid(2, 300, 200)).toEqual({ cols: 1, rows: 2 });
     expect(nupGrid(8, 200, 300)).toEqual({ cols: 4, rows: 2 });
     expect(nupGrid(16, 200, 300)).toEqual({ cols: 4, rows: 4 });
+    expect(nupGrid(32, 200, 300)).toEqual({ cols: 8, rows: 4 });
+    expect(nupGrid(32, 300, 200)).toEqual({ cols: 4, rows: 8 });
   });
   it("order: across then down, down then across, and from the right", () => {
     expect([0, 1, 2, 3].map((k) => nupCell(k, 2, 2, "rows", false))).toEqual([{ col: 0, row: 0 }, { col: 1, row: 0 }, { col: 0, row: 1 }, { col: 1, row: 1 }]);
@@ -312,5 +314,79 @@ describe("review cases (F8 AC-1040 to AC-1044)", () => {
     const bytes = await make([two]);
     const out = await PDFDocument.load((await resizePdf({ bytes, pages: [0], options: { mode: "size", width: Number.NaN, height: 842 } })).bytes);
     expect(out.getPage(0).getMediaBox()).toMatchObject({ width: 400, height: 200 });
+  });
+});
+
+describe("more options (F8 AC-1045 to AC-1048)", () => {
+  it("AC-1045: 32 per sheet puts 33 pages on two sheets, eight across and four down", async () => {
+    const bytes = await make(Array.from({ length: 33 }, (_, i) => ({ words: { [`P${i + 1}`]: [90, 150] as [number, number] } })), [200, 300]);
+    const r = await nupPdf({ bytes, options: { ...NUP_DEFAULTS, perSheet: 32 } });
+    expect(r.pageCount).toBe(2);
+    const sheets = await seen(r.bytes);
+    expect(sheets[0].size).toEqual([1600, 1200]);
+    expect(Object.keys(sheets[0].words)).toHaveLength(32);
+    expect(Object.keys(sheets[1].words)).toEqual(["P33"]);
+    // Page 9 starts the second row.
+    expect(sheets[0].words.P9[0]).toBeLessThan(0.125);
+    expect(sheets[0].words.P9[1]).toBeGreaterThan(0.25);
+    expect(sheets[0].words.P9[1]).toBeLessThan(0.5);
+  });
+
+  it("AC-1046: N-up keeps the file's title, maker and dates, and gives the same bytes every time", async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage([200, 300]);
+    doc.addPage([200, 300]);
+    doc.setTitle("Report");
+    doc.setCreator("Writer");
+    doc.setProducer("Maker 1.0");
+    doc.setCreationDate(new Date(Date.UTC(2020, 0, 2, 3, 4, 5)));
+    doc.setModificationDate(new Date(Date.UTC(2021, 5, 6, 7, 8, 9)));
+    const bytes = await doc.save();
+    const a = await nupPdf({ bytes, options: NUP_DEFAULTS });
+    const b = await nupPdf({ bytes, options: NUP_DEFAULTS });
+    expect(Buffer.from(a.bytes).equals(Buffer.from(b.bytes))).toBe(true);
+    const out = await PDFDocument.load(a.bytes, { updateMetadata: false });
+    expect([out.getTitle(), out.getCreator(), out.getProducer()]).toEqual(["Report", "Writer", "Maker 1.0"]);
+    expect(out.getCreationDate()?.toISOString()).toBe("2020-01-02T03:04:05.000Z");
+    expect(out.getModificationDate()?.toISOString()).toBe("2021-06-06T07:08:09.000Z");
+  });
+
+  it("AC-1047: a typed size is used as typed, and only when both sides are a size a page can have", async () => {
+    const { sizeFrom, sizeName } = await import("./page-shape-options");
+    expect(sizeFrom("100", "50,8", "mm")).toEqual({ width: 100 * (72 / 25.4), height: 50.8 * (72 / 25.4) });
+    expect(sizeFrom("200", "200", "in")).toEqual({ width: 14400, height: 14400 });
+    for (const [w, h] of [["", "100"], ["9", "100"], ["100", "5081"], ["201", "10"], ["-5", "10"], ["a", "b"]]) expect(sizeFrom(w, h, w === "201" ? "in" : "mm"), `${w} × ${h}`).toBeNull();
+    // An upright page onto a typed wide size: the page comes out wide, the content scaled to fit and centred.
+    const r = await resizePdf({ bytes: await make([two], [200, 400]), pages: [0], options: { mode: "size", width: 600, height: 300, exact: true } });
+    const [page] = await seen(r.bytes);
+    expect(page.size).toEqual([600, 300]);
+    expect(page.words.T[0]).toBeGreaterThan(0.5);
+    // Names: a paper by its name either way up, anything else by its sides.
+    expect(sizeName(595.28, 841.89, "mm")).toBe("A4");
+    expect(sizeName(841.89, 595.28, "mm")).toBe("A4");
+    expect(sizeName(612, 792, "mm")).toBe("Letter");
+    expect(sizeName(1224, 792, "mm")).toBe("Ledger");
+    expect(sizeName(792, 1224, "in")).toBe("Tabloid");
+    expect(sizeName(522, 756, "mm")).toBe("Executive");
+    expect(sizeName(200, 400, "mm")).toBe("71 × 141 mm");
+    expect(sizeName(360, 792, "in")).toBe("5 × 11 in");
+  });
+
+  it("AC-1048: a typed cut moves one edge of the crop box and leaves the other three", async () => {
+    const { cutArea, cutOf } = await import("./page-shape-options");
+    const page = { width: 720, height: 360 };
+    const box = { x: 0.1, y: 0.1, w: 0.8, h: 0.8 };
+    expect(cutOf(box, page).left).toBeCloseTo(72, 5);
+    expect(cutOf(box, page).bottom).toBeCloseTo(36, 5);
+    const left = cutArea(box, page, "left", "50.8")!;
+    expect(left.x).toBeCloseTo(0.2, 5);
+    expect(left.x + left.w).toBeCloseTo(0.9, 5);
+    const bottom = cutArea(box, page, "bottom", "0")!;
+    expect([bottom.y, bottom.y + bottom.h]).toEqual([0.1, 1]);
+    const top = cutArea(box, page, "top", "25,4")!;
+    expect(top.y).toBeCloseTo(0.2, 5);
+    expect(top.y + top.h).toBeCloseTo(0.9, 5);
+    // Not a length, or a cut that leaves nothing: the box stays.
+    for (const bad of ["", "x", "-3", "240"]) expect(cutArea(box, page, "right", bad), bad).toBeNull();
   });
 });

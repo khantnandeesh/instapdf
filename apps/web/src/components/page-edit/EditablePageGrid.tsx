@@ -314,14 +314,14 @@ export default function EditablePageGrid({
         tabIndex={tab}
         className={cx(
           "group/ins grid size-11 place-items-center rounded-full outline-none",
-          "opacity-0 transition-opacity duration-(--dur-fast) hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100",
+          "opacity-0 transition-opacity duration-(--motion-micro) hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100",
         )}
         data-testid="insert-point"
       >
         <span
           aria-hidden="true"
           className={cx(
-            "grid size-(--ip-insert-size) place-items-center rounded-full border-[1.5px] border-brand-tint-border bg-surface-raised text-brand-strong transition-[background-color,transform] duration-(--dur-base)",
+            "grid size-(--ip-insert-size) place-items-center rounded-full border-[1.5px] border-brand-tint-border bg-surface-raised text-brand-strong transition-[background-color,transform] duration-(--motion-quick)",
             "group-hover/ins:scale-110 group-hover/ins:bg-brand-tint group-focus-visible/ins:bg-brand-tint group-focus-visible/ins:outline-3 group-focus-visible/ins:outline-offset-2 group-focus-visible/ins:outline-focus group-aria-expanded/ins:bg-brand-tint",
           )}
         >
@@ -345,7 +345,7 @@ export default function EditablePageGrid({
         data-settled={settled || undefined}
         className={cx(
           "mp-rise-tiles ip-tile-grid px-2 max-lg:px-3",
-          dimmed && "opacity-60 transition-opacity duration-(--dur-base)",
+          dimmed && "opacity-60 transition-opacity duration-(--motion-quick)",
         )}
         data-testid="page-grid"
       >
@@ -413,7 +413,7 @@ export default function EditablePageGrid({
                 onPointerDown={(e) => onPointerDown(e, t)}
                 className={cx(
                   "ip-no-callout ip-tile__box relative grid touch-pan-y place-items-center rounded-(--ip-page-radius)",
-                  "transition-opacity duration-(--dur-base)",
+                  "transition-opacity duration-(--motion-quick)",
                   dragging.has(t.uid) && "opacity-40 outline-2 outline-offset-2 outline-brand outline-dashed",
                 )}
                 data-testid="page-tile"

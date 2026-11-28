@@ -10,15 +10,13 @@ async function open(page: Page, slug: string, ...names: string[]) {
   await pick(page, ...names);
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
 }
-const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
-async function inOptions(page: Page, change: (where: "side" | "more") => Promise<void>) {
-  if (wide(page)) return change("side");
+async function inOptions(page: Page, change: (where: "more") => Promise<void>) {
   await page.getByRole("button", { name: /More options/ }).click();
   await change("more");
   await page.getByRole("dialog").getByRole("button", { name: "Done", exact: true }).click();
 }
-/** A group's switch, in the side panel or in the sheet (which gives its switches ids of its own). */
-const group = (page: Page, where: "side" | "more", name: string) => (where === "side" ? page.locator('[data-ip-options="side"]') : page.getByRole("dialog")).getByRole("switch", { name });
+/** A group's switch, in More options. */
+const group = (page: Page, where: "more", name: string) => page.getByRole("dialog").getByRole("switch", { name });
 async function subtypes(bytes: Uint8Array, page: number) {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const a = doc.getPage(page).node.lookupMaybe(PDFName.of("Annots"), PDFArray);
@@ -78,7 +76,7 @@ test.describe("Flatten", () => {
 
   test("AC-1241: form fields only leaves annotations alone; several files come back as a ZIP", async ({ page }) => {
     await open(page, "flatten-pdf", "annotated.pdf", "form.pdf");
-    const what = page.locator(wide(page) ? "#flatten-what-side" : "#flatten-what-bar");
+    const what = page.locator("#flatten-what-bar");
     await what.selectOption("fields");
     await run(page);
     const out = await downloadResult(page);
@@ -91,10 +89,9 @@ test.describe("Flatten", () => {
 test.describe("Flatten to pictures", () => {
   test("AC-1242: whole pages become pictures: no text, no fields, no annotations, same page sizes", async ({ page }) => {
     await open(page, "flatten-pdf", "annotated.pdf");
-    const where = wide(page) ? "side" : "bar";
-    await expect(page.locator(`#flatten-dpi-${where}`)).toBeDisabled();
-    await page.locator(`#flatten-what-${where}`).selectOption("pictures");
-    await page.locator(`#flatten-dpi-${where}`).selectOption("75");
+    await expect(page.locator(`#flatten-dpi-bar`)).toBeDisabled();
+    await page.locator(`#flatten-what-bar`).selectOption("pictures");
+    await page.locator(`#flatten-dpi-bar`).selectOption("75");
     await run(page);
     const out = await downloadResult(page);
     const doc = await PDFDocument.load(out.bytes, { updateMetadata: false });
@@ -111,8 +108,8 @@ test.describe("Flatten to pictures", () => {
   });
   test("AC-1243: several files as pictures come back in a ZIP, each with its own pages", async ({ page }) => {
     await open(page, "flatten-pdf", "annotated.pdf", "three-pages.pdf");
-    await page.locator(`#flatten-what-${wide(page) ? "side" : "bar"}`).selectOption("pictures");
-    await page.locator(`#flatten-dpi-${wide(page) ? "side" : "bar"}`).selectOption("75");
+    await page.locator(`#flatten-what-bar`).selectOption("pictures");
+    await page.locator(`#flatten-dpi-bar`).selectOption("75");
     await run(page);
     const out = await downloadResult(page);
     const files = unzip(out.bytes);
@@ -125,13 +122,15 @@ test.describe("Rename by content", () => {
   test("AC-1270: files are named after the text in the box on their first page; a file with no text there keeps its name", async ({ page }) => {
     await open(page, "rename-pdf", "invoices.pdf", "scanned.pdf");
     await expect(primary(page)).toBeDisabled();
-    await page.getByTestId(`rename-area-${wide(page) ? "side" : "bar"}`).click();
+    await page.getByTestId(`rename-area-bar`).click();
     const box = page.getByRole("dialog");
     await expect(box.getByTestId("area-text")).toHaveText("Text here: Invoice 1001");
     await expect(box.getByRole("button", { name: "Next page" })).toHaveCount(0);
     await expectNoSeriousAxeViolations(page, "Rename, text area");
     await box.getByRole("button", { name: "Done", exact: true }).click();
-    if (wide(page)) await expect(page.getByTestId("rename-preview")).toHaveText("First file becomes Invoice 1001.pdf");
+    await inOptions(page, async () => {
+      await expect(page.getByTestId("rename-preview")).toHaveText("First file becomes Invoice 1001.pdf");
+    });
     await run(page);
     await expect(page.getByText("scanned.pdf has no text there, so it keeps its name.")).toBeVisible();
     const out = await downloadResult(page);
@@ -141,7 +140,7 @@ test.describe("Rename by content", () => {
 
   test("AC-1271: the pattern shapes the name, and one file downloads under its new name, unchanged", async ({ page }) => {
     await open(page, "rename-pdf", "invoices.pdf");
-    await page.getByTestId(`rename-area-${wide(page) ? "side" : "bar"}`).click();
+    await page.getByTestId(`rename-area-bar`).click();
     await page.getByRole("dialog").getByRole("button", { name: "Done", exact: true }).click();
     await inOptions(page, async (where) => {
       await page.locator(`#rename-pattern-${where}`).fill("{n} {text} ({name})");
@@ -155,7 +154,7 @@ test.describe("Rename by content", () => {
 
 test.describe("Bookmarks", () => {
   const editor = async (page: Page) => {
-    await page.getByTestId(`bm-edit-${wide(page) ? "side" : "bar"}`).click();
+    await page.getByTestId(`bm-edit-bar`).click();
     return page.getByRole("dialog");
   };
   async function outline(bytes: Uint8Array) {

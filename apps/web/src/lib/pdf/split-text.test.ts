@@ -44,6 +44,12 @@ describe("Split by text (F7 AC-940 to AC-944)", () => {
     expect(partsFromTexts([], 3)).toEqual({ parts: [[0, 1, 2]], titles: [undefined] });
   });
 
+  it("AC-953: with a start given, only text that starts with it (any case) begins a part", () => {
+    expect(partsFromTexts(["Invoice 1", "Page 2", "invoice 2", "Note"], 4, " INVOICE ")).toEqual({ parts: [[0, 1], [2, 3]], titles: ["Invoice 1", "invoice 2"] });
+    expect(partsFromTexts(["A", "B"], 2, "zzz")).toEqual({ parts: [[0, 1]], titles: [undefined] });
+    expect(partsFromTexts(["A", "B"], 2, "  ")).toEqual(partsFromTexts(["A", "B"], 2));
+  });
+
   it("an area stays on the page", () => {
     expect(clampArea({ x: -0.2, y: 0.95, w: 0.5, h: 0.5 })).toEqual({ x: 0, y: 0.5, w: 0.5, h: 0.5 });
     expect(clampArea({ x: 0.5, y: 0.5, w: 0, h: 0 }).w).toBe(0.02);

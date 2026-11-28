@@ -45,11 +45,6 @@ export type ToolFlowConfig = {
   progressLabel: string;
   optionsDensity: "compact" | "full";
   /**
-   * "settings" (F25 §4): a tool whose options are numbered steps (Compress, Protect, Watermark…). From
-   * 1024px they live in a side panel beside the stage and the top row holds only the action slot.
-   */
-  layout?: "settings";
-  /**
    * Output file name for these input names (one PDF, or a ZIP for several). Absent when the name
    * depends on the run (F12: the image format, one image or a ZIP), and the job names its own output.
    */
@@ -288,24 +283,24 @@ const flows: Record<string, { status: Tool["status"]; flow: ToolFlowConfig }> = 
   "flip-pdf": { status: "beta", flow: clientPdfFlow("flip-pdf", { title: "Flip PDF", actionLabel: "Flip PDF", progressLabel: "Flipping" }) },
   "n-up-pdf": { status: "beta", flow: clientPdfFlow("n-up-pdf", { title: "N-up PDF", actionLabel: "Arrange pages", progressLabel: "Arranging" }) },
   // F9. Stamping tools: settings tools (F25 §4), drawn by the editor's build.
-  "add-page-numbers": { status: "beta", flow: clientPdfFlow("add-page-numbers", { title: "Add page numbers", actionLabel: "Add page numbers", progressLabel: "Numbering" }, { layout: "settings" }) },
-  "pdf-header-footer": { status: "beta", flow: clientPdfFlow("pdf-header-footer", { title: "Header and footer", actionLabel: "Add header and footer", progressLabel: "Adding" }, { layout: "settings" }) },
-  "bates-numbering": { status: "beta", flow: clientPdfFlow("bates-numbering", { title: "Bates numbering", actionLabel: "Add Bates numbers", progressLabel: "Numbering" }, { layout: "settings" }) },
-  "watermark-pdf": { status: "beta", flow: clientPdfFlow("watermark-pdf", { title: "Watermark PDF", actionLabel: "Add watermark", progressLabel: "Watermarking" }, { layout: "settings" }) },
-  // F10. Document tools: settings tools (F25 §4).
-  "remove-pdf-annotations": { status: "beta", flow: clientPdfFlow("remove-pdf-annotations", { title: "Clear annotations", actionLabel: "Clear annotations", progressLabel: "Removing" }, { layout: "settings" }) },
-  "flatten-pdf": { status: "beta", flow: clientPdfFlow("flatten-pdf", { title: "Flatten PDF", actionLabel: "Flatten PDF", progressLabel: "Flattening" }, { layout: "settings" }) },
+  "add-page-numbers": { status: "beta", flow: clientPdfFlow("add-page-numbers", { title: "Add page numbers", actionLabel: "Add page numbers", progressLabel: "Numbering" }) },
+  "pdf-header-footer": { status: "beta", flow: clientPdfFlow("pdf-header-footer", { title: "Header and footer", actionLabel: "Add header and footer", progressLabel: "Adding" }) },
+  "bates-numbering": { status: "beta", flow: clientPdfFlow("bates-numbering", { title: "Bates numbering", actionLabel: "Add Bates numbers", progressLabel: "Numbering" }) },
+  "watermark-pdf": { status: "beta", flow: clientPdfFlow("watermark-pdf", { title: "Watermark PDF", actionLabel: "Add watermark", progressLabel: "Watermarking" }) },
+  // F10. Document tools.
+  "remove-pdf-annotations": { status: "beta", flow: clientPdfFlow("remove-pdf-annotations", { title: "Clear annotations", actionLabel: "Clear annotations", progressLabel: "Removing" }) },
+  "flatten-pdf": { status: "beta", flow: clientPdfFlow("flatten-pdf", { title: "Flatten PDF", actionLabel: "Flatten PDF", progressLabel: "Flattening" }) },
   // F6 (spec f6-compress.md): pictures are scaled and packed again in the tab; nothing is uploaded.
-  "compress-pdf": { status: "beta", flow: clientPdfFlow("compress-pdf", { title: "Compress PDF", actionLabel: "Compress", progressLabel: "Compressing" }, { layout: "settings" }) },
-  "grayscale-pdf": { status: "beta", flow: clientPdfFlow("grayscale-pdf", { title: "Grayscale PDF", actionLabel: "Convert to grayscale", progressLabel: "Converting" }, { layout: "settings" }) },
+  "compress-pdf": { status: "beta", flow: clientPdfFlow("compress-pdf", { title: "Compress PDF", actionLabel: "Compress", progressLabel: "Compressing" }) },
+  "grayscale-pdf": { status: "beta", flow: clientPdfFlow("grayscale-pdf", { title: "Grayscale PDF", actionLabel: "Convert to grayscale", progressLabel: "Converting" }) },
   "repair-pdf": { status: "beta", flow: clientPdfFlow("repair-pdf", { title: "Repair PDF", actionLabel: "Repair PDF", progressLabel: "Repairing" }, { defaultView: "files", acceptDamaged: true }) },
   // F15 (spec f15-deskew-ocr.md): Deskew measures each page in the tab and turns its content in place.
   "deskew-pdf": { status: "beta", flow: clientPdfFlow("deskew-pdf", { title: "Deskew PDF", actionLabel: "Straighten", progressLabel: "Straightening" }) },
   // OCR reads the pages in the tab (Tesseract as WebAssembly, served from this site) and lays the text over them.
-  "ocr-pdf": { status: "beta", flow: clientPdfFlow("ocr-pdf", { title: "OCR PDF", actionLabel: "Read text", progressLabel: "Reading" }, { layout: "settings" }) },
-  "pdf-bookmarks": { status: "beta", flow: clientPdfFlow("pdf-bookmarks", { title: "Edit PDF bookmarks", actionLabel: "Save bookmarks", progressLabel: "Saving" }, { layout: "settings", multiFile: false, maxFiles: 1 }) },
-  "rename-pdf": { status: "beta", flow: clientPdfFlow("rename-pdf", { title: "Rename PDF by content", actionLabel: "Rename", progressLabel: "Renaming" }, { layout: "settings" }) },
-  "edit-pdf-metadata": { status: "beta", flow: clientPdfFlow("edit-pdf-metadata", { title: "Edit PDF metadata", actionLabel: "Save metadata", progressLabel: "Saving" }, { layout: "settings" }) },
+  "ocr-pdf": { status: "beta", flow: clientPdfFlow("ocr-pdf", { title: "OCR PDF", actionLabel: "Read text", progressLabel: "Reading" }) },
+  "pdf-bookmarks": { status: "beta", flow: clientPdfFlow("pdf-bookmarks", { title: "Edit PDF bookmarks", actionLabel: "Save bookmarks", progressLabel: "Saving" }, { multiFile: false, maxFiles: 1 }) },
+  "rename-pdf": { status: "beta", flow: clientPdfFlow("rename-pdf", { title: "Rename PDF by content", actionLabel: "Rename", progressLabel: "Renaming" }) },
+  "edit-pdf-metadata": { status: "beta", flow: clientPdfFlow("edit-pdf-metadata", { title: "Edit PDF metadata", actionLabel: "Save metadata", progressLabel: "Saving" }) },
   "extract-pdf-pages": {
     status: "beta",
     flow: clientPdfFlow(
@@ -332,10 +327,10 @@ const flows: Record<string, { status: Tool["status"]; flow: ToolFlowConfig }> = 
       { outputName: undefined },
     ),
   },
-  // F11. Protect is the first settings tool (F25 §4): its options live in the side panel.
+  // F11. Protect.
   "protect-pdf": {
     status: "beta",
-    flow: clientPdfFlow("protect-pdf", { title: "Protect PDF", actionLabel: "Protect PDF", progressLabel: "Protecting" }, { layout: "settings" }),
+    flow: clientPdfFlow("protect-pdf", { title: "Protect PDF", actionLabel: "Protect PDF", progressLabel: "Protecting" }),
   },
   "unlock-pdf": {
     status: "beta",

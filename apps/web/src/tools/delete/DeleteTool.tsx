@@ -6,7 +6,6 @@ import { usePageSelection } from "@/components/page-select/usePageSelection";
 import { MoreOptions } from "@/components/page-select/MoreOptions";
 import { RangeField, type RangeFieldHandle } from "@/components/page-select/RangeField";
 import type { SelectionState, SelFile } from "@/components/page-select/selection";
-import { Step } from "@/components/page-select/Step";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { FlowApi, ProcessFn } from "@/components/tool-flow/types";
 import { USER_ERROR } from "@/lib/pdf/user-error";
@@ -105,8 +104,7 @@ export function DeleteTool() {
         />
       )}
       renderOptions={() => (
-        <div className="flex min-w-0 items-center gap-3 dock-side:flex-col dock-side:items-stretch dock-side:gap-3.5 max-sm:flex-1">
-          <Step n={1}>{c.step}</Step>
+        <div className="flex min-w-0 items-center gap-3 max-sm:flex-1">
           <RangeField
             ref={field}
             label={c.field}

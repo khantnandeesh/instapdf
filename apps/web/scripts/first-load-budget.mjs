@@ -34,7 +34,8 @@ const BUDGET_KB = {
   "/split-pdf-by-bookmarks/page": [150, 160],
   "/split-pdf-by-size/page": [144, 154],
   "/split-pdf-by-text/page": [150, 160],
-  "/split-pdf-in-half/page": [145, 155],
+  // +1 kB: the cut line on the tiles and its slider, and pages of another shape left whole (F7 key checks G-2, G-3).
+  "/split-pdf-in-half/page": [146, 156],
   "/crop-pdf/page": [145, 155],
   // +1 kB on thirteen more routes at their limit: the shared flow now fetches the run's code ahead of the click, offers Repair
   // on a file that will not open and shows a result's good news (F13 key checks M7, M9).
@@ -43,10 +44,12 @@ const BUDGET_KB = {
   "/deskew-pdf/page": [147, 157],
   // +1 kB: the names of 72 languages for the two lists (key check G-1); the data itself is fetched on use.
   "/ocr-pdf/page": [146, 156],
-  "/resize-pdf/page": [146, 156],
+  // +2 kB: the Custom size mode, five more papers and the size on every tile (F8 key check G-2).
+  "/resize-pdf/page": [148, 158],
   "/flip-pdf/page": [145, 155],
   "/n-up-pdf/page": [145, 155],
-  "/add-page-numbers/page": [150, 160],
+  // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
+  "/add-page-numbers/page": [151, 161],
   "/bates-numbering/page": [151, 161],
   // +1 kB with Bates numbering: the pick-pages flow tells a page its place across files, and the stamp tokens grew.
   "/pdf-header-footer/page": [150, 160],
@@ -77,7 +80,8 @@ const BUDGET_KB = {
   "/rename-pdf/page": [146, 156],
   "/pdf-bookmarks/page": [145, 155],
   "/edit-pdf-metadata/page": [145, 155],
-  "/pdf-to-jpg/page": [146, 156],
+  // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
+  "/pdf-to-jpg/page": [147, 157],
   "/extract-images/page": [143, 153],
   // +1 kB: the tool registry every page carries grew by Grayscale (F13).
   "/pdf-to-text/page": [140, 150],
@@ -102,18 +106,19 @@ const CLOUD_BUDGET_KB = {
   "/split-pdf-by-bookmarks/page": [151, 161],
   "/split-pdf-by-size/page": [145, 155],
   "/split-pdf-by-text/page": [151, 161],
-  "/split-pdf-in-half/page": [146, 156],
+  "/split-pdf-in-half/page": [147, 157],
   "/crop-pdf/page": [147, 157],
   "/deskew-pdf/page": [149, 159],
   "/ocr-pdf/page": [147, 157],
   // +1 kB on Alternate (preloads), Delete, Protect and Unlock, at their limit: the shared-flow changes of the F13 key checks (see the table above).
-  "/resize-pdf/page": [148, 158],
+  "/resize-pdf/page": [150, 160],
   "/flip-pdf/page": [147, 157],
   "/n-up-pdf/page": [147, 157],
   // +1 kB entry with Bates numbering (see the note in the table above).
   // +1 kB (28 Nov): Page numbers, Header and footer and Remove annotations were within 90 B of their limits (CI builds
   // differ from local ones by a few bytes) after the stamp tools gained the result name prefix.
-  "/add-page-numbers/page": [153, 162],
+  // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
+  "/add-page-numbers/page": [154, 163],
   "/bates-numbering/page": [153, 163],
   "/pdf-header-footer/page": [153, 162],
   "/watermark-pdf/page": [153, 163],
@@ -131,7 +136,8 @@ const CLOUD_BUDGET_KB = {
   "/rename-pdf/page": [147, 157],
   "/pdf-bookmarks/page": [147, 157],
   "/edit-pdf-metadata/page": [146, 156],
-  "/pdf-to-jpg/page": [148, 158],
+  // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
+  "/pdf-to-jpg/page": [149, 159],
   "/extract-images/page": [144, 154],
   "/pdf-to-text/page": [142, 152],
   "/jpg-to-pdf/page": [154, 164],

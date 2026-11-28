@@ -16,6 +16,9 @@ export const DUR = {
  */
 export const STAGGER = { each: 0.024, max: 0.2 } as const;
 
+/** The success tick starts this far into the result's entrance (--motion-tick-delay). */
+export const DELAY = { tick: 0.08 } as const;
+
 /** No single interaction runs longer than this, stagger included. */
 export const CAP = 0.4;
 

@@ -7,7 +7,7 @@ import { loadForEdit } from "./rotate";
 
 export type ResizeOptions =
   | { mode: "margins"; /** Points to add on each side, as the reader sees the page. */ margins: Sides }
-  | { mode: "size"; /** The paper, in points, upright. A page shown wider than tall gets it on its side. */ width: number; height: number };
+  | { mode: "size"; /** The paper, in points, upright. A page shown wider than tall gets it on its side. */ width: number; height: number; /** A typed size: used as given, width across and height up as the reader sees the page. */ exact?: boolean };
 
 export type ResizeInput = { bytes: Uint8Array; password?: string; /** 0-based pages to change. */ pages: readonly number[]; options: ResizeOptions };
 
@@ -37,7 +37,7 @@ export async function resizePdf({ bytes, password, pages, options }: ResizeInput
         const shownWide = (rotate % 180 === 0 ? box.width : box.height) > (rotate % 180 === 0 ? box.height : box.width);
         const [long, short] = [Math.max(options.width, options.height), Math.min(options.width, options.height)];
         // The paper as the reader will see it, then in the page's own axes.
-        const [sw, sh] = shownWide ? [long, short] : [short, long];
+        const [sw, sh] = options.exact ? [options.width, options.height] : shownWide ? [long, short] : [short, long];
         const [tw, th] = rotate % 180 === 0 ? [sw, sh] : [sh, sw];
         const m = fitMatrix(box, tw, th);
         transformContent(doc, page, m, hidesContent(page, box) ? box : undefined);

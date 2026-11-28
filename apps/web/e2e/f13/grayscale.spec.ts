@@ -3,7 +3,6 @@ import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStre
 import { expectNoSeriousAxeViolations } from "../support/axe";
 import { downloadResult, fx, primary, run } from "../support/flow";
 
-const wide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 const N = PDFName.of;
 const COLOUR_OPS = /(?:^|\s)(rg|RG|k|K)(?=\s|$)/;
 
@@ -12,7 +11,7 @@ async function open(page: Page, file: string) {
   await page.getByTestId("file-input").setInputFiles(fx(file));
   await expect(primary(page)).toBeEnabled();
 }
-const choose = (page: Page, value: string) => page.locator(`#gray-what-${wide(page) ? "side" : "bar"}`).selectOption(value);
+const choose = (page: Page, value: string) => page.locator(`#gray-what-bar`).selectOption(value);
 
 /** What the first page draws: its content as text, and each picture's colour space and packing. */
 async function inspect(bytes: Uint8Array) {
@@ -66,17 +65,16 @@ test.describe("Grayscale", () => {
     expect(Object.values(got.pictures)).toEqual(["/DeviceGray", "/DeviceGray", "/DeviceGray"]);
   });
 
-  test("AC-1442: the extras: text made black, photos packed smaller", async ({ page }, info) => {
+  test("AC-1442: the extras: text made black, photos packed smaller", async ({ page }) => {
     await open(page, "colours.pdf");
     await run(page);
     const plain = (await downloadResult(page)).bytes;
 
     await open(page, "colours.pdf");
-    // From 1024 px the switches are in the side panel; below, behind More options.
-    if (info.project.name === "mobile") await page.getByTestId("more-options").click();
+    await page.getByTestId("more-options").click();
     await page.getByRole("switch", { name: "Make text black" }).check({ force: true });
     await page.getByRole("switch", { name: "Smaller photos" }).check({ force: true });
-    if (info.project.name === "mobile") await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
     await run(page);
     const out = (await downloadResult(page)).bytes;
     expect(out.length).toBeLessThan(plain.length);

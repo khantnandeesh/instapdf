@@ -207,7 +207,7 @@ export function ToolMenu() {
         className="ip-js-only mp-navlink mp-navlink--chip relative cursor-pointer before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 before:content-['']"
       >
         {siteCopy.menuButton}
-        <ChevronDownIcon size={16} className={cx("transition-transform duration-(--dur-base)", open && "rotate-180")} />
+        <ChevronDownIcon size={16} className={cx("transition-transform duration-(--motion-quick)", open && "rotate-180")} />
       </button>
       <noscript>
         <Link href="/#tools" prefetch={false} className="mp-navlink mp-navlink--chip">

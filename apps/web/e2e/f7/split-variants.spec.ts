@@ -19,8 +19,20 @@ test.describe("Split by bookmarks", () => {
     await expect(page.getByTestId("cut-line")).toHaveCount(2);
     await run(page);
     const files = unzip((await downloadResult(page)).bytes);
-    expect(Object.keys(files)).toEqual(["Intro.pdf", "Middle.pdf", "End.pdf"]);
-    expect(await textsOf(files["Middle.pdf"])).toEqual(["Twelve 5", "Twelve 6", "Twelve 7", "Twelve 8", "Twelve 9"]);
+    expect(Object.keys(files)).toEqual(["01 Intro.pdf", "02 Middle.pdf", "03 End.pdf"]);
+    expect(await textsOf(files["02 Middle.pdf"])).toEqual(["Twelve 5", "Twelve 6", "Twelve 7", "Twelve 8", "Twelve 9"]);
+  });
+
+  test("AC-950: with the extra end page, each file also ends with the page the next one starts on", async ({ page }) => {
+    await open(page, "split-pdf-by-bookmarks", "twelve.pdf");
+    await page.getByRole("button", { name: /More options/ }).click();
+    await page.getByRole("switch", { name: "Overlap one page between files" }).check({ force: true });
+    await page.keyboard.press("Escape");
+    await run(page);
+    const files = unzip((await downloadResult(page)).bytes);
+    expect(await textsOf(files["02 Middle.pdf"])).toEqual(["Twelve 5", "Twelve 6", "Twelve 7", "Twelve 8", "Twelve 9", "Twelve 10"]);
+    // The last file has no next one.
+    expect((await textsOf(files["03 End.pdf"])).at(-1)).toBe("Twelve 12");
   });
 
   test("AC-902: a deeper level splits at its bookmarks and keeps the pages before the first one", async ({ page }) => {
@@ -29,7 +41,7 @@ test.describe("Split by bookmarks", () => {
     await expect(primary(page)).toHaveText("Split into 2 files");
     await run(page);
     const files = unzip((await downloadResult(page)).bytes);
-    expect(Object.keys(files)).toEqual(["twelve-1-5.pdf", "Detail.pdf"]);
+    expect(Object.keys(files)).toEqual(["01 twelve-1-5.pdf", "02 Detail.pdf"]);
   });
 
   test("AC-903: the title filter keeps only matching bookmarks", async ({ page }) => {
@@ -43,6 +55,8 @@ test.describe("Split by bookmarks", () => {
 
   test("AC-904: a mark can still be moved by hand", async ({ page }) => {
     await open(page, "split-pdf-by-bookmarks", "twelve.pdf");
+    // The bookmarks place their marks first; a mark moved before that would be replaced by them.
+    await expect(primary(page)).toHaveText("Split into 3 files");
     await page.getByRole("button", { name: "Split after page 2", exact: true }).click();
     await expect(primary(page)).toHaveText("Split into 4 files");
     // Adding a file keeps the mark that was moved by hand.
@@ -89,6 +103,8 @@ test.describe("Split by size", () => {
     await page.getByRole("radio", { name: "KB" }).click();
     await page.getByLabel("Largest file size").fill("5");
     await expect(primary(page)).toBeDisabled();
+    await expect(page.getByTestId("dock-status")).toHaveText("At least 20 KB");
+    await page.getByLabel("Largest file size").fill("");
     await expect(page.getByTestId("dock-status")).toHaveText("Enter a size");
   });
 });
@@ -130,6 +146,31 @@ test.describe("Split in half", () => {
     expect(await sizes((await downloadResult(page)).bytes)).toEqual([[842, 595], [421, 595], [421, 595]]);
   });
 
+  test("AC-951, AC-952: a page of another shape stays whole by itself; the cut line can be moved off the middle", async ({ page }) => {
+    const doc = await PDFDocument.create();
+    doc.addPage([595, 842]);
+    doc.addPage([842, 595]);
+    doc.addPage([842, 595]);
+    await page.goto("/split-pdf-in-half");
+    await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
+    await page.getByTestId("file-input").setInputFiles({ name: "book.pdf", mimeType: "application/pdf", buffer: Buffer.from(await doc.save()) });
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+    // The upright cover is not cut; the two spreads show the line.
+    await expect(primary(page)).toHaveText("Split 2 pages in half");
+    await expect(page.getByTestId("dock-status")).toHaveText("2 of 3 pages");
+    await expect(page.getByTestId("half-line")).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "Page 1 of 3, stays whole" })).toBeVisible();
+    await page.getByRole("button", { name: /More options/ }).click();
+    const slider = page.getByRole("slider", { name: "Cut line" });
+    await slider.focus();
+    for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowLeft");
+    await expect(page.getByTestId("cut-at")).toHaveText("40% from the left or top");
+    await expectNoSeriousAxeViolations(page, "Split in half, more options");
+    await page.keyboard.press("Escape");
+    await run(page);
+    expect(await sizes((await downloadResult(page)).bytes)).toEqual([[595, 842], [337, 595], [505, 595], [337, 595], [505, 595]]);
+  });
+
   test("AC-925: Top / bottom cuts the other way", async ({ page }) => {
     await openWith(page, [["L1", "R1"]]);
     if ((page.viewportSize()?.width ?? 0) < 1024 && !(await page.getByRole("radio", { name: "Top / bottom" }).isVisible())) await page.getByRole("button", { name: /Options/ }).click();
@@ -168,6 +209,23 @@ test.describe("Split by text", () => {
     expect(Object.keys(files)).toEqual(["Invoice 1001.pdf", "Invoice 1002.pdf", "Invoice 1003.pdf"]);
     // Sheet 4 has no number: it stays with the invoice before it.
     expect(await textsOf(files["Invoice 1002.pdf"])).toEqual(["Invoice 1002Sheet 3", "Sheet 4"]);
+  });
+
+  test("AC-953: with a start typed, only text that starts with it begins a file", async ({ page }) => {
+    await open(page, "split-pdf-by-text", "invoices.pdf");
+    await page.getByTestId("choose-area").click();
+    await done(page);
+    await expect(primary(page)).toHaveText("Split into 3 files");
+    if (isPhone(page)) await page.getByRole("button", { name: /More options/ }).click();
+    const field = page.getByLabel("Text starts with").locator("visible=true");
+    await field.fill("invoice 1003");
+    if (isPhone(page)) await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+    await expect(primary(page)).toHaveText("Split into 2 files");
+    if (isPhone(page)) await page.getByRole("button", { name: /More options/ }).click();
+    await field.fill("zzz");
+    if (isPhone(page)) await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+    await expect(page.getByTestId("dock-status")).toHaveText("No text there starts with that");
+    await expect(primary(page)).toBeDisabled();
   });
 
   test("AC-943: the box can be drawn anywhere, and moved with the keyboard", async ({ page }) => {

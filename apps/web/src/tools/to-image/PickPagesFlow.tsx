@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useRef, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { formatCount as n } from "@/components/page-select/copy";
 import { useDebouncedAnnounce } from "@/components/page-select/hooks";
 import { usePageSelection } from "@/components/page-select/usePageSelection";
@@ -8,7 +8,7 @@ import type { FlowApi, FlowContext, LoadedFile, PageDecoration, ReadyFile, ToolO
 import type { FlowTool } from "@/tools/registry";
 
 /** One file's share of the job: the picked pages, or every page when nothing is picked. */
-export type PickedSource = { name: string; source: Blob; password?: string; pageCount: number; pages: number[] };
+export type PickedSource = { name: string; source: Blob; password?: string; pageCount: number; pages: number[]; /** No page was picked anywhere: `pages` is every page. */ all: boolean };
 
 export function pickedSources(files: readonly ReadyFile[], sets: Record<string, number[] | undefined>, anyPicked: boolean): PickedSource[] {
   return files.map((f) => ({
@@ -16,6 +16,7 @@ export function pickedSources(files: readonly ReadyFile[], sets: Record<string, 
     source: f.source,
     password: f.password,
     pageCount: f.pageCount,
+    all: !anyPicked,
     pages: anyPicked ? [...(sets[f.id] ?? [])].sort((a, b) => a - b) : Array.from({ length: f.pageCount }, (_, i) => i),
   }));
 }
@@ -24,6 +25,7 @@ export const pickCopy = {
   tile: (page: number, total: number) => `Page ${n(page)} of ${n(total)}`,
   status: (k: number, total: number) => (k === total ? `All ${n(total)} pages` : `${n(k)} of ${n(total)} pages`),
   live: (k: number, total: number, verb: string) => (k === 0 ? `All ${n(total)} pages will be ${verb}` : `${n(k)} of ${n(total)} pages picked`),
+  liveSome: (k: number, total: number, verb: string) => `${n(k)} of ${n(total)} pages will be ${verb}`,
 };
 
 /**
@@ -39,6 +41,8 @@ export type PageSpot = {
   /** For tools that count on from file to file: the file's place among the files the run will change, and how many pages it changes in the files before this one. */
   fileOrder: number;
   before: number;
+  /** No page is picked anywhere: the run takes every page. */
+  all: boolean;
 };
 
 export function PickPagesFlow({
@@ -52,12 +56,16 @@ export function PickPagesFlow({
   canRun,
   warm,
   decorate,
+  whole,
 }: {
   tool: FlowTool;
   /** "converted", "searched": ends the live message "All 12 pages will be …". */
   verb: string;
   gridHint: string;
+  /** `pages`: the pages the run will change: picked, or all with none picked, less `whole`. */
   primaryLabel?: (pages: number) => string;
+  /** How many of those pages the tool leaves as they are by itself (Split in half: pages of another shape). The button, the status and the live message count without them. */
+  whole?: (ready: { files: readonly LoadedFile[]; all: boolean }) => number;
   run: (sources: PickedSource[], signal: AbortSignal, onProgress: (fraction: number) => void) => Promise<ToolOutput>;
   renderOptions?: () => ReactNode;
   renderMore?: (ctx: FlowContext) => ReactNode;
@@ -71,20 +79,32 @@ export function PickPagesFlow({
   const apiRef = useRef<FlowApi | null>(null);
   const filesRef = useRef<readonly LoadedFile[]>([]);
   const announce = useDebouncedAnnounce(apiRef);
+  const wholeRef = useRef<typeof whole>(undefined);
+  const shapesRef = useRef<readonly LoadedFile[]>([]);
   const s = usePageSelection((state, files) => {
     const picked = files.reduce((k, f) => k + (state.sets[f.id]?.length ?? 0), 0);
-    if (files.length) announce(pickCopy.live(picked, files.reduce((k, f) => k + f.pageCount, 0), verb));
+    const total = files.reduce((k, f) => k + f.pageCount, 0);
+    const left = wholeRef.current?.({ files: shapesRef.current, all: picked === 0 }) ?? 0;
+    if (files.length) announce(left && picked === 0 ? pickCopy.liveSome(total - left, total, verb) : pickCopy.live(picked, total, verb));
   });
+  wholeRef.current = whole;
   const keepFiles = s.onFilesChange;
+  // The ready files, for a label that depends on their pages' sizes.
+  const [shapes, setShapes] = useState<LoadedFile[]>([]);
+  shapesRef.current = shapes;
   const onFiles = useCallback(
     (files: LoadedFile[]) => {
       filesRef.current = files;
+      setShapes((prev) => {
+        const next = files.filter((f) => f.status === "ready");
+        return prev.length === next.length && prev.every((f, i) => f.id === next[i].id && f.pages === next[i].pages) ? prev : next;
+      });
       keepFiles(files);
     },
     [keepFiles],
   );
   // Nothing picked means every page.
-  const pages = s.count || s.total;
+  const pages = (s.count || s.total) - (whole?.({ files: shapes, all: s.count === 0 }) ?? 0);
   return (
     <ToolFlow
       tool={tool}
@@ -114,6 +134,7 @@ export function PickPagesFlow({
           count: all ? file.pageCount : set.length,
           fileOrder: earlier.filter((f) => changed(f) > 0).length,
           before: earlier.reduce((k, f) => k + changed(f), 0),
+          all,
         };
         return { pendingDelta: 0, inScope: picked, picked, pressed: picked, label: pickCopy.tile(index + 1, file.pageCount), ...decorate?.(picked || all, spot) };
       }}

@@ -15,7 +15,7 @@
       0 30px 70px rgba(58, 20, 30, 0.3),
       0 4px 12px rgba(58, 20, 30, 0.1);
     color: var(--ink);
-    animation: mp-pop-in var(--motion-base) var(--ease-out);
+    animation: ip-rise-in var(--motion-base) var(--ease-out);
   }
   /* Bottom sheet (Merge options below 1024px, the editor's sheets): white, 24px top corners; rises 32px (S13). */
   .mp-sheet {
@@ -24,24 +24,13 @@
     background: var(--surface);
     color: var(--ink);
     box-shadow: 0 -12px 40px rgba(58, 20, 30, 0.18);
-    animation: mp-sheet-in var(--motion-base) var(--ease-out);
+    animation: ip-sheet-in var(--motion-base) var(--ease-out);
   }
   /* The backdrop fades (opacity; the blur itself is static) in 200ms, and out while the panel leaves. */
   :is(.mp-modal, .mp-sheet)::backdrop {
     background: var(--mp-backdrop);
     backdrop-filter: blur(8px);
-    animation: mp-backdrop-in var(--motion-quick) var(--ease-out);
-  }
-}
-@keyframes mp-sheet-in {
-  from {
-    transform: translateY(var(--motion-sheet));
-    opacity: 0;
-  }
-}
-@keyframes mp-backdrop-in {
-  from {
-    opacity: 0;
+    animation: ip-fade-in var(--motion-quick) var(--ease-out);
   }
 }
 

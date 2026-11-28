@@ -56,15 +56,15 @@ export function MoreOptions({
           {selectCopy.more}
         </span>
         {/* One count bubble on the corner at every width: it never changes the button's width, so the row
-            and the popover under it stay still when an option is toggled (no layout shift). */}
+            and the popover under it stay still when an option is toggled (no layout shift). The number is
+            drawn by CSS, not text: the button's visible words stay "More options", which its name starts with. */}
         {changed > 0 && (
           <span
             aria-hidden="true"
             data-testid="more-options-count"
-            className="mp-tick-in pointer-events-none absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1 font-ui text-[11px] leading-none font-semibold text-white tabular-nums ring-2 ring-white"
-          >
-            {changed}
-          </span>
+            data-count={changed}
+            className="after:content-[attr(data-count)] mp-tick-in pointer-events-none absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1 font-ui text-[11px] leading-none font-semibold text-white tabular-nums ring-2 ring-white"
+          />
         )}
         <span
           aria-hidden="true"

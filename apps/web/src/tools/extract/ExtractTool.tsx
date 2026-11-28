@@ -5,7 +5,7 @@ import { planFiles, useDebouncedAnnounce, useRemembered } from "@/components/pag
 import { usePageSelection } from "@/components/page-select/usePageSelection";
 import { MoreOptions } from "@/components/page-select/MoreOptions";
 import { RangeField, type RangeFieldHandle } from "@/components/page-select/RangeField";
-import { Step, StripGlyph } from "@/components/page-select/Step";
+import { StripGlyph } from "@/components/page-select/Step";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { FlowApi, ProcessFn } from "@/components/tool-flow/types";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -113,8 +113,7 @@ export function ExtractTool() {
       )}
       renderOptions={() => (
         // Below 400 px the field gets its own row under the pills, so it stays usable (P-5).
-        <div className="flex min-w-0 items-center gap-3 dock-side:flex-col dock-side:items-stretch dock-side:gap-3.5 max-sm:flex-1 max-[399px]:flex-wrap">
-          <Step n={1}>{c.step}</Step>
+        <div className="flex min-w-0 items-center gap-3 max-sm:flex-1 max-[399px]:flex-wrap">
           <SegmentedControl
             look="tiles"
             label={c.pick}

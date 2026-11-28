@@ -100,6 +100,21 @@ describe("lib/motion engine: retained animations", () => {
     expect(scrim.inert).toBe(true);
   });
 
+  it("a crossfade with an opacity-only preset writes no inline transform on the incoming element", async () => {
+    const [out, inn, out2, inn2] = els(4);
+    m.swap(out, inn, "swap");
+    await new Promise((r) => setTimeout(r, 60)); // mid-tween
+    expect(m.liveCount()).toBeGreaterThan(0);
+    expect(inn.style.transform).toBe("");
+    expect(out.style.transform).toBe("");
+    // A preset that moves (the download tick scales in) still does, and clears it at the end.
+    m.swap(out2, inn2, "tick");
+    await new Promise((r) => setTimeout(r, 60));
+    expect(inn2.style.transform).not.toBe("");
+    expect(await drained()).toBe(0);
+    expect([inn.style.opacity, inn2.style.transform, inn2.style.opacity]).toEqual(["", "", ""]);
+  });
+
   it("does not register zero-length tweens", () => {
     const before = m.liveCount();
     m.enter([], "list");

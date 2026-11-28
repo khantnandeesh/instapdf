@@ -18,33 +18,27 @@ export type PageSeo = {
   description: string;
   /** Keep the page out of the index (coming-soon pages, utility pages). */
   noindex?: boolean;
-  /** The page's own social card (a tool's `opengraph-image`); the site-wide card when absent. */
-  image?: { url: string; alt: string };
+  /** The page's folder has its own `opengraph-image` file: the page then names no image, so the file's is used. */
+  ownCard?: boolean;
 };
 
 /**
  * The site-wide card (src/app/opengraph-image.tsx). A page's own `openGraph` replaces its parent's,
- * which would drop the inherited image, so every page names one. Naming it also hides a segment's own
- * `opengraph-image` file (Next 15 lets the explicit image win), so tool pages name their own card:
- * see `toolCard`.
+ * which would drop the inherited image, so every page names it, except a page whose folder has its
+ * own `opengraph-image` file (`ownCard`, the tool pages): an image named here would win over that file.
  */
 const defaultImage = { url: "/opengraph-image", width: OG_SIZE.width, height: OG_SIZE.height, alt: "BerryPDF: free, private PDF tools" };
 
-export function pageMetadata({ path, title, description, noindex, image }: PageSeo): Metadata {
-  const card = image ? { url: image.url, width: OG_SIZE.width, height: OG_SIZE.height, alt: image.alt } : defaultImage;
+export function pageMetadata({ path, title, description, noindex, ownCard }: PageSeo): Metadata {
+  const images = ownCard ? {} : { images: [defaultImage] };
   return {
     title: { absolute: title },
     description,
     alternates: { canonical: path, languages: noindex ? undefined : languageAlternates(path) },
-    openGraph: { type: "website", siteName: SITE_NAME, url: path, title, description, locale: "en_US", images: [card] },
-    twitter: { card: "summary_large_image", title, description, images: [card] },
+    openGraph: { type: "website", siteName: SITE_NAME, url: path, title, description, locale: "en_US", ...images },
+    twitter: { card: "summary_large_image", title, description, ...images },
     robots: noindex ? { index: false, follow: true } : { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 },
   };
-}
-
-/** A usable tool's own social card (`src/app/<slug>/opengraph-image.tsx`; a unit test checks every one exists). */
-export function toolCard(slug: string, name: string): PageSeo["image"] {
-  return { url: `/${slug}/opengraph-image`, alt: `${name} on ${SITE_NAME}` };
 }
 
 /** Metadata for a tool page. Planned tools are noindex until they work (thin pages hurt the site). */
@@ -56,7 +50,8 @@ export function toolMetadata(tool: Tool): Metadata {
     title: planned ? `${tool.name} (coming soon) | ${SITE_NAME}` : toolPageTitle(tool.slug),
     description: seo?.description ?? tool.summary,
     noindex: planned,
-    image: planned ? undefined : toolCard(tool.slug, tool.flow?.title ?? tool.name),
+    // Every usable tool has its own page folder with a card; planned tools share the coming-soon page.
+    ownCard: !planned,
   });
 }
 

@@ -59,8 +59,8 @@ describe("seo foundations", () => {
   it("gives every indexable tool and variant page its own social card, and the card exists", () => {
     const pages = [...tools.filter((t) => isUsable(t) && !t.preview), ...toolVariants.map((v) => variantTool(v.slug))];
     for (const t of pages) {
-      const og = toolMetadata(t).openGraph as { images: { url: string }[] };
-      expect(og.images[0].url, t.slug).toBe(`/${t.slug}/opengraph-image`);
+      // No image named: the folder's own `opengraph-image` file is used (pageMetadata `ownCard`).
+      expect((toolMetadata(t).openGraph as { images?: unknown }).images, t.slug).toBeUndefined();
       expect(existsSync(join(process.cwd(), "src", "app", t.slug, "opengraph-image.tsx")), `${t.slug}/opengraph-image.tsx`).toBe(true);
     }
     for (const t of tools.filter((x) => !isUsable(x))) expect((toolMetadata(t).openGraph as { images: { url: string }[] }).images[0].url, t.slug).toBe("/opengraph-image");

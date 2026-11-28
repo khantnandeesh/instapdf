@@ -100,7 +100,7 @@
     border-right: 1.5px solid var(--muted);
     border-bottom: 1.5px solid var(--muted);
     transform: translateY(-2px) rotate(45deg);
-    transition: transform var(--dur-base);
+    transition: transform var(--motion-quick) var(--ease-out);
   }
   .mp-guide__faq > details[open] > summary::after {
     transform: translateY(1px) rotate(-135deg);
