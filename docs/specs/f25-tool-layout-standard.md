@@ -74,7 +74,7 @@ We match the single upload block. We differ on the action: it sits **top right, 
 |---|---|---|---|---|
 | Page tools | Rotate, Delete, Extract, Split, Organize | picker card (§2) | top row with options inline (§3) | `h1` row + bottom dock |
 | Multi-file tools | Merge, Combine & reorder, Alternate & mix | picker card | top row (§3) | `h1` row + bottom dock |
-| Settings tools (future) | Compress, Protect, Unlock, Convert, OCR | picker card | top row + right options panel (§4) | `h1` row + bottom dock |
+| Settings tools | Compress, Protect, Unlock, Convert, OCR | picker card | top row, as page tools (§4) | `h1` row + bottom dock |
 | Editor | Edit PDF (beta) | picker card + "Start with a blank page" | navbar + editor bar + strip + canvas (+ properties) (§5) | navbar + editor bar + canvas + today's tool dock |
 
 ## 2. Empty state: the picker card (decision 1)
@@ -263,26 +263,21 @@ The stage tools rows (view tabs, Select/Sort/Remove menus, size slider, Add ▾)
 - **AC-618.** The PT-1 tile metrics in `thumb-tiles.spec.ts` (page ≥ 90% of the tile, ≤ 8px edge, no control on a page below 1024) pass unchanged.
 - **AC-619.** Every `dock-bar:` form renders unchanged in `data-ip-dock="row"` and `"bar"`. Unit test on the variant selector in `globals.css`: one selector covers both.
 
-## 4. Settings tools: top row + side panel (decision 3)
+## 4. Settings tools: the same top row (owner, 28 Nov 2026)
 
-This is for future tools: Compress, Protect, Unlock, Convert and OCR. It is specified now so they inherit it.
+Superseded. Decision 3 gave Compress, Protect, the stamps, the document tools, Grayscale and OCR a side options panel from 1024px. The owner's call on 28 Nov 2026: no exception, every tool uses one layout and the shared components ("be at top, use the standard components, make the website standard").
 
-- **The row** is the same as §3 but has **no inline options**: `h1` · (space) · action slot (status, primary) top right. The primary is **never** in the panel.
-- **The panel** sits to the right of the stage, 360px (`--ip-dock-w`), as tall as the stage. It is white, leaf-cornered and `shadow-card`, and holds the numbered option steps (`mp-step`, `dock-side:` forms). The stage takes the remaining width.
-- The panel never scrolls inside itself. If its steps are taller than the stage, it grows and the page scrolls, while the sticky row keeps the primary in view.
-- While working, the panel dims like the pages (§6).
-- **Below 1024:** the `h1` row and the bottom dock (compact form + More options sheet + primary), as §3.1.
-- **Empty state:** the picker card only (§2). This overrides owner rule 4's "options visible on arrival" for settings tools, by decision 1.
+- **Every tool uses §3.** The tool's key control (quality, password, position, language, the first line) sits in the top row after the `h1`; every other option is behind **More options** (a popover from 1024px, a sheet below). The pages take the full width.
+- **No side panel exists.** `layout: "settings"`, `data-ip-options="side"`, the `dock-side:` variant, `.ip-opt-side` and `--ip-dock-w` are removed.
+- **The action slot grows leftwards** for a long status beside a long primary ("Type a header or footer" + "Add header and footer"): at least 300px (340px from 1280), at most 480px (520px), right-aligned, so the status is one line while the row has room and two lines before it would push the options. The primary's box does not move.
+- A tool with no key control (Clear annotations) shows More options alone after the `h1`.
 
 ### ACs
 
-- **AC-620.**
-  - A tool registered with `layout: "settings"` renders the panel at ≥ 1024 with `data-ip-options="side"`.
-  - The primary is in the top row's slot and nowhere inside the panel.
-  - The slot's box (x, y, width, height) is identical to a page tool's at the same viewport.
-- **AC-621.** The panel has no inner scroller. With steps taller than the stage, the page scrolls and `primary-action` stays in view (`viewport-fit.spec.ts` with a fixture settings tool).
-- **AC-622.** Below 1024 the panel is not rendered. The dock holds the compact form, More options and the primary.
-- **AC-623.** Until a settings tool ships, a test-only fixture tool (Compress options, client stub) exercises AC-620 to AC-622. It is excluded from the registry, the sitemap and production builds.
+- **AC-620.** No tool renders an options panel beside the pages at any width: the stage is the full content width (`viewport-fit.spec.ts`, every tool).
+- **AC-621.** No source file styles a side panel: a unit test fails on `dock-side:`, `.ip-opt-side` or `data-ip-options` (`src/lib/ui/tool-layout.test.ts`).
+- **AC-622.** The status line is never cut off in the top row at 1024 and 1280 with the tool's longest status and primary.
+- **AC-623.** The test-only fixture tool (Compress-like options, client stub, server mode) stays for the progress pill tests. It is excluded from the registry, the sitemap and production builds.
 
 ## 5. Editor E1 (decision 4)
 
@@ -433,7 +428,7 @@ Cancel is hidden during `done`.
   - Layout Shift entries during the run total 0.
   - Checked at 1366x657 and 390x664 on Delete, Merge and Edit PDF.
 - **AC-633.**
-  - During `processing`, the options container, the pages area and (on settings tools) the panel have `inert` and computed opacity 0.45.
+  - During `processing`, the options container and the pages area have `inert` and computed opacity 0.45.
   - The navbar is not inert.
   - No element with `data-testid="processing-loader"` or class `mp-loading` exists.
 - **AC-634.** The label reads `<progressLabel>… <n>%`. The jam fill's `transform` is a `scaleX` matching n/100 within 0.01 and never decreases during a run.
@@ -545,6 +540,22 @@ The document stays open.
   - no `.ed-toast` with "Downloaded" text appears;
   - `no-password-note` keeps its testid and text.
 - **AC-651.** Editor Keep going: the "Compress" chip opens `/compress-pdf` (or the tool's coming-soon page while it is planned) with the downloaded file handed over (ready tools) or not (planned tools). The editor's leave guard does not fire, because the edits were downloaded.
+
+### 7.1 The preview is a viewer (owner, 28 Nov 2026)
+
+The owner's ask on the OCR result (a ZIP of a text file and a PDF showed a file icon): the left area previews the file picked on the right, in a real viewer. Built once, in the shared result card (`components/result-viewer/FileViewer.tsx`), so every tool gets it. The reference shows a single result in an embedded viewer under its download block; ours also previews each file of a ZIP, zooms and opens full screen.
+
+- **What shows:** the result, or the ZIP entry picked in the list. A PDF is its pages one under the other, drawn sharp as they come near (pdf.js, at most about 10 drawn at once), starting with the first page whole; a text file is a sheet of paper (the first 300 KB); a picture is itself; anything else, or a picture the browser cannot draw, falls back to the tool's own preview or the file icon.
+- **Picking:** a row of the entry list picks its file (the row is tinted, `aria-current`); the arrows of "2 / 3 files" on the preview step through the files. The download arrow of a row still downloads that one file.
+- **From 1024px** the preview scrolls inside the stage (`data-ip-scroll="pages"`, down only: a page is never wider than the box). One floating bar holds the file switcher, zoom (from the whole first page up to the box's width) and "3 / 53".
+- **Below 1024px** the page stays the one scroller: the preview shows the start (first page whole), and a tap on it, or the corner button, opens the viewer full screen.
+- **Full screen** (every width): the same viewer under a bar with the file's name and Close; Escape closes; focus returns to the button.
+- The viewer is part of the result's lazy chunk: no tool's first load grows.
+
+- **AC-663.** With a ZIP of two files, picking the second row shows that file's first page, marks the row and reads "2 / 2 files"; Previous file returns to the first (`e2e/f1/result.spec.ts`).
+- **AC-664.** At 1280 a 60-page result scrolls to "60 / 60" inside the preview, never sideways (also after Zoom in), with at most 12 canvases alive.
+- **AC-665.** At 390 the preview holds one page and nothing scrolls inside it; the corner button opens the full-screen viewer with every page; Escape closes it and focus returns to the button.
+- **AC-666.** No serious axe violation on the result with a picked file or in the full-screen viewer.
 
 ## 8. States and attributes: today → new (keep the e2e hooks stable)
 

@@ -1,6 +1,5 @@
 "use client";
 import { useRemembered } from "@/components/page-select/hooks";
-import { Group } from "@/components/page-select/OptionGroup";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { ProcessFn } from "@/components/tool-flow/types";
 import { Select } from "@/components/ui/Select";
@@ -56,17 +55,10 @@ export function FlattenTool() {
       tool={tool}
       process={process}
       renderOptions={() => (
-        <div className="flex min-w-0 items-center gap-3 dock-side:flex-col dock-side:items-stretch dock-bar:flex-1">
-          <div className="ip-opt-bar ip-doc-two min-w-0 dock-bar:flex-1">
+        <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
+          <div className="ip-doc-two min-w-0 dock-bar:flex-1">
             {what("bar")}
             {quality("bar")}
-          </div>
-          <div className="ip-opt-side">
-            <Group n={1} title={c.step}>
-              {what("side")}
-              {quality("side")}
-              <p className="ip-doc-note">{c.note[opts.what]}</p>
-            </Group>
           </div>
         </div>
       )}

@@ -442,8 +442,6 @@ export function ToolFlow({
   const solo = !wide && !showViewToggle && !toolbarStart && !toolbarEnd;
   const view = showViewToggle ? (viewChoice ?? flow.defaultView) : "pages";
   const optionsDisabled = !(state === "ready" || state === "error");
-  /** Settings tools (F25 §4): the options in a side panel from 1024 px, the row holds only the slot. */
-  const settings = flow.layout === "settings";
   const loaded = state !== "empty";
   // A safety net for a way in that skipped intake's await: draw the row once its chunk is here.
   const [, setChromeTick] = useState(0);
@@ -1232,7 +1230,6 @@ export function ToolFlow({
   const leaveMounted = useMountOnce(guardLeave);
   const replaceMounted = useMountOnce(!!pendingReplace);
   const dimOn = { "data-dim": "", inert: true };
-  const dim = working ? dimOn : {};
   // Set a frame after the pill shows and cleared a frame after the run ends (see run and cancel).
   const dimPages = pagesDim ? dimOn : {};
   const options = renderOptions(ctx);
@@ -1245,14 +1242,13 @@ export function ToolFlow({
   const dock = loaded && C && (
     <C.ControlDock
       label={`${tool.name} options`}
-      layout={wide ? (settings ? "side" : "row") : "bar"}
+      layout={wide ? "row" : "bar"}
       start={dockStart?.(ctx)}
-      rowOptions={wide && !settings ? rowOptions?.(ctx) : undefined}
+      rowOptions={wide ? rowOptions?.(ctx) : undefined}
       rowOptionsComplete={rowOptionsComplete}
       optionsDisabled={optionsDisabled}
-      options={settings && wide ? null : options}
-      // A settings tool's side panel holds every option, so its More options is for the bar only.
-      more={settings && wide ? undefined : renderMore?.(ctx)}
+      options={options}
+      more={renderMore?.(ctx)}
       add={solo && rowPicker}
       density={flow.optionsDensity}
       dimmed={working}
@@ -1320,6 +1316,7 @@ export function ToolFlow({
             return (
               <Card
                 ref={resultCard}
+                wide={wide}
                 output={output}
                 tool={tool}
                 continueTargets={continueTargets(output.type)}
@@ -1335,8 +1332,8 @@ export function ToolFlow({
       ) : (
         // The stage (F25 §3): the cream panel under the row, --ip-stage-h tall from 1024 px, holding the tools
         // row and the pages (they scroll inside it with a slim BerryPDF bar). Below 1024 px the page scrolls
-        // and the tools row sticks under the header. A settings tool adds its options panel on the right.
-        <div key="work" ref={workArea} className={settings ? "ip-wide lg:mt-2 lg:grid lg:grid-cols-[minmax(0,1fr)_var(--ip-dock-w)] lg:items-start lg:gap-6" : "ip-wide lg:mt-2"}>
+        // and the tools row sticks under the header.
+        <div key="work" ref={workArea} className="ip-wide lg:mt-2">
           <section aria-label="Your files" className="min-w-0">
             {/* Below 1024 px the panel clips to its rounded corners (overflow: clip keeps the row sticky) and the
                 row is square: at rest the panel rounds it, and once stuck under the header its corners cover the
@@ -1437,21 +1434,6 @@ export function ToolFlow({
               </div>
             </div>
           </section>
-          {settings && wide && (
-            // The settings panel (F25 §4): the numbered steps (dock-side: forms), as tall as the stage and growing
-            // with its steps (never an inner scroller: the page scrolls while the sticky row keeps the primary in view).
-            <aside
-              aria-label={`${tool.name} options`}
-              data-ip-options="side"
-              className="flex min-h-(--ip-stage-h) flex-col rounded-[20px_20px_28px_20px] border-[1.5px] border-panel-border bg-surface-raised p-6 shadow-card"
-            >
-              <fieldset disabled={optionsDisabled} className="ip-dimmable min-w-0" data-testid="dock-options" {...dim}>
-                <legend className="sr-only">{`${tool.name} options`}</legend>
-                <h2 className="sr-only">Options</h2>
-                {options}
-              </fieldset>
-            </aside>
-          )}
         </div>
       )}
 

@@ -1,6 +1,7 @@
 /** F1 shared flow, sections "Result" and "Errors" (AC-41 to AC-47) and improvements AC-54 to AC-57. Spec: docs/specs/f1-shared-flow.md */
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { expectNoSeriousAxeViolations } from "../support/axe";
 import {
   backToOptions,
   dialog,
@@ -345,4 +346,53 @@ test("AC-57: the result screen says the file was processed on this device and no
   await expect(note).toBeVisible();
   await expect(note).toContainText(/on this device/i);
   await expect(note).toContainText(/never uploaded|not uploaded/i);
+});
+
+test("the preview shows the file picked in the list, scrolls through its pages, zooms, and opens full screen", async ({ page }) => {
+  const wide = (page.viewportSize()?.width ?? 0) >= 1024;
+  await pickReady(page, "three-pages.pdf", "sixty-pages.pdf");
+  await run(page);
+  const first = page.getByTestId("result-preview");
+  await expect(first).toHaveAttribute("aria-label", "Page 1 of three-pages.pdf");
+  const rows = page.getByTestId("entry-pick");
+  await expect(rows.nth(0)).toHaveAttribute("aria-current", "true");
+  // The second row: its file is on show, the row is marked, the counter follows; the arrows step back.
+  await rows.nth(1).click();
+  await expect(first).toHaveAttribute("aria-label", "Page 1 of sixty-pages.pdf");
+  await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
+  await expect(rows.nth(0)).not.toHaveAttribute("aria-current", "true");
+  await expect(page.getByTestId("result-counter")).toHaveText("2 / 2 files");
+  await expect(page.getByRole("button", { name: "Next file" })).toBeDisabled();
+  if (wide) {
+    // From 1024 px the pages scroll inside the preview: down only, drawn as they come near.
+    const pages = page.getByTestId("viewer-pages");
+    await expect(page.getByTestId("viewer-page")).toHaveText("1 / 60");
+    await expect(pages.locator("[data-page]")).toHaveCount(60);
+    await pages.evaluate((e) => e.scrollTo(0, e.scrollHeight));
+    await expect(page.getByTestId("viewer-page")).toHaveText("60 / 60");
+    await expect(pages.locator("[data-page='59'] canvas")).toBeVisible();
+    expect(await pages.evaluate((e) => e.scrollWidth - e.clientWidth), "never sideways").toBeLessThanOrEqual(0);
+    expect(await pages.locator("canvas").count(), "only the pages near the screen are drawn").toBeLessThanOrEqual(12);
+    await pages.evaluate((e) => e.scrollTo(0, 0));
+    const before = (await pages.locator("[data-page='0']").boundingBox())!.width;
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    await expect(page.getByTestId("viewer-zoom")).not.toHaveText("100%");
+    expect((await pages.locator("[data-page='0']").boundingBox())!.width).toBeGreaterThan(before);
+    expect(await pages.evaluate((e) => e.scrollWidth - e.clientWidth), "zoomed: still never sideways").toBeLessThanOrEqual(0);
+  } else {
+    // Below 1024 px the page is the one scroller: the preview shows the first page whole.
+    await expect(page.getByTestId("viewer-pages").locator("[data-page]")).toHaveCount(1);
+  }
+  await page.getByRole("button", { name: "Previous file" }).click();
+  await expect(first).toHaveAttribute("aria-label", "Page 1 of three-pages.pdf");
+  // Full screen: the same viewer, scrolling, closed with its button or Escape; focus returns to the opener.
+  await page.getByTestId("preview-open").click();
+  const full = page.getByTestId("preview-full");
+  await expect(full.getByTestId("viewer-page")).toHaveText("1 / 3");
+  await expect(full.locator("[data-page]")).toHaveCount(3);
+  await expectNoSeriousAxeViolations(page, "result preview, full screen");
+  await page.keyboard.press("Escape");
+  await expect(full).toBeHidden();
+  await expect(page.getByTestId("preview-open")).toBeFocused();
+  await expectNoSeriousAxeViolations(page, "result with a picked file");
 });

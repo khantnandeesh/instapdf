@@ -6,8 +6,8 @@
 
 /*
  * Layout and look, as plain CSS so it ships with the bubble's lazy chunk instead of the site-wide
- * stylesheet. The two blocks match the dock-side / dock-bar variants in globals.css exactly. In the
- * components layer, so utilities a caller passes (NumberStepper's dock-side:absolute) still win.
+ * stylesheet. The blocks match the dock-bar variant in globals.css exactly. In the
+ * components layer, so utilities a caller passes still win.
  */
 @layer components {
   .ip-fb__text {
@@ -16,20 +16,6 @@
   }
   .ip-fb__text[data-tone="error"] {
     color: var(--mp-alert-danger-ink);
-  }
-
-  /* Side panel: a reserved 20px line under the field. */
-  @media (width >= 64rem) {
-    :where([data-ip-dock="side"]) .ip-fb {
-      position: static;
-      display: block;
-      height: 1.25rem;
-      padding-top: 0.25rem;
-    }
-    :where([data-ip-dock="side"]) .ip-fb__text {
-      font-size: 0.875rem;
-      line-height: 1.25rem;
-    }
   }
 
   /* Bar: a floating bubble above the field (white, 1.5px edge, 10px radius, menu shadow, a 6px

@@ -223,7 +223,6 @@
 
   /* Layout metrics (shared tool flow, header, menu) */
   --ip-header-h: 64px; /* sticky header below 768px; 72px from 768px (below) */
-  --ip-dock-w: 360px; /* options panel column at >= 1024px */
   /* Fold fit (docs/design/berrypdf.md "Fit the first screen"): the tool head is a fixed height so the
      workspace row (drop area and options panel) can be sized in pure CSS to end inside the viewport,
      with the primary action pinned at its bottom. No measuring, so no layout shift on hydration. */

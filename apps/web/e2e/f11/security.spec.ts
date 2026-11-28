@@ -10,7 +10,6 @@ async function open(page: Page, slug: string, ...names: string[]) {
 }
 const ready = (page: Page) => expect(flow(page)).toHaveAttribute("data-state", "ready");
 const status = (page: Page) => page.getByTestId("dock-status");
-const isDesktop = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 /** Upstream pdf-lib refuses an encrypted file: an independent check that the output is encrypted. */
 const isEncrypted = (bytes: Uint8Array) =>
   PDFDocument.load(bytes).then(
@@ -54,18 +53,15 @@ test.describe("Protect", () => {
   test("AC-802, AC-806: restrictions alone protect a file; the field for their password appears without moving anything", async ({ page }) => {
     await open(page, "protect-pdf", "alpha.pdf");
     await ready(page);
-    if (isDesktop(page)) {
-      const copyBox = await page.getByRole("switch", { name: "Copy text and images" }).boundingBox();
-      await page.getByLabel("Printing").selectOption("none");
-      await expect(page.getByLabel("Password to change these")).toBeVisible();
-      expect(await page.getByRole("switch", { name: "Copy text and images" }).boundingBox()).toEqual(copyBox);
-    } else {
-      await page.getByRole("button", { name: /More options/ }).click();
-      const dialog = page.getByRole("dialog");
-      await dialog.getByLabel("Printing").selectOption("none");
-      await expect(dialog.getByLabel("Password to change these")).toBeVisible();
-      await dialog.getByRole("button", { name: "Done" }).click();
-    }
+    await page.getByRole("button", { name: /More options/ }).click();
+    const dialog = page.getByRole("dialog");
+    // Measured once the popover (or the phone sheet) has finished opening.
+    await dialog.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+    const copyBox = await dialog.getByRole("switch", { name: "Copy text and images" }).boundingBox();
+    await dialog.getByLabel("Printing").selectOption("none");
+    await expect(dialog.getByLabel("Password to change these")).toBeVisible();
+    expect(await dialog.getByRole("switch", { name: "Copy text and images" }).boundingBox()).toEqual(copyBox);
+    await dialog.getByRole("button", { name: "Done" }).click();
     await expect(primary(page)).toBeEnabled();
     await run(page);
     const out = await downloadResult(page);

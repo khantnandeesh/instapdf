@@ -1,15 +1,5 @@
 import type { ReactNode } from "react";
 
-/** A numbered option step of the side panel (Rotate's look): decorative, the control has its own name. */
-export function Step({ n, children }: { n: number; children: ReactNode }) {
-  return (
-    <span className="mp-step hidden dock-side:flex" aria-hidden="true">
-      <span className="mp-step__n">{n}</span>
-      {children}
-    </span>
-  );
-}
-
 /**
  * The 30px duotone page-strip glyph of the mode tiles (Rotate's ScopeIcon drawing style, spec F4/F5
  * UI P-3): small pages in groups; a filled page is in the picked set. Hidden in the bar.

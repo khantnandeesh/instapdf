@@ -16,7 +16,7 @@ export const slotCopy = {
   startOver: "Start over",
   pillGroup: (action: string) => `${action} progress`,
   queueText: (n: number, minutes?: number) => `${ordinal(n)} in line${minutes ? `, about ${minutes} ${minutes === 1 ? "minute" : "minutes"}` : ""}`,
-  partsCounter: (n: number) => `1 / ${formatCount(n)} files`,
+  partsCounter: (n: number, at = 1) => `${formatCount(at)} / ${formatCount(n)} files`,
   progress: (verb: string, percent: number) => `${verb}… ${percent}%`,
 };
 

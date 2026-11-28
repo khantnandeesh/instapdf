@@ -111,7 +111,7 @@ test.describe("F25 structure", () => {
         const want = height - header - 64 - 16;
         const stage = await page.getByTestId("pages-scroll").evaluate((p) => {
           let n = p as HTMLElement | null;
-          while (n && !n.className.includes("h-(--ip-stage-h)") && n.dataset.ipOptions !== "side") n = n.parentElement;
+          while (n && !n.className.includes("h-(--ip-stage-h)")) n = n.parentElement;
           return (n ?? p).getBoundingClientRect().height;
         });
         expect(Math.abs(stage - Math.max(320, want)), `${t.slug}: stage height`).toBeLessThanOrEqual(1.5);

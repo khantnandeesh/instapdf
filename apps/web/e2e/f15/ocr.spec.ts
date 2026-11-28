@@ -25,7 +25,13 @@ const load = async (page: Page) => {
   await page.getByTestId("file-input").setInputFiles(fx("scan.pdf"));
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
 };
-const side = (page: Page, label: string) => page.locator(".ip-opt-side").getByLabel(label, { exact: true });
+/** A control behind More options, which opens on first use; `shut` closes it before the run. */
+const more = async (page: Page) => {
+  const sheet = page.getByRole("dialog");
+  if (!(await sheet.isVisible())) await page.getByTestId("more-options").click();
+  return sheet;
+};
+const shut = (page: Page) => page.keyboard.press("Escape");
 
 test.describe("OCR", () => {
   test.describe.configure({ timeout: 120_000 });
@@ -75,7 +81,8 @@ test.describe("OCR", () => {
   test("AC-1531: the text can be had as a text file, or both in a ZIP", async ({ page }, info) => {
     test.skip(!isDesktop(info.project.name), "the recogniser is the same on phones");
     await load(page);
-    await side(page, "What to make").selectOption({ label: "Text file" });
+    await (await more(page)).getByLabel("What to make", { exact: true }).selectOption({ label: "Text file" });
+    await shut(page);
     await run(page);
     const txt = await downloadResult(page);
     expect(txt.name).toBe("scan.txt");
@@ -84,7 +91,8 @@ test.describe("OCR", () => {
     expect(text).toContain("This page was typed, not scanned.");
     expect(text).toContain("Signed for by the morning shift");
     await page.getByRole("button", { name: "Back to editing" }).click();
-    await side(page, "What to make").selectOption({ label: "Searchable PDF and text file" });
+    await (await more(page)).getByLabel("What to make", { exact: true }).selectOption({ label: "Searchable PDF and text file" });
+    await shut(page);
     await run(page);
     const both = await downloadResult(page);
     expect(both.name).toBe("scan.zip");
@@ -101,14 +109,15 @@ test.describe("OCR", () => {
       if (m) data.push(m[1]);
     });
     await load(page);
-    await expect(side(page, "Language of the document")).toHaveValue("eng");
-    expect(await side(page, "Language of the document").locator("option").count()).toBe(72);
-    await side(page, "Second language").selectOption({ label: "French" });
+    await expect(page.locator("#ocr-language-bar")).toHaveValue("eng");
+    expect(await page.locator("#ocr-language-bar").locator("option").count()).toBe(72);
+    await (await more(page)).getByLabel("Second language", { exact: true }).selectOption({ label: "French" });
+    await shut(page);
     await run(page);
     expect(new Set(data)).toEqual(new Set(["eng", "fra"]));
     await page.reload();
     await page.getByTestId("file-input").setInputFiles(fx("scan.pdf"));
-    await expect(side(page, "Second language")).toHaveValue("fra");
+    await expect((await more(page)).getByLabel("Second language", { exact: true })).toHaveValue("fra");
   });
 
   test("AC-1537: a file read before is left alone, or read afresh with its old text replaced, never doubled", async ({ page }, info) => {
@@ -120,8 +129,9 @@ test.describe("OCR", () => {
       await page.goto("/ocr-pdf");
       await page.getByTestId("file-input").setInputFiles({ name: "read.pdf", mimeType: "application/pdf", buffer: Buffer.from(first.bytes) });
       await expect(flow(page)).toHaveAttribute("data-state", "ready");
-      const sw = page.locator(".ip-opt-side").getByRole("switch", { name: "Replace text from an earlier OCR" });
+      const sw = (await more(page)).getByRole("switch", { name: "Replace text from an earlier OCR" });
       if ((await sw.getAttribute("aria-checked")) !== String(replace)) await sw.click();
+      await shut(page);
       await run(page);
       return downloadResult(page);
     };

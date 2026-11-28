@@ -1,4 +1,4 @@
-/* The stamping tools' own pieces (spec F9); the groups are components/page-select/option-groups.css. */
+/* The stamping tools' own pieces (spec F9). */
 /* Header and footer: the three places along an edge, side by side. */
 .ip-stamp-three {
   display: grid;

@@ -204,11 +204,11 @@ export async function makeRunnable(page: Page) {
   if (await primary(page).isEnabled()) return;
   const password = page.locator("#protect-open");
   const tile = page.locator("[data-tile-button][aria-pressed]").first();
-  // Split by text, and Rename (one button in the bar, one in the side panel; the shown one).
+  // Split by text, and Rename.
   const area = page.locator('[data-testid="choose-area"], [data-testid^="rename-area-"]').locator("visible=true").first();
-  // Header and footer: one of its six lines (the panel's field from 1024 px, the bar's below).
-  const header = page.locator("#hf-top-center-side, #hf-top-center-bar").locator("visible=true");
-  // Bookmarks: one new bookmark (the button is in the bar or the side panel; the shown one).
+  // Header and footer: the line in the row.
+  const header = page.locator("#hf-top-center-bar");
+  // Bookmarks: one new bookmark.
   const bookmarks = page.locator('[data-testid^="bm-edit-"]').locator("visible=true").first();
   if (await bookmarks.isVisible()) {
     await expect(bookmarks).toBeEnabled();
