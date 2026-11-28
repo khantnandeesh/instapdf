@@ -91,5 +91,111 @@
       ]
     },
     "axe_violations": 0
+  },
+  "ours_run2_2026-11-28_0914df2": {
+    "scope": "check 1 (Protect options) only; reference side from the cache, 0 reference requests",
+    "raw_evidence": "/mnt/project-files/evals-cache/f11-protect-unlock/run2/",
+    "panel": "Printing: any quality / draft only / none. Changes: anything / comment and fill in forms / fill in forms / add and remove pages / none. Copy switch. Encryption: AES-256 / AES-128. Owner password field appears when something is restricted.",
+    "layout": "1280x632: last field ends y=597, panel card ends y=624, no control clipped, scroll width 1280. 390x664: sheet rows end y=580, Done y=608-651, no inner scroll, scroll width 390.",
+    "outputs": {
+      "a-1280-draft": {
+        "bytes": 2773,
+        "sha256": "5f57970128812bfe535cef4abc6931fbf4f6203e5cf4272c6d3bf3af28f50e5e",
+        "enc": "V5 R6 256-bit CFM=/AESV3 Length=256 stream=EncryptionMethod.aesv3 P=-2052",
+        "user_may": "accessibility,extract,modify_annotation,modify_assembly,modify_form,modify_other,print_lowres",
+        "no_password": "REFUSED",
+        "pages": 3,
+        "text_equal_source": true,
+        "render_maxdiff": 0
+      },
+      "b-1280-forms": {
+        "bytes": 2773,
+        "sha256": "33a1ea202b9abdc26abad6ebb2bcdb8009ff69f8d8ab5750d8d3b2478c01bf4a",
+        "enc": "V5 R6 256-bit CFM=/AESV3 Length=256 stream=EncryptionMethod.aesv3 P=-1068",
+        "user_may": "accessibility,extract,modify_form,print_lowres,print_highres",
+        "no_password": "opens as user",
+        "pages": 3,
+        "text_equal_source": true,
+        "render_maxdiff": 0
+      },
+      "c-390-comment-nocopy": {
+        "bytes": 2773,
+        "sha256": "44350b23d07f5f4283e7663bb9fbfb345e496091802062b1ff3ab6c8acc793fd",
+        "enc": "V5 R6 256-bit CFM=/AESV3 Length=256 stream=EncryptionMethod.aesv3 P=-1052",
+        "user_may": "accessibility,modify_annotation,modify_form,print_lowres,print_highres",
+        "no_password": "REFUSED",
+        "pages": 3,
+        "text_equal_source": true,
+        "render_maxdiff": 0
+      },
+      "d-390-pages": {
+        "bytes": 2772,
+        "sha256": "03a83f5ade3be535a28d93b736c072b71dbcdeddd1432a69d87c6c6c95975d78",
+        "enc": "V5 R6 256-bit CFM=/AESV3 Length=256 stream=EncryptionMethod.aesv3 P=-300",
+        "user_may": "accessibility,extract,modify_assembly,print_lowres,print_highres",
+        "no_password": "REFUSED",
+        "pages": 3,
+        "text_equal_source": true,
+        "render_maxdiff": 0
+      },
+      "e-1280-aes128": {
+        "bytes": 2455,
+        "sha256": "595872e7b60a0b95ef068c53f137638f5908638f69aad4732a622202bcb14e8e",
+        "enc": "V4 R4 128-bit CFM=/AESV2 Length=128 stream=EncryptionMethod.aes P=-4",
+        "user_may": "accessibility,extract,modify_annotation,modify_assembly,modify_form,modify_other,print_lowres,print_highres",
+        "no_password": "REFUSED",
+        "pages": 3,
+        "text_equal_source": true,
+        "render_maxdiff": 0
+      },
+      "f-1280-aes128-all-off": {
+        "bytes": 2459,
+        "sha256": "2c5a06a63c49dfdf11a03f283c058af32b6177ad471e513727f13b375e101048",
+        "enc": "V4 R4 128-bit CFM=/AESV2 Length=128 stream=EncryptionMethod.aes P=-3392",
+        "user_may": "accessibility",
+        "no_password": "opens as user",
+        "pages": 3,
+        "text_equal_source": true,
+        "render_maxdiff": 0
+      },
+      "g-390-aes128-draft-forms": {
+        "bytes": 2459,
+        "sha256": "3f7ce3935d5b9d2e0bb5b0e4f62a1c2250f98e553096adf885a5ce327fb76365",
+        "enc": "V4 R4 128-bit CFM=/AESV2 Length=128 stream=EncryptionMethod.aes P=-3116",
+        "user_may": "accessibility,extract,modify_form,print_lowres",
+        "no_password": "REFUSED",
+        "pages": 3,
+        "text_equal_source": true,
+        "render_maxdiff": 0
+      },
+      "h-1280-default": {
+        "bytes": 2770,
+        "sha256": "49c14034c7c8bf909771647cc0efb5c1e5aee1c5985518dbc00960fb14f423ab",
+        "enc": "V5 R6 256-bit CFM=/AESV3 Length=256 stream=EncryptionMethod.aesv3 P=-4",
+        "user_may": "accessibility,extract,modify_annotation,modify_assembly,modify_form,modify_other,print_lowres,print_highres",
+        "no_password": "REFUSED",
+        "pages": 3,
+        "text_equal_source": true,
+        "render_maxdiff": 0
+      },
+      "i-1280-noprint-pages-form": {
+        "bytes": 4504,
+        "sha256": "115e79c0e61f7a5ddb7abc159fc3dcff46d47668ce84f9bc71f77c86b45c1f18",
+        "enc": "V5 R6 256-bit CFM=/AESV3 Length=256 stream=EncryptionMethod.aesv3 P=-2352",
+        "user_may": "accessibility,extract,modify_assembly",
+        "no_password": "REFUSED",
+        "pages": 2,
+        "text_equal_source": true,
+        "render_maxdiff": 0
+      }
+    },
+    "aes128_password_guard": {
+      "33 characters": "That password is too long",
+      "non-Latin": "AES-128 cannot hold this password. Choose AES-256"
+    },
+    "non_get_requests": 0,
+    "off_origin_requests": 0,
+    "requests_holding_a_password": 0,
+    "verdict": "options: tie. All seven reference permissions can be set and were read back from output files; Changes is one choice of five, so a few mixes (forms plus page changes, comments plus page changes) cannot be made; RC4 not offered on purpose."
   }
 }

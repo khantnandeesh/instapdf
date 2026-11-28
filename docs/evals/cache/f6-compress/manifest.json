@@ -1,0 +1,63 @@
+{
+  "feature": "f6-compress",
+  "captured": "2026-11-28T17:00:24Z/17:01:13Z",
+  "expires": "2026-12-28",
+  "raw_evidence": "/mnt/project-files/evals-cache/f6-compress/ (files/, ref/, out/, shots/, lh/, scripts/)",
+  "comparisons": "/mnt/project-files/comparisons/f6-compress/",
+  "candidate_version": "0914df2ad1899116393825ddad79bb1714bc59f9",
+  "reference_tasks_used": 2,
+  "reference_page_loads": 2,
+  "harness": "Playwright headless Chromium, 1280x632; 390x664 captured by resizing the same session on the reference",
+  "inputs": {
+    "photos-300ppi.pdf": {"bytes": 4135358, "sha256": "2721622b3a09912f9b155e312f5d9c154eaad6bc074bda95e95cfffdb0d2e95e"},
+    "text-compact.pdf": {"bytes": 6392, "sha256": "a3c776f86164b59a1812c00f78d0866dad8e298c283625df49267b44b968778b"},
+    "text-only.pdf": {"bytes": 14260, "sha256": "0eb6d31e44fc4e030e5947365ba8706954e4dd022ba746219dd18bc2275524ea"},
+    "photo.pdf": {"bytes": 511387, "sha256": "c5cb3f3555b87196c11b2de751b00c232644061981cb2a024e5bbe67fd6586a7"}
+  },
+  "reference": {
+    "task1_photos": {
+      "time_utc": "2026-11-28T17:00:24Z",
+      "input": "photos-300ppi.pdf",
+      "settings": "page defaults: Medium, 144 ppi, no conversion, multimedia Discard, fonts Optimize",
+      "file_chosen_to_button_ms": 1820,
+      "upload_finished_ms": 3471,
+      "click_to_result_ms": "between 1630 and 5970 (probe fired early on a hidden link; still 'processing' at 1630, file saved at 5970)",
+      "runs": 1,
+      "output_bytes": 380025,
+      "output_sha256": "b7d27cea87ced71223c9124c94fdb4c9e3d046b10b95a1168c9a4cea0c12d2fd",
+      "psnr_ssim_vs_original": {"96dpi": [35.01, 0.9575], "192dpi": [32.92, 0.929]},
+      "observations": [
+        "Choosing the file uploads it (POST /api/files/upload-check, POST /api/files/upload); the task is POST /api/tasks.",
+        "Options: quality Medium/Good/Best on the first screen; behind More options: resolution 72/100/144/200/300/720, conversion None/Grayscale, multimedia Discard/Keep, fonts Leave unchanged/Optimize (marked Experimental).",
+        "Live default resolution is 144 ppi although the help text says 72.",
+        "Output: 4 pages 595x842, pictures 936x648 and 936x504 JPEG RGB, text identical, 4 links, 4 bookmarks, metadata kept (producer and ModDate rewritten), qpdf check clean, PDF 1.5.",
+        "Thin dark lines inside the photos come out broken into dashes.",
+        "Result says the file was compressed to 380 KB (91% less). Download at y=249 of 632 at 1280, y=306 of 664 at 390.",
+        "Primary upload button y=293 at 1280 and 390. With More options open the Compress button is at y=700 at both widths (below the fold at 390x664 and 1280x632)."
+      ]
+    },
+    "task2_cannot_shrink": {
+      "time_utc": "2026-11-28T17:01:13Z",
+      "input": "text-compact.pdf",
+      "file_chosen_to_button_ms": 312,
+      "upload_finished_ms": 935,
+      "click_to_result_ms": "under 3000 (failure text first read at the 3 s poll)",
+      "output": "none",
+      "observations": [
+        "Result frame: 'Sorry, task failed' with the reason that the PDF is already very well compressed, and a Back button. No file is offered."
+      ]
+    },
+    "landing": {"load_ms": [1197, 645], "stated_free_limits": "one file per task, 50 MB per file, 3 tasks per hour (from its page text; not exercised)"},
+    "not_captured": "Other quality/resolution settings, grayscale, effect of fonts Optimize and multimedia Discard (test files had neither), several-file and size-limit states, an exact click-to-result time."
+  },
+  "candidate": {
+    "default_output": {"bytes": 132654, "sha256": "943015b1dfdc1298ce05341e55c76be41b21191b198dcf6221301df5d03d4473", "psnr_ssim": {"96dpi": [32.08, 0.9462], "192dpi": [30.43, 0.9066]}},
+    "same_size_class_150ppi_regular": {"bytes": 378038, "sha256": "edea38e48411beff9bc880920dc378390e96f84a60831a2b41ddb386759beb9a", "psnr_ssim": {"96dpi": [37.2, 0.9734], "192dpi": [34.35, 0.9388]}},
+    "click_to_download_ms": {"photos_1280": [1707, 1667, 1971], "photos_390": [1841, 1759, 1687], "photos_150ppi_1280": [2100, 2478, 2236], "text_only_1280": [477, 466, 516]},
+    "file_chosen_to_button_ms": "221-271",
+    "non_get_requests": 0,
+    "lighthouse_mobile_performance": [96, 98, 98],
+    "axe_violations": 0
+  },
+  "verdict": "FAIL: check 1 (options) lost; checks 2, 3, 5, 6, 7 won; 4 and 8 tied"
+}

@@ -228,5 +228,36 @@
     "non_get_requests": 0,
     "off_origin_requests": 0,
     "verdict": "options still lose: no result name field (reference has a prefix field, free). Colour and sizes closed. Overall FAIL pending a name field or an owner waiver."
+  },
+  "ours_run3_2026-11-28_0914df2": {
+    "scope": "gap G-2 (result name) only; reference side from the cache, 0 reference requests",
+    "raw_evidence": "/mnt/project-files/evals-cache/f9-bates/run3/",
+    "field": "Accessible name \"Result name starts with\"; at 1280 a placeholder \"File name starts with (optional)\" and no visible label; at 390 a visible label, in More options. 60 characters at most. Empty by default.",
+    "names": {
+      "one file, \"ACME-\"": "ACME-alpha.pdf",
+      "two files, \"Case 12 \"": "berrypdf-bates-numbering.zip holding \"Case 12 alpha.pdf\", \"Case 12 bravo.pdf\"",
+      "two files at 390, \"Set-B_\"": "Set-B_alpha.pdf, Set-B_bravo.pdf",
+      "a/b\\c:d*e?\"f<g>h|i ": "abcdefghi bravo.pdf",
+      "../..\\x": "xbravo.pdf",
+      ".hidden": "hiddenbravo.pdf",
+      "CON": "CONbravo.pdf",
+      "three spaces": "bravo.pdf",
+      "empty": "alpha.pdf",
+      "300 letters": "cut to 60 by the field",
+      "Akte Ü 7 – 日本 ": "kept as typed, one file and ZIP entries (UTF-8 flag set)"
+    },
+    "file_token": "Line \"{file} {bates} Doc {doc}\" with a prefix set prints \"bravo 000001 Doc 1\" (one file, 390) and \"alpha 000001 Doc 1\" ... \"bravo 000005 Doc 2\" (two files, 1280): the original name, not the prefixed one.",
+    "layout": "1280x632, \"Your own\" with a file counter: name field ends y=627, panel card ends y=652 (20 px under the fold); default line: field ends y=605, card y=630. Line box text 62 px in 71 px of room, not clipped. 390: the name field is under the Done bar when the sheet opens and needs a scroll inside the sheet (47 to 69 px).",
+    "click_to_download_ms": [
+      1858,
+      1878,
+      1864,
+      1850,
+      1847
+    ],
+    "non_get_requests": 0,
+    "off_origin_requests": 0,
+    "harness_note": "Headless Chromium started with no locale reports any non-ASCII download name as \"download\" (also with no prefix); with a UTF-8 locale the name is right. Not a product fault.",
+    "verdict": "G-2 closed; options: tie. Overall PASS on the six key checks, with checks 2 to 6 standing from runs 1 and 2."
   }
 }

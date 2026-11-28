@@ -1,5 +1,7 @@
 # Key checks: F9 Bates numbering
 
+**Current verdict: PASS on the six key checks (check 1 is now a tie); see "Run 3" at the end of this file.** The verdict below is run 1's, kept for the record.
+
 **Verdict: FAIL.** One check is lost: options. The reference lets the number be coloured, lets the result file be named, and offers sizes from 6 to 60 pt; ours has none of these. Output, speed, steps, privacy and the phone layout are ours. No owner waiver is on record (the spec lists colour as "not in this version", which is not a waiver).
 
 - Run: 2026-11-28, 13:13–13:32 UTC, by parity-evaluator. Lean key checks (six checks set by the lead), not an every-AC run.
@@ -96,4 +98,50 @@ The mission's options check compares what is offered with the reference's free a
 - **G-11 (new, minor).** Colour is a fixed list of six; the reference takes any colour. A custom value (hex field or the browser's colour input) as a seventh entry closes it.
 - **G-12 (new, cosmetic).** At 1280 with "Your own" chosen, the Line box is 116 px wide and its own label is cut off ("Your owr" under the arrow).
 - **G-13 (note).** White is offered with no warning; on a white page the number is invisible in the file. A hint when white is chosen would save a wasted run.
+- G-5 to G-10: not re-checked in this run.
+
+## Run 3 (result name re-check)
+
+**G-2, result name: closed. Check 1, options: PASS (tie). Overall verdict: PASS on the six key checks.** The new field puts a prefix on the download's name and on every name inside the ZIP, cleans out characters a file name cannot hold, and leaves the `{file}` token printing the original name. With colour and sizes closed in run 2, nothing in the options check is lost any more. It is a tie, not a win, because of the small items still open (G-3 second half, G-11, G-14 to G-16).
+
+- Run: 2026-11-28, by parity-evaluator. Scope set by the lead: the result name, the panel's fit with "Your own", and the Line box. Checks 2 to 6, Lighthouse, axe and SEO were **not** re-run on this version and stand as measured in runs 1 and 2.
+- Candidate: staging, `/api/health` reported `0914df2ad1899116393825ddad79bb1714bc59f9` (confirmed).
+- Reference: **0 requests, 0 tasks.** Its side comes only from the run 1 cache (captured 2026-11-28, inside 30 days): its results were named `bates_stamped_<name>.pdf` from a name pattern under its more-options link.
+- Harness: Playwright (headless Chromium), 1280×632 and 390×664; `alpha.pdf` and `bravo.pdf` as input files only; no source read. Download names taken from the browser's download event; ZIP entries read with Python's zipfile; printed lines read with pypdfium2; syntax check with pikepdf.
+- Evidence (not in git): `/mnt/project-files/evals-cache/f9-bates/run3/` (`out/`, captures, `run.log`, `analysis.log`, `extra*.log`, `scripts/`). Side by side, reference left: `/mnt/project-files/comparisons/f9-bates/10-result-name-run3-1280.png`, `11-result-name-run3-result-1280.png`, `12-result-name-run3-390.png`.
+
+### Tasks run on staging
+
+| # | Width | Files | Typed in the name field | Result |
+|---|---|---|---|---|
+| a | 1280 | `alpha.pdf` | `ACME-` | Download is **`ACME-alpha.pdf`**; numbered 000001 to 000003 |
+| b | 1280 | both | `Case 12 ` | `berrypdf-bates-numbering.zip` holding **`Case 12 alpha.pdf`** and **`Case 12 bravo.pdf`**; numbers run 000001 to 000005 across them |
+| c | 1280 | `bravo.pdf` | `a/b\c:d*e?"f<g>h\|i ` | **`abcdefghi bravo.pdf`**: all nine forbidden characters dropped, the rest kept |
+| d | 1280 | `bravo.pdf` | `../..\x` | `xbravo.pdf` (no path, no leading dots) |
+| e | 390 | `bravo.pdf` | `X_`, with the line `{file} {bates} Doc {doc}` | Download is `X_bravo.pdf`; the pages read **`bravo 000001 Doc 1`**, `bravo 000002 Doc 1`: the original name |
+| f | 390 | both | `Set-B_` | ZIP holding `Set-B_alpha.pdf` and `Set-B_bravo.pdf` |
+| g | 1280 | both | `P-`, with the same line | ZIP holding `P-alpha.pdf`, `P-bravo.pdf`; pages read `alpha 000001 Doc 1` … `bravo 000005 Doc 2` |
+| h | 1280 | `alpha.pdf` | nothing | `alpha.pdf`, as before |
+| | 1280 | `bravo.pdf` | three spaces; `.hidden`; `CON`; a tab inside; 300 letters | `bravo.pdf`; `hiddenbravo.pdf`; `CONbravo.pdf`; tab dropped; cut to 60 letters by the field |
+| | 1280 | one and both | `Akte Ü 7 – 日本 ` | Kept as typed, on the single download and inside the ZIP (UTF-8 names) |
+
+In every run the result screen shows the final name before Download is clicked, the file passes pikepdf's syntax check, the source text is intact, 0 non-GET requests, 0 requests to another origin, no console errors, no sideways scroll. "Back to editing" keeps the prefix. Click to Download 1.85 to 1.88 s by the capture script's clock, the same as run 2's captures by that clock (1.85 to 1.94 s); no change in standing.
+
+Harness note: this host's headless Chromium, started with no locale, reports any non-ASCII download name as "download", with or without a prefix. Started with a UTF-8 locale it reports the right name. That is the test browser, not the product.
+
+### Layout
+
+- **Line box: fixed (G-12 closed).** With "Your own" at 1280 the box is 127 px wide and its text needs 62 px of the 71 px free; nothing is cut.
+- **1280×632 with "Your own":** every control is in view; the name field is the last and ends at y=627, 5 px above the fold, with or without the file counter. The panel's card itself ends at y=652, 20 px below the fold, so its bottom edge and padding are cut off (G-14). At 1366×657 the same (627 and 652); at 1536×730 and 1920×969 the card ends above the fold. With any other line the field ends at y=605 and the card at y=630.
+- **390:** the name field is in More options with a visible label. When the sheet opens the label sits at the fold and the field itself is under the Done bar; it needs a scroll of 47 px inside the sheet (69 px with "Your own") (G-15). Run button at y=601 as before.
+
+### Gap list after run 3
+
+- **G-2: closed.** Tie with the reference's name pattern on a single file; ours also names every file of a multi-file run.
+- **G-4: partly back, minor (now G-14).**
+- **G-12: closed.**
+- **G-14 (new, minor).** At 1280×632 and 1366×657 with "Your own" the panel card ends at y=652, under the fold; the controls fit, the card's bottom edge does not. About 22 px needs to come out of that state (the token hint line is 18 px).
+- **G-15 (new, minor).** At 390 the name field opens hidden under the Done bar. In run 2 the whole sheet fitted without scrolling.
+- **G-16 (new, minor).** Characters a file name cannot hold are dropped without a word: the field keeps showing them and only the result screen shows the real name. Clean the field as the user types, or say so under it. Also: at 1280 the field has only a placeholder, so once it holds text nothing visible says what it is; and its accessible name ("Result name starts with") differs from its placeholder ("File name starts with (optional)"). Use one wording. The ZIP's own name is fixed and does not take the prefix.
+- **Still open from before, minor:** G-3 second half (the preset words "Exhibit" and "Page" cannot be edited in place), G-11 (six fixed colours, no custom value), G-13 (white with no warning).
 - G-5 to G-10: not re-checked in this run.

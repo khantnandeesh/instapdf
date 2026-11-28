@@ -1,5 +1,7 @@
 # Key checks: F11 Protect PDF, Unlock PDF
 
+**Current verdict: PASS on the eight key checks (check 1 is now a tie); see "Run 2" at the end of this file.** The verdict below is run 1's, kept for the record.
+
 **Verdict: FAIL.** One check is lost: Protect options. The reference lets each of seven permissions be set on its own (so a form can stay fillable while editing is blocked) and offers three encryption strengths; ours has three switches and AES-256 only. Output, speed, steps, privacy, wrong-password handling and the phone layout pass. No owner waiver is on record (the spec presents three switches as a design choice, which is not a waiver).
 
 - Run: 2026-11-28, 15:15–15:33 UTC, by parity-evaluator. Lean key checks (the eight set by the lead), not an every-AC run.
@@ -41,3 +43,60 @@ Spec notes that no longer hold: the reference's default is AES-256, not AES-128,
 5. **G-5 (file size).** Our protected `alpha.pdf` is 2,773 B against the reference's 2,403 B; our unlocked `user-pw.pdf` 2,016 B against 1,676 B. Small; object streams would close it.
 6. **G-6 (spec).** The comparison table in the spec is out of date on the reference's default strength (see above). "Restrictions need an owner password typed" on the reference was not tested.
 7. **G-7 (coverage).** Not run: the reference with an unprotected file, with restrictions and no owner password, and with RC4 or AES-128; a PDF/A input on ours (AC-814, no fixture); `qpdf --check` (not on this host; every output opens cleanly in qpdf through pikepdf and in PDFium). A re-check of our side needs no new reference tasks.
+
+## Run 2 (Protect options re-check)
+
+**Check 1, options: PASS (tie). Overall verdict: PASS on the eight key checks.** Every one of the reference's seven permissions can now be set, and each was read back from a downloaded file in two readers. AES-128 is offered beside AES-256. It is a tie, not a win: Changes is a single choice of five, so a few mixes the reference's seven boxes allow cannot be made here (G-8), and RC4 is left out on purpose.
+
+- Run: 2026-11-28, by parity-evaluator. Scope set by the lead: check 1 only. Checks 2 to 8, Lighthouse, axe and SEO were **not** re-run on this version and stand as measured in run 1 on `742ade4`. What this run saw in passing agrees with them (see the last line of the tasks table).
+- Candidate: staging, `/api/health` reported `0914df2ad1899116393825ddad79bb1714bc59f9` (confirmed).
+- Reference: **0 requests, 0 tasks.** Its side comes only from the run 1 cache (captured 2026-11-28, inside 30 days): the option list and the task 1 output.
+- Harness: Playwright (headless Chromium), 1280×632 and 390×664; `alpha.pdf` and `form.pdf` as input files only; no source read. Outputs read with pikepdf (qpdf: handler version and revision, key length, cipher, the permission word, which password opens as user or owner, syntax check) and pypdfium2 (PDFium: revision, permissions as that reader grants them, text, a render of every page against the source).
+- Evidence (not in git): `/mnt/project-files/evals-cache/f11-protect-unlock/run2/` (`out/`, captures, `run.log`, `analysis.log`, `aes128pw.log`, `scripts/`). Side by side, reference left: `/mnt/project-files/comparisons/f11-protect-unlock/07-protect-options-run2-1280.png`, `08-protect-options-run2-390.png`.
+
+### What the panel offers now
+
+| Option | Reference (cache) | Ours at `0914df2` | Result |
+|---|---|---|---|
+| Printing | Two boxes: printing, high-resolution printing | One list: any quality, draft quality only, none | Tie (all three real states) |
+| Changes | Four boxes: modify, fill forms, comment, insert/rotate/delete pages | One list: anything, comment and fill in forms, fill in forms, add and remove pages, none | Tie on the common cases; some mixes missing (G-8) |
+| Copying | One box | One switch | Tie |
+| Encryption | RC4-128, AES-128, AES-256 (AES-256 preselected) | AES-256 (preselected), AES-128 | Tie. RC4 is broken and left out on purpose; AES-128 covers old readers |
+| Owner password | A field, always shown | A field, shown once something is restricted; a random one is set when left empty | Tie |
+| Files in one run | One | Many, one ZIP | Win (run 1) |
+
+### Tasks run on staging
+
+"User may" is what a person who opens the file without the owner password is allowed, as read by qpdf; PDFium gave the same list for every file.
+
+| # | Width | Settings | In the downloaded file |
+|---|---|---|---|
+| a | 1280 | open + owner password; **draft-quality printing only** | V5 R6 AES-256, P=-2052. User may: low-resolution print, copy, edit, comment, forms, page changes. **High-resolution print refused.** Refused with no or a wrong password |
+| b | 1280 | no open password, owner password; **fill in forms only** | V5 R6 AES-256, P=-1068. Opens with no password. User may: print (both), copy, **fill forms**. Edit, comment and page changes refused. The owner password opens it with full rights |
+| c | 390 | open + owner password; **comment and fill in forms; copy off** | V5 R6 AES-256, P=-1052. User may: print (both), **comment, fill forms**. Copy, edit and page changes refused |
+| d | 390 | open password, owner left empty; **add and remove pages only** | V5 R6 AES-256, P=-300. User may: print (both), copy, **page changes**. Edit, comment and forms refused. The open password is not the owner password |
+| e | 1280 | open password; **AES-128** | **V4 R4, 128-bit, AESV2**, P=-4 (everything allowed). Refused with no or a wrong password, opens with the right one |
+| f | 1280 | no open password; AES-128; no printing, no changes, copy off | V4 R4 AES-128, P=-3392. Opens with no password; user may do nothing but screen-reader access |
+| g | 390 | open + owner password; AES-128; draft printing; forms only | V4 R4 AES-128, P=-3116. User may: low-resolution print, copy, fill forms |
+| h | 1280 | open password; all defaults | V5 R6 AES-256, P=-4 (everything allowed) |
+| i | 1280 | `form.pdf`; open + owner password; no printing; pages only | V5 R6 AES-256, P=-2352. User may: copy, page changes |
+
+In all nine: page count and text equal to the source, every page renders identically (largest pixel difference 0), no source text readable in the bytes, clean syntax check in qpdf, screen-reader access always allowed, 0 non-GET requests, 0 requests to another origin, no password in any request, no console errors, no sideways scroll. Click to Download 0.83 to 0.86 s (1.38 s on the first run of each browser start), as in run 1.
+
+Between them the nine files show each of the seven permissions both allowed and refused.
+
+AES-128 with a password it cannot hold keeps the button waiting with the reason beside it: 33 characters, "That password is too long"; non-Latin letters, "AES-128 cannot hold this password. Choose AES-256".
+
+Layout: at 1280×632 the last field (owner password) ends at y=597 and the panel card at y=624, both above the fold, in every state including all lists changed and the owner field shown. No list's text is cut ("Comment and fill in forms only" and "Add and remove pages only" fit). At 390 the sheet's last row ends at y=580, Done at y=608 to 651, nothing scrolls inside the sheet; the run button stays at y=601 to 649.
+
+### Why a tie and not a win or a lose
+
+Run 1 lost because form filling or commenting could not be kept while editing was blocked, page changes could not be allowed alone, printing could not be limited to draft, and there was one strength. All four are fixed and proven in files. What is left is narrow: the reference's seven boxes can be ticked in any mix, ours gives 30 of them. The ones a person might want and cannot make are "fill in forms and change pages, nothing else" and "comment and change pages, nothing else". I do not count RC4 against us: it is broken and the spec says why it is absent. Against that, ours protects many files in one run and words the choices so that no impossible mix (high-resolution printing without printing) can be picked. On balance equal.
+
+### Gap list after run 2
+
+- **G-1: closed.** Tie.
+- **G-4: still open, minor.** At 1280 the owner-password field shows no label once it holds text (two dotted fields in one panel, see capture 07). At 1280 the three lists have no visible labels either; their option texts carry the meaning, so I do not count that.
+- **G-8 (new, minor).** Changes cannot mix page changes with form filling or with commenting. Two more list entries, or a "page changes" switch beside the list, would match the reference fully and turn this check into a win.
+- **G-9 (new, wording).** "Add and remove pages only" also allows rotating pages (the reference says "insert, rotate, or delete"). "Change pages only" would be truer.
+- G-2, G-3, G-5, G-6, G-7: not re-checked in this run.
