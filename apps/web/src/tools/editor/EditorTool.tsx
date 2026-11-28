@@ -12,6 +12,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { DropCard } from "@/components/tool-flow/DropCard";
 import { EDITOR_MODES, EditorModeContext, type EditorMode } from "./context";
+import { takeHandoff } from "@/lib/pdf/handoff";
 import { ToolIntro } from "@/components/tool-flow/ToolIntro";
 import { DropOverlay } from "@/components/tool-flow/DropOverlay";
 import { FilePicker, type FilePickerHandle } from "@/components/tool-flow/FilePicker";
@@ -79,13 +80,13 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
       const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
       if (!earlyFetchAllowed(conn)) return;
       prefetchEditorChunks();
-      void warmPdfjs("low").then(() => import("@/lib/editor/engine-client").then((m) => m.preloadEngine("low")));
+      void warmPdfjs("low").then(() => mode === "edit" && import("@/lib/editor/engine-client").then((m) => m.preloadEngine("low")));
     };
     const id = w.requestIdleCallback ? w.requestIdleCallback(go, { timeout: 4000 }) : window.setTimeout(go, 2500);
     return () => {
       if (!w.requestIdleCallback) clearTimeout(id);
     };
-  }, []);
+  }, [mode]);
 
   const finish = useCallback(async (name: string, bytes: Uint8Array, password?: string) => {
     const [mod, res] = await Promise.all([prefetchShell(), openPdf(bytes.slice(), password)]);
@@ -129,6 +130,12 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
     },
     [finish, say],
   );
+
+  // A file handed over from another tool's result, or from the other editor page's download card.
+  useEffect(() => {
+    const handed = takeHandoff(mode === "sign" ? "sign-pdf" : "edit-pdf");
+    if (handed?.[0]) void openFile(handed[0]);
+  }, [mode, openFile]);
 
   // A PDF picked from a cloud goes through the same open path as a local pick.
   // eslint-disable-next-line react-hooks/rules-of-hooks -- the flag is a build-time constant: the same call on every render

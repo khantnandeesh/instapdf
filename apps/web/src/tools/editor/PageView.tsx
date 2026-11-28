@@ -18,7 +18,7 @@ import { snapMove, snapPoint } from "@/lib/editor/snap";
 import { layoutText, textBoxSize } from "@/lib/editor/text-layout";
 import { ensureFace, measurer } from "@/lib/editor/fonts-browser";
 import * as H from "@/lib/editor/history";
-import { useCtl } from "./context";
+import { useCtl, useEditorMode } from "./context";
 import { LineLayer } from "./LineLayer";
 import { ObjectView, boxStyle } from "./ObjectView";
 import { lineAt } from "@/lib/editor/line-hit";
@@ -44,6 +44,8 @@ const EMPTY: EditorObject[] = [];
 
 export const PageView = memo(function PageView({ entry, index, total, scale, root, firstOfSrc }: { entry: PageEntry; index: number; total: number; scale: number; root: HTMLElement | null; firstOfSrc: boolean }) {
   const ctl = useCtl();
+  // Changing the words already on the page belongs to Edit PDF; Fill & sign never loads the text engine for it.
+  const editsText = useEditorMode().has("edit");
   const { store, rt } = ctl;
   const rotation = totalRotation(entry);
   const { w: pw, h: ph } = pageSize(entry);
@@ -151,13 +153,13 @@ export const PageView = memo(function PageView({ entry, index, total, scale, roo
       canvas.className = holder.querySelector("canvas") ? "ed-raster" : "ed-raster ed-raster--in";
       swapCanvas(holder, canvas);
       setDrawn("ok");
-      ctl.startEngine(); // the first page is up: now the text engine may use the network
+      if (editsText) ctl.startEngine(); // the first page is up: now the text engine may use the network
     });
     return () => {
       live = false;
       job.cancel();
     };
-  }, [visible, src, rasterRev, pdfRev, scale, rotation, rt, index, retry, ctl, formsOn]);
+  }, [visible, src, rasterRev, pdfRev, scale, rotation, rt, index, retry, ctl, formsOn, editsText]);
 
   // ---- coordinates ----
   const toFrame = useCallback(
@@ -367,7 +369,7 @@ export const PageView = memo(function PageView({ entry, index, total, scale, roo
     if (t === "select" || t === "edit") {
       if (s.selection.length || s.editing) ctl.select([]);
       // On existing text before the engine is ready: remembered, edited once it is.
-      if (!s.engineReady && src != null && firstOfSrc && !s.readOnly) void ctl.wantLine(src, [entry.view[0] + p[0], entry.view[3] - p[1]]);
+      if (editsText && !s.engineReady && src != null && firstOfSrc && !s.readOnly) void ctl.wantLine(src, [entry.view[0] + p[0], entry.view[3] - p[1]]);
       if (t === "select" && e.pointerType === "mouse") {
         wrap.current?.setPointerCapture(e.pointerId);
         gesture.current = { type: "marquee", start: p, cur: p, pointer: e.pointerId };
@@ -586,7 +588,7 @@ export const PageView = memo(function PageView({ entry, index, total, scale, roo
   const selectedHere = shown.filter((o) => selection.includes(o.id));
   const current = useStore(store, (s) => s.current === index);
   const readOnly = useStore(store, (s) => s.readOnly);
-  const interactiveLines = (tool === "select" || tool === "edit") && engineReady && firstOfSrc && !placement && !readOnly;
+  const interactiveLines = editsText && (tool === "select" || tool === "edit") && engineReady && firstOfSrc && !placement && !readOnly;
   const toolClass = placement ? "place" : tool;
 
   return (

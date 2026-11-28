@@ -343,7 +343,7 @@ type FrameProps = ShellProps & {
 
 function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, onBlank, bytes: original, pdf }: FrameProps) {
   const ctl = useCtl();
-  const { has } = useEditorMode();
+  const { has, mode } = useEditorMode();
   const { store, rt } = ctl;
   const pages = useStore(store, (s) => H.current(s.history).pages, shallowArray);
   // A message about the line being edited goes when that line is saved or given up: it would
@@ -1280,7 +1280,7 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
       const s = store.get();
       if (img) {
         e.preventDefault();
-        if (s.readOnly) return;
+        if (s.readOnly || !has("image")) return;
         void loadImage(img).then((id) => id && placeImage(id, s.current));
         return;
       }
@@ -1305,7 +1305,7 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
     };
     window.addEventListener("paste", paste);
     return () => window.removeEventListener("paste", paste);
-  }, [ctl, store, loadImage, placeImage, rt]);
+  }, [ctl, store, loadImage, placeImage, rt, has]);
 
   const [dropOn, setDropOn] = useState(false);
   const onDragOver = (e: React.DragEvent) => {
@@ -1324,6 +1324,7 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
       requestOpen(() => onOpenFile(file), file.name);
       return;
     }
+    if (!has("image")) return ctl.toast({ text: "Drop a PDF to open it.", tone: "info" });
     if (!isImageFile(file) || store.get().readOnly) return ctl.toast({ text: "Drop a PNG, JPEG, WebP, GIF or SVG image.", tone: "info" });
     const wrap = (e.target as HTMLElement).closest<HTMLElement>("[data-page-id]");
     const doc = H.current(store.get().history);
@@ -1336,7 +1337,8 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
   // ---- menus ----
   const fileMenu: MenuEntry[] = [
     { id: "open", label: "Open another PDF", icon: <FileUpBold size={16} />, onSelect: () => fileInput.current?.click() },
-    { id: "blank", label: "Blank page", icon: <FilePlusBold size={16} />, onSelect: () => requestOpen(onBlank, "a blank page") },
+    // Fill & sign works on a form the reader has: no blank page there.
+    ...(mode === "edit" ? [{ id: "blank", label: "Blank page", icon: <FilePlusBold size={16} />, onSelect: () => requestOpen(onBlank, "a blank page") }] : []),
     { separator: true },
     { id: "keys", label: "Keyboard shortcuts", icon: <KeyboardBold size={16} />, onSelect: () => setShortcuts(true) },
     { id: "clear", label: "Clear from this device", icon: <BroomBold size={16} />, onSelect: () => setConfirm("clear") },

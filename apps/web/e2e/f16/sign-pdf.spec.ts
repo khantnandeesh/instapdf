@@ -55,6 +55,16 @@ test("AC-660: Fill & sign is the editor with Select, Text and Sign only; Edit PD
   await page.keyboard.press("h");
   await expect(page.locator('[data-tool][aria-pressed="true"]')).toHaveAttribute("data-tool", "select");
 
+  // Words already on the page are not opened for editing here, and the File menu offers no blank page.
+  const title = await at(page, 1, 0.2, 0.065);
+  await page.mouse.click(title.x, title.y);
+  await page.waitForTimeout(400);
+  await expect(page.getByTestId("line-input")).toHaveCount(0);
+  await page.getByTestId("file-menu").click();
+  await expect(page.getByRole("menuitem", { name: "Open another PDF" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Blank page" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
   await open(page, "/edit-pdf");
   await expect(page.getByRole("heading", { level: 1, name: "Edit PDF" })).toBeVisible();
   if (wide(page)) expect(await toolsOf(page)).toHaveLength(10);
@@ -84,4 +94,15 @@ test("AC-661: fill the form's field, sign by typing, download: both are in the f
   await task.destroy();
   expect(text).toContain("Ada L");
   expect(sent).toEqual([]);
+});
+
+test("AC-662: after a download, Fill & sign offers Edit PDF, and the file opens there", async ({ page }) => {
+  await open(page);
+  await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download PDF" }).click()]);
+  const card = page.getByTestId("download-card");
+  await expect(card.getByRole("button", { name: "Fill & sign" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Edit PDF" }).click();
+  await expect(page).toHaveURL(/\/edit-pdf$/);
+  await expect(page.getByTestId("editor")).toHaveAttribute("data-state", "open");
+  await expect(page.getByRole("heading", { level: 1, name: "Edit PDF" })).toBeVisible();
 });

@@ -1,6 +1,6 @@
 # F17 Fill & sign (`/sign-pdf`)
 
-Status: built (beta), 28 Nov 2026. One-page spec (lean process). ACs AC-660 to AC-661.
+Status: built (beta), 28 Nov 2026. One-page spec (lean process). ACs AC-660 to AC-662.
 
 ## What it is
 
@@ -26,6 +26,8 @@ The reference uploads the file, limits free use by the hour, and its "request ot
 ## Acceptance
 
 - **AC-660** `/sign-pdf` shows "Fill & sign"; once a file is open the tools are Select, Text and Sign only at 1280 and 390; a shortcut for another tool does nothing; `/edit-pdf` keeps all ten tools.
+- In this mode a click on printed words does not open them for editing (the text engine is not loaded), a pasted or dropped picture is not placed, and the File menu has no blank page.
+- **AC-662** After a download the card offers Edit PDF in place of Fill & sign, and the downloaded file opens there.
 - **AC-661** Filling a field, signing by typing and downloading gives a file with the field's value and the signature; no request other than GET leaves the page.
 
 Tests: `e2e/f16/sign-pdf.spec.ts`. Screens: `designs/f17-sign/` in project files.
