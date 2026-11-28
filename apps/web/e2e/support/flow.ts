@@ -225,6 +225,7 @@ export async function makeRunnable(page: Page) {
   }
   else if (await header.count()) await header.first().fill("Page {n}");
   else if (await tile.count()) await tile.click();
-  // Otherwise the tool is still reading the file (Split by bookmarks reads the outline): it enables itself.
-  await expect(primary(page)).toBeEnabled();
+  // Otherwise the tool is still reading the file (Split by bookmarks reads the outline, Deskew measures
+  // each page's tilt): it enables itself. On a loaded CI runner that reading can pass the default 5 s.
+  await expect(primary(page)).toBeEnabled({ timeout: 20_000 });
 }

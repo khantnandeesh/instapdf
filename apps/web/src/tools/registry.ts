@@ -190,6 +190,8 @@ const clientPdfFlow = (
 /** Usable tools with a page of their own instead of the shared flow, by slug. */
 const ownPages: Record<string, { status: Tool["status"]; preview?: true }> = {
   "edit-pdf": { status: "beta", preview: true },
+  // Fill & sign (F17): the editor with the tools for filling and signing only.
+  "sign-pdf": { status: "beta", preview: true },
 };
 
 /** Tools that run on the shared flow, by slug. */

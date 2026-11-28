@@ -5,12 +5,14 @@ import { Button } from "@/components/ui/Button";
 import { setHandoff } from "@/lib/pdf/handoff";
 import { formatBytes } from "@/lib/pdf/naming";
 import { isUsable, toolBySlug } from "@/tools/registry";
-import { useCtl } from "./context";
+import { useCtl, useEditorMode } from "./context";
 import { CloseBold } from "./icons";
 import { useStore } from "./store";
 
 /** Keep going after a download (F25 §7): the downloaded bytes go to the next tool. */
 const KEEP_GOING = ["compress-pdf", "sign-pdf", "merge-pdf"] as const;
+/** From Fill & sign, the editor with every tool takes the place of the page the reader is on. */
+const KEEP_GOING_SIGN = ["compress-pdf", "edit-pdf", "merge-pdf"] as const;
 
 /**
  * The small card under Download after a download (F25 §7, AC-650): name and size, the privacy line, the
@@ -19,6 +21,7 @@ const KEEP_GOING = ["compress-pdf", "sign-pdf", "merge-pdf"] as const;
 export function DownloadCard() {
   const ctl = useCtl();
   const router = useRouter();
+  const { mode } = useEditorMode();
   const d = useStore(ctl.store, (s) => s.downloaded);
   useEffect(() => {
     if (!d) return;
@@ -43,7 +46,7 @@ export function DownloadCard() {
       {d.noPassword && <p className="ed-dlcard__muted">The downloaded copy has no password.</p>}
       {d.empty > 0 && <p className="ed-dlcard__muted">{`${d.empty} required ${d.empty === 1 ? "field is" : "fields are"} empty.`}</p>}
       <div className="ed-dlcard__chips">
-        {KEEP_GOING.map((slug) => {
+        {(mode === "sign" ? KEEP_GOING_SIGN : KEEP_GOING).map((slug) => {
           const t = toolBySlug(slug);
           if (!t) return null;
           return (

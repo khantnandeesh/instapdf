@@ -17,7 +17,7 @@ import { addField, addFields, addRadioButton, createField, defaultSize, deleteWi
 import { moveInOrder, pageOrder, restoreOriginal, sortByColumns, sortByRows } from "@/lib/forms/taborder";
 import type { FormField, Proposal } from "@/lib/forms/types";
 import type { Controller } from "@/tools/editor/controller";
-import { useCtl } from "@/tools/editor/context";
+import { useCtl, useEditorMode } from "@/tools/editor/context";
 import { shallowArray, useStore, type FormsUi } from "@/tools/editor/store";
 import { FieldLayer } from "./FieldLayer";
 import { FieldProps } from "./FieldProps";
@@ -511,11 +511,12 @@ export function FieldsChipSlot() {
 
 /** Tab order list (side panel tab on wide screens, a sheet on phones). */
 export function TabOrderTab() {
+  const canAdd = useEditorMode().has("form");
   const ctl = useCtl();
   const { store } = ctl;
   const form = useStore(store, formsOf);
   const pages = useStore(store, (s) => H.current(s.history).pages, shallowArray);
-  if (!form || !form.fields.length) return <p className="bf-empty">No fields yet. Add some with the Form tool or Detect.</p>;
+  if (!form || !form.fields.length) return <p className="bf-empty">{canAdd ? "No fields yet. Add some with the Form tool or Detect." : "This PDF has no form fields."}</p>;
   return (
     <TabOrderPanel
       form={form}

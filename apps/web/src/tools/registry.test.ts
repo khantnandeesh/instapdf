@@ -134,8 +134,8 @@ describe("catalogue fields (F2)", () => {
       "merge-pdf",
       "split-pdf",
       "crop-pdf",
-      "extract-pdf-pages",
       "sign-pdf",
+      "extract-pdf-pages",
       "pdf-to-word",
     ]);
     const ranks = tools.filter((t) => t.popularRank !== undefined).map((t) => t.popularRank);

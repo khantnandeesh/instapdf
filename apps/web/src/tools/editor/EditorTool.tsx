@@ -11,6 +11,8 @@ import "./editor.css";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { DropCard } from "@/components/tool-flow/DropCard";
+import { EDITOR_MODES, EditorModeContext, type EditorMode } from "./context";
+import { takeHandoff } from "@/lib/pdf/handoff";
 import { ToolIntro } from "@/components/tool-flow/ToolIntro";
 import { DropOverlay } from "@/components/tool-flow/DropOverlay";
 import { FilePicker, type FilePickerHandle } from "@/components/tool-flow/FilePicker";
@@ -47,7 +49,8 @@ export function prefetchShell() {
   return shellModule;
 }
 
-export function EditorTool() {
+export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
+  const title = EDITOR_MODES[mode].title;
   const [opened, setOpened] = useState<Opened | null>(null);
   const [Shell, setShell] = useState<ComponentType<ShellProps> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -77,13 +80,13 @@ export function EditorTool() {
       const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
       if (!earlyFetchAllowed(conn)) return;
       prefetchEditorChunks();
-      void warmPdfjs("low").then(() => import("@/lib/editor/engine-client").then((m) => m.preloadEngine("low")));
+      void warmPdfjs("low").then(() => mode === "edit" && import("@/lib/editor/engine-client").then((m) => m.preloadEngine("low")));
     };
     const id = w.requestIdleCallback ? w.requestIdleCallback(go, { timeout: 4000 }) : window.setTimeout(go, 2500);
     return () => {
       if (!w.requestIdleCallback) clearTimeout(id);
     };
-  }, []);
+  }, [mode]);
 
   const finish = useCallback(async (name: string, bytes: Uint8Array, password?: string) => {
     const [mod, res] = await Promise.all([prefetchShell(), openPdf(bytes.slice(), password)]);
@@ -127,6 +130,12 @@ export function EditorTool() {
     },
     [finish, say],
   );
+
+  // A file handed over from another tool's result, or from the other editor page's download card.
+  useEffect(() => {
+    const handed = takeHandoff(mode === "sign" ? "sign-pdf" : "edit-pdf");
+    if (handed?.[0]) void openFile(handed[0]);
+  }, [mode, openFile]);
 
   // A PDF picked from a cloud goes through the same open path as a local pick.
   // eslint-disable-next-line react-hooks/rules-of-hooks -- the flag is a build-time constant: the same call on every render
@@ -214,7 +223,8 @@ export function EditorTool() {
   );
 
   return (
-    <div data-testid="editor" data-state={open ? "open" : busy ? "opening" : "empty"} data-hydrated={hydrated || undefined}>
+    <EditorModeContext.Provider value={mode}>
+    <div data-testid="editor" data-mode={mode} data-state={open ? "open" : busy ? "opening" : "empty"} data-hydrated={hydrated || undefined}>
       <DropOverlay active={dragging && !open} mode="add" />
       {(pending || locked) && !open ? (
         // Opening (F25 §8): the editor's layout with placeholders, from the frame the file is picked. A locked
@@ -223,7 +233,7 @@ export function EditorTool() {
         <div className="ed-shell" data-testid="editor-opening" aria-busy={pending || busy ? true : undefined}>
           <div className="ed-opening">
             <header className="ed-top" role="group" aria-label="Document">
-              <h1 className="ed-title">Edit PDF</h1>
+              <h1 className="ed-title">{title}</h1>
               <Badge tone="beta">Beta</Badge>
               <h2 className="ed-file truncate">{pending ?? locked?.name}</h2>
             </header>
@@ -233,7 +243,7 @@ export function EditorTool() {
       ) : (
         !open && (
           <>
-            <ToolIntro title="Edit PDF" mark={<Badge tone="beta">Beta</Badge>} />
+            <ToolIntro title={title} mark={<Badge tone="beta">Beta</Badge>} />
             <DropCard>
               <span onPointerEnter={() => void prefetchShell()} onFocus={() => void prefetchShell()} className={process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1" ? "inline-flex max-sm:w-full" : "inline-flex"}>
                 <FilePicker
@@ -249,9 +259,11 @@ export function EditorTool() {
                 />
               </span>
               <p className="hidden text-sm text-muted [@media(pointer:fine)]:block">{copy.pickerHintOne}</p>
-              <Button variant="plain" size="sm" iconStart={<FilePlusBold size={16} />} disabled={busy} onClick={() => void openBlank()} title="A blank A4 page (Letter in the US and Canada)">
-                Start with a blank page
-              </Button>
+              {mode === "edit" && (
+                <Button variant="plain" size="sm" iconStart={<FilePlusBold size={16} />} disabled={busy} onClick={() => void openBlank()} title="A blank A4 page (Letter in the US and Canada)">
+                  Start with a blank page
+                </Button>
+              )}
               <LimitsNote text="One PDF, up to 200 MB" full="One PDF up to 200 MB. No page, save or hourly limits." />
               <PrivacyNote runtime="client" context="intro" />
             </DropCard>
@@ -289,5 +301,6 @@ export function EditorTool() {
         fallbackFocus={() => picker.current?.element ?? null}
       />
     </div>
+    </EditorModeContext.Provider>
   );
 }

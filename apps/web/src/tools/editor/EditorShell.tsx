@@ -43,7 +43,7 @@ import { OpeningBody } from "./Opening";
 import { placeCard, type PropsPlace } from "./props-place";
 import { AnnotsToggle, DOCK_ORDER, MoreTools, PageChip, PageHeader, PrivacyChip, SaveChip, ToolDock, TopBar, TOOLS, ViewPill } from "./Chrome";
 import { createController, TOOL_NAMES, type Controller, type Runtime, type Toast } from "./controller";
-import { BASE_SCALE, EditorContext, MAX_ZOOM, MIN_ZOOM, ZOOM_STEPS, useCtl } from "./context";
+import { BASE_SCALE, EDITOR_MODES, EditorContext, MAX_ZOOM, MIN_ZOOM, ZOOM_STEPS, useCtl, useEditorMode } from "./context";
 import { BroomBold, CloseBold, FilePlusBold, FileUpBold, KeyboardBold, MinusBold, PlusBold, FitBold } from "./icons";
 import { PageView, unionBox } from "./PageView";
 import { SelectionBar, ToolOptions } from "./Properties";
@@ -166,6 +166,7 @@ async function readGeometry(pdf: OpenedPdf): Promise<Runtime["src"]> {
 }
 
 export function EditorShell(props: ShellProps) {
+  const { mode } = useEditorMode();
   // Engine state on the shell element (for tests and styling), without re-rendering the editor per percent.
   const shellEl = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -307,7 +308,7 @@ export function EditorShell(props: ShellProps) {
       ) : (
         <div className="ed-opening">
           <header className="ed-top" role="group" aria-label="Document">
-            <h1 className="ed-title">Edit PDF</h1>
+            <h1 className="ed-title">{EDITOR_MODES[mode].title}</h1>
             <Badge tone="beta">Beta</Badge>
             <h2 className="ed-file truncate">{props.name}</h2>
           </header>
@@ -342,6 +343,7 @@ type FrameProps = ShellProps & {
 
 function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, onBlank, bytes: original, pdf }: FrameProps) {
   const ctl = useCtl();
+  const { has, mode } = useEditorMode();
   const { store, rt } = ctl;
   const pages = useStore(store, (s) => H.current(s.history).pages, shallowArray);
   // A message about the line being edited goes when that line is saved or given up: it would
@@ -1256,7 +1258,7 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
       }
       if (!mod && !e.altKey && singleKeys && k.length === 1) {
         const def = TOOLS.find((x) => x.key.toLowerCase() === k.toLowerCase());
-        if (def && !s.readOnly) {
+        if (def && !s.readOnly && has(def.id as ToolId)) {
           e.preventDefault();
           if (def.id === "sign") ctl.openSign?.();
           else if (def.id === "image") ctl.pickImage?.();
@@ -1266,7 +1268,7 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [ctl, store, download, zoomTo, goto, singleKeys, rt]);
+  }, [ctl, store, download, zoomTo, goto, singleKeys, rt, has]);
 
   // ---- paste and drop (AC-93) ----
   useEffect(() => {
@@ -1278,7 +1280,7 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
       const s = store.get();
       if (img) {
         e.preventDefault();
-        if (s.readOnly) return;
+        if (s.readOnly || !has("image")) return;
         void loadImage(img).then((id) => id && placeImage(id, s.current));
         return;
       }
@@ -1303,7 +1305,7 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
     };
     window.addEventListener("paste", paste);
     return () => window.removeEventListener("paste", paste);
-  }, [ctl, store, loadImage, placeImage, rt]);
+  }, [ctl, store, loadImage, placeImage, rt, has]);
 
   const [dropOn, setDropOn] = useState(false);
   const onDragOver = (e: React.DragEvent) => {
@@ -1322,6 +1324,7 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
       requestOpen(() => onOpenFile(file), file.name);
       return;
     }
+    if (!has("image")) return ctl.toast({ text: "Drop a PDF to open it.", tone: "info" });
     if (!isImageFile(file) || store.get().readOnly) return ctl.toast({ text: "Drop a PNG, JPEG, WebP, GIF or SVG image.", tone: "info" });
     const wrap = (e.target as HTMLElement).closest<HTMLElement>("[data-page-id]");
     const doc = H.current(store.get().history);
@@ -1334,7 +1337,8 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
   // ---- menus ----
   const fileMenu: MenuEntry[] = [
     { id: "open", label: "Open another PDF", icon: <FileUpBold size={16} />, onSelect: () => fileInput.current?.click() },
-    { id: "blank", label: "Blank page", icon: <FilePlusBold size={16} />, onSelect: () => requestOpen(onBlank, "a blank page") },
+    // Fill & sign works on a form the reader has: no blank page there.
+    ...(mode === "edit" ? [{ id: "blank", label: "Blank page", icon: <FilePlusBold size={16} />, onSelect: () => requestOpen(onBlank, "a blank page") }] : []),
     { separator: true },
     { id: "keys", label: "Keyboard shortcuts", icon: <KeyboardBold size={16} />, onSelect: () => setShortcuts(true) },
     { id: "clear", label: "Clear from this device", icon: <BroomBold size={16} />, onSelect: () => setConfirm("clear") },
@@ -1801,11 +1805,12 @@ const SHORTCUTS: [string, string][] = [
 ];
 
 function ShortcutsDialog({ open, onClose, singleKeys, setSingleKeys }: { open: boolean; onClose: () => void; singleKeys: boolean; setSingleKeys: (v: boolean) => void }) {
+  const { has } = useEditorMode();
   return (
     <Dialog open={open} onClose={onClose} title="Keyboard shortcuts" onCloseButton={onClose} wide>
       <div className="grid gap-4 sm:grid-cols-2">
         <dl className="ed-keys">
-          {TOOLS.filter((t) => DOCK_ORDER.includes(t.id)).map((t) => (
+          {TOOLS.filter((t) => DOCK_ORDER.includes(t.id) && has(t.id)).map((t) => (
             <div key={t.id}>
               <dt>{TOOL_NAMES[t.id]}</dt>
               <dd>
