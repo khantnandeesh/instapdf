@@ -266,6 +266,7 @@ const heavy = new Set(
 const MAIN_THREAD = /^(tools\/editor\/|lib\/pdf\/)/;
 const WORKER_ONLY = new Set([
   "lib/pdf/text.ts", // Merge's text writer: lib/pdf/merge.ts ← jobs.ts ← processing.worker.ts
+  "lib/pdf/compress.ts", // Compress's font slimming: jobs.ts ← processing.worker.ts; pages import compress-run.ts, never this
 ]);
 for (const key of Object.keys(loadable)) {
   const [importer, target] = key.split(" -> ");

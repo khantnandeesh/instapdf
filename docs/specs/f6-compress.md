@@ -11,15 +11,17 @@ Screens: `designs/f6-compress/{picker,loaded,result}-{1280,390}.png`, `designs/f
 - Pictures are what makes most PDFs heavy. Each picture is decoded in the tab, scaled to the size the page shows it at, and packed again as a JPEG. It takes the old one's place only when it is at least a tenth smaller.
 - Options, remembered for the next visit:
   - Picture quality: Low (45), Regular (65, default), Good (80), Best (92).
-  - Sharpness: 72 ppi (default), 100, 150, 220, 300, or Keep every pixel. A picture shown on several pages keeps enough pixels for the largest. A picture within a fifth of the target is not scaled.
+  - Sharpness: 72, 100, 150 ppi (default), 220, 300, or Keep every pixel. A picture shown on several pages keeps enough pixels for the largest. A picture within a fifth of the target is not scaled.
   - Pictures in grey: off at first. Text and drawings keep their colours.
-- Left exactly as they are: text (still selectable and searchable), drawings, fonts, links, bookmarks, fields and metadata; pictures in print colours (CMYK), spot colours and Lab; stencils and one-bit line art; pictures with a colour key; pictures under 3 kB; a picture drawn inside a pattern is packed but never scaled. Soft masks are kept, so see-through edges stay. A picture in an annotation (a stamp) is packed but never scaled. A picture with a colour profile keeps it. A picture over 65,535 pixels a side is left as it is.
+  - Slimmer fonts: on at first. A font the file carries whole keeps only the glyphs the file shows (pages, forms, patterns and annotation appearances are all read). The pages are not rewritten: a small table tells the reader where each glyph went. Only TrueType fonts set by glyph number are slimmed; a font a form field may type with, a font under 20 kB, or any file with a stream that cannot be followed with certainty (an unknown operator, an inline picture, text in a font its stream does not name) is left whole. Soft masks and Type 3 letters are read too.
+  - Remove video and sound: off at first. Takes out film, sound, screen and rich media annotations, the file's list of clips, and every action that played one. Attached files stay. Bookmarks and form fields that played a clip stay and play nothing; a removed clip takes its pop-up note with it. The result says how many were removed, and the file comes back without them even when that is no smaller.
+- Left exactly as they are: text (still selectable and searchable), drawings, links, bookmarks, fields and metadata; pictures in print colours (CMYK), spot colours and Lab; stencils and one-bit line art; pictures with a colour key; pictures under 3 kB; a picture drawn inside a pattern is packed but never scaled. Soft masks are kept, so see-through edges stay. A picture in an annotation (a stamp) is packed but never scaled. A picture with a colour profile keeps it. A picture over 65,535 pixels a side is left as it is.
 - The file is written by the compact writer: nothing unused, repeated objects stored once, old page thumbnails dropped.
 - The result says what was saved: "98% smaller." A ZIP lists each file's before and after.
 - Never larger: a file that would not get smaller comes back byte for byte, and the result says it is already as small as this tool can make it.
 - A file that opened with a password is saved without one, as in every tool.
 
-Not in this version: the server fallback (it needs the budget hard stop and job limits of Q3 first), packing fonts, and one-bit scan packing (JBIG2).
+Not in this version: the server fallback (it needs the budget hard stop and job limits of Q3 first), slimming Type 1 and CFF fonts, and one-bit scan packing (JBIG2).
 
 Where we differ from the reference: it uploads the file, takes one file of up to 50 MB and 3 tasks an hour on its free tier. Ours stays on the device, takes 20 files with no hourly limit, never hands back a larger file, and says how much was saved.
 

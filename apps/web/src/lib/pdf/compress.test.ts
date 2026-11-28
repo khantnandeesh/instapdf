@@ -1,4 +1,4 @@
-import { PDFArray, type PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, StandardFonts } from "@cantoo/pdf-lib";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, StandardFonts } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 import { compressiblePictures, compressPdf, MIN_PICTURE_BYTES } from "./compress";
 import { drawnSizes, savedText, scaledPixels, scaleFor } from "./compress-run";
@@ -218,5 +218,77 @@ describe("picture sizes (F6)", () => {
   it("AC-1624: savings never promise more than was saved", () => {
     expect(savedText(1000, 381)).toBe("61% smaller");
     expect(savedText(1000, 999)).toBe("1% smaller");
+  });
+});
+
+describe("video, sound and fonts (F6)", () => {
+  /** A page with a film on it, a sound, a button that plays the film and then opens a page, and a note. */
+  async function withMedia() {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([300, 200]);
+    page.drawText("Words", { x: 20, y: 150, size: 14, font: await doc.embedFont(StandardFonts.Helvetica) });
+    const ctx = doc.context;
+    const film = ctx.register(ctx.flateStream(noise(60_000), { Type: "EmbeddedFile" }));
+    const rendition = ctx.register(ctx.obj({ Type: "Rendition", S: "MR", C: { Type: "MediaClip", S: "MCD", D: { Type: "Filespec", F: PDFName.of("film.mp4"), EF: { F: film } } } }));
+    const screen = ctx.register(ctx.obj({ Type: "Annot", Subtype: "Screen", Rect: [10, 10, 110, 80], A: { S: "Rendition", OP: 0, R: rendition } }));
+    const sound = ctx.register(ctx.obj({ Type: "Annot", Subtype: "Sound", Rect: [120, 10, 140, 30], Sound: ctx.register(ctx.flateStream(noise(20_000), { Type: "Sound", R: 8000 })) }));
+    const button = ctx.register(ctx.obj({ Type: "Annot", Subtype: "Link", Rect: [150, 10, 200, 30], A: { S: "Rendition", OP: 0, R: rendition, AN: screen, Next: { S: "GoTo", D: [page.ref, "Fit"] } } }));
+    const note = ctx.register(ctx.obj({ Type: "Annot", Subtype: "Text", Rect: [210, 10, 230, 30], Contents: PDFName.of("x") }));
+    const popup = ctx.register(ctx.obj({ Type: "Annot", Subtype: "Popup", Rect: [120, 40, 200, 90], Parent: sound }));
+    page.node.set(N("Annots"), ctx.obj([screen, sound, button, note, popup]));
+    const mark = ctx.register(ctx.obj({ Title: PDFName.of("Play"), A: { S: "Rendition", OP: 0, R: rendition, AN: screen } }));
+    doc.catalog.set(N("Outlines"), ctx.obj({ Type: "Outlines", First: mark, Last: mark, Count: 1 }));
+    doc.catalog.set(N("Names"), ctx.obj({ Renditions: { Names: [PDFName.of("film"), rendition] } }));
+    await doc.attach(noise(5000), "sheet.bin", { mimeType: "application/octet-stream" });
+    return doc.save();
+  }
+  it("AC-1647: video and sound go, with every action that played them; notes, links and attached files stay", async () => {
+    const bytes = await withMedia();
+    const left = await compressPdf({ bytes, images: [] });
+    expect(left.media).toBe(0);
+    expect(left.bytes.length).toBeGreaterThan(20_000);
+
+    const r = await compressPdf({ bytes, images: [], media: true });
+    expect(r.media).toBe(2);
+    expect(r.bytes.length).toBeLessThan(8000);
+    const doc = await PDFDocument.load(r.bytes);
+    const annots = doc.getPage(0).node.lookup(N("Annots"), PDFArray);
+    const kinds = annots.asArray().map((a) => String((doc.context.lookup(a) as PDFDict).get(N("Subtype"))));
+    expect(kinds).toEqual(["/Link", "/Text"]);
+    // The button no longer plays the film; the step after it is what it does now.
+    const link = doc.context.lookup(annots.get(0)) as PDFDict;
+    expect(String((doc.context.lookup(link.get(N("A"))) as PDFDict).get(N("S")))).toBe("/GoTo");
+    const names = doc.catalog.lookup(N("Names"), PDFDict);
+    expect(names.has(N("Renditions"))).toBe(false);
+    expect(names.has(N("EmbeddedFiles"))).toBe(true);
+    // The bookmark that played the film stays, and plays nothing.
+    const mark = doc.context.lookup(doc.catalog.lookup(N("Outlines"), PDFDict).get(N("First"))) as PDFDict;
+    expect(mark.has(N("Title")) && !mark.has(N("A"))).toBe(true);
+    expect([...doc.context.enumerateIndirectObjects()].some(([, o]) => o instanceof PDFDict && ["/Screen", "/Sound", "/Popup"].includes(String(o.get(N("Subtype")))))).toBe(false);
+    expect([...doc.context.enumerateIndirectObjects()].some(([, o]) => o instanceof PDFRawStream && o.dict.get(N("Type")) === N("Sound"))).toBe(false);
+  });
+  it("AC-1653: asked to take out a clip the file only points to, the file comes back without it even when no smaller", async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([300, 200]);
+    page.node.set(N("Annots"), doc.context.obj([doc.context.register(doc.context.obj({ Type: "Annot", Subtype: "Movie", Rect: [10, 10, 110, 80], Movie: { F: PDFName.of("film.mp4") } }))]));
+    const bytes = await compressPdf({ bytes: await doc.save(), images: [] }).then((r) => r.bytes);
+    const r = await compressPdf({ bytes, images: [], media: true });
+    expect(r).toMatchObject({ media: 1, unchanged: false });
+    expect((await PDFDocument.load(r.bytes)).getPage(0).node.has(N("Annots"))).toBe(false);
+  });
+  it("AC-1648: with the font library handed in, a whole font keeps only what the file shows", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const fontkit = (await import("@cantoo/fontkit")).default;
+    const doc = await PDFDocument.create();
+    doc.registerFontkit(fontkit as never);
+    const ttf = new Uint8Array(await readFile("src/lib/seo/fonts/fredoka-600.ttf"));
+    doc.addPage([300, 200]).drawText("A few words", { x: 20, y: 150, size: 18, font: await doc.embedFont(ttf, { subset: false }) });
+    const bytes = await doc.save();
+    const plain = await compressPdf({ bytes, images: [] });
+    expect(plain.fonts).toBe(0);
+    const slim = await compressPdf({ bytes, images: [], fonts: true });
+    expect(slim.fonts).toBe(1);
+    expect(slim.bytes.length).toBeLessThan(bytes.length / 2);
+    expect(slim.bytes.length).toBeLessThan(plain.bytes.length / 2);
   });
 });
