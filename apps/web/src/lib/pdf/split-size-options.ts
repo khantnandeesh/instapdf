@@ -10,3 +10,6 @@ export function sizeLimit(text: string, unit: SizeUnit): number | null {
   const bytes = Number(text.trim()) * SIZE_UNITS[unit];
   return bytes >= MIN_LIMIT ? bytes : null;
 }
+
+/** True when the text is a whole number but makes a limit under the smallest one. */
+export const tooSmall = (text: string, unit: SizeUnit) => /^\d{1,4}$/.test(text.trim()) && Number(text.trim()) * SIZE_UNITS[unit] < MIN_LIMIT;

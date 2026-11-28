@@ -32,6 +32,7 @@ export const splitCopy = {
   reading: "Reading bookmarks…",
   noBookmarks: (files: number) => (files === 1 ? "This PDF has no bookmarks" : "These PDFs have no bookmarks"),
   noMatch: "No bookmark matches",
+  overlap: "Overlap one page between files",
 };
 
 /** Split by size copy (spec F7 §3). */
@@ -42,6 +43,7 @@ export const splitSizeCopy = {
   unit: "Unit",
   error: "Use a whole number, at least 20 KB",
   needs: "Enter a size",
+  small: "At least 20 KB",
   status: (pages: number, text: string, unit: string) => `${n(pages)} ${pages === 1 ? "page" : "pages"} · files up to ${text} ${unit}`,
 };
 
@@ -54,6 +56,13 @@ export const splitHalfCopy = {
   rightToLeft: "Right page first",
   booklet: "Booklet scan (reorder pages)",
   gridHint: "Click pages to cut only those. With none picked, every page is cut.",
+  gridHintWhole: "Click pages to cut only those. With none picked, single pages among the spreads stay whole.",
+  cutAt: "Cut line",
+  cutAtValue: (percent: number, across: boolean) => `${n(percent)}% from the ${across ? "left" : "top"}`,
+  cutAtAuto: (percent: number) => `${n(percent)}% from the left or top`,
+  whole: "Leave single pages whole",
+  tileCut: (page: number, total: number) => `Page ${n(page)} of ${n(total)}, will be cut in half`,
+  tileWhole: (page: number, total: number) => `Page ${n(page)} of ${n(total)}, stays whole`,
   primary: (pages: number) => `Split ${n(pages)} ${pages === 1 ? "page" : "pages"} in half`,
 };
 
@@ -70,4 +79,7 @@ export const splitTextCopy = {
   areaLabel: "Text area. Arrow keys move it, Shift with arrow keys resizes it.",
   found: "Text here:",
   nothing: "No text in the box on this page",
+  startsWith: "Text starts with",
+  startsWithPlaceholder: "Starts with (optional)",
+  noStart: "No text there starts with that",
 };

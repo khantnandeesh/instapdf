@@ -122,7 +122,7 @@ export function ResizeTool() {
       }
       renderOptions={() => (
         <div className="flex min-w-0 items-center gap-3 max-sm:flex-1 max-sm:flex-wrap max-sm:gap-2">
-          <SegmentedControl look="tabs" label={c.mode} value={opts.mode} options={MODES} onChange={(mode) => setOpts({ mode })} className="shrink-0 max-sm:w-full" />
+          <SegmentedControl look="tabs" label={c.mode} value={opts.mode} options={MODES} onChange={(mode) => setOpts({ mode })} className="shrink-0" />
           {/* One slot of one width for both modes: nothing beside it moves when the mode changes. */}
           <div className="flex w-[232px] min-w-0 items-center gap-2 max-sm:w-full max-sm:flex-none">
             {opts.mode === "size" ? (

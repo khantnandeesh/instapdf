@@ -5,16 +5,9 @@
  */
 import { PDFArray, PDFDict, PDFName, PDFNumber, PDFPage, type PDFObject } from "@cantoo/pdf-lib";
 import { loadForEdit } from "./rotate";
+import { cutAt, oddPages, type HalfDirection, type HalfOptions } from "./split-half-options";
 
-export type HalfDirection = "auto" | "sideBySide" | "topBottom";
-export type HalfOptions = {
-  direction: HalfDirection;
-  /** Side by side only: the right half comes first (books read right to left). */
-  rightToLeft: boolean;
-  /** The sheets were scanned as an unstapled booklet (12-1, 2-11, 10-3 …): put the pages back in order. */
-  booklet: boolean;
-};
-export const HALF_DEFAULTS: HalfOptions = { direction: "auto", rightToLeft: false, booklet: false };
+export { HALF_DEFAULTS, type HalfDirection, type HalfOptions } from "./split-half-options";
 
 export type Box = { x: number; y: number; width: number; height: number };
 
@@ -29,15 +22,16 @@ export function resolveDirection(direction: HalfDirection, box: Box, rotate: num
 /**
  * The two halves of a page box as the reader sees them, first then second: left then right, or top
  * then bottom. `rotate` is the page's own /Rotate (clockwise), which decides what "left" and "top"
- * are in the page's coordinates.
+ * are in the page's coordinates. `at` is where the cut is for the reader: the first part's share.
  */
-export function halfBoxes(box: Box, rotate: number, direction: "sideBySide" | "topBottom"): [Box, Box] {
+export function halfBoxes(box: Box, rotate: number, direction: "sideBySide" | "topBottom", at = 0.5): [Box, Box] {
   const r = ((rotate % 360) + 360) % 360;
   const alongX = (direction === "sideBySide") === (r % 180 === 0);
-  const low: Box = alongX ? { ...box, width: box.width / 2 } : { ...box, height: box.height / 2 };
-  const high: Box = alongX ? { ...low, x: box.x + box.width / 2 } : { ...low, y: box.y + box.height / 2 };
   // Which end of the axis the reader meets first (left, or top), per rotation.
   const lowFirst = direction === "sideBySide" ? r === 0 || r === 90 : r === 90 || r === 180;
+  const share = lowFirst ? at : 1 - at;
+  const low: Box = alongX ? { ...box, width: box.width * share } : { ...box, height: box.height * share };
+  const high: Box = alongX ? { ...box, x: box.x + low.width, width: box.width - low.width } : { ...box, y: box.y + low.height, height: box.height - low.height };
   return lowFirst ? [low, high] : [high, low];
 }
 
@@ -54,7 +48,7 @@ export function bookletOrder(halves: number): number[] {
   return pageOf.map((_, i) => i).sort((a, b) => pageOf[a] - pageOf[b]);
 }
 
-export type SplitHalfInput = { bytes: Uint8Array; password?: string; /** 0-based pages to cut; the others stay whole. */ cut: readonly number[]; options: HalfOptions };
+export type SplitHalfInput = { bytes: Uint8Array; password?: string; /** 0-based pages to cut; the others stay whole. */ cut: readonly number[]; /** No page was picked: `cut` is every page, and `wholeOdd` may take some out. */ all?: boolean; options: HalfOptions };
 
 /** The part of the crop box that lies on the page: a crop box may reach past the media box, where there is nothing. */
 export function visibleBox(crop: Box, media: Box): Box {
@@ -72,10 +66,16 @@ const inside = (b: Box, x: number, y: number) => x >= b.x && x <= b.x + b.width 
  * Each cut page becomes two page objects with the same content and half the box each; a link or a
  * form field goes to the half its middle lies on.
  */
-export async function splitHalfPdf({ bytes, password, cut, options }: SplitHalfInput, onProgress?: (fraction: number) => void): Promise<{ bytes: Uint8Array; pageCount: number; wasEncrypted: boolean }> {
+export async function splitHalfPdf({ bytes, password, cut, all, options }: SplitHalfInput, onProgress?: (fraction: number) => void): Promise<{ bytes: Uint8Array; pageCount: number; wasEncrypted: boolean }> {
   const { doc, wasEncrypted } = await loadForEdit(bytes, password);
   const pages = doc.getPages();
   const cutSet = new Set(cut);
+  const shown = (page: PDFPage) => {
+    const box = visibleBox(page.getCropBox(), page.getMediaBox());
+    return page.getRotation().angle % 180 === 0 ? { width: box.width, height: box.height } : { width: box.height, height: box.width };
+  };
+  if (all && options.wholeOdd) for (const i of oddPages(pages.map(shown), options.direction)) cutSet.delete(i);
+  const at = cutAt(options.at);
   // Slots in scan order; a half remembers that it is one, for the booklet order.
   const slots: { page: PDFPage; half: boolean }[] = [];
   pages.forEach((page, i) => {
@@ -83,7 +83,7 @@ export async function splitHalfPdf({ bytes, password, cut, options }: SplitHalfI
     const box = visibleBox(page.getCropBox(), page.getMediaBox());
     const rotate = page.getRotation().angle;
     const direction = resolveDirection(options.direction, box, rotate);
-    let [first, second] = halfBoxes(box, rotate, direction);
+    let [first, second] = halfBoxes(box, rotate, direction, at);
     if (direction === "sideBySide" && options.rightToLeft) [first, second] = [second, first];
     // The second half is the same page object again: same content and images, its own box.
     const leaf = page.node.clone(doc.context);

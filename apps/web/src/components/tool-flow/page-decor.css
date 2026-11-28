@@ -273,3 +273,22 @@
   box-shadow: 0 0 0 999px color-mix(in srgb, var(--ink-black) 34%, transparent);
   pointer-events: none;
 }
+
+/* Split in half: where a page will be cut, a dashed berry line across it (up and down, or side to side). */
+.ip-cut-line {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  border-top: 2px dashed var(--brand);
+  transform: translateY(-1px);
+  pointer-events: none;
+}
+.ip-cut-line[data-across] {
+  top: 0;
+  bottom: 0;
+  right: auto;
+  border-top: 0;
+  border-left: 2px dashed var(--brand);
+  transform: translateX(-1px);
+}
