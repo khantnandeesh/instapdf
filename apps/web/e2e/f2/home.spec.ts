@@ -164,8 +164,8 @@ test.describe("catalogue", () => {
       "/merge-pdf",
       "/split-pdf",
       "/crop-pdf",
-      "/extract-pdf-pages",
       "/sign-pdf",
+      "/extract-pdf-pages",
       "/pdf-to-word",
     ]);
     const popY = (await popular.boundingBox())!.y;

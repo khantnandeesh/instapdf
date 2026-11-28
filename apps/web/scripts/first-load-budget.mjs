@@ -85,6 +85,7 @@ const BUDGET_KB = {
   // The editor's landing (F16 AC-86), measured 124 / 140 on 26 Nov plus ~2 kB (the landing tool cap is 150);
   // its shell, pdf.js and engine are the editor JS budget below.
   "/edit-pdf/page": [126, 142],
+  "/sign-pdf/page": [126, 142],
 };
 /** Cloud-on builds carry the F23 source caret and row (~0.9 KB entry, ~2 KB phone), accepted by the lead 24 Nov. */
 const CLOUD_BUDGET_KB = {
@@ -136,6 +137,7 @@ const CLOUD_BUDGET_KB = {
   "/jpg-to-pdf/page": [154, 164],
   // The editor's landing with the F23 caret, row and intake (E6): measured 128 / 144 on 26 Nov plus ~2 kB.
   "/edit-pdf/page": [130, 146],
+  "/sign-pdf/page": [130, 146],
 };
 
 const dir = process.argv[2] ?? process.cwd();
