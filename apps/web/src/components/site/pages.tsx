@@ -62,23 +62,6 @@ export function ComingSoonPage({ tool }: { tool: Tool }) {
   );
 }
 
-/** Footer placeholder pages until F21 writes them: BerryPDF Prose column (no decoration). */
-export function PlaceholderPage({ title }: { title: string }) {
-  return (
-    <main id="main" tabIndex={-1} className="px-[15px] pt-(--space-8) pb-(--space-8) outline-none">
-      <article className="mp-prose mx-auto">
-        <h1>{title}</h1>
-        <p>{siteCopy.placeholderBody}</p>
-        <p>
-          <Link href="/#tools" className="inline-flex min-h-6 items-center">
-            {siteCopy.placeholderBack}
-          </Link>
-        </p>
-      </article>
-    </main>
-  );
-}
-
 export function NotFoundPage() {
   return (
     <main id="main" tabIndex={-1} className="outline-none">

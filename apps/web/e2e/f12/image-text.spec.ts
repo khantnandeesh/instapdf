@@ -70,6 +70,31 @@ test.describe("PDF to image", () => {
     for (const [, bytes] of entries) expect(isTiff(bytes)).toBe(true);
   });
 
+  test("variant pages: PDF to PNG and PDF to TIFF open on their own format, even after JPG was picked there", async ({ page }) => {
+    for (const [slug, format, check] of [
+      ["pdf-to-png", "PNG", isPng],
+      ["pdf-to-tiff", "TIFF", isTiff],
+    ] as const) {
+      await openReady(page, slug, "alpha.pdf");
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(format === "PNG" ? "PDF to PNG" : "PDF to TIFF");
+      await expect(tab(page, format)).toBeChecked();
+      await tile(page, 1, 3).click();
+      await run(page);
+      expect(check((await downloadResult(page)).bytes)).toBe(true);
+      // A format picked on the variant page is not remembered: it opens on its own format again.
+      await page.evaluate(() => sessionStorage.setItem("f12-keep", "1"));
+      await page.goto(`/${slug}`);
+      await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
+      await pick(page, "alpha.pdf");
+      await tab(page, "JPG").click();
+      await page.reload();
+      await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
+      await pick(page, "alpha.pdf");
+      await expect(tab(page, format)).toBeChecked();
+      await page.evaluate(() => sessionStorage.removeItem("f12-keep"));
+    }
+  });
+
   test("AC-706: picking a page never moves the options row; Escape goes back to all pages", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "the row is the desktop layout");
     await openReady(page, "pdf-to-jpg", "three-pages.pdf");

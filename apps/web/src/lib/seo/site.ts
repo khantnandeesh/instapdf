@@ -6,8 +6,9 @@
  * (see `isIndexable`). Staging, the raw Cloud Run URLs and previews all get
  * `X-Robots-Tag: noindex` and a robots.txt that disallows everything.
  *
- * SITE_ORIGIN is a placeholder until the owner picks the launch domain (docs/seo/strategy.md,
- * "Owner decisions"). Changing it is the only step needed to go live.
+ * SITE_ORIGIN is a placeholder until the owner's launch domain is live (docs/seo/strategy.md,
+ * "Going live"). Changing the one line below is the only code change needed: canonicals, hreflang,
+ * the sitemap, structured data, social cards and the www/apex redirect all follow it.
  */
 export const SITE_NAME = "BerryPDF";
 
@@ -36,4 +37,17 @@ export function isIndexable(host: string | null | undefined, env: Record<string,
   if (env.SITE_INDEXABLE !== "1" || !host) return false;
   const h = host.toLowerCase();
   return h === SITE_HOST || /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(h);
+}
+
+/**
+ * The canonical host to send a request to, when it came in on the other spelling of our domain
+ * (`www.` added or dropped), on prod only; otherwise null. One host per page keeps every link
+ * and signal on the canonical URL. Other hosts (staging, raw Cloud Run URLs) are left alone:
+ * they are noindex already, and health checks use them.
+ */
+export function canonicalHostRedirect(host: string | null | undefined, env: Record<string, string | undefined> = process.env): string | null {
+  if (env.SITE_INDEXABLE !== "1" || !host) return null;
+  const h = host.toLowerCase().replace(/:\d+$/, "");
+  const twin = SITE_HOST.startsWith("www.") ? SITE_HOST.slice(4) : `www.${SITE_HOST}`;
+  return h === twin ? SITE_HOST : null;
 }

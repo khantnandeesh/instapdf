@@ -16,6 +16,8 @@ export const metadata: Metadata = pageMetadata({
   path: "/licenses",
   title: "Open-Source Licenses | BerryPDF",
   description: "The open-source software, fonts and icons BerryPDF uses, with their licenses and copyright notices.",
+  // A legal notice, not a search answer: about 3 MB of licence text that would only dilute the site.
+  noindex: true,
 });
 
 export default function LicensesPage() {

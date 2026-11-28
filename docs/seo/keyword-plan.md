@@ -34,7 +34,7 @@ Smallpdf runs dozens of these and PDF24 thousands. Each is a real page (own titl
 
 - Compress: `compress-pdf-to-100kb`, `-200kb`, `-50kb`, `-1mb`, `reduce-pdf-size-for-email`.
 - Image to PDF: `png-to-pdf`, `heic-to-pdf`, `webp-to-pdf`, `tiff-to-pdf`, `jpg-to-pdf-under-100kb`.
-- PDF to image: `pdf-to-png`, `pdf-to-tiff`, `pdf-to-webp`.
+- PDF to image: `pdf-to-png`, `pdf-to-tiff` (live, 28 Nov), `pdf-to-webp`.
 - Editor family: `add-text-to-pdf`, `pdf-annotator`, `whiteout-pdf`, `add-image-to-pdf`, `highlight-pdf`.
 - Sign family: `fill-pdf-form`, `add-signature-to-pdf`.
 

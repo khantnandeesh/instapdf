@@ -9,10 +9,11 @@ import { indexableRoutes } from "../../src/lib/seo/routes";
 import { absoluteUrl, SITE_ORIGIN } from "../../src/lib/seo/site";
 import { tools } from "../../src/tools/registry";
 import { seoContent } from "../../src/tools/seo";
+import { liveVariants } from "../../src/tools/variants";
 
 const ROUTES = indexableRoutes().map((r) => r.path);
-// Usable tool pages, not counting noindex previews (Edit PDF beta), which are listed but not indexed.
-const TOOL_ROUTES = tools.filter((t) => t.status !== "planned" && !t.preview).map((t) => `/${t.slug}`);
+// Usable tool pages and their variant pages, not counting noindex previews (Edit PDF beta), which are listed but not indexed.
+const TOOL_ROUTES = [...tools.filter((t) => t.status !== "planned" && !t.preview).map((t) => `/${t.slug}`), ...liveVariants().map((v) => `/${v.slug}`)];
 const PLANNED = tools.filter((t) => t.status === "planned").map((t) => `/${t.slug}`);
 const STAGING_HOST = "web-staging-qzq5fa2g7q-uc.a.run.app";
 
@@ -54,7 +55,7 @@ test.describe("indexable pages", () => {
 
       expect(h.title).toContain("BerryPDF");
       expect(h.title.length).toBeLessThanOrEqual(60);
-      expect(h.description?.length ?? 0).toBeGreaterThanOrEqual(50);
+      expect(h.description?.length ?? 0).toBeGreaterThanOrEqual(110);
       expect(h.description?.length ?? 0).toBeLessThanOrEqual(160);
       expect(h.robots).toContain("index");
       expect(h.robots).not.toContain("noindex");
@@ -67,8 +68,9 @@ test.describe("indexable pages", () => {
       expect(new URL(h.ogUrl!).href).toBe(new URL(absoluteUrl(path)).href);
       expect(h.twitterCard).toBe("summary_large_image");
 
-      // The social image exists, is a PNG, and is served by us.
+      // The social image exists, is a PNG, and is served by us; a tool page shows its own card.
       expect(h.ogImage).toMatch(new RegExp(`^${SITE_ORIGIN.replace(/[.]/g, "\\.")}/`));
+      if (TOOL_ROUTES.includes(path)) expect(h.ogImage).toBe(absoluteUrl(`${path}/opengraph-image`));
       const img = await request.get(h.ogImage!.replace(SITE_ORIGIN, ""));
       expect(img.status()).toBe(200);
       expect(img.headers()["content-type"]).toBe("image/png");
@@ -134,6 +136,69 @@ test.describe("indexable pages", () => {
   });
 });
 
+test.describe("site-wide", () => {
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "server HTML checks; once on desktop"));
+
+  /** Server HTML of every indexable page (what a crawler reads before any script runs). */
+  async function crawl(request: import("@playwright/test").APIRequestContext) {
+    const pages = new Map<string, string>();
+    for (const path of ROUTES) pages.set(path, await (await request.get(path)).text());
+    return pages;
+  }
+  const pick = (html: string, re: RegExp) => [...html.matchAll(re)].map((m) => m[1].replace(/<[^>]+>/g, "").trim());
+
+  test("titles, descriptions and h1s are unique across indexable pages", async ({ request }) => {
+    const pages = await crawl(request);
+    for (const [label, re] of [
+      ["title", /<title>([^<]*)<\/title>/g],
+      ["description", /<meta name="description" content="([^"]*)"/g],
+      ["h1", /<h1[^>]*>([\s\S]*?)<\/h1>/g],
+    ] as const) {
+      const seen = new Map<string, string>();
+      for (const [path, html] of pages) {
+        const values = pick(html, re);
+        expect(values, `${path} ${label}`).toHaveLength(1);
+        const other = seen.get(values[0]);
+        expect(other, `${path} repeats the ${label} of ${other}`).toBeUndefined();
+        seen.set(values[0], path);
+      }
+    }
+  });
+
+  test("every internal link works and every indexable page is reachable from the home page", async ({ request }) => {
+    const pages = await crawl(request);
+    const linksOf = (html: string) => [...new Set(pick(html, /<a[^>]+href="(\/[^"#?]*)/g).filter((p) => p !== ""))];
+    const status = new Map<string, number>();
+    for (const html of pages.values()) {
+      for (const href of linksOf(html)) {
+        expect(href, `links use the canonical form (no trailing slash): ${href}`).toMatch(/^\/$|[^/]$/);
+        if (!status.has(href)) status.set(href, (await request.get(href, { maxRedirects: 0 })).status());
+      }
+    }
+    for (const [href, code] of status) expect(code, `${href} is linked but answers ${code}`).toBe(200);
+    // Crawl from the home page through indexable pages only: nothing indexable may be an orphan.
+    const reached = new Set(["/"]);
+    const queue = ["/"];
+    while (queue.length) {
+      for (const href of linksOf(pages.get(queue.shift()!)!)) {
+        if (!pages.has(href) || reached.has(href)) continue;
+        reached.add(href);
+        queue.push(href);
+      }
+    }
+    expect(ROUTES.filter((p) => !reached.has(p)), "indexable pages no indexable page links to").toEqual([]);
+  });
+
+  test("headings run in order on tool pages (no h3 before the first h2)", async ({ request }) => {
+    for (const path of TOOL_ROUTES) {
+      const html = await (await request.get(path)).text();
+      const levels = [...html.matchAll(/<h([1-3])[\s>]/g)].map((m) => Number(m[1]));
+      expect(levels[0], path).toBe(1);
+      for (let i = 1; i < levels.length; i++) expect(levels[i] - levels[i - 1], `${path} skips a heading level`).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
 test.describe("crawl controls", () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "HTTP-level checks; once on desktop"));
 
@@ -151,6 +216,17 @@ test.describe("crawl controls", () => {
     const txt = await (await request.get("/robots.txt")).text();
     expect(txt).toMatch(/Allow: \//);
     expect(txt).toContain(`Sitemap: ${absoluteUrl("/sitemap.xml")}`);
+  });
+
+  test("AI assistants are welcome: named in robots.txt, with llms.txt and llms-full.txt served as text", async ({ request }) => {
+    const robots = await (await request.get("/robots.txt")).text();
+    for (const bot of ["GPTBot", "OAI-SearchBot", "ClaudeBot", "PerplexityBot", "Google-Extended"]) expect(robots).toContain(`User-Agent: ${bot}`);
+    for (const path of ["/llms.txt", "/llms-full.txt"]) {
+      const res = await request.get(path);
+      expect(res.status(), path).toBe(200);
+      expect(res.headers()["content-type"], path).toContain("text/plain");
+      expect(await res.text(), path).toContain(absoluteUrl("/merge-pdf"));
+    }
   });
 
   test("staging and other hosts are never indexed", async ({ request }) => {
@@ -176,6 +252,13 @@ test.describe("crawl controls", () => {
     const res = await request.get(org!.logo!.replace(SITE_ORIGIN, ""));
     expect(res.status()).toBe(200);
     expect(res.headers()["content-type"]).toBe("image/png");
+  });
+
+  test("the other spelling of our domain moves to the canonical host for good", async ({ request }) => {
+    const twin = new URL(SITE_ORIGIN).host.startsWith("www.") ? new URL(SITE_ORIGIN).host.slice(4) : `www.${new URL(SITE_ORIGIN).host}`;
+    const res = await request.get("/merge-pdf?x=1", { headers: { host: twin }, maxRedirects: 0 });
+    expect(res.status()).toBe(308);
+    expect(res.headers().location).toBe(`${SITE_ORIGIN}/merge-pdf?x=1`);
   });
 
   test("coming-soon tools are noindex and stay out of the sitemap", async ({ page }) => {
