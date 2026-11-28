@@ -1,6 +1,8 @@
 # Key checks: F6 Compress
 
-**Verdict: FAIL.** One check is lost: (1) options. The reference offers two free options we do not have (drop multimedia, optimise fonts). No owner waiver is on record. The other seven checks are won or tied, and the output is better than the reference's at the same file size. One finding needs a decision even though it does not block: our default (72 ppi) is softer than the reference's live default (144 ppi), see G-2.
+**Verdict: PASS after run 2** (run 1 was FAIL on check 1, options). Both missing options now exist, are free and work, and the default is now 150 ppi, which beats the reference's default output on size and quality. No check is lost: 6 win, 2 tie. Run 2 did not contact the reference; it used the cached run-1 evidence. Open, non-blocking: notices cover parts of the result (G-4, G-7, G-8), the Done hold (G-3), and one decision on the media default (G-9). Run 2 is at the end of this file.
+
+Run 1 verdict, kept for the record: FAIL. One check is lost: (1) options. The reference offers two free options we do not have (drop multimedia, optimise fonts). No owner waiver is on record. The other seven checks are won or tied, and the output is better than the reference's at the same file size. One finding needs a decision even though it does not block: our default (72 ppi) is softer than the reference's live default (144 ppi), see G-2.
 
 - Run: 2026-11-28, 16:52–17:08 UTC, by parity-evaluator. Lean key checks (workflow step 5), not an every-AC run.
 - Candidate: staging https://web-staging-qzq5fa2g7q-uc.a.run.app/compress-pdf. `/api/health` reported `0914df2ad1899116393825ddad79bb1714bc59f9`.
@@ -78,3 +80,93 @@ The task 1 time is a range, not a value: my readiness probe fired early on a hid
 - **G-4 (check 6, wording and layout).** For a file that cannot shrink, the headline still reads "Your PDF is ready" and the size line has no saving; the only explanation is a floating notice that stays up and partly covers "Back to editing" at 1280 (notice at x 429–853, y 563–603; button at x 767–882, y 526–570). Put the "already as small" line in the result itself.
 - **G-5 (check 3, coverage).** The reference's click-to-result time is only known as 1.6–6.0 s. Our click-only time (1.71 s) is therefore not proven faster on its own; the win rests on the upload we do not need (3.47 s). A cached re-check cannot improve this.
 - **G-6 (coverage).** Not compared on the reference: its other quality and resolution settings, grayscale, its several-file and size limits (taken from its own page text), and its 390 flow beyond captures. Files with embedded fonts, multimedia, CMYK pictures or scans were not tried on either side.
+
+## Run 2 (re-check of what failed)
+
+- Run: 2026-11-28, 17:47–18:00 UTC, by parity-evaluator. Lean re-check: check 1 (lost in run 1), check 2 at the new default (G-2), the cheap run-1 gaps, and the panel layout.
+- Candidate: the same staging URL. `/api/health` reported `0b11bd34b0554ecfb87ba76a95539b958005b7bc` (waited for it; it appeared about 17:52 UTC).
+- Reference: **not contacted. No task, no page load.** Every reference value below is the cached run-1 evidence (`ref/photos-ref.pdf`, 380,025 B, and the run-1 notes and timings).
+- Independent: I read this file and the spec. No source code.
+- Harness: as run 1, Playwright at 1280×632 and 390×664, a fresh browser context for every run so the defaults are the real defaults. Lighthouse 12.8.2 mobile, 3 runs; axe-core 4.14.1.
+- What changed, as told by the lead: default sharpness 150 ppi; new switches "Slimmer fonts" (on) and "Remove video and sound" (off).
+
+### New test files (made up, built with pikepdf only; fonts are DejaVu, Bitstream Vera licence)
+
+| File | Size | What it is |
+|---|---|---|
+| `font-whole.pdf` | 384,788 B | 1 page, three lines of text in DejaVu Sans embedded whole (759,720 B font program) as Type0 / Identity-H / CIDFontType2 with a ToUnicode map |
+| `font-mixed.pdf` | 803,571 B | 2 pages, three whole fonts: Sans on the pages, Serif inside a form object and on page 2, Mono named only by a text field (AcroForm `DR`/`DA`) |
+| `media.pdf` | 523,596 B | 2 pages: Screen annotation with a rendition holding a 400 kB embedded clip, Sound annotation (120 kB) with its pop-up, Movie annotation, the Renditions name list, a bookmark that plays the clip; plus a link, a plain note, a page bookmark and an attached `notes.txt` |
+
+### Pass bar after run 2
+
+| Gate | Bar | Result | OK |
+|---|---|---|---|
+| Key checks | none lost | 6 win, 2 tie, 0 lose | yes |
+| Real use on staging | works end to end | 7 files, both widths, both new switches on and off, 3-file batch | yes |
+| Lighthouse performance, mobile | ≥ 90 | 99 / 99 / 98 | yes |
+| axe critical | none | 0 violations of any level in 7 states | yes |
+
+### Checks re-run
+
+| # | Check | Reference (cached, run 1) | BerryPDF, run 2 | Result | Captures |
+|---|---|---|---|---|---|
+| 1 | Options | Quality Medium / Good / Best. Resolution 72 / 100 / 144 / 200 / 300 / 720. Grayscale. Multimedia Discard / Keep. Fonts Leave / Optimize. All free | Quality Low / Regular / Good / Best. Sharpness 72 / 100 / 150 / 220 / 300 / Keep every pixel. Pictures in grey. **Slimmer fonts (on). Remove video and sound (off).** All free: no sign-in or paid wording anywhere in the flow. In the side panel at 1280, under More options at 390. Both work with mouse and keyboard and are remembered after reload. Every reference option now has a counterpart | **tie** (was lose) | `run2-panel-1280`, `run2-more-390` |
+| 2 | Output, default against default | 380,025 B, 35.0 dB / 0.958 at 100% zoom (32.9 / 0.929 at 200%) | **378,038 B, 37.2 dB / 0.973** (34.4 / 0.939 at 200%): 1,987 B smaller and +2.2 dB / +0.015 SSIM (+1.4 dB / +0.010 at 200%). Pictures 975×675 against 936×648. Text identical, 4 links, 4 bookmarks, metadata kept, qpdf clean. Same bytes in all 6 runs and the same bytes as run 1's 150 ppi Regular output | **win**, now on the plain default; G-2 closed | `run2-ph-def-1280-t1` |
+| 3 | Speed at the new default | Upload 3.47 s, then 1.6–6.0 s. File chosen → Download 5.1 s at best | Click → Download, median of 3: **2.71 s** at 1280 (2.71, 2.70, 2.76), 2.53 s at 390 (2.67, 2.43, 2.53). That is 1.0 s slower than run 1's 72 ppi default (1.71 s). With run 1's 0.23 s to the button, file chosen → Download is about 2.9 s | win, by a smaller margin (G-5 still applies) | |
+| 8 | Lighthouse / axe | not run | Performance 99 / 99 / 98 (LCP 1.5–1.6 s, TBT 130–140 ms, CLS 0), accessibility 100, best practices 100. axe 0 violations on landing, loaded, More options (390) and result at both widths | pass (tie) | `lh/run2-lh-*.json` |
+
+Checks 4, 5, 6 and 7 were not re-compared; nothing I saw changes them. Supporting facts from this run: 0 non-GET requests in all 22 runs (check 5); `text-compact.pdf` still comes back byte for byte at both widths (check 6); no sideways scroll in any state at 390 (check 7).
+
+### Check 1 in detail: do the new options work?
+
+Slimmer fonts:
+
+| File | Switch | Out | Font program in the file | Text | Render against the original (pypdfium2, 96 and 300 dpi) | qpdf check |
+|---|---|---|---|---|---|---|
+| `font-whole.pdf` | on (default) | **10,380 B**, "97% smaller" | 11,255 B, 48 glyphs, renamed `WCUIHY+DejaVuSans`, with a 188 B glyph map | identical | **0 pixels differ** | clean |
+| `font-whole.pdf` | off | 384,116 B, "1% smaller" | whole, same hash as the original (759,720 B) | identical | 0 pixels differ | clean |
+| `font-mixed.pdf` | on (default) | **218,585 B**, "72% smaller" | Sans 7,531 B and Serif 8,059 B (the one used inside the form object is found and slimmed); **Mono, the text field's font, left whole** as the spec says | identical | 0 pixels differ on both pages | clean |
+| `font-mixed.pdf` | off | 801,384 B, "1% smaller" | all three whole | identical | 0 pixels differ | clean |
+
+Same bytes at 1280 and 390. The page content is untouched; the form field is kept.
+
+Remove video and sound:
+
+| File | Switch | Out | Media | Kept | Result says |
+|---|---|---|---|---|---|
+| `media.pdf` | on | **1,363 B**, "99% smaller" | Screen, Sound, Movie annotations gone; the Sound's pop-up gone; rendition, clip and sound streams gone; the Renditions list gone; the bookmark's play action gone | link (URI intact), plain note, both bookmarks (the "Play the clip" one stays and does nothing), attached `notes.txt` (960 B), title, text; render 0 pixels differ | **"3 videos and sounds were removed."** |
+| `media.pdf` | off (default) | 522,097 B, "1% smaller" | all kept: 3 media annotations, pop-up, rendition, both streams, Renditions list, play action | all | nothing about media |
+| `text-only.pdf` (no media) | on | 7,788 B, same bytes as with it off | n/a | all | no notice, which is right |
+| `media.pdf` + `font-whole.pdf` + `text-compact.pdf` | on | ZIP 18,511 B; each file inside equals its single-file result | as above | as above | "3 videos and sounds were removed." (does not name the file) |
+
+Same bytes at 1280 and 390; qpdf clean on all. The count is right: three media annotations.
+
+### Panel layout (item 4)
+
+- 1280×632: the whole side panel is above the fold. Last control ("Remove video and sound") ends at y=579 of 632. No element with its own scrollbar, no sideways scroll. Capture `run2-panel-1280.png`.
+- 390×664: the More options sheet fits: three switches, Sharpness and Done (y 608–651) all on screen, nothing scrolls inside the sheet, no sideways scroll. Capture `run2-more-390.png`.
+
+### Run-1 gaps: where each stands
+
+| Gap | Status after run 2 |
+|---|---|
+| G-1 options | **Closed.** Both options exist, are free and work |
+| G-2 default 72 ppi | **Closed.** Default is 150 ppi and beats the reference default on size and quality |
+| G-3 Done hold | **Still stands.** Done to Download is 0.37–0.40 s in all 22 runs (for example 2.32 → 2.71 s on the photos, 0.12 → 0.52 s on the font file with the switch off) |
+| G-4 cannot-shrink notice | **Still stands, slightly worse.** Headline still "Your PDF is ready", size line still has no saving. The notice (x 380–900, y 550–616) now covers the lower half of "Back to editing" (x 767–882, y 526–570); it stays up at least 40 s until closed with its × |
+| G-5 reference click time is a range | Still stands; cannot be improved from the cache. At the new default our click-only time (2.71 s) sits inside the reference's 1.6–6.0 s range, so the speed win rests on the upload we do not need |
+| G-6 coverage | Partly closed on our side (embedded fonts and media now tried). The reference was never run on a font-heavy or media file, so how much its two options save is unknown |
+
+### New gaps (none blocks)
+
+- **G-7 (check 6, layout).** With several files at 1280×632, two notices stack (y 512–616) and **hide "Back to editing" completely**: a hit test at the button's centre lands on the notice. The button comes back only after closing a notice or scrolling. See `run2-multi-1280.png`. Same root cause as G-4: put these lines in the result panel, or move the notice stack clear of the result's buttons.
+- **G-8 (check 7, layout).** At 390 the "3 videos and sounds were removed." notice (y 526–574) sits on top of the file name and the size line, so the saving cannot be read until it is closed (`run2-md-on-390.png`). The "already as small" notice does the same (y 508–574).
+- **G-9 (check 1, needs a decision, does not block).** The reference drops multimedia by default; ours keeps it by default. On a PDF made heavy by a clip, pressing Compress with no changes will shrink there and not here (our `media.pdf`: 522 kB by default, 1.4 kB with the switch on). Keeping content by default is the safer choice and I do not count it as a loss, but the owner should confirm it. A cheap middle way: when media is found and the switch is off, say so in the result ("This file holds 3 videos and sounds. Remove them to save about 510 KB").
+- **G-10 (wording, minor).** The removed count is only in a floating notice. In a ZIP it does not say which file the media came from, and the per-file list shows only sizes. Put the count in the result line or the file row.
+- **G-11 (speed, note).** The new default costs 1.0 s on the 4 MB photo file (2.71 s against 1.71 s). Still ahead end to end; worth a look if the pictures can be packed in parallel.
+- **G-12 (wording, minor).** The two new switches have no helper text. "Slimmer fonts" does not say that text stays the same and selectable; one short line under each would help.
+
+### Evidence added
+
+`files/font-whole.pdf`, `files/font-mixed.pdf`, `files/media.pdf`; `out2/` (outputs and per-run JSON); `shots/run2-*.png`; `lh/run2-lh-{1,2,3}.json`; `scripts/{mkfiles2.py,analyze2.py,opts2.js,run2.js,extra2.js,axe2.js}`. Hashes are in `docs/evals/cache/f6-compress/manifest.json` under `run2`.
