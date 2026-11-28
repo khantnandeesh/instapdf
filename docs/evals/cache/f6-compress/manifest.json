@@ -2,17 +2,29 @@
   "feature": "f6-compress",
   "captured": "2026-11-28T17:00:24Z/17:01:13Z",
   "expires": "2026-12-28",
-  "raw_evidence": "/mnt/project-files/evals-cache/f6-compress/ (files/, ref/, out/, shots/, lh/, scripts/)",
+  "raw_evidence": "/mnt/project-files/evals-cache/f6-compress/ (files/, ref/, out/, out2/, shots/, lh/, scripts/)",
   "comparisons": "/mnt/project-files/comparisons/f6-compress/",
   "candidate_version": "0914df2ad1899116393825ddad79bb1714bc59f9",
   "reference_tasks_used": 2,
   "reference_page_loads": 2,
   "harness": "Playwright headless Chromium, 1280x632; 390x664 captured by resizing the same session on the reference",
   "inputs": {
-    "photos-300ppi.pdf": {"bytes": 4135358, "sha256": "2721622b3a09912f9b155e312f5d9c154eaad6bc074bda95e95cfffdb0d2e95e"},
-    "text-compact.pdf": {"bytes": 6392, "sha256": "a3c776f86164b59a1812c00f78d0866dad8e298c283625df49267b44b968778b"},
-    "text-only.pdf": {"bytes": 14260, "sha256": "0eb6d31e44fc4e030e5947365ba8706954e4dd022ba746219dd18bc2275524ea"},
-    "photo.pdf": {"bytes": 511387, "sha256": "c5cb3f3555b87196c11b2de751b00c232644061981cb2a024e5bbe67fd6586a7"}
+    "photos-300ppi.pdf": {
+      "bytes": 4135358,
+      "sha256": "2721622b3a09912f9b155e312f5d9c154eaad6bc074bda95e95cfffdb0d2e95e"
+    },
+    "text-compact.pdf": {
+      "bytes": 6392,
+      "sha256": "a3c776f86164b59a1812c00f78d0866dad8e298c283625df49267b44b968778b"
+    },
+    "text-only.pdf": {
+      "bytes": 14260,
+      "sha256": "0eb6d31e44fc4e030e5947365ba8706954e4dd022ba746219dd18bc2275524ea"
+    },
+    "photo.pdf": {
+      "bytes": 511387,
+      "sha256": "c5cb3f3555b87196c11b2de751b00c232644061981cb2a024e5bbe67fd6586a7"
+    }
   },
   "reference": {
     "task1_photos": {
@@ -25,7 +37,16 @@
       "runs": 1,
       "output_bytes": 380025,
       "output_sha256": "b7d27cea87ced71223c9124c94fdb4c9e3d046b10b95a1168c9a4cea0c12d2fd",
-      "psnr_ssim_vs_original": {"96dpi": [35.01, 0.9575], "192dpi": [32.92, 0.929]},
+      "psnr_ssim_vs_original": {
+        "96dpi": [
+          35.01,
+          0.9575
+        ],
+        "192dpi": [
+          32.92,
+          0.929
+        ]
+      },
       "observations": [
         "Choosing the file uploads it (POST /api/files/upload-check, POST /api/files/upload); the task is POST /api/tasks.",
         "Options: quality Medium/Good/Best on the first screen; behind More options: resolution 72/100/144/200/300/720, conversion None/Grayscale, multimedia Discard/Keep, fonts Leave unchanged/Optimize (marked Experimental).",
@@ -47,17 +68,201 @@
         "Result frame: 'Sorry, task failed' with the reason that the PDF is already very well compressed, and a Back button. No file is offered."
       ]
     },
-    "landing": {"load_ms": [1197, 645], "stated_free_limits": "one file per task, 50 MB per file, 3 tasks per hour (from its page text; not exercised)"},
+    "landing": {
+      "load_ms": [
+        1197,
+        645
+      ],
+      "stated_free_limits": "one file per task, 50 MB per file, 3 tasks per hour (from its page text; not exercised)"
+    },
     "not_captured": "Other quality/resolution settings, grayscale, effect of fonts Optimize and multimedia Discard (test files had neither), several-file and size-limit states, an exact click-to-result time."
   },
   "candidate": {
-    "default_output": {"bytes": 132654, "sha256": "943015b1dfdc1298ce05341e55c76be41b21191b198dcf6221301df5d03d4473", "psnr_ssim": {"96dpi": [32.08, 0.9462], "192dpi": [30.43, 0.9066]}},
-    "same_size_class_150ppi_regular": {"bytes": 378038, "sha256": "edea38e48411beff9bc880920dc378390e96f84a60831a2b41ddb386759beb9a", "psnr_ssim": {"96dpi": [37.2, 0.9734], "192dpi": [34.35, 0.9388]}},
-    "click_to_download_ms": {"photos_1280": [1707, 1667, 1971], "photos_390": [1841, 1759, 1687], "photos_150ppi_1280": [2100, 2478, 2236], "text_only_1280": [477, 466, 516]},
+    "default_output": {
+      "bytes": 132654,
+      "sha256": "943015b1dfdc1298ce05341e55c76be41b21191b198dcf6221301df5d03d4473",
+      "psnr_ssim": {
+        "96dpi": [
+          32.08,
+          0.9462
+        ],
+        "192dpi": [
+          30.43,
+          0.9066
+        ]
+      }
+    },
+    "same_size_class_150ppi_regular": {
+      "bytes": 378038,
+      "sha256": "edea38e48411beff9bc880920dc378390e96f84a60831a2b41ddb386759beb9a",
+      "psnr_ssim": {
+        "96dpi": [
+          37.2,
+          0.9734
+        ],
+        "192dpi": [
+          34.35,
+          0.9388
+        ]
+      }
+    },
+    "click_to_download_ms": {
+      "photos_1280": [
+        1707,
+        1667,
+        1971
+      ],
+      "photos_390": [
+        1841,
+        1759,
+        1687
+      ],
+      "photos_150ppi_1280": [
+        2100,
+        2478,
+        2236
+      ],
+      "text_only_1280": [
+        477,
+        466,
+        516
+      ]
+    },
     "file_chosen_to_button_ms": "221-271",
     "non_get_requests": 0,
-    "lighthouse_mobile_performance": [96, 98, 98],
+    "lighthouse_mobile_performance": [
+      96,
+      98,
+      98
+    ],
     "axe_violations": 0
   },
-  "verdict": "FAIL: check 1 (options) lost; checks 2, 3, 5, 6, 7 won; 4 and 8 tied"
+  "verdict_run1": "FAIL: check 1 (options) lost; checks 2, 3, 5, 6, 7 won; 4 and 8 tied",
+  "verdict": "PASS after run 2: check 1 (options) now tie; checks 2, 3, 5, 6, 7 won; 4 and 8 tied",
+  "run2": {
+    "date": "2026-11-28T17:47Z/18:00Z",
+    "candidate_version": "0b11bd34b0554ecfb87ba76a95539b958005b7bc",
+    "reference_contacted": false,
+    "reference_tasks_used": 0,
+    "reference_source": "cached run-1 evidence only (ref/photos-ref.pdf and run-1 notes)",
+    "harness": "Playwright headless Chromium, 1280x632 and 390x664, fresh context per run; Lighthouse 12.8.2 mobile x3; axe-core 4.14.1; pikepdf 10.18.2 + pypdfium2 5.14.0 + numpy",
+    "inputs": {
+      "font-whole.pdf": {
+        "bytes": 384788,
+        "sha256": "b122f265aeef70449e5f606bd0a0ab198bc50ac1d62cca8fe0f07a70a0e64af3",
+        "what": "DejaVu Sans whole, Type0/Identity-H"
+      },
+      "font-mixed.pdf": {
+        "bytes": 803571,
+        "sha256": "a4cf3285ddb2037e53d161fe0b4fe626dbb7260f4f995e6efc262771da4dc8a2",
+        "what": "three whole fonts: page, form object, text-field font"
+      },
+      "media.pdf": {
+        "bytes": 523596,
+        "sha256": "2cfe83cbb300e9a1d40db069d702f8e332bdf377ecf6bb98978ff9a895513150",
+        "what": "Screen+rendition+embedded clip, Sound+pop-up, Movie, Renditions list, play bookmark; link, note, bookmark, attachment"
+      }
+    },
+    "defaults_seen": {
+      "quality": "Regular",
+      "sharpness": "150 ppi, for printing",
+      "pictures_in_grey": false,
+      "slimmer_fonts": true,
+      "remove_video_and_sound": false
+    },
+    "outputs": {
+      "photos_default": {
+        "bytes": 378038,
+        "sha256": "edea38e48411beff9bc880920dc378390e96f84a60831a2b41ddb386759beb9a",
+        "psnr_ssim": {
+          "96dpi": [
+            37.2,
+            0.9734
+          ],
+          "192dpi": [
+            34.35,
+            0.9388
+          ]
+        },
+        "vs_reference_default": "380025 B, 35.01/0.9575 and 32.92/0.929",
+        "runs_same_bytes": 6
+      },
+      "font_whole_fonts_on": {
+        "bytes": 10380,
+        "sha256": "00b1ed9843144a5d82e93cdc7378dfec6750be0a6a9a707f9404a85990788b6a",
+        "font_program_bytes": 11255,
+        "glyphs": 48,
+        "text_identical": true,
+        "pixels_differ_96_300dpi": 0,
+        "qpdf_problems": 0
+      },
+      "font_whole_fonts_off": {
+        "bytes": 384116,
+        "sha256": "afe6809832e9655e7a7e7d9d3381f5215705fbd5ff7e3d030ae22007f21c2395",
+        "font_program": "whole, same hash as input"
+      },
+      "font_mixed_fonts_on": {
+        "bytes": 218585,
+        "sha256": "a79c74e226a0b45fd6a2b134c8f2bf94c67b054a70acd12e2352c8531abf7476",
+        "observed": "Sans 7531 B and Serif 8059 B slimmed; Mono (text-field font) left whole; text identical; 0 pixels differ; qpdf clean"
+      },
+      "font_mixed_fonts_off": {
+        "bytes": 801384,
+        "sha256": "7dfa6ac20ded69e521001c69b256681f8b2a0ad3f724b5d5858e5e5bfa8b2d8a"
+      },
+      "media_remove_on": {
+        "bytes": 1363,
+        "sha256": "a3302a7a8cf785dc0a13cb5a96ec02ce1a0a7644eff2d86ee601bfa5aae2ac36",
+        "observed": "Screen, Sound, Movie, the pop-up, rendition objects, sound stream, Renditions list and the bookmark play action gone; link, note, 2 bookmarks, attachment (960 B), title kept; notice '3 videos and sounds were removed.'"
+      },
+      "media_remove_off": {
+        "bytes": 522097,
+        "sha256": "ec72db6e6c3a115ac32fb10462106df08cc7ac850410b25cfa911090d006f069",
+        "observed": "nothing removed"
+      },
+      "text_compact": {
+        "bytes": 6392,
+        "sha256": "a3c776f86164b59a1812c00f78d0866dad8e298c283625df49267b44b968778b",
+        "observed": "byte for byte, both widths"
+      },
+      "photo_fixture_default": {
+        "bytes": 10461,
+        "sha256": "c22b60712a55b8f01d849f12fb0746e3afa98c147e8197acca5826b379c06b6b"
+      },
+      "multi_zip_media_on": {
+        "bytes": 18511,
+        "sha256": "baaffc065ce76c5a4abf680a9a91638ca05e84ff1d455f221800d615e0950cae"
+      }
+    },
+    "click_to_download_ms": {
+      "photos_default_1280": [
+        2710,
+        2703,
+        2758
+      ],
+      "photos_default_390": [
+        2669,
+        2432,
+        2527
+      ],
+      "done_to_download_hold": "370-400 in all runs"
+    },
+    "non_get_requests": 0,
+    "lighthouse_mobile_performance": [
+      99,
+      99,
+      98
+    ],
+    "axe_violations": 0,
+    "layout": {
+      "panel_1280x632": "last control ends y=579; no inner scrollers; no sideways scroll",
+      "more_sheet_390x664": "Done button y 608-651; fits; no inner scrollers"
+    },
+    "notices": {
+      "cannot_shrink_1280": "notice x380-900 y550-616 over Back to editing x767-882 y526-570; persists 40 s+",
+      "multi_1280": "two notices y512-616 hide Back to editing (hit test at centre lands on notice)",
+      "media_390": "notice y526-574 over file name and size line"
+    },
+    "gaps": "G-1, G-2 closed; G-3, G-4, G-5 stand; new G-7..G-12 (none blocking)"
+  }
 }

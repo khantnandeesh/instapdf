@@ -84,7 +84,7 @@ test("addendum A: a field that cannot be flattened is kept, with a notice naming
   await pickMerge(page, "sig-no-ap.pdf");
   await setMergeOptions(page, { forms: "flatten" });
   const out = await runAndDownload(page);
-  await expect(page.getByTestId("notice").filter({ hasText: "sig-no-ap.pdf couldn't be flattened" }).or(page.getByTestId("notice").filter({ hasText: /form fields in sig-no-ap\.pdf/ }))).toBeVisible();
+  await expect(page.getByTestId("result").getByRole("alert").filter({ hasText: /sig-no-ap\.pdf couldn.t be flattened|form fields in sig-no-ap\.pdf/ })).toBeVisible();
   expect((await loadPlain(out.bytes)).getForm().getFields().map((f) => f.getName())).toEqual(["approval"]);
   expect((await textsOf(out.bytes))[0]).toContain("Ann");
 });

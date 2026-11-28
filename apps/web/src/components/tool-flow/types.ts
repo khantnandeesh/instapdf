@@ -47,7 +47,7 @@ export type ToolOutput = {
   /** A text result offers "Copy text" beside the download. */
   copyText?: string;
   wasEncrypted: boolean;
-  /** Non-blocking notes about the result, shown as warning notices. */
+  /** Non-blocking notes about the result, shown as warnings in the result card. */
   warnings?: string[];
   /** Good news about the result, shown as success notices (Repair: what was recovered). */
   notes?: string[];
