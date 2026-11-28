@@ -2,11 +2,12 @@
  * Compress (spec F6), the part that writes the file. What makes most PDFs heavy is their pictures:
  * each one is decoded in the tab, scaled to the size it is shown at and packed again as a JPEG, and
  * swapped in here when that is smaller. Everything else is left exactly as it is (text stays text,
- * drawings stay drawings, fonts are not touched) and the file is written by the compact writer,
+ * drawings stay drawings) and the file is written by the compact writer,
  * which drops what nothing uses and stores each repeated object once.
  * Worker-only: this module pulls in the PDF library.
  */
-import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRawStream, PDFRef, type PDFDocument, type PDFObject } from "@cantoo/pdf-lib";
+import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRawStream, PDFRef, PDFString, type PDFDocument, type PDFObject } from "@cantoo/pdf-lib";
+import { slimFonts } from "./font-slim";
 import { loadForEdit } from "./rotate";
 import { saveCompact } from "./write";
 
@@ -15,8 +16,8 @@ const N = (s: string) => PDFName.of(s);
 export type Picture = { ref: string; width: number; height: number; gray: boolean; bytes: number };
 /** A picture packed again: a JPEG of one channel (`gray`) or three. */
 export type NewPicture = { ref: string; width: number; height: number; gray: boolean; data: Uint8Array };
-export type CompressInput = { bytes: Uint8Array; password?: string; images: readonly NewPicture[] };
-export type CompressResult = { bytes: Uint8Array; pageCount: number; wasEncrypted: boolean; /** Pictures swapped for smaller ones. */ swapped: number; /** The result was no smaller, so the file is handed back as it came. */ unchanged: boolean };
+export type CompressInput = { bytes: Uint8Array; password?: string; images: readonly NewPicture[]; /** Take out video and sound. */ media?: boolean; /** Each font keeps only the glyphs the file shows. */ fonts?: boolean };
+export type CompressResult = { bytes: Uint8Array; pageCount: number; wasEncrypted: boolean; /** Pictures swapped for smaller ones. */ swapped: number; /** The result was no smaller, so the file is handed back as it came. */ unchanged: boolean; /** Fonts cut down to the glyphs shown. */ fonts: number; /** Videos and sounds taken out. */ media: number };
 
 /** Smaller than this, a picture is not worth the loss. */
 export const MIN_PICTURE_BYTES = 3000;
@@ -158,16 +159,89 @@ export async function compressiblePictures({ bytes, password }: { bytes: Uint8Ar
   return { pictures: new Pictures(doc).list(), pageCount: doc.getPageCount() };
 }
 
-export async function compressPdf({ bytes, password, images }: CompressInput, onProgress?: (fraction: number) => void): Promise<CompressResult> {
+/** Annotations that only hold a film or a sound, and the actions that only play one. */
+const MEDIA_ANNOTATIONS = new Set(["Movie", "Sound", "Screen", "RichMedia"]);
+const MEDIA_ACTIONS = new Set(["Movie", "Sound", "Rendition"]);
+
+/**
+ * Takes video and sound out of the file: the annotations that hold them, the list of clips the
+ * file names, and every action left that would play one (a button that started a film keeps its
+ * look and does nothing). Attached files are not media and stay. Returns how many were taken out.
+ */
+export function removeMedia(doc: PDFDocument): number {
+  const look = (o: PDFObject | undefined) => (o instanceof PDFRef ? doc.context.lookup(o) : o);
+  const name = (o: PDFObject | undefined) => {
+    const v = look(o);
+    return v instanceof PDFName ? v.decodeText() : undefined;
+  };
+  /** The action with every step that plays media taken out of its chain; undefined when nothing is left. */
+  const quiet = (o: PDFObject | undefined, depth = 0): PDFObject | undefined => {
+    const a = look(o);
+    if (!(a instanceof PDFDict) || depth > 20) return o;
+    const next = look(a.get(N("Next")));
+    const rest = next instanceof PDFArray ? next.asArray().map((n) => quiet(n, depth + 1)).filter((n): n is PDFObject => !!n) : next ? [quiet(a.get(N("Next")), depth + 1)].filter((n): n is PDFObject => !!n) : [];
+    if (MEDIA_ACTIONS.has(name(a.get(N("S"))) ?? "")) return rest.length === 0 ? undefined : rest.length === 1 ? rest[0] : quiet(doc.context.obj({ S: "JavaScript", JS: PDFString.of(""), Next: rest }), depth + 1);
+    if (next) {
+      if (rest.length) a.set(N("Next"), rest.length === 1 ? rest[0] : doc.context.obj(rest));
+      else a.delete(N("Next"));
+    }
+    return o;
+  };
+  const hush = (holder: PDFDict, key: string) => {
+    const had = holder.get(N(key));
+    if (!had) return;
+    const now = quiet(had);
+    if (!now) holder.delete(N(key));
+    else if (now !== had) holder.set(N(key), now);
+  };
+  const hushAll = (holder: PDFDict) => {
+    hush(holder, "A");
+    const more = look(holder.get(N("AA")));
+    if (more instanceof PDFDict) for (const k of more.keys()) hush(more, k.decodeText());
+  };
+  let removed = 0;
+  for (const page of doc.getPages()) {
+    hushAll(page.node);
+    const annots = look(page.node.get(N("Annots")));
+    if (!(annots instanceof PDFArray)) continue;
+    const kept: PDFObject[] = [];
+    for (const entry of annots.asArray()) {
+      const a = look(entry);
+      if (a instanceof PDFDict && MEDIA_ANNOTATIONS.has(name(a.get(N("Subtype"))) ?? "")) {
+        removed++;
+        continue;
+      }
+      if (a instanceof PDFDict) hushAll(a);
+      kept.push(entry);
+    }
+    if (kept.length === annots.size()) continue;
+    if (kept.length) page.node.set(N("Annots"), doc.context.obj(kept));
+    else page.node.delete(N("Annots"));
+  }
+  hush(doc.catalog, "OpenAction");
+  hushAll(doc.catalog);
+  const names = look(doc.catalog.get(N("Names")));
+  if (names instanceof PDFDict && names.has(N("Renditions"))) {
+    names.delete(N("Renditions"));
+    if (!removed) removed = 1;
+  }
+  return removed;
+}
+
+export async function compressPdf({ bytes, password, images, media, fonts }: CompressInput, onProgress?: (fraction: number) => void): Promise<CompressResult> {
   const { doc, wasEncrypted } = await loadForEdit(bytes, password);
   onProgress?.(0.2);
   const swapped = new Pictures(doc).swap(images);
   // Small pictures of each page that old programs kept for their page list: every reader draws its own.
   for (const page of doc.getPages()) page.node.delete(N("Thumb"));
+  const gone = media ? removeMedia(doc) : 0;
+  onProgress?.(0.35);
+  // The font library is fetched only when a file is compressed with this on.
+  const slimmed = fonts ? slimFonts(doc, (await import("@cantoo/fontkit")).default as unknown as Parameters<typeof slimFonts>[1]).fonts : 0;
   onProgress?.(0.5);
   const out = await saveCompact(doc);
   onProgress?.(1);
   // A locked file is always written afresh (unlocked, like every tool here); any other is never handed back larger.
   const unchanged = !wasEncrypted && out.length >= bytes.length;
-  return { bytes: unchanged ? bytes : out, pageCount: doc.getPageCount(), wasEncrypted, swapped: unchanged ? 0 : swapped, unchanged };
+  return { bytes: unchanged ? bytes : out, pageCount: doc.getPageCount(), wasEncrypted, swapped: unchanged ? 0 : swapped, unchanged, fonts: unchanged ? 0 : slimmed, media: unchanged ? 0 : gone };
 }

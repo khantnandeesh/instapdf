@@ -13,8 +13,8 @@ import { USER_ERROR } from "./user-error";
 import { runInWorker } from "./worker-client";
 
 export type CompressSource = { name: string; source: Blob; password?: string; pageCount: number };
-/** `quality`: JPEG quality, 1 to 100. `ppi`: the most pixels an inch a picture keeps at the size it is shown; null keeps every pixel. `gray`: pictures lose their colour. */
-export type CompressOptions = { quality: number; ppi: number | null; gray: boolean };
+/** `quality`: JPEG quality, 1 to 100. `ppi`: the most pixels an inch a picture keeps at the size it is shown; null keeps every pixel. `gray`: pictures lose their colour. `fonts`: each font keeps only the glyphs the file shows. `media`: video and sound are taken out. */
+export type CompressOptions = { quality: number; ppi: number | null; gray: boolean; fonts?: boolean; media?: boolean };
 type Picture = { ref: string; width: number; height: number; gray: boolean; bytes: number };
 type Packed = { ref: string; width: number; height: number; gray: boolean; data: Blob; scale: number };
 type Matrix = [number, number, number, number, number, number];
@@ -205,6 +205,7 @@ export async function compressPdfs(sources: readonly CompressSource[], opts: Com
   const names = uniqueNames(sources.map((s) => pdfOutputName(s.name)));
   const built: { name: string; blob: Blob; pageCount: number; before: number; unchanged: boolean }[] = [];
   let wasEncrypted = false;
+  let media = 0;
   let done = 0;
   for (let i = 0; i < sources.length; i++) {
     const src = sources[i];
@@ -217,8 +218,9 @@ export async function compressPdfs(sources: readonly CompressSource[], opts: Com
       drawn = DRAWN;
       images = await smallerPictures(src, new Map(found.map((f) => [f.ref, f])), opts, signal, (f) => within(0.05 + f * (DRAWN - 0.05)));
     }
-    const out = await runInWorker({ kind: "compress", file: { ...file, images: images.map(({ ref, width, height, gray, data }) => ({ ref, width, height, gray, data })) } }, { signal, onProgress: (f) => within(drawn + f * (1 - drawn)) });
+    const out = await runInWorker({ kind: "compress", file: { ...file, images: images.map(({ ref, width, height, gray, data }) => ({ ref, width, height, gray, data })) }, fonts: opts.fonts, media: opts.media }, { signal, onProgress: (f) => within(drawn + f * (1 - drawn)) });
     wasEncrypted ||= out.wasEncrypted;
+    media += out.media ?? 0;
     built.push({ name: names[i], blob: out.blob, pageCount: out.pageCount ?? src.pageCount, before: src.source.size, unchanged: !!out.unchanged });
     done += src.pageCount;
   }
@@ -230,7 +232,8 @@ export async function compressPdfs(sources: readonly CompressSource[], opts: Com
   // Short enough to stay on the summary's one line on a 320 px phone.
   const note = after < before ? `${savedText(before, after)}.` : undefined;
   const warnings = same.length === 0 ? undefined : [built.length === 1 ? "This PDF is already as small as this tool can make it, so it comes back as it was." : same.length === 1 ? `${same[0].name} is already as small as this tool can make it.` : `${same.length === built.length ? "These PDFs" : `${same.length} of these PDFs`} are already as small as this tool can make them.`];
-  const rest = { wasEncrypted, ...(note ? { note } : {}), ...(warnings ? { warnings } : {}) };
+  const notes = media ? [media === 1 ? "1 video or sound was removed." : `${media} videos and sounds were removed.`] : undefined;
+  const rest = { wasEncrypted, ...(note ? { note } : {}), ...(notes ? { notes } : {}), ...(warnings ? { warnings } : {}) };
   onProgress(1);
   if (built.length === 1) return { name: built[0].name, type: "application/pdf", blob: built[0].blob, size: built[0].blob.size, pageCount: built[0].pageCount, ...rest };
   const { createZipWriter } = await import("./zip");

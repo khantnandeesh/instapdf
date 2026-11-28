@@ -1,4 +1,5 @@
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
+import fontkit from "@cantoo/fontkit";
 import { expect, test, type Page } from "@playwright/test";
 import { PDFDocument, PDFName, PDFRawStream } from "@cantoo/pdf-lib";
 import { expectNoSeriousAxeViolations } from "../support/axe";
@@ -13,13 +14,15 @@ async function open(page: Page, ...files: string[]) {
   await page.getByTestId("file-input").setInputFiles(files.map(fx));
   await expect(primary(page)).toBeEnabled();
 }
-/** Quality is on the bar at every width; sharpness and grey are in the side panel from 1024 px and behind More options below. */
-async function choose(page: Page, o: { quality?: string; ppi?: string; gray?: boolean }) {
+/** Quality is on the bar at every width; sharpness and the extras are in the side panel from 1024 px and behind More options below. */
+async function choose(page: Page, o: { quality?: string; ppi?: string; gray?: boolean; fonts?: boolean; media?: boolean }) {
   if (o.quality) await page.locator(`#compress-quality-${wide(page) ? "side" : "bar"}`).selectOption(o.quality);
-  if (o.ppi === undefined && o.gray === undefined) return;
+  if (o.ppi === undefined && o.gray === undefined && o.fonts === undefined && o.media === undefined) return;
   if (!wide(page)) await page.getByTestId("more-options").click();
   if (o.ppi) await page.locator(`#compress-ppi-${wide(page) ? "side" : "more"}`).selectOption(o.ppi);
   if (o.gray) await page.getByRole("switch", { name: "Pictures in grey" }).check({ force: true });
+  if (o.fonts !== undefined) await page.getByRole("switch", { name: "Slimmer fonts" }).setChecked(o.fonts, { force: true });
+  if (o.media) await page.getByRole("switch", { name: "Remove video and sound" }).check({ force: true });
   if (!wide(page)) await page.keyboard.press("Escape");
 }
 /** Every picture of a file: its packing, colours and size in pixels, largest first. */
@@ -42,14 +45,14 @@ test.describe("Compress", () => {
     await expectNoSeriousAxeViolations(page, "Compress, result");
     const out = await downloadResult(page);
     expect(out.name).toBe("photo.pdf");
-    // A 300 ppi lossless photo at 72 ppi as a JPEG: a small fraction of the file.
+    // A 300 ppi lossless photo at 150 ppi as a JPEG: a small fraction of the file.
     expect(out.bytes.length).toBeLessThan(BEFORE / 10);
     const { doc, found } = await pictures(out.bytes);
     expect(doc.getPageCount()).toBe(2);
     expect(doc.getTitle()).toBe("Photo");
-    // The photo is shown 115 pt wide at most: 115 px at 72 ppi. The round picture keeps its soft edge; the icon is left alone.
-    expect(found.find((p) => p.filter === "/DCTDecode" && !p.mask)).toMatchObject({ space: "/DeviceRGB", width: 115 });
-    expect(found.find((p) => p.mask)).toMatchObject({ filter: "/DCTDecode", width: 38 });
+    // The photo is shown 115 pt wide at most: 240 px at 150 ppi. The round picture keeps its soft edge; the icon is left alone.
+    expect(found.find((p) => p.filter === "/DCTDecode" && !p.mask)).toMatchObject({ space: "/DeviceRGB", width: 240 });
+    expect(found.find((p) => p.mask)).toMatchObject({ filter: "/DCTDecode", width: 80 });
     expect(found.find((p) => p.width === 8)?.filter).not.toBe("/DCTDecode");
     const texts = await textsOf(out.bytes);
     expect(texts[0]).toContain("These words stay words");
@@ -100,12 +103,14 @@ test.describe("Compress", () => {
 
   test("AC-1634: the choices are remembered for the next visit", async ({ page }) => {
     await open(page, "photo.pdf");
-    await choose(page, { quality: "good", ppi: "150" });
+    await choose(page, { quality: "good", ppi: "220", fonts: false, media: true });
     await page.reload();
     await page.getByTestId("file-input").setInputFiles(fx("photo.pdf"));
     await expect(page.locator(`#compress-quality-${wide(page) ? "side" : "bar"}`)).toHaveValue("good");
     if (!wide(page)) await page.getByTestId("more-options").click();
-    await expect(page.locator(`#compress-ppi-${wide(page) ? "side" : "more"}`)).toHaveValue("150");
+    await expect(page.locator(`#compress-ppi-${wide(page) ? "side" : "more"}`)).toHaveValue("220");
+    await expect(page.getByRole("switch", { name: "Slimmer fonts" })).not.toBeChecked();
+    await expect(page.getByRole("switch", { name: "Remove video and sound" })).toBeChecked();
   });
 
   test("AC-1635: nothing is sent anywhere while a file is compressed", async ({ page }) => {
@@ -117,5 +122,45 @@ test.describe("Compress", () => {
     await run(page);
     await downloadResult(page);
     expect(sent).toEqual([]);
+  });
+
+  /** A page set in a whole font, with a film on it. */
+  async function fontAndFilm() {
+    const doc = await PDFDocument.create();
+    doc.registerFontkit(fontkit as never);
+    const font = await doc.embedFont(readFileSync("src/lib/seo/fonts/fredoka-600.ttf"), { subset: false });
+    const page = doc.addPage([300, 200]);
+    page.drawText("A few words stay words", { x: 20, y: 150, size: 16, font });
+    const ctx = doc.context;
+    const film = ctx.register(ctx.stream(Buffer.from(Array.from({ length: 40_000 }, (_, i) => (i * 7919 + (i >> 3) * 104729) & 255)), { Type: "EmbeddedFile" }));
+    const rendition = ctx.obj({ Type: "Rendition", S: "MR", C: { Type: "MediaClip", S: "MCD", D: { Type: "Filespec", F: PDFName.of("film.mp4"), EF: { F: film } } } });
+    page.node.set(N("Annots"), ctx.obj([ctx.register(ctx.obj({ Type: "Annot", Subtype: "Screen", Rect: [10, 10, 110, 80], A: { S: "Rendition", OP: 0, R: rendition } }))]));
+    return Buffer.from(await doc.save());
+  }
+  const sizeOf = async (page: Page, buffer: Buffer, o: Parameters<typeof choose>[1]) => {
+    await page.goto("/compress-pdf");
+    await page.getByTestId("file-input").setInputFiles({ name: "film.pdf", mimeType: "application/pdf", buffer });
+    await expect(primary(page)).toBeEnabled();
+    await choose(page, o);
+    await run(page);
+    return downloadResult(page);
+  };
+
+  test("AC-1636: fonts keep only the glyphs shown unless switched off; video and sound go only when asked, and the result says so", async ({ page }) => {
+    const buffer = await fontAndFilm();
+    const whole = await sizeOf(page, buffer, { fonts: false });
+    await expect(flow(page)).not.toContainText("removed");
+    // The choice above is remembered, so it is switched back on.
+    const slim = await sizeOf(page, buffer, { fonts: true });
+    // The font is 36 kB whole; the film is still there.
+    expect(slim.bytes.length).toBeLessThan(whole.bytes.length - 15_000);
+    expect(slim.bytes.length).toBeGreaterThan(40_000);
+    expect((await textsOf(slim.bytes))[0]).toContain("A few words stay words");
+    const quiet = await sizeOf(page, buffer, { media: true });
+    await expect(flow(page)).toContainText("1 video or sound was removed.");
+    expect(quiet.bytes.length).toBeLessThan(15_000);
+    const doc = await PDFDocument.load(quiet.bytes, { updateMetadata: false });
+    expect(doc.getPage(0).node.has(N("Annots"))).toBe(false);
+    expect((await textsOf(quiet.bytes))[0]).toContain("A few words stay words");
   });
 });

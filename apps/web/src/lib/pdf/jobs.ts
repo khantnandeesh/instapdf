@@ -80,7 +80,7 @@ export type GrayscaleJob = { kind: "grayscale"; files: (JobFile & { images?: { r
 /** Compress (spec F6): which pictures could be smaller; one picture packed as a JPEG; the file written with the smaller pictures in place. */
 export type CompressScanJob = { kind: "compressScan"; file: JobFile };
 export type JpegEncodeJob = { kind: "jpegEncode"; /** One byte a pixel (grey) or three (red, green, blue). */ pixels: Blob; width: number; height: number; channels: 1 | 3; quality: number };
-export type CompressJob = { kind: "compress"; file: JobFile & { images: { ref: string; width: number; height: number; gray: boolean; data: Blob }[] } };
+export type CompressJob = { kind: "compress"; file: JobFile & { images: { ref: string; width: number; height: number; gray: boolean; data: Blob }[] }; /** Take out video and sound. */ media?: boolean; /** Fonts keep only the glyphs the file shows. */ fonts?: boolean };
 export type RepairJob = { kind: "repair"; files: JobFile[]; zipName: string };
 /** OCR (F15): each layer is a text-only page from the recogniser, laid over the 0-based page it was read from. */
 export type OcrLayerJob = { kind: "ocrLayer"; files: (JobFile & { layers: { page: number; pdf: Blob }[] })[]; zipName: string; /** Take out the text an earlier OCR left, before anything is added. */ strip?: boolean };
@@ -121,6 +121,8 @@ export type JobOutput = {
   /** compress only: how many pictures were swapped, and whether the file came back as it was (no smaller). */
   swapped?: number;
   unchanged?: boolean;
+  /** compress only: videos and sounds taken out. */
+  media?: number;
 };
 
 /** `phase` "fonts" = a font download (indeterminate); "pages" = back to the fraction. */
@@ -221,8 +223,8 @@ export async function runJob(job: Job, onProgress: ProgressFn, env: JobEnv = {})
       onProgress(0);
       const file = job.file;
       const images = await Promise.all(file.images.map(async (i) => ({ ref: i.ref, width: i.width, height: i.height, gray: i.gray, data: new Uint8Array(await i.data.arrayBuffer()) })));
-      const r = await compressPdf({ bytes: new Uint8Array(await file.source.arrayBuffer()), password: file.password, images }, onProgress);
-      return { name: file.name, type: "application/pdf", blob: new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" }), pageCount: r.pageCount, wasEncrypted: r.wasEncrypted, swapped: r.swapped, unchanged: r.unchanged };
+      const r = await compressPdf({ bytes: new Uint8Array(await file.source.arrayBuffer()), password: file.password, images, media: job.media, fonts: job.fonts }, onProgress);
+      return { name: file.name, type: "application/pdf", blob: new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" }), pageCount: r.pageCount, wasEncrypted: r.wasEncrypted, swapped: r.swapped, unchanged: r.unchanged, media: r.media };
     }
     case "grayScan": {
       const { colourImages } = await import("./grayscale");

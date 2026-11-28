@@ -7,8 +7,8 @@ export const compressCopy = {
   short: { low: "Low quality", regular: "Regular quality", good: "Good quality", best: "Best quality" },
   ppi: "Sharpness",
   ppis: { "72": "72 ppi, for screens", "100": "100 ppi", "150": "150 ppi, for printing", "220": "220 ppi", "300": "300 ppi, fine print", keep: "Keep every pixel" },
-  note: "Pictures are what makes a PDF heavy. Each is scaled to the size the page shows it at and packed again. Text and drawings stay exactly as sharp as they are.",
   extras: "Extras",
   gray: "Pictures in grey",
-  extrasNote: "Grey pictures take about a third less room. Text and drawings keep their colours.",
+  fonts: "Slimmer fonts",
+  media: "Remove video and sound",
 };
