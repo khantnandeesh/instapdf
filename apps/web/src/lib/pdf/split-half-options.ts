@@ -8,7 +8,7 @@ export type HalfOptions = {
   booklet: boolean;
   /** Where the cut is, as the reader sees the page: a fraction from the left (side by side) or from the top. 0.5 is the middle. */
   at: number;
-  /** With no page picked: pages whose shape differs from most of the file (a cover among spreads) stay whole. */
+  /** With no page picked: pages that are not spreads (an upright cover among wide scans) stay whole. */
   wholeOdd: boolean;
 };
 export const HALF_DEFAULTS: HalfOptions = { direction: "auto", rightToLeft: false, booklet: false, at: 0.5, wholeOdd: true };
@@ -17,13 +17,11 @@ export const CUT_MAX = 0.8;
 export const cutAt = (at: unknown) => (typeof at === "number" && Number.isFinite(at) ? Math.min(CUT_MAX, Math.max(CUT_MIN, at)) : 0.5);
 
 /**
- * The pages (0-based) whose shape differs from most of the file: wide among tall ones, or tall among
- * wide ones, sizes as the reader sees them. With as many of each, the wide pages are the spreads.
+ * The pages (0-based) that are not spreads, sizes as the reader sees them. A spread is a wide page, or
+ * a tall one when the cut is top / bottom. A file with no spread of that shape has no odd page: every
+ * page is cut the way the direction says.
  */
-export function oddPages(sizes: readonly { width: number; height: number }[]): number[] {
-  const wide = sizes.map((s) => s.width >= s.height);
-  const count = wide.filter(Boolean).length;
-  if (count === 0 || count === sizes.length) return [];
-  const spreadsAreWide = count * 2 >= sizes.length;
-  return wide.flatMap((w, i) => (w === spreadsAreWide ? [] : [i]));
+export function oddPages(sizes: readonly { width: number; height: number }[], direction: HalfDirection = "auto"): number[] {
+  const spread = sizes.map((s) => (direction === "topBottom" ? s.height > s.width : s.width >= s.height));
+  return spread.some(Boolean) ? spread.flatMap((is, i) => (is ? [] : [i])) : [];
 }

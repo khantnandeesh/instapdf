@@ -41,7 +41,7 @@ test.describe("Split by bookmarks", () => {
     await expect(primary(page)).toHaveText("Split into 2 files");
     await run(page);
     const files = unzip((await downloadResult(page)).bytes);
-    expect(Object.keys(files)).toEqual(["twelve-1-5.pdf", "02 Detail.pdf"]);
+    expect(Object.keys(files)).toEqual(["01 twelve-1-5.pdf", "02 Detail.pdf"]);
   });
 
   test("AC-903: the title filter keeps only matching bookmarks", async ({ page }) => {
@@ -157,6 +157,7 @@ test.describe("Split in half", () => {
     await expect(flow(page)).toHaveAttribute("data-state", "ready");
     // The upright cover is not cut; the two spreads show the line.
     await expect(primary(page)).toHaveText("Split 2 pages in half");
+    await expect(page.getByTestId("dock-status")).toHaveText("2 of 3 pages");
     await expect(page.getByTestId("half-line")).toHaveCount(2);
     await expect(page.getByRole("button", { name: "Page 1 of 3, stays whole" })).toBeVisible();
     await page.getByRole("button", { name: /More options/ }).click();

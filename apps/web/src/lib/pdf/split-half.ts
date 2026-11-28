@@ -74,7 +74,7 @@ export async function splitHalfPdf({ bytes, password, cut, all, options }: Split
     const box = visibleBox(page.getCropBox(), page.getMediaBox());
     return page.getRotation().angle % 180 === 0 ? { width: box.width, height: box.height } : { width: box.height, height: box.width };
   };
-  if (all && options.wholeOdd) for (const i of oddPages(pages.map(shown))) cutSet.delete(i);
+  if (all && options.wholeOdd) for (const i of oddPages(pages.map(shown), options.direction)) cutSet.delete(i);
   const at = cutAt(options.at);
   // Slots in scan order; a half remembers that it is one, for the booklet order.
   const slots: { page: PDFPage; half: boolean }[] = [];

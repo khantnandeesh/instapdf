@@ -48,7 +48,8 @@ const BUDGET_KB = {
   "/resize-pdf/page": [148, 158],
   "/flip-pdf/page": [145, 155],
   "/n-up-pdf/page": [145, 155],
-  "/add-page-numbers/page": [150, 160],
+  // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
+  "/add-page-numbers/page": [151, 161],
   "/bates-numbering/page": [151, 161],
   // +1 kB with Bates numbering: the pick-pages flow tells a page its place across files, and the stamp tokens grew.
   "/pdf-header-footer/page": [150, 160],
@@ -79,7 +80,8 @@ const BUDGET_KB = {
   "/rename-pdf/page": [146, 156],
   "/pdf-bookmarks/page": [145, 155],
   "/edit-pdf-metadata/page": [145, 155],
-  "/pdf-to-jpg/page": [146, 156],
+  // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
+  "/pdf-to-jpg/page": [147, 157],
   "/extract-images/page": [143, 153],
   // +1 kB: the tool registry every page carries grew by Grayscale (F13).
   "/pdf-to-text/page": [140, 150],
@@ -115,7 +117,8 @@ const CLOUD_BUDGET_KB = {
   // +1 kB entry with Bates numbering (see the note in the table above).
   // +1 kB (28 Nov): Page numbers, Header and footer and Remove annotations were within 90 B of their limits (CI builds
   // differ from local ones by a few bytes) after the stamp tools gained the result name prefix.
-  "/add-page-numbers/page": [153, 162],
+  // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
+  "/add-page-numbers/page": [154, 163],
   "/bates-numbering/page": [153, 163],
   "/pdf-header-footer/page": [153, 162],
   "/watermark-pdf/page": [153, 163],
@@ -133,7 +136,8 @@ const CLOUD_BUDGET_KB = {
   "/rename-pdf/page": [147, 157],
   "/pdf-bookmarks/page": [147, 157],
   "/edit-pdf-metadata/page": [146, 156],
-  "/pdf-to-jpg/page": [148, 158],
+  // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
+  "/pdf-to-jpg/page": [149, 159],
   "/extract-images/page": [144, 154],
   "/pdf-to-text/page": [142, 152],
   "/jpg-to-pdf/page": [154, 164],

@@ -68,8 +68,8 @@ Screenshots: `designs/f7/`.
 
 ## More options (28 Nov, after key checks run 1, `docs/evals/f7-split-variants.md`)
 
-- AC-950 By bookmarks, More options: "Overlap one page between files" ends each file with the page the next one starts on (a chapter's last lines often sit there). The last file of a source stays as it is. Files named after a bookmark are numbered ("01 Intro", "02 Method") so they sort in the document's order.
-- AC-951 In half: with no page picked, pages whose shape differs from most of the file (a cover among spreads) stay whole; with as many wide as tall pages the wide ones are cut. On by default ("Leave pages of another shape whole"); picked pages are always cut. Tiles are named "will be cut in half" or "stays whole", and the button counts the pages cut.
+- AC-950 By bookmarks, More options: "Overlap one page between files" ends each file with the page the next one starts on (a chapter's last lines often sit there). The last file of a source stays as it is. Every file is numbered ("01 Intro", "02 Method"; a part with no bookmark is "01 name-1-5", with the shared page in its range when Overlap is on) so they sort in the document's order.
+- AC-951 In half: with no page picked, pages that are not spreads stay whole: upright pages in a file that has wide ones (wide pages, for a top / bottom cut, in a file that has upright ones). A file with no spread of that shape is cut whole as before. On by default ("Leave single pages whole"); picked pages are always cut. The status and the live message count the pages cut. Tiles are named "will be cut in half" or "stays whole", and the button counts the pages cut.
 - AC-952 In half: every page to be cut shows the cut line; "Cut line" in More options moves it from 20% to 80% (from the left, or from the top), 50% at first and not remembered.
 - AC-953 By text: "Text starts with" (optional; in the row from 640 px, in More options on a phone): only text in the box that starts with it, in any case, begins a file. Nothing starts with it: the button waits and says so.
 - By size: a whole number under 20 KB says "At least 20 KB". Decimals are not taken (type 1536 KB for 1.5 MB).

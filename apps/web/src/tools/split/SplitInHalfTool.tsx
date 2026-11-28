@@ -26,7 +26,7 @@ const check = (s: Record<string, unknown>): Partial<HalfOptions> => ({
 });
 
 /** A file's pages that stay whole by themselves: another shape than most, when no page is picked. */
-const wholeIn = (file: LoadedFile, all: boolean, o: HalfOptions) => (all && o.wholeOdd && file.pages ? oddPages(file.pages) : []);
+const wholeIn = (file: LoadedFile, all: boolean, o: HalfOptions) => (all && o.wholeOdd && file.pages ? oddPages(file.pages, o.direction) : []);
 
 /**
  * Split in half (spec F7 §4): two-page scans become single pages. The shared pick-pages flow: click
@@ -42,7 +42,8 @@ export function SplitInHalfTool() {
       tool={tool}
       verb="cut in half"
       gridHint={opts.wholeOdd ? c.gridHintWhole : c.gridHint}
-      primaryLabel={(pages, ready) => c.primary(pages - ready.files.reduce((k, f) => k + wholeIn(f, ready.all, opts).length, 0))}
+      primaryLabel={c.primary}
+      whole={(ready) => ready.files.reduce((k, f) => k + wholeIn(f, ready.all, opts).length, 0)}
       decorate={(applies, { file, index, all }) => {
         const size = file.pages?.[index];
         const cut = applies && !wholeIn(file, all, opts).includes(index);
@@ -83,7 +84,7 @@ export function SplitInHalfTool() {
                     {opts.direction === "auto" ? c.cutAtAuto(percent) : c.cutAtValue(percent, opts.direction === "sideBySide")}
                   </span>
                 </div>
-                <Slider wide label={c.cutAt} min={CUT_MIN * 100} max={CUT_MAX * 100} step={1} value={percent} valueText={(v) => c.cutAtAuto(v)} onChange={(v) => setOpts({ at: v / 100 })} />
+                <Slider wide label={c.cutAt} min={CUT_MIN * 100} max={CUT_MAX * 100} step={1} value={percent} valueText={(v) => (opts.direction === "auto" ? c.cutAtAuto(v) : c.cutAtValue(v, opts.direction === "sideBySide"))} onChange={(v) => setOpts({ at: v / 100 })} />
               </div>
             ),
           }}

@@ -167,7 +167,7 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
   const written = useRef({ key: "", ids: new Set<string>() });
   useEffect(() => {
     if (!outlined || !m) return;
-    const key = `${shownLevel}\n${contains}\n${areaKey}\n${prefix}`;
+    const key = `${shownLevel}\n${contains}\n${areaKey}\n${prefix.trim().toLowerCase()}`;
     const before = written.current.key === key ? written.current.ids : new Set<string>();
     const ids = Object.keys(outlined);
     written.current = { key, ids: new Set(ids) };
@@ -197,16 +197,22 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
     for (const f of files) {
       const r = outlined[f.id];
       const titleAt = new Map(r.parts.map((p, i) => [p[0], r.titles[i]]));
-      // Chapters are numbered, so the files sort in the document's order in a folder ("01 Introduction", "02 Method").
+      // Chapters are numbered, so the files sort in the document's order in a folder ("01 Introduction", "02 Method");
+      // a part with no bookmark gets its number too, before the file's name and its pages (with the page it shares, if any).
       const list = live[f.id] ?? [];
-      const width = String(list.length).length;
+      const width = Math.max(2, String(list.length).length);
+      const base = f.name.replace(/\.pdf$/i, "");
       list.forEach((part, i) => {
         const title = o.titleAsName(titleAt.get(part[0]) ?? "");
-        if (title) auto[`${f.id}:${m.formatPages(part)}`] = variant === "bookmarks" ? `${String(i + 1).padStart(Math.max(2, width), "0")} ${title}` : title;
+        const number = String(i + 1).padStart(width, "0");
+        const next = overlap ? list[i + 1]?.[0] : undefined;
+        if (variant !== "bookmarks") {
+          if (title) auto[`${f.id}:${m.formatPages(part)}`] = title;
+        } else auto[`${f.id}:${m.formatPages(part)}`] = `${number} ${title || `${base}-${m.formatPages(next === undefined ? part : [...part, next])}`}`;
       });
     }
     return { ...auto, ...renames };
-  }, [outlined, m, o, files, live, renames, variant]);
+  }, [outlined, m, o, files, live, renames, variant, overlap]);
   const namesLive = useRef(names);
   namesLive.current = names;
   const plan = useMemo(() => {
@@ -300,7 +306,7 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
             if (!area) return t.needsArea;
             if (!textReady) return t.reading;
             if (!Object.values(texts ?? {}).some((pages) => pages.some(Boolean))) return t.noText;
-            if (prefix.trim() && !Object.values(outlined ?? {}).some((r) => r.titles.some(Boolean))) return t.noStart;
+            if (prefix.trim() && docCount <= files.length && !Object.values(outlined ?? {}).some((r) => r.titles.some(Boolean))) return t.noStart;
             if (docCount <= files.length && Object.values(outlined ?? {}).every((r) => r.parts.length === 1)) return t.same;
           }
           return problem || !plan || !docCount ? c.statusPages(total) : true;

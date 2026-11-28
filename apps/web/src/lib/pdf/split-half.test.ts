@@ -139,13 +139,18 @@ describe("cut line and pages left whole (F7 AC-951, AC-952)", () => {
     // The middle is what it always was.
     expect(halfBoxes(box, 0, "sideBySide", 0.5)).toEqual(halfBoxes(box, 0, "sideBySide"));
   });
-  it("pages of another shape than most are the odd ones; with as many of each, the wide ones are the spreads", async () => {
+  it("the pages that are not spreads are the odd ones: tall among wide, or wide among tall for a top / bottom cut", async () => {
     const { oddPages, cutAt } = await import("./split-half-options");
     const tall = { width: 100, height: 200 };
     const wide = { width: 200, height: 100 };
     expect(oddPages([tall, wide, wide, wide])).toEqual([0]);
-    expect(oddPages([tall, tall, wide])).toEqual([2]);
-    expect(oddPages([tall, wide])).toEqual([0]);
+    // Two spreads in an upright report: the spreads are cut, the report pages stay.
+    expect(oddPages([tall, tall, wide])).toEqual([0, 1]);
+    expect(oddPages([tall, tall, wide], "sideBySide")).toEqual([0, 1]);
+    expect(oddPages([tall, tall, wide], "topBottom")).toEqual([2]);
+    // No spread of that shape: every page is cut the way the direction says.
+    expect(oddPages([tall, tall])).toEqual([]);
+    expect(oddPages([wide, wide], "topBottom")).toEqual([]);
     expect(oddPages([wide, wide])).toEqual([]);
     expect(oddPages([])).toEqual([]);
     expect([cutAt(0.1), cutAt(0.95), cutAt(Number.NaN), cutAt("x"), cutAt(0.4)]).toEqual([0.2, 0.8, 0.5, 0.5, 0.4]);

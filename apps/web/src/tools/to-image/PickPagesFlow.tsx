@@ -25,6 +25,7 @@ export const pickCopy = {
   tile: (page: number, total: number) => `Page ${n(page)} of ${n(total)}`,
   status: (k: number, total: number) => (k === total ? `All ${n(total)} pages` : `${n(k)} of ${n(total)} pages`),
   live: (k: number, total: number, verb: string) => (k === 0 ? `All ${n(total)} pages will be ${verb}` : `${n(k)} of ${n(total)} pages picked`),
+  liveSome: (k: number, total: number, verb: string) => `${n(k)} of ${n(total)} pages will be ${verb}`,
 };
 
 /**
@@ -55,13 +56,16 @@ export function PickPagesFlow({
   canRun,
   warm,
   decorate,
+  whole,
 }: {
   tool: FlowTool;
   /** "converted", "searched": ends the live message "All 12 pages will be …". */
   verb: string;
   gridHint: string;
-  /** `pages`: picked, or all with none picked. `ready`: the files and whether none is picked, for a tool that leaves some pages out by itself. */
-  primaryLabel?: (pages: number, ready: { files: readonly LoadedFile[]; all: boolean }) => string;
+  /** `pages`: the pages the run will change: picked, or all with none picked, less `whole`. */
+  primaryLabel?: (pages: number) => string;
+  /** How many of those pages the tool leaves as they are by itself (Split in half: pages of another shape). The button, the status and the live message count without them. */
+  whole?: (ready: { files: readonly LoadedFile[]; all: boolean }) => number;
   run: (sources: PickedSource[], signal: AbortSignal, onProgress: (fraction: number) => void) => Promise<ToolOutput>;
   renderOptions?: () => ReactNode;
   renderMore?: (ctx: FlowContext) => ReactNode;
@@ -75,13 +79,19 @@ export function PickPagesFlow({
   const apiRef = useRef<FlowApi | null>(null);
   const filesRef = useRef<readonly LoadedFile[]>([]);
   const announce = useDebouncedAnnounce(apiRef);
+  const wholeRef = useRef<typeof whole>(undefined);
+  const shapesRef = useRef<readonly LoadedFile[]>([]);
   const s = usePageSelection((state, files) => {
     const picked = files.reduce((k, f) => k + (state.sets[f.id]?.length ?? 0), 0);
-    if (files.length) announce(pickCopy.live(picked, files.reduce((k, f) => k + f.pageCount, 0), verb));
+    const total = files.reduce((k, f) => k + f.pageCount, 0);
+    const left = wholeRef.current?.({ files: shapesRef.current, all: picked === 0 }) ?? 0;
+    if (files.length) announce(left && picked === 0 ? pickCopy.liveSome(total - left, total, verb) : pickCopy.live(picked, total, verb));
   });
+  wholeRef.current = whole;
   const keepFiles = s.onFilesChange;
   // The ready files, for a label that depends on their pages' sizes.
   const [shapes, setShapes] = useState<LoadedFile[]>([]);
+  shapesRef.current = shapes;
   const onFiles = useCallback(
     (files: LoadedFile[]) => {
       filesRef.current = files;
@@ -94,7 +104,7 @@ export function PickPagesFlow({
     [keepFiles],
   );
   // Nothing picked means every page.
-  const pages = s.count || s.total;
+  const pages = (s.count || s.total) - (whole?.({ files: shapes, all: s.count === 0 }) ?? 0);
   return (
     <ToolFlow
       tool={tool}
@@ -108,7 +118,7 @@ export function PickPagesFlow({
       onFilesChange={onFiles}
       onReset={s.reset}
       readyStatus={() => pickCopy.status(pages, s.total)}
-      primaryLabel={primaryLabel && (() => primaryLabel(pages, { files: shapes, all: s.count === 0 }))}
+      primaryLabel={primaryLabel && (() => primaryLabel(pages))}
       gridHint={gridHint}
       decoratePage={(file, index) => {
         const set = s.state.sets[file.id] ?? [];
