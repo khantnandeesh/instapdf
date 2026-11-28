@@ -1,0 +1,174 @@
+/*
+ * BerryPDF motion, CSS side (docs/design/motion.md). The one place every keyframe lives: components
+ * name one of these with a timing token and an easing token, and never define their own
+ * (lib/motion/motion-rules.test.ts fails the build on a @keyframes anywhere else, or on a raw
+ * duration or easing in any animation or transition). Change a keyframe or a token once and every tool
+ * moves the same way. Interactions (menus, dialogs, lists, the result card) run through the GSAP
+ * presets in lib/motion/engine.ts, which read the same numbers from lib/motion/tokens.ts.
+ *
+ * Transform and opacity only (motion.md rule 1). Distances come from the --motion-* tokens.
+ * The berry loader keeps its own keyframes in components/berry/berry-loader.css: it is artwork.
+ */
+
+/* Where an entrance starts, when a part needs a different start (the tick pops from 0.6, a badge from
+   0.9, the page preview cross-fades from 0.4). Not inherited, so it never leaks into children. */
+@property --motion-from-scale {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0.98;
+}
+@property --motion-from-opacity {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+/* ---- Entrances ------------------------------------------------------------------------------- */
+
+/* Fade in (overlays, backdrops, the progress pill, editor handles, page preview steps). */
+@keyframes ip-fade-in {
+  from {
+    opacity: var(--motion-from-opacity);
+  }
+}
+/* Fade in, rising the rise distance (toasts, hero lines, editor hints). */
+@keyframes ip-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-rise));
+  }
+}
+/* Fade in, rising and settling from 98% (cards, tiles, the result card, dialogs, the selection bar). */
+@keyframes ip-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-rise)) scale(0.98);
+  }
+}
+/* Fade in, dropping from above (menus under a bar, notices at the top, the forms peek). */
+@keyframes ip-drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-rise) * -1));
+  }
+}
+/* Fade in from just below the anchor (popovers, field bubbles). */
+@keyframes ip-nudge-up {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-nudge));
+  }
+}
+/* Fade in from just above the anchor (editor hints under the bar). */
+@keyframes ip-nudge-down {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-nudge) * -1));
+  }
+}
+/* Fade in, settling from --motion-from-scale (thumbnails, form proposals, badges, success ticks). */
+@keyframes ip-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--motion-from-scale));
+  }
+}
+/* A bottom sheet comes up the sheet distance. */
+@keyframes ip-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-sheet));
+  }
+}
+/* Slide up without a fade (an opaque bar that must never show the page through it). */
+@keyframes ip-slide-up {
+  from {
+    transform: translateY(var(--motion-rise));
+  }
+}
+/* Grow from its top edge (the split cut line). */
+@keyframes ip-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* ---- Exits and one-shot signals ------------------------------------------------------------- */
+
+/* Fade away (a drop highlight, an editor pulse). */
+@keyframes ip-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+/* Hold, then fade away (the editor's "here it is" flash). */
+@keyframes ip-flash {
+  0%,
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* Invalid input: a 4px shake. */
+@keyframes ip-shake {
+  0%,
+  50%,
+  100% {
+    transform: translateX(0);
+  }
+  12.5%,
+  62.5% {
+    transform: translateX(-4px);
+  }
+  37.5%,
+  87.5% {
+    transform: translateX(4px);
+  }
+}
+/* The drop card's ring shows once (the ring's opacity; the shadow itself never animates). */
+@keyframes ip-ring-once {
+  50% {
+    opacity: 1;
+  }
+}
+/* The home berries drift once, then rest (motion.md rule 5, WCAG 2.2.2). */
+@keyframes ip-levitate {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotateX(7deg) rotateY(-9deg) rotate(var(--r, 0deg));
+  }
+  50% {
+    transform: translate3d(0, calc(var(--amp, 10px) * -1), 0) rotateX(-5deg) rotateY(9deg) rotate(calc(var(--r, 0deg) + 4deg));
+  }
+}
+
+/* ---- Loops that carry state (only while work runs) ------------------------------------------ */
+
+/* Busy: a soft pulse (also the reduced-motion busy signal). */
+@keyframes ip-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+@keyframes ip-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* Progress with no fraction: a short segment glides along the bar. */
+@keyframes ip-jam-glide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+/* The jam's stripes flow while it fills. */
+@keyframes ip-jam-flow {
+  to {
+    background-position: 24px 0;
+  }
+}

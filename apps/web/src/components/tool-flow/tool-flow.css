@@ -91,13 +91,7 @@ body:has([data-ip-dock="bar"]) .ip-site-footer {
   --ip-notice-bottom: calc(var(--ip-notice-dock) + var(--ip-selbar-h) + 28px + env(safe-area-inset-bottom));
 }
 .ip-flow .ip-notice-stack .mp-alert {
-  animation-name: ip-toast-up;
-}
-@keyframes ip-toast-up {
-  from {
-    transform: translateY(var(--motion-rise));
-    opacity: 0;
-  }
+  animation-name: ip-fade-up;
 }
 
 /* A focus move the page made after a mouse or touch pick (eval G-7): no ring until the next key
@@ -164,7 +158,7 @@ body:has([data-testid="drop-overlay"][data-active]) .mp-dropcard {
     border-radius: calc(var(--ip-page-radius) + var(--ip-tile-pad));
     -webkit-touch-callout: none;
     user-select: none;
-    transition: outline-color var(--dur-fast);
+    transition: outline-color var(--motion-micro) var(--ease-out);
   }
   @media (hover: hover) {
     .ip-tile:hover {
@@ -205,9 +199,9 @@ body:has([data-testid="drop-overlay"][data-active]) .mp-dropcard {
     background: #fff;
     cursor: pointer;
     transition:
-      background-color var(--dur-fast),
-      border-color var(--dur-fast),
-      transform var(--dur-lift);
+      background-color var(--motion-micro) var(--ease-out),
+      border-color var(--motion-micro) var(--ease-out),
+      transform var(--motion-micro) var(--ease-out);
   }
   .mp-checkbox:checked {
     border-color: var(--brand);

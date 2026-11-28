@@ -160,7 +160,7 @@ export function PageGrid({
                   // --ip-tile-gap from 640 px); px-2 keeps the last column's mark inside the grid (spec F4/F5
                   // UI P-6, "Mark geometry").
                   renderGap && "px-2 [--ip-grid-gap:12px] sm:[--ip-grid-gap:var(--ip-tile-gap)]",
-                  dimmed && "opacity-60 transition-opacity duration-(--dur-base)",
+                  dimmed && "opacity-60 transition-opacity duration-(--motion-quick)",
                 )}
               >
                 {file.pages.map((size, i) => {

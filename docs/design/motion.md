@@ -70,6 +70,10 @@ In short, Sejda barely moves. Where it does move, it is often slow (1–2s) or a
   - Webflow may terminate the licence for non-compliance.
 - **Pre-premium check (blocker for any paid tier).** The same page still carries GreenSock's older plain-English summary: use is free "as long as end users are not charged a fee of any kind to use your product or gain access to any part of it", and paid access called for a "Business" membership. The 2025 legal terms quoted above do not repeat that condition. The summary is still on the page, though, so **before any premium tier, paywall or paid API ships**, someone must confirm in writing (Webflow or counsel) that charging users is fine under the then-current terms, or swap the engine. Add this as a gate in `docs/process/backlog.md` and the premium spec. The wrapper below makes a swap a single-file change (`lib/motion/engine.ts` → WAAPI). No call site imports GSAP.
 
+### GreenSock's skills
+
+GreenSock's Claude skills (`gsap-core`, `gsap-timeline`, `gsap-performance`, `gsap-plugins`, `gsap-react`, `gsap-utils`) are vendored in `.claude/skills/` (MIT, pinned at `aed9cfd`). Read them before changing `engine.ts`: they explain the API's sharp edges (`immediateRender` on stacked `fromTo`, `overwrite`, `clearProps` clearing the whole transform, cleanup). This doc wins where they differ, and override 9 in `.claude/skills/README.md` lists each difference: one import site, core plus Flip only, no `useGSAP`, our tokens instead of their default timings and eases, `opacity` plus `inert` instead of `autoAlpha`, and the pre-premium licence gate still stands even though the skills call GSAP free for commercial use. `gsap-scrolltrigger` is not vendored, because scroll-triggered motion is banned here (rule 5).
+
 ### The wrapper
 
 ```
@@ -106,6 +110,20 @@ Rules for the wrapper:
 5. **Never blocks input.** Entering elements are clickable from frame 0. We never set `pointer-events: none` on anything that is arriving. A leaving element gets `inert` and `aria-hidden` at the start of its exit, so focus, clicks and the accessibility tree skip it while it fades. Focus moves when the action happens (to the dialog field, the result heading, the trigger on close), not when the animation ends.
 6. **CSP-safe.** Under `style-src 'self'`, GSAP writes `element.style.*` through the CSSOM. The CSP allows that; it forbids only style attributes in markup and `<style>` elements. Core and Flip inject no `<style>` element. The e2e guard below asserts there are no `securitypolicyviolation` events.
 7. **Server components never import `lib/motion`.** Only `index.ts`'s types are safe to import anywhere. The runtime is client-only.
+
+### One abstraction: define motion once
+
+Owner, 28 Nov 2026: a new or changed animation is made in one place and shows everywhere. Three files hold every value, and nothing else may:
+
+| What | Where | Used by |
+|---|---|---|
+| Times and easings | `styles/tokens.css` (`--motion-*`, `--ease-*`), mirrored in `lib/motion/tokens.ts` | every CSS rule, Tailwind class (`duration-(--motion-quick)`, `ease-out`, `ease-move`; plain `transition-*` defaults to `--motion-quick` and `--ease-out`), inline style and GSAP preset |
+| CSS keyframes | `styles/motion.css` (fade-in, fade-up, rise-in, drop-in, nudge-up/down, scale-in, sheet-in, slide-up, grow-y, fade-out, flash, shake, ring-once, levitate, and the loops pulse, spin, jam-glide, jam-flow) | first paint, hovers and small parts in CSS. A part that needs a different start sets `--motion-from-scale` or `--motion-from-opacity` (not inherited) instead of a new keyframe |
+| Interaction presets | `lib/motion/engine.ts` (`menu`, `dialog`, `sheet`, `toast`, `card`, `list`, `result`, `tick` and the rest) | components, through `enter` / `exit` / `flip` / `swap` |
+
+So: retime every menu with one token, change how every card arrives in one keyframe or preset, and add a new kind of motion by adding it to one of these three. `motion-rules.test.ts` fails the build on a `@keyframes` outside `styles/motion.css`, an animation naming a keyframe that isn't there, a raw duration, delay or easing in any CSS, Tailwind class or inline style, a CSS shorthand that leaves its easing to the browser default, and a number instead of a token in a GSAP preset. The berry loader (`components/berry/berry-loader.css`) keeps its own keyframes and timings, because it is artwork.
+
+The move onto this (28 Nov) folded 36 keyframes into 17 and put every one-off time on the scale. A few things moved slightly: editor popovers 140 → 120ms (exit 100 → 120ms), editor handle fade 80 → 120ms, the Forms bits 150 → 120ms, the forms peek and editor hint drop by the nudge and rise distances (6 → 8px, 3 → 4px), hero lines 24ms apart instead of 20, the pulse 1.4 → 1.6s, the spinner 0.9 → 0.8s, and colour transitions that ran 300–400ms now take 200ms (rule 1 caps colour changes at 200ms).
 
 ### CSS still covers first paint
 
@@ -180,7 +198,7 @@ Distances: we use small translates, opacity, and scale close to 1.
 
 | # | Interaction | Spec | Engine | Reduced |
 |---|---|---|---|---|
-| S1 | Page enter (home hero, tool title, coming-soon) | The h1 is static (LCP). Hero line, action and note fade up 8px, 320ms `--ease-out`, 60ms apart. The tool page h1 fades up 8px in 320ms. | CSS (exists; retime 400 → 320) | none |
+| S1 | Page enter (home hero, tool title, coming-soon) | The h1 is static (LCP). Hero line, action and note fade up 8px, 320ms `--ease-out`, 24ms apart (`--motion-stagger`). The tool page h1 fades up 8px in 320ms. | CSS (exists; retime 400 → 320) | none |
 | S2 | Tool grid first paint | Tiles in the first viewport rise 8px + fade, 320ms, stagger 24ms (cap 240). Tiles below the fold are just there. | CSS (exists; retime 360/30 → 320/24) | none |
 | S3 | Tile hover / press | Lift −3px 200ms `--ease-out`; icon disc fills, icon tips 8°; press 0.97 at 120ms. | CSS (exists) | colour only |
 | S4 | Search filtering (home catalogue, All tools menu) | On each query change, `flip(grid, applyFilter, "filter")`. Staying tiles move to new slots in 200ms `--ease-move`. Entering tiles fade + scale 0.98 → 1 in 120ms; leaving tiles fade out in 120ms (taken out of flow at once, so the reflow never waits). Group headings move with their tiles. A new keystroke mid-flip completes the running flip at once and starts from there. The search bar never moves. Live-region count unchanged. | GSAP Flip | instant |
@@ -223,8 +241,8 @@ Distances: we use small translates, opacity, and scale close to 1.
 | # | Interaction | Spec | Engine | Reduced |
 |---|---|---|---|---|
 | E1 | Opening a PDF | The editor opens in the page under the sticky header (F25 E1), not as an overlay: its layout shows with placeholders from the pick (no "Opening…" on the button). Page placeholders are paper-tinted boxes at the final aspect. Each raster fades in 200ms when ready; the sharp render cross-fades over the low-scale one with no blank frame. | CSS (exists) + render order | fade 120ms |
-| E2 | Selection handles | Appear on frame 0 at their final place. Only on first appearance does the frame fade, opacity 80ms. Never animated during move, resize or rotate (direct manipulation is 1:1). | CSS | instant |
-| E3 | Popovers (text style, object menu, form field) | Enter: fade + scale 0.96 → 1 from the anchor side + y 4 → 0, 140ms `--ease-out` (exists; keep). Exit: fade 100ms. When the selection moves, the popover jumps to its new place (no tween). | CSS enter + GSAP exit | fade 120ms |
+| E2 | Selection handles | Appear on frame 0 at their final place. Only on first appearance does the frame fade, opacity 120ms (`--motion-micro`). Never animated during move, resize or rotate (direct manipulation is 1:1). | CSS | instant |
+| E3 | Popovers (text style, object menu, form field) | Enter: fade + scale 0.96 → 1 from the anchor side + y 4 → 0, 120ms `--ease-out` (`--motion-micro`). Exit: fade 120ms. When the selection moves, the popover jumps to its new place (no tween). | CSS enter + GSAP exit | fade 120ms |
 | E4 | Line-edit box opening | The box opens **exactly over** the text in the PDF's font: **instant, no fade, because it overlays live text (F24 AC-299)**, and no scale or translate (either would misalign glyphs). The raster's text hides on the same frame. Caret and focus appear immediately. On commit, the old raster stays until the new one is ready, then cross-fades 120ms (no white flash). | GSAP swap | instant |
 | E5 | Zoom | Exists, keep: the old bitmap is CSS-scaled to the new zoom on frame 0, and the new raster fades in when ready. Retime 260 → 200ms. Pinch and Ctrl+wheel are 1:1 transforms with no easing. | CSS (exists) | instant swap |
 | E6 | Tool switching | The tools are in the editor bar (F25 E1), not a rail: the active tool's tint changes at once. The properties panel shows the tool's options without moving the page or its zoom. The cursor changes instantly. | CSS | instant |

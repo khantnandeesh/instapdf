@@ -80,7 +80,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
                 (e.currentTarget.closest("div")?.querySelector("input") as HTMLInputElement | null)?.focus();
                 onClear?.();
               }}
-              className="ip-fade-in grid size-9 place-items-center rounded-pill text-muted transition-colors duration-(--dur-base) hover:bg-milk hover:text-brand-strong"
+              className="ip-fade-in grid size-9 place-items-center rounded-pill text-muted transition-colors duration-(--motion-quick) hover:bg-milk hover:text-brand-strong"
             >
               <CloseIcon size={18} />
             </button>

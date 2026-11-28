@@ -19,7 +19,7 @@ Full checklist:
 5. Budget: no always-on resources.
 6. Tests: they actually assert on the output.
 7. UI: first-screen fit (`docs/design/berrypdf.md` → "Fit the first screen"): no first-screen element sized by fixed px taller than `--ip-work-h` or by JS measuring, primary action stays pinned, `e2e/ui/viewport-fit.spec.ts` covers the change.
-8. UI code (both tiers, for PRs that change UI): run `web-design-guidelines` on the changed UI files and `vercel-react-best-practices` on changed components (`.claude/skills/`, overrides in its `README.md`). Accessibility, focus, reduced-motion, waterfall and bundle findings are must-fix; the rest are notes, not blockers.
+8. UI code (both tiers, for PRs that change UI): run `web-design-guidelines` on the changed UI files and `vercel-react-best-practices` on changed components (`.claude/skills/`, overrides in its `README.md`). Accessibility, focus, reduced-motion, waterfall and bundle findings are must-fix; the rest are notes, not blockers. When a PR touches `apps/web/src/lib/motion/`, also check it against `gsap-core` and `gsap-performance` (the `immediateRender`, `overwrite`, `clearProps` and cleanup pitfalls) and against override 9 in that README.
 
 Post the review with `gh pr review` (approve or request-changes) and list each issue with its file:line. Don't nitpick style; the linters own that.
 
