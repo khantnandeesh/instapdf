@@ -816,11 +816,10 @@ export function ToolFlow({
       await exit(workArea.current, "result");
       if (controller.signal.aborted) return settle(workArea.current);
       setOutput(out);
-      for (const w of out.warnings ?? []) pushNotice({ tone: "warning", title: w });
-      for (const w of out.notes ?? []) pushNotice({ tone: "success", title: w, sticky: true });
       setPagesDim(false);
       setPhase("done");
       setPillDone(false);
+      // What the result has to say is part of the result card (never a floating notice over its links); each is read out as it appears.
       announce(copy.resultTitle(out.type));
     } catch (error) {
       if (controller.signal.aborted) return;

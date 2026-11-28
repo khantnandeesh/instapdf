@@ -238,6 +238,16 @@ export function ResultCard({
           ) : (
             <PrivacyNote runtime={tool.runtime} context="result" />
           )}
+          {output.notes?.map((t) => (
+            <Notice key={t} tone="success">
+              {t}
+            </Notice>
+          ))}
+          {output.warnings?.map((t) => (
+            <Notice key={t} tone="warning">
+              {t}
+            </Notice>
+          ))}
           {output.wasEncrypted && <Notice tone="warning">{copy.resultUnencrypted}</Notice>}
         </div>
         {!isZip && targets.length > 0 && (
