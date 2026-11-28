@@ -179,7 +179,7 @@ export function SignDialog({ open, role: initialRole, onClose, onPlace }: { open
     <Dialog
       open={open}
       onClose={onClose}
-      title={<span className="sr-only">Sign</span>}
+      title={role === "initials" ? "Add your initials" : "Add your signature"}
       className="ed-sign"
       onCloseButton={onClose}
       footer={
@@ -203,7 +203,6 @@ export function SignDialog({ open, role: initialRole, onClose, onPlace }: { open
         <SegmentedControl
           label="Sign as"
           look="tabs"
-          fullWidth
           value={role}
           onChange={(r) => (setRole(r), setStrokes([]))}
           options={[

@@ -5,7 +5,7 @@ import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { FlowApi, ProcessFn } from "@/components/tool-flow/types";
 import { NumberStepper } from "@/components/ui/NumberStepper";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { sizeLimit, type SizeUnit } from "@/lib/pdf/split-size-options";
+import { sizeLimit, tooSmall, type SizeUnit } from "@/lib/pdf/split-size-options";
 import { USER_ERROR } from "@/lib/pdf/user-error";
 import { runInWorker } from "@/lib/pdf/worker-client";
 import { flowTool } from "@/tools/registry";
@@ -50,7 +50,7 @@ export function SplitBySizeTool() {
       tool={tool}
       apiRef={apiRef}
       process={process}
-      canRun={() => (limit === null ? c.needs : true)}
+      canRun={() => (limit === null ? (tooSmall(opts.text, opts.unit) ? c.small : c.needs) : true)}
       onFilesChange={(all) => setPages(all.reduce((n, f) => n + (f.status === "ready" ? f.pageCount : 0), 0))}
       readyStatus={() => c.status(pages, opts.text.trim(), opts.unit)}
       renderOptions={() => (

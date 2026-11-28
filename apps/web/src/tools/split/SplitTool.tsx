@@ -20,6 +20,7 @@ import type { TextPoint } from "@/lib/pdf/split-text";
 import { USER_ERROR } from "@/lib/pdf/user-error";
 import { flowTool } from "@/tools/registry";
 import { splitCopy as c, splitTextCopy as t } from "./copy";
+import type { OutputPlan } from "@/lib/page-plans";
 import { clearParts, DEFAULT_N, DEFAULT_PATTERN, initialSplit, setKind as withKind, setN, typeParts, type SplitKind, type SplitState } from "./state";
 
 // The rules and the engine planner arrive after hydration (spec UI P-12); no file is ready before.
@@ -66,6 +67,17 @@ const modes = [
   { value: "spreads" as const, label: c.spreads, title: c.spreadsTip, icon: <StripGlyph groups={[1, 2, 1]} /> },
   { value: "custom" as const, label: c.custom, icon: <StripGlyph groups={[1, 3]} filled={[true, true, false, true]} /> },
 ];
+
+/** Each file of a source also gets the first page of the file after it (the last file of a source stays as it is). */
+function withOverlap(plan: OutputPlan, formatPages: (pages: number[]) => string): OutputPlan {
+  const documents = plan.documents.map((d, i) => {
+    const next = plan.documents[i + 1];
+    if (!next || next.sourceId !== d.sourceId || !next.pages.length) return d;
+    const pages = [...d.pages, next.pages[0]];
+    return { ...d, pages, range: formatPages(pages.map((p) => p.sourceIndex)) };
+  });
+  return { ...plan, documents };
+}
 
 /** Split (spec F4/F5 §3b, §6a; UI P-5, P-6): one file per part; the grid shows the parts live. */
 export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
@@ -122,6 +134,11 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
   const [points, setPoints] = useState<Record<string, TextPoint[][]>>({});
   const [area, setArea] = useState<Area | null>(null);
   const [areaOpen, setAreaOpen] = useState(false);
+  // Only text that starts with this starts a new file (optional).
+  const [prefix, setPrefix] = useState("");
+  const prefixId = useId();
+  // Split by bookmarks: each file also ends with the page the next one starts on (a chapter's last lines often sit there).
+  const [overlap, setOverlap, overlapLive] = useLiveState(false);
   const [areaDialog, setAreaDialog] = useState<AreaDialogModule | null>(null);
   useEffect(() => {
     if (variant !== "text" || !tx) return;
@@ -141,16 +158,16 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
   );
 
   const outlined = useMemo<Record<string, OutlineParts> | null>(() => {
-    if (texts && tx) return Object.fromEntries(files.map((f) => [f.id, tx.partsFromTexts(texts[f.id], f.pageCount)]));
+    if (texts && tx) return Object.fromEntries(files.map((f) => [f.id, tx.partsFromTexts(texts[f.id], f.pageCount, prefix)]));
     return outlineReady && o ? Object.fromEntries(files.map((f) => [f.id, o.partsFromOutline(outlines[f.id], shownLevel, f.pageCount, contains)])) : null;
-  }, [outlineReady, o, tx, texts, files, outlines, shownLevel, contains]);
+  }, [outlineReady, o, tx, texts, files, outlines, shownLevel, contains, prefix]);
   const areaKey = area ? `${area.x},${area.y},${area.w},${area.h}` : "";
   // Marks moved by hand stay when a file is added or removed: only a new file, or a new level or
   // filter, writes parts from the bookmarks.
   const written = useRef({ key: "", ids: new Set<string>() });
   useEffect(() => {
     if (!outlined || !m) return;
-    const key = `${shownLevel}\n${contains}\n${areaKey}`;
+    const key = `${shownLevel}\n${contains}\n${areaKey}\n${prefix}`;
     const before = written.current.key === key ? written.current.ids : new Set<string>();
     const ids = Object.keys(outlined);
     written.current = { key, ids: new Set(ids) };
@@ -159,7 +176,7 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
       const perFile = Object.fromEntries(ids.map((id) => [id, before.has(id) && s.perFile[id] ? s.perFile[id] : outlined[id].parts]));
       return { ...s, kind: "custom", perFile, ...m.textForParts(perFile, filesLive.current) };
     });
-  }, [outlined, m, shownLevel, contains, areaKey, setSplit, filesLive]);
+  }, [outlined, m, shownLevel, contains, areaKey, prefix, setSplit, filesLive]);
 
   /** A user's change, worked out from the live settings (never from this render's, which may be behind). */
   const change = (fn: (s: SplitState) => SplitState) => {
@@ -180,16 +197,22 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
     for (const f of files) {
       const r = outlined[f.id];
       const titleAt = new Map(r.parts.map((p, i) => [p[0], r.titles[i]]));
-      for (const part of live[f.id] ?? []) {
+      // Chapters are numbered, so the files sort in the document's order in a folder ("01 Introduction", "02 Method").
+      const list = live[f.id] ?? [];
+      const width = String(list.length).length;
+      list.forEach((part, i) => {
         const title = o.titleAsName(titleAt.get(part[0]) ?? "");
-        if (title) auto[`${f.id}:${m.formatPages(part)}`] = title;
-      }
+        if (title) auto[`${f.id}:${m.formatPages(part)}`] = variant === "bookmarks" ? `${String(i + 1).padStart(Math.max(2, width), "0")} ${title}` : title;
+      });
     }
     return { ...auto, ...renames };
-  }, [outlined, m, o, files, live, renames]);
+  }, [outlined, m, o, files, live, renames, variant]);
   const namesLive = useRef(names);
   namesLive.current = names;
-  const plan = useMemo(() => (m ? m.splitPlan(split, files, { pattern: opts.pattern, renames: names }) : null), [m, split, files, opts.pattern, names]);
+  const plan = useMemo(() => {
+    const base = m ? m.splitPlan(split, files, { pattern: opts.pattern, renames: names }) : null;
+    return base && overlap && m ? withOverlap(base, m.formatPages) : base;
+  }, [m, split, files, opts.pattern, names, overlap]);
   // While the typed parts don't parse, the grid draws no parts and no marks (the bubble says what is wrong):
   // no tile claims a part that the text does not make, and marks would do nothing (visual gate round 2).
   const invalid = !!problem && "field" in problem;
@@ -207,13 +230,14 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
   }, [plan, docCount, files.length, announce]);
 
   const fieldError = m && problem && "field" in problem ? m.rangeErrorText(problem.field, files.map((f) => f.pageCount)) : null;
-  const changed = (opts.pattern !== DEFAULT_PATTERN ? 1 : 0) + (opts.removeBookmarks ? 1 : 0) + (plan?.documents.some((d) => d.key in renames) ? 1 : 0);
+  const changed = (opts.pattern !== DEFAULT_PATTERN ? 1 : 0) + (opts.removeBookmarks ? 1 : 0) + (overlap ? 1 : 0) + (plan?.documents.some((d) => d.key in renames) ? 1 : 0);
 
   const process: ProcessFn = async (ready, signal, onProgress) => {
     const model = m ?? (await loadModel());
     const s = splitLive.current;
     const planned = planFiles(ready);
-    const run = model.splitPlan(s, planned, { pattern: optsLive.current.pattern, renames: namesLive.current });
+    const base = model.splitPlan(s, planned, { pattern: optsLive.current.pattern, renames: namesLive.current });
+    const run = base && overlapLive.current ? withOverlap(base, model.formatPages) : base;
     if (!run) {
       const bad = model.splitProblem(s, planned);
       throw new Error(USER_ERROR + (bad && "field" in bad ? model.rangeErrorText(bad.field, planned.map((f) => f.pageCount)) : selectCopy.stepperError));
@@ -247,6 +271,11 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
     />
   );
 
+  /** Split by text: the optional start of the text, placed like the title filter. */
+  const startFilter = (id: string, className: string) => (
+    <TextInput id={id} label={t.startsWith} hideLabel={id === prefixId} placeholder={t.startsWithPlaceholder} value={prefix} maxLength={60} onChange={setPrefix} onEnter={() => apiRef.current?.submit()} className={className} />
+  );
+
   return (
     <>
       <ToolFlow
@@ -271,6 +300,7 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
             if (!area) return t.needsArea;
             if (!textReady) return t.reading;
             if (!Object.values(texts ?? {}).some((pages) => pages.some(Boolean))) return t.noText;
+            if (prefix.trim() && !Object.values(outlined ?? {}).some((r) => r.titles.some(Boolean))) return t.noStart;
             if (docCount <= files.length && Object.values(outlined ?? {}).every((r) => r.parts.length === 1)) return t.same;
           }
           return problem || !plan || !docCount ? c.statusPages(total) : true;
@@ -325,15 +355,20 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
                 : { rows: [], onRename: () => {} },
               pattern: { value: opts.pattern, onChange: (pattern) => setOpts({ pattern }) },
               bookmarks: { value: opts.removeBookmarks, onChange: (removeBookmarks) => setOpts({ removeBookmarks }) },
-              ...(variant === "bookmarks" ? { extra: titleFilter(`${containsId}-more`, "sm:hidden") } : {}),
+              ...(variant === "bookmarks"
+                ? { toggles: [{ id: "overlap", label: c.overlap, value: overlap, onChange: setOverlap }], extra: titleFilter(`${containsId}-more`, "sm:hidden") }
+                : variant === "text"
+                  ? { extra: startFilter(`${prefixId}-more`, "sm:hidden") }
+                  : {}),
             }}
           />
         )}
         renderOptions={() =>
           variant === "text" ? (
+            <div className="flex min-w-0 items-center gap-3 max-sm:flex-1">
             <Button
               variant="line"
-              className="max-sm:flex-1"
+              className="shrink-0 max-sm:flex-1"
               data-testid="choose-area"
               onClick={() => {
                 setArea((a) => a ?? FIRST_AREA);
@@ -343,6 +378,8 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
             >
               {area ? t.change : t.choose}
             </Button>
+            {startFilter(prefixId, "min-w-0 w-[170px] shrink max-sm:hidden")}
+            </div>
           ) : variant === "bookmarks" ? (
             <div className="flex min-w-0 items-center gap-3 max-sm:flex-1">
               <div className="w-[200px] shrink-0 max-sm:flex-1">

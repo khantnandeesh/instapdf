@@ -34,7 +34,8 @@ const BUDGET_KB = {
   "/split-pdf-by-bookmarks/page": [150, 160],
   "/split-pdf-by-size/page": [144, 154],
   "/split-pdf-by-text/page": [150, 160],
-  "/split-pdf-in-half/page": [145, 155],
+  // +1 kB: the cut line on the tiles and its slider, and pages of another shape left whole (F7 key checks G-2, G-3).
+  "/split-pdf-in-half/page": [146, 156],
   "/crop-pdf/page": [145, 155],
   // +1 kB on thirteen more routes at their limit: the shared flow now fetches the run's code ahead of the click, offers Repair
   // on a file that will not open and shows a result's good news (F13 key checks M7, M9).
@@ -103,7 +104,7 @@ const CLOUD_BUDGET_KB = {
   "/split-pdf-by-bookmarks/page": [151, 161],
   "/split-pdf-by-size/page": [145, 155],
   "/split-pdf-by-text/page": [151, 161],
-  "/split-pdf-in-half/page": [146, 156],
+  "/split-pdf-in-half/page": [147, 157],
   "/crop-pdf/page": [147, 157],
   "/deskew-pdf/page": [149, 159],
   "/ocr-pdf/page": [147, 157],

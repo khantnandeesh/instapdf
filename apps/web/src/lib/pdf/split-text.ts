@@ -66,13 +66,17 @@ export function textIn(points: readonly TextPoint[], area: Area): string {
 /**
  * A new part starts on each page whose text differs from the last text seen. A page with no text
  * in the area stays with the part before it (a continuation page). Each part is named after its text.
+ * With `startsWith`, only text that starts with it counts (any case): a page with other text there is
+ * a continuation page too.
  */
-export function partsFromTexts(texts: readonly string[], pageCount: number): OutlineParts {
+export function partsFromTexts(texts: readonly string[], pageCount: number, startsWith = ""): OutlineParts {
+  const prefix = startsWith.trim().toLowerCase();
   const parts: number[][] = [];
   const titles: (string | undefined)[] = [];
   let last: string | undefined;
   for (let i = 0; i < pageCount; i++) {
-    const text = texts[i] ?? "";
+    const found = texts[i] ?? "";
+    const text = prefix && !found.toLowerCase().startsWith(prefix) ? "" : found;
     if (i === 0 || (text && text !== last)) {
       parts.push([]);
       titles.push(text || undefined);

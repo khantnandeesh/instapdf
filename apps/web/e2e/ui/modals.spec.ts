@@ -38,8 +38,39 @@ async function openTool(page: Page, slug: string, files: string[]) {
 }
 const ready = (page: Page) => expect(page.getByTestId("tool-flow")).toHaveAttribute("data-state", "ready");
 
+/**
+ * Owner rule (28 Nov): the close button never touches another control or text, and a row of tabs
+ * hugs its labels (it is never stretched across the dialog).
+ */
+async function expectClearCorner(dialog: Locator, where: string) {
+  const found = await dialog.evaluate((d) => {
+    const out: string[] = [];
+    const close = d.querySelector<HTMLElement>('[aria-label="Close"]');
+    if (close) {
+      const c = close.getBoundingClientRect();
+      for (const el of d.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role=radio], [role=switch], h2, p, label")) {
+        if (el === close || close.contains(el) || el.contains(close)) continue;
+        const cs = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2 || cs.visibility === "hidden" || cs.opacity === "0" || cs.position === "absolute" && cs.clip !== "auto") continue;
+        if (r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top) out.push(`close overlaps <${el.tagName.toLowerCase()}> "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30)}"`);
+      }
+    }
+    for (const tabs of d.querySelectorAll<HTMLElement>(".mp-tabs")) {
+      const cs = getComputedStyle(tabs);
+      const kids = [...tabs.children].map((k) => k.getBoundingClientRect().width);
+      const need = kids.reduce((a, b) => a + b, 0) + parseFloat(cs.columnGap || "0") * Math.max(0, kids.length - 1) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      const w = tabs.getBoundingClientRect().width;
+      if (w > need + 2) out.push(`tabs "${tabs.getAttribute("aria-label")}" are ${Math.round(w)} px wide for ${Math.round(need)} px of tabs`);
+    }
+    return out;
+  });
+  expect(found, `${where}: the close button is clear and tabs hug their labels`).toEqual([]);
+}
+
 /** Rule 2. */
 async function expectNormalButtons(dialog: Locator, where: string, desktop: boolean) {
+  await expectClearCorner(dialog, where);
   // Action buttons: choice tiles (role=radio) and page tiles in the picker are content, not controls.
   const heights = await dialog.locator("button:visible:not([role=radio], [data-pick])").evaluateAll((els) =>
     els.map((e) => ({ name: e.getAttribute("aria-label") ?? e.textContent?.trim() ?? "", h: e.getBoundingClientRect().height })),

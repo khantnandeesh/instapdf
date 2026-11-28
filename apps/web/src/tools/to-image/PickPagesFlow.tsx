@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useRef, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { formatCount as n } from "@/components/page-select/copy";
 import { useDebouncedAnnounce } from "@/components/page-select/hooks";
 import { usePageSelection } from "@/components/page-select/usePageSelection";
@@ -8,7 +8,7 @@ import type { FlowApi, FlowContext, LoadedFile, PageDecoration, ReadyFile, ToolO
 import type { FlowTool } from "@/tools/registry";
 
 /** One file's share of the job: the picked pages, or every page when nothing is picked. */
-export type PickedSource = { name: string; source: Blob; password?: string; pageCount: number; pages: number[] };
+export type PickedSource = { name: string; source: Blob; password?: string; pageCount: number; pages: number[]; /** No page was picked anywhere: `pages` is every page. */ all: boolean };
 
 export function pickedSources(files: readonly ReadyFile[], sets: Record<string, number[] | undefined>, anyPicked: boolean): PickedSource[] {
   return files.map((f) => ({
@@ -16,6 +16,7 @@ export function pickedSources(files: readonly ReadyFile[], sets: Record<string, 
     source: f.source,
     password: f.password,
     pageCount: f.pageCount,
+    all: !anyPicked,
     pages: anyPicked ? [...(sets[f.id] ?? [])].sort((a, b) => a - b) : Array.from({ length: f.pageCount }, (_, i) => i),
   }));
 }
@@ -39,6 +40,8 @@ export type PageSpot = {
   /** For tools that count on from file to file: the file's place among the files the run will change, and how many pages it changes in the files before this one. */
   fileOrder: number;
   before: number;
+  /** No page is picked anywhere: the run takes every page. */
+  all: boolean;
 };
 
 export function PickPagesFlow({
@@ -57,7 +60,8 @@ export function PickPagesFlow({
   /** "converted", "searched": ends the live message "All 12 pages will be …". */
   verb: string;
   gridHint: string;
-  primaryLabel?: (pages: number) => string;
+  /** `pages`: picked, or all with none picked. `ready`: the files and whether none is picked, for a tool that leaves some pages out by itself. */
+  primaryLabel?: (pages: number, ready: { files: readonly LoadedFile[]; all: boolean }) => string;
   run: (sources: PickedSource[], signal: AbortSignal, onProgress: (fraction: number) => void) => Promise<ToolOutput>;
   renderOptions?: () => ReactNode;
   renderMore?: (ctx: FlowContext) => ReactNode;
@@ -76,9 +80,15 @@ export function PickPagesFlow({
     if (files.length) announce(pickCopy.live(picked, files.reduce((k, f) => k + f.pageCount, 0), verb));
   });
   const keepFiles = s.onFilesChange;
+  // The ready files, for a label that depends on their pages' sizes.
+  const [shapes, setShapes] = useState<LoadedFile[]>([]);
   const onFiles = useCallback(
     (files: LoadedFile[]) => {
       filesRef.current = files;
+      setShapes((prev) => {
+        const next = files.filter((f) => f.status === "ready");
+        return prev.length === next.length && prev.every((f, i) => f.id === next[i].id && f.pages === next[i].pages) ? prev : next;
+      });
       keepFiles(files);
     },
     [keepFiles],
@@ -98,7 +108,7 @@ export function PickPagesFlow({
       onFilesChange={onFiles}
       onReset={s.reset}
       readyStatus={() => pickCopy.status(pages, s.total)}
-      primaryLabel={primaryLabel && (() => primaryLabel(pages))}
+      primaryLabel={primaryLabel && (() => primaryLabel(pages, { files: shapes, all: s.count === 0 }))}
       gridHint={gridHint}
       decoratePage={(file, index) => {
         const set = s.state.sets[file.id] ?? [];
@@ -114,6 +124,7 @@ export function PickPagesFlow({
           count: all ? file.pageCount : set.length,
           fileOrder: earlier.filter((f) => changed(f) > 0).length,
           before: earlier.reduce((k, f) => k + changed(f), 0),
+          all,
         };
         return { pendingDelta: 0, inScope: picked, picked, pressed: picked, label: pickCopy.tile(index + 1, file.pageCount), ...decorate?.(picked || all, spot) };
       }}

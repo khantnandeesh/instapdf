@@ -1,0 +1,349 @@
+{
+ "feature": "f7-split-variants",
+ "captured": "2026-11-28T20:03:02Z/20:03:36Z/20:04:02Z",
+ "expires": "2026-12-28",
+ "raw_evidence": "/mnt/project-files/evals-cache/f7-split-variants/ (files/, ref/, out/, shots/, lh/, scripts/)",
+ "comparisons": "/mnt/project-files/comparisons/f7-split-variants/",
+ "candidate_version": "e6537783e29cb791c4fd44da8dbbe80f426cbdfe",
+ "reference_tasks_used": 3,
+ "reference_page_loads": 4,
+ "harness": "Playwright headless Chromium, 1280x632 and 390x664 (reference 390 captured by resizing the same session); Lighthouse 12.8.2 mobile; axe-core injected; pikepdf + pypdfium2 for outputs",
+ "inputs": {
+  "broken.pdf": {
+   "bytes": 34,
+   "sha256": "7c417b3261bbfabf59ea488f5ff51c0f61e6c9f9902ba55838ef3da5704c7dad"
+  },
+  "half.pdf": {
+   "bytes": 201274,
+   "sha256": "b83e84a45f647613cbcc4bdd1323c0257f9a007c6381fbfa5526b65a03353477"
+  },
+  "locked.pdf": {
+   "bytes": 10237,
+   "sha256": "053c4a48da9db213ba14f289117dd2411dd91cc3294d78b244554fc7158f8196"
+  },
+  "mixed.pdf": {
+   "bytes": 2442,
+   "sha256": "ebe9c43414ae196336cff3d660b27947f23a106e96008b0b354641d2f7e74259"
+  },
+  "nobookmarks.pdf": {
+   "bytes": 2782,
+   "sha256": "8e90514413e7f72ad222477b278186193be0d4fa7daf27cf98b562ac633b3376"
+  },
+  "not-a-pdf.txt": {
+   "bytes": 22,
+   "sha256": "8898bf6e006d19149cf06a2983fe0538332879a4bf36d7e9a06bee3f80f90664"
+  },
+  "outline.pdf": {
+   "bytes": 9291,
+   "sha256": "3c5f015b7b63cc7580a33ee5bfd785dc43d24258424ad8807b0c490ea70e4ca8"
+  },
+  "outline2.pdf": {
+   "bytes": 8191,
+   "sha256": "e9c26ae9ba3029caaf0cb52c90fdbd2e0efead289b5a08b2c7d1cb03a084ea2d"
+  },
+  "size.pdf": {
+   "bytes": 1842226,
+   "sha256": "2865eb8056e50aec717d3c96565be860c7af9c480c471d3d07b873d5bed397d4"
+  },
+  "text.pdf": {
+   "bytes": 7224,
+   "sha256": "6839f7f4dabcfc480b0c3b06db0dff8a52ee0bf44d1c7f883e5042615ba8bfdf"
+  }
+ },
+ "reference": {
+  "bookmarks": {
+   "time_utc": "2026-11-28T20:03:02.687Z",
+   "input": "outline.pdf",
+   "settings": "level 2, other defaults",
+   "options_shown_ms": "453-709",
+   "click_to_download_shown_ms": 1953,
+   "download_ms": 444,
+   "output": "ref/split-pdf-by-outline-ref-sejda-RN51VU.zip",
+   "bytes": 11338,
+   "sha256": "e459cce72d4877bf523049f670c69b6ceaa1462499e9e72b67f7ecb1e69a468e",
+   "observations": "6 files, 11 of 12 pages; the page before the first bookmark is in no file. Names carry a number prefix. Options seen: level, contains text, include extra page at the end, name pattern."
+  },
+  "size": {
+   "time_utc": "2026-11-28T20:03:36.902Z",
+   "input": "size.pdf",
+   "settings": "500 KB",
+   "options_shown_ms": 870,
+   "click_to_download_shown_ms": 1435,
+   "download_ms": 595,
+   "output": "ref/split-pdf-by-size-ref-sejda-YBXS5D.zip",
+   "bytes": 1849695,
+   "sha256": "ca9af9147cd452a630024cf649782a4d48dd0f737ba39811d757e1fdeb314800",
+   "observations": "5 files: pages 1-6, 7-8, 9, 10-15, 16. The page-9 file is 720,539 B, over the limit, with no note. Field accepts decimals."
+  },
+  "half": {
+   "time_utc": "2026-11-28T20:04:02.305Z",
+   "input": "half.pdf",
+   "settings": "defaults: vertical, detect pages to exclude on",
+   "options_shown_ms": "390-1232",
+   "click_to_download_shown_ms": 1442,
+   "download_ms": 403,
+   "output": "ref/split-pdf-down-the-middle-ref-half.pdf",
+   "bytes": 200277,
+   "sha256": "6c865c4329544cfb409719581c59ecdda04b4ef21d5fe7fb33af38fb7aab430b",
+   "observations": "10 pages 595x842, left then right; 8 links, 5 bookmarks; every half keeps the whole spread's text. At 390 with the file in, page width 906. Options seen: vertical/horizontal, draggable middle line, detect pages to exclude, booklet, right to left."
+  },
+  "text": {
+   "time_utc": null,
+   "page_load_utc": "2026-11-28T20:04:27Z",
+   "input": null,
+   "settings": "no file chosen, no task",
+   "observations": "From the page and its form only: area fields, 'Text should start with (optional)', name pattern. Page states 10 pages or 50 MB and 3 tasks an hour."
+  }
+ },
+ "ours": {
+  "bookmarks_level2": {
+   "output": "out/bm-l2-1280-t1-outline-split.zip",
+   "bytes": 10851,
+   "sha256": "a2938bb0bae395d43f532278cd32851bae5e2823b8e87ee9020a02ecff8e076b"
+  },
+  "size_500kb": {
+   "output": "out/sz-500-1280-t1-size-split.zip",
+   "bytes": 1840997,
+   "sha256": "fde1cb02ad550a29e419f7c5a8bc07e7c149bbcab52424901670b36e6bb90367"
+  },
+  "half_auto": {
+   "output": "out/hf-auto-1280-t1-half.pdf",
+   "bytes": 202995,
+   "sha256": "9063e99c94c48298712b01d3fe4b05775294c76398272460e8c508c0188f6237"
+  },
+  "text_offered_box": {
+   "output": "out/tx-def-1280-t1-text-split.zip",
+   "bytes": 7368,
+   "sha256": "840978988e6e9e2507a5489274e7846c726671133b1e7c37148d888628b7ac13"
+  }
+ },
+ "timings_ours_file_to_download_ms": {
+  "bookmarks_1280": [
+   1932,
+   2120,
+   2089
+  ],
+  "bookmarks_390": [
+   1788,
+   1841,
+   1879
+  ],
+  "size_1280": [
+   1677,
+   1784,
+   1748
+  ],
+  "size_390": [
+   1639,
+   1771,
+   1804
+  ],
+  "half_1280": [
+   1558,
+   2077,
+   2137
+  ],
+  "half_390": [
+   1509,
+   2210,
+   2170
+  ],
+  "text_click_to_download_1280": [
+   663,
+   717,
+   630
+  ]
+ },
+ "lighthouse_performance": {
+  "split-pdf-by-bookmarks": [
+   93,
+   97,
+   92,
+   93,
+   94,
+   95,
+   95
+  ],
+  "split-pdf-by-size": [
+   96,
+   96,
+   98
+  ],
+  "split-pdf-by-text": [
+   82,
+   94,
+   88,
+   95,
+   94,
+   97,
+   97,
+   95
+  ],
+  "split-pdf-in-half": [
+   78,
+   98,
+   98,
+   99,
+   98,
+   95,
+   97,
+   96
+  ],
+  "note": "runs 1-3 were taken with machine load above 2; bookmarks run 1 failed to record"
+ },
+ "axe": {
+  "states": 32,
+  "violations": 0
+ },
+ "evidence_files": {
+  "ref": [
+   "split-pdf-by-outline-after-0-1280.png",
+   "split-pdf-by-outline-after-1-1280.png",
+   "split-pdf-by-outline-landing-1280.png",
+   "split-pdf-by-outline-landing-390.png",
+   "split-pdf-by-outline-loaded-1280-full.png",
+   "split-pdf-by-outline-loaded-1280.png",
+   "split-pdf-by-outline-loaded-390-full.png",
+   "split-pdf-by-outline-loaded-390.png",
+   "split-pdf-by-outline-netlog-load.json",
+   "split-pdf-by-outline-netlog-task.json",
+   "split-pdf-by-outline-options-1280.png",
+   "split-pdf-by-outline-opts-1280.png",
+   "split-pdf-by-outline-ref-sejda-RN51VU.zip",
+   "split-pdf-by-outline-result-1280.png",
+   "split-pdf-by-outline-result-390.png",
+   "split-pdf-by-size-after-0-1280.png",
+   "split-pdf-by-size-after-1-1280.png",
+   "split-pdf-by-size-landing-1280.png",
+   "split-pdf-by-size-landing-390.png",
+   "split-pdf-by-size-loaded-1280-full.png",
+   "split-pdf-by-size-loaded-1280.png",
+   "split-pdf-by-size-loaded-390-full.png",
+   "split-pdf-by-size-loaded-390.png",
+   "split-pdf-by-size-netlog-load.json",
+   "split-pdf-by-size-netlog-task.json",
+   "split-pdf-by-size-options-1280.png",
+   "split-pdf-by-size-opts-1280.png",
+   "split-pdf-by-size-ref-sejda-YBXS5D.zip",
+   "split-pdf-by-size-result-1280.png",
+   "split-pdf-by-size-result-390.png",
+   "split-pdf-by-text-landing-1280.png",
+   "split-pdf-by-text-landing-390.png",
+   "split-pdf-down-the-middle-after-0-1280.png",
+   "split-pdf-down-the-middle-after-1-1280.png",
+   "split-pdf-down-the-middle-landing-1280.png",
+   "split-pdf-down-the-middle-landing-390.png",
+   "split-pdf-down-the-middle-loaded-1280-full.png",
+   "split-pdf-down-the-middle-loaded-1280.png",
+   "split-pdf-down-the-middle-loaded-390-full.png",
+   "split-pdf-down-the-middle-loaded-390.png",
+   "split-pdf-down-the-middle-netlog-load.json",
+   "split-pdf-down-the-middle-netlog-task.json",
+   "split-pdf-down-the-middle-options-1280.png",
+   "split-pdf-down-the-middle-opts-1280.png",
+   "split-pdf-down-the-middle-ref-half.pdf",
+   "split-pdf-down-the-middle-result-1280.png",
+   "split-pdf-down-the-middle-result-390.png"
+  ],
+  "lh": [
+   "err.log",
+   "split-pdf-by-bookmarks-1.json",
+   "split-pdf-by-bookmarks-2.json",
+   "split-pdf-by-bookmarks-3.json",
+   "split-pdf-by-bookmarks-4.json",
+   "split-pdf-by-bookmarks-5.json",
+   "split-pdf-by-bookmarks-6.json",
+   "split-pdf-by-bookmarks-7.json",
+   "split-pdf-by-bookmarks-8.json",
+   "split-pdf-by-size-1.json",
+   "split-pdf-by-size-2.json",
+   "split-pdf-by-size-3.json",
+   "split-pdf-by-text-1.json",
+   "split-pdf-by-text-2.json",
+   "split-pdf-by-text-3.json",
+   "split-pdf-by-text-4.json",
+   "split-pdf-by-text-5.json",
+   "split-pdf-by-text-6.json",
+   "split-pdf-by-text-7.json",
+   "split-pdf-by-text-8.json",
+   "split-pdf-in-half-1.json",
+   "split-pdf-in-half-2.json",
+   "split-pdf-in-half-3.json",
+   "split-pdf-in-half-4.json",
+   "split-pdf-in-half-5.json",
+   "split-pdf-in-half-6.json",
+   "split-pdf-in-half-7.json",
+   "split-pdf-in-half-8.json",
+   "summary.txt",
+   "summary2.txt"
+  ],
+  "scripts": [
+   "analyze.py",
+   "axefit.js",
+   "batch1.sh",
+   "batch2.sh",
+   "fill.js",
+   "grid.js",
+   "lh.sh",
+   "lh2.sh",
+   "lim.js",
+   "mkfiles.py",
+   "peek.js",
+   "refA.js",
+   "refB.js",
+   "refDl.js",
+   "refPage.js",
+   "run.js",
+   "sbs.py",
+   "server.js",
+   "server.log",
+   "tx.js"
+  ]
+ },
+ "evidence_counts": {
+  "out": 109,
+  "shots": 102
+ },
+ "evidence_logs": [
+  "out/batch1.log",
+  "out/batch2.log",
+  "out/axefit.log",
+  "out/axe-fit-seo.json",
+  "lh/summary.txt",
+  "lh/summary2.txt"
+ ],
+ "comparison_files": [
+  "01-bookmarks-landing-1280.png",
+  "01-bookmarks-landing-390.png",
+  "01-half-landing-1280.png",
+  "01-half-landing-390.png",
+  "01-size-landing-1280.png",
+  "01-size-landing-390.png",
+  "01-text-landing-1280.png",
+  "01-text-landing-390.png",
+  "02-bookmarks-loaded-1280.png",
+  "02-bookmarks-loaded-390.png",
+  "02-half-loaded-1280.png",
+  "02-half-loaded-390.png",
+  "02-size-loaded-1280.png",
+  "02-size-loaded-390.png",
+  "02-text-loaded-1280.png",
+  "02-text-loaded-390.png",
+  "03-bookmarks-result-1280.png",
+  "03-bookmarks-result-390.png",
+  "03-half-result-1280.png",
+  "03-half-result-390.png",
+  "03-size-result-1280.png",
+  "03-size-result-390.png",
+  "03-text-result-1280.png",
+  "03-text-result-390.png",
+  "10-bookmarks-output-first-file.png",
+  "10-half-output-pages-1-2-7-8-9-10.png"
+ ],
+ "verdict": {
+  "bookmarks": "FAIL (options, G-1)",
+  "size": "PASS",
+  "half": "FAIL (options, G-2, G-3)",
+  "text": "FAIL (options, G-4)"
+ }
+}

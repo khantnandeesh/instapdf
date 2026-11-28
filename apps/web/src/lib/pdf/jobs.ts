@@ -52,7 +52,7 @@ export type UnlockJob = { kind: "unlock"; files: JobFile[]; zipName: string };
 export type SplitSizeJob = { kind: "splitSize"; files: (JobFile & { id: string; pageCount: number })[]; limit: number };
 
 /** Split in half (F7): the picked pages of each file cut into two pages. */
-export type SplitHalfJob = { kind: "splitHalf"; files: (JobFile & { cut: number[] })[]; zipName: string; options: HalfOptions };
+export type SplitHalfJob = { kind: "splitHalf"; files: (JobFile & { cut: number[]; all?: boolean })[]; zipName: string; options: HalfOptions };
 
 /** Page-shape tools (F8). `pages` are the 0-based pages to change; `areas` the part of each page to keep. */
 /** Deskew (F15): `turns` maps a 0-based page to the degrees it is turned clockwise. */
@@ -149,7 +149,7 @@ export async function runJob(job: Job, onProgress: ProgressFn, env: JobEnv = {})
     case "splitSize":
       return runSplitSize(job, onProgress, env);
     case "splitHalf":
-      return runPerFile(job.files, job.zipName, onProgress, (bytes, file, progress) => splitHalfPdf({ bytes, password: file.password, cut: file.cut, options: job.options }, progress));
+      return runPerFile(job.files, job.zipName, onProgress, (bytes, file, progress) => splitHalfPdf({ bytes, password: file.password, cut: file.cut, all: file.all, options: job.options }, progress));
     case "ocrLayer":
       return runPerFile(job.files, job.zipName, onProgress, async (bytes, file, progress) =>
         addTextLayers({ bytes, password: file.password, strip: job.strip, layers: await Promise.all(file.layers.map(async (l) => ({ page: l.page, pdf: new Uint8Array(await l.pdf.arrayBuffer()) }))) }, progress),
