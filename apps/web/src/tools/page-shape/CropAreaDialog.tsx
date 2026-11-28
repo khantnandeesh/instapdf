@@ -22,6 +22,7 @@ export function CropAreaDialog({
   onChange,
   onFit,
   fitting,
+  fitAll,
   each,
   onEach,
   ...rest
@@ -36,16 +37,24 @@ export function CropAreaDialog({
   /** Sets the box to the content: of the page shown when each page has its own box, else of every page. */
   onFit: (index: number) => void;
   fitting: boolean;
+  /** The fit button fits every page of every file (one box for all, more than one page). */
+  fitAll: boolean;
   /** Each page has its own box. Undefined when that is not on offer (several files, or a single page). */
   each: boolean | undefined;
   onEach: (on: boolean, index: number) => void;
 }) {
   const id = useId();
   // What is being typed in one field, and the cut it stood for: shown until the box moves some other way.
-  const [draft, setDraft] = useState<{ side: CutSide; text: string; mm: number } | null>(null);
+  // `bad`: the text is not a cut the page allows, so the box did not move.
+  const [draft, setDraft] = useState<{ index: number; side: CutSide; text: string; mm: number; bad: boolean } | null>(null);
+  const close = rest.onClose;
   return (
     <AreaDialog
       {...rest}
+      onClose={() => {
+        setDraft(null);
+        close();
+      }}
       area={areaOf}
       onChange={onChange}
       reserve={410}
@@ -55,11 +64,14 @@ export function CropAreaDialog({
       status={(index) => {
         const page = rest.file?.pages?.[index];
         const area = areaOf(index);
+        if (fitting) return c.fitting;
+        if (draft?.bad && draft.index === index) return c.badCut(c.side[draft.side]);
         return page ? c.result(Math.round(page.width * area.w * MM), Math.round(page.height * area.h * MM)) : "";
       }}
       action={(index) => (
-        <Button variant="ghost" disabled={fitting} onClick={() => onFit(index)} data-testid="fit-content">
-          {fitting ? c.fitting : each === false && (rest.file?.pageCount ?? 1) > 1 ? c.fitAll : c.fit}
+        // Not `disabled` while it measures: that would drop the keyboard focus; the status line says what is going on.
+        <Button variant="ghost" aria-disabled={fitting || undefined} onClick={() => !fitting && onFit(index)} data-testid="fit-content">
+          {fitAll ? c.fitAll : c.fit}
         </Button>
       )}
       controls={(index) => {
@@ -79,7 +91,8 @@ export function CropAreaDialog({
             <div className="grid grid-cols-4 gap-2">
               {SIDES.map((side) => {
                 const mm = cut[side] * MM;
-                const typed = draft && draft.side === side && Math.abs(draft.mm - mm) < 0.06 ? draft.text : shown(mm);
+                const mine = draft && draft.index === index && draft.side === side && Math.abs(draft.mm - mm) < 0.06 ? draft : null;
+                const typed = mine ? mine.text : shown(mm);
                 return (
                   <TextInput
                     key={side}
@@ -88,9 +101,10 @@ export function CropAreaDialog({
                     value={typed}
                     maxLength={7}
                     inputMode="decimal"
+                    invalid={mine?.bad}
                     onChange={(text) => {
                       const next = cutArea(area, page, side, text);
-                      setDraft({ side, text, mm: next ? cutOf(next, page)[side] * MM : mm });
+                      setDraft({ index, side, text, mm: next ? cutOf(next, page)[side] * MM : mm, bad: !next });
                       if (next) onChange(next, index);
                     }}
                   />

@@ -52,7 +52,7 @@ function optionsFrom(o: Remembered): ResizeOptions | null {
 
 /** Why the run must wait, in words. */
 function needs(o: Remembered): string {
-  if (o.mode === "custom") return c.needsSize;
+  if (o.mode === "custom") return c.needsSize(o.unit);
   return [o.all, ...SIDES.map((k) => o[k])].some((t) => t.trim().startsWith("-")) ? c.negative : c.needs;
 }
 

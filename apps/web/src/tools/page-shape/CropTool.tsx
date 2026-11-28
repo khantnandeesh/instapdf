@@ -56,11 +56,20 @@ export function CropTool() {
   const [own, setOwn] = useState<Record<number, Area>>({});
   // "Fit to all pages" waits for every page to be measured.
   const [fitting, setFitting] = useState(false);
+  const filesKey = useRef("");
   const [areaDialog, setAreaDialog] = useState<DialogModule | null>(null);
 
   const onFilesChange = useCallback((all: LoadedFile[]) => {
     const ready = all.filter((f) => f.status === "ready");
     setLoaded((prev) => (prev.length === ready.length && prev.every((f, i) => f.id === ready[i].id) ? prev : ready));
+    // Boxes set page by page belong to one file, and a fit that was asked for to the files then open: a change of files ends both.
+    const key = ready.map((f) => f.id).join(" ");
+    if (key !== filesKey.current) {
+      filesKey.current = key;
+      setOwn({});
+      setEach(false);
+      setFitting(false);
+    }
   }, []);
 
   /** One page's ink box, from a small picture of the page. */
@@ -243,6 +252,7 @@ export function CropTool() {
           areaOf={(index) => (perPage ? own[index] : undefined) ?? area}
           onChange={(next, index) => (perPage ? setOwn((o) => ({ ...o, [index]: next })) : setArea(next))}
           fitting={fitting}
+          fitAll={!perPage && total > 1}
           onFit={(index) => {
             const file = loaded[0];
             if (!file) return;

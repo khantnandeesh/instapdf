@@ -51,7 +51,7 @@ export function PageDialog({
 }: PageDialogProps & {
   frame: (page: ReactNode, index: number) => ReactNode;
   controls?: (index: number) => ReactNode;
-  /** The height in px of everything in the dialog but the page, for a dialog with tall controls: on a short screen the page shrinks so the dialog still fits. */
+  /** The height in px of everything in the dialog but the page, for a dialog with tall controls: on a short screen the page shrinks so the dialog still fits (never under 140 px; the dialog scrolls then). */
   reserve?: number;
 }) {
   const [at, setAt] = useState(startAt ?? 0);
@@ -76,7 +76,7 @@ export function PageDialog({
   }, [open, id, index, api]);
 
   // As wide as the dialog allows, or as wide as about half the screen's height allows: the dialog always fits.
-  const width = `min(100%, calc(${reserve ? `min(52dvh, 100dvh - ${reserve}px)` : "52dvh"} * ${size.width / size.height}))`;
+  const width = `min(100%, calc(${reserve ? `max(140px, min(52dvh, 100dvh - ${reserve}px))` : "52dvh"} * ${size.width / size.height}))`;
   return (
     <Dialog
       open={open}

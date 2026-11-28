@@ -92,3 +92,4 @@ Known limits, to do with F9: after Resize to a paper size, bookmarks and in-file
 - AC-1050: Crop, one file with several pages: "A box per page" gives the page on show its own box; pages without one keep the shared box. Turning it off gives every page the box of the page on show.
 - AC-1051: with one box for all pages, the fit button reads "Fit to all pages" and fits the content of every page of every file, so no page loses content.
 - A negative margin says "A margin cannot be negative". Crop tiles are named "will be cropped" or "stays whole".
+- Review (28 Nov): a typed cut that leaves nothing is refused and the line under the page says so; boxes per page and a running fit end when the files change; the fit button keeps the focus while it measures; the dialog's page never shrinks under 140 px.

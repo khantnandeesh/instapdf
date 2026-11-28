@@ -68,7 +68,7 @@ test.describe("Resize, typed size", () => {
     await page.getByRole("radio", { name: "Custom" }).click();
     const width = page.getByLabel("Width, mm", { exact: true });
     await width.fill("");
-    await expect(status(page)).toHaveText("Enter a width and a height");
+    await expect(status(page)).toHaveText("Enter a width and a height, 10 to 5,080 mm");
     await expect(primary(page)).toBeDisabled();
     await width.fill("100");
     await page.getByLabel("Height, mm", { exact: true }).fill("50");
@@ -148,8 +148,19 @@ test.describe("Crop", () => {
     const dialog = page.getByRole("dialog");
     // One box for all pages, fitted to all of them: no page loses content.
     await expect(dialog.getByTestId("fit-content")).toHaveText("Fit to all pages");
+    const first = await dialog.getByTestId("area-text").innerText();
     await dialog.getByTestId("fit-content").click();
-    await expect(dialog.getByTestId("fit-content")).toHaveText("Fit to all pages");
+    await expect(dialog.getByTestId("area-text")).toHaveText(/^Result: /);
+    await expect(dialog.getByTestId("area-text")).not.toHaveText(first);
+    await expect(dialog.getByTestId("fit-content")).toBeFocused();
+    // A cut that leaves nothing is refused and said so; the box stays.
+    const fitted = await dialog.getByTestId("area-text").innerText();
+    await dialog.getByLabel("Left", { exact: true }).fill("900");
+    await expect(dialog.getByTestId("area-text")).toHaveText("Left: type a cut in mm that leaves some of the page. The box has not moved.");
+    await expect(dialog.getByLabel("Left", { exact: true })).toHaveAttribute("aria-invalid", "true");
+    await dialog.getByLabel("Left", { exact: true }).fill("0");
+    await expect(dialog.getByTestId("area-text")).not.toHaveText(/Left:/);
+    expect(fitted).toMatch(/^Result: /);
     // A box per page: page 2 gets typed cuts, the others keep the shared box.
     await dialog.getByRole("switch", { name: "A box per page" }).click();
     await expect(dialog.getByTestId("fit-content")).toHaveText("Fit to content");
