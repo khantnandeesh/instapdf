@@ -76,4 +76,25 @@ test.describe("service worker", () => {
     await expect(page.locator("body[data-old-release]")).toHaveCount(0, { timeout: 20_000 });
     await expect(page.getByRole("heading", { level: 1, name: "Merge PDF" })).toBeVisible();
   });
+
+  test("a page from another release (another webpack runtime) is told to reload, and this release's is not", async ({ page }) => {
+    // The visit that finds a new release is often shown by the last release's worker; the new worker
+    // takes over a moment later and must still know the page is out of date.
+    await visitAndKeep(page, "/merge-pdf");
+    const answer = (runtime: string) =>
+      page.evaluate(
+        (rt) =>
+          new Promise<string>((resolve) => {
+            const sw = navigator.serviceWorker;
+            const on = (e: MessageEvent) => resolve((e.data as { type?: string }).type ?? "");
+            sw.addEventListener("message", on, { once: true });
+            sw.controller!.postMessage({ type: "ip:check", url: location.href, runtime: rt });
+            setTimeout(() => resolve("none"), 1500);
+          }),
+        runtime,
+      );
+    const own = await page.evaluate(() => new URL(document.querySelector<HTMLScriptElement>('script[src*="/_next/static/chunks/webpack-"]')!.src).pathname);
+    expect(await answer(own)).toBe("none");
+    expect(await answer("/_next/static/chunks/webpack-0000000000000000.js")).toBe("ip:stale");
+  });
 });

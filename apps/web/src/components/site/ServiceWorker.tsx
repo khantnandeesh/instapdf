@@ -8,13 +8,34 @@
  *   or on 2g, where only files the visitor loads anyway are kept.
  * - Later visits: the page was shown from the worker's copy. If the copy turns out to be from an
  *   earlier release, the page reloads once, but only while the visitor has not started (no tap, key,
- *   drop or pick yet); otherwise the next visit gets the new release.
+ *   drop or pick yet); otherwise the next visit gets the new release. The page asks the worker in
+ *   control as soon as it registers, and again whenever a new worker takes over: the visit that
+ *   finds a new release is often shown by the last release's worker, which the new one replaces a
+ *   moment later. The worker tells an earlier release by its webpack runtime (scripts/sw/build.mjs).
  * - Kill switch: a build with IP_SW=off unregisters any worker (and sw.js then removes itself).
  */
 import { useEffect } from "react";
 import { swFilePaths } from "@/lib/perf/sw-client";
 
 type Conn = { saveData?: boolean; effectiveType?: string };
+
+/** The webpack runtime this page loaded: names the release its lazy files belong to. */
+function runtime(): string | undefined {
+  const src = document.querySelector<HTMLScriptElement>('script[src*="/_next/static/chunks/webpack-"]')?.src;
+  return src ? new URL(src).pathname : undefined;
+}
+
+/** Once per page and tab session: a reload that lands on the same copy again does not loop. */
+function reloadOnce() {
+  const key = `ip-sw-reload:${location.pathname}:${runtime() ?? ""}`;
+  try {
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+  } catch {
+    return; // no storage, no way to tell a second time: leave the page as it is
+  }
+  location.reload();
+}
 
 export function ServiceWorker() {
   useEffect(() => {
@@ -29,16 +50,18 @@ export function ServiceWorker() {
     const events = ["pointerdown", "keydown", "drop", "change"] as const;
     events.forEach((t) => addEventListener(t, start, { capture: true, passive: true, once: true }));
     const onMessage = (e: MessageEvent) => {
-      if ((e.data as { type?: string } | null)?.type === "ip:stale" && !started) location.reload();
+      if ((e.data as { type?: string } | null)?.type === "ip:stale" && !started) reloadOnce();
     };
     sw.addEventListener("message", onMessage);
+    const check = () => sw.controller?.postMessage({ type: "ip:check", url: location.href, runtime: runtime() });
+    sw.addEventListener("controllerchange", check);
 
     let idle = 0;
     const register = () => {
       sw.register("/sw.js", { scope: "/", updateViaCache: "none" })
         .then(async () => {
           if (sw.controller) {
-            sw.controller.postMessage({ type: "ip:check", url: location.href });
+            check();
             return;
           }
           const reg = await sw.ready;
@@ -62,6 +85,7 @@ export function ServiceWorker() {
     else addEventListener("load", later, { once: true });
     return () => {
       sw.removeEventListener("message", onMessage);
+      sw.removeEventListener("controllerchange", check);
       events.forEach((t) => removeEventListener(t, start, { capture: true }));
       removeEventListener("load", later);
       if (idle) (w.cancelIdleCallback ?? clearTimeout)(idle);

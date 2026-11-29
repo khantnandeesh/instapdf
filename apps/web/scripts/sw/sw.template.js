@@ -11,6 +11,8 @@
 const VERSION = "__VERSION__";
 const PAGES = "ip-pages-" + VERSION;
 const STATIC = "ip-static-v1";
+/** This release's webpack runtime: a page that loaded another one is from another release. */
+const RUNTIME = "__RUNTIME__";
 const OFFLINE = "/offline";
 
 /*__POLICY__*/
@@ -134,8 +136,13 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("message", (event) => {
   const data = event.data || {};
-  // A page asks whether a newer copy of it arrived while it was loading.
-  if (data.type === "ip:check" && event.source && stale.has(pageKey(data.url))) event.source.postMessage({ type: "ip:stale" });
+  // A page asks whether it is out of date: a newer copy of it arrived while it was loading, or it is
+  // from another release (shown from an earlier worker's cache just before this worker took over, so
+  // its lazy files' names are ones the server no longer has).
+  if (data.type === "ip:check" && event.source) {
+    const otherRelease = typeof data.runtime === "string" && data.runtime !== RUNTIME;
+    if (otherRelease || stale.has(pageKey(data.url))) event.source.postMessage({ type: "ip:stale" });
+  }
   // First visit (the page loaded before this worker ran): keep what it loaded, and the page itself.
   if (data.type === "ip:keep") {
     const paths = Array.isArray(data.paths) ? data.paths.filter((p) => typeof p === "string" && STATIC_PATH.test(p)) : [];

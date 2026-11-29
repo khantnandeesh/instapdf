@@ -54,7 +54,16 @@ export function NavProgress() {
     window.addEventListener(NAV_START, begin);
     const end = () => waiting.current && finish.current();
     window.addEventListener(NAV_END, end);
+    // Back to a page kept in the back-forward cache (after leaving for a plain link): it shows as it was.
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      clear();
+      waiting.current = false;
+      setState("idle");
+    };
+    window.addEventListener("pageshow", onShow);
     return () => {
+      window.removeEventListener("pageshow", onShow);
       window.removeEventListener("click", onClick);
       window.removeEventListener(NAV_START, begin);
       window.removeEventListener(NAV_END, end);

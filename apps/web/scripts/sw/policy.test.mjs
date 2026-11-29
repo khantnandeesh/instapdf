@@ -60,11 +60,12 @@ describe("build", () => {
   const template = readFileSync(join(__dirname, "sw.template.js"), "utf8");
   const policy = readFileSync(join(__dirname, "policy.mjs"), "utf8");
   it("inlines the policy and stamps a version that changes with the build", () => {
-    const a = workerSource("build1", template, policy);
-    expect(a).not.toMatch(/__POLICY__|__VERSION__|^export /m);
+    const a = workerSource("build1", template, policy, "/_next/static/chunks/webpack-a.js");
+    expect(a).not.toMatch(/__POLICY__|__VERSION__|__RUNTIME__|^export /m);
     expect(a).toMatch(/function routeOf/);
     expect(a).toMatch(/const VERSION = "build1-[0-9a-f]{8}"/);
-    expect(workerSource("build2", template, policy)).not.toBe(a);
+    expect(a).toMatch(/const RUNTIME = "\/_next\/static\/chunks\/webpack-a\.js"/);
+    expect(workerSource("build2", template, policy, "/_next/static/chunks/webpack-a.js")).not.toBe(a);
     // Valid script (a worker is a classic script: no import or export).
     expect(() => new Function(a)).not.toThrow();
   });
