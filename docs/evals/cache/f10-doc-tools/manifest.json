@@ -1,0 +1,295 @@
+{
+ "feature": "f10-doc-tools",
+ "run": 1,
+ "captured": "2026-11-29T01:22:07Z/01:23:12Z/01:23:46Z/02:00:26Z/02:00:40Z/02:00:50Z",
+ "expires": "2026-12-29",
+ "raw_evidence": "/mnt/project-files/evals-cache/f10-doc-tools/run1/ (files/, ref/, out/, shots/, lh/, micro/, scripts/)",
+ "comparisons": "/mnt/project-files/comparisons/f10-doc-tools/",
+ "candidate_version": {
+  "at_start_01:20Z": "73294127408a36f368043bfcb43f40cb9897ed50",
+  "at_end_02:01Z": "4186c8a1ac405a2f53ba76387f4a0a5b50718f20",
+  "note": "A new build went live during the run. All five tools were re-run once per width on 4186c8a (out/recheck/): deterministic outputs byte-identical to the earlier ones, others same size."
+ },
+ "reference_tasks_used": 6,
+ "reference_page_loads": 6,
+ "harness": "Playwright headless Chromium, 1280x720 and 390x664 (phone: touch, scale 2; reference 390 captured by resizing the same session); M12 also at 1366x657, 1280x632, 1536x730, 1920x969; Lighthouse 12.8.2 mobile x3 per page; axe-core 4.14.1 injected, 42 states; pikepdf + pypdfium2 for outputs",
+ "inputs": {
+  "harbour.pdf": {
+   "bytes": 14732,
+   "sha256": "c7f2ec495112d940597860b6f081cdb0493c7d17024732df0b2b5ee582f73221"
+  },
+  "second.pdf": {
+   "bytes": 3162,
+   "sha256": "30a3f7d7d03b030440c8f332b2ec6227c72b9d5e20dc8faf2a6b9e4281d38c94"
+  },
+  "third.pdf": {
+   "bytes": 2165,
+   "sha256": "26399fa2a7a461a3361d30f1ec995f3737bf88f1c6598f2d63235d8898cb3aa0"
+  },
+  "blank.pdf": {
+   "bytes": 1308,
+   "sha256": "49ee028903b31c18300199dd175b3fec1b0b0f76b8dbe468b7130324a1d6e242"
+  },
+  "nomode.pdf": {
+   "bytes": 1144,
+   "sha256": "90aef35f25a1058be257d531258fa925a31d61642c28c6c9794c30885e9bc653"
+  },
+  "locked.pdf": {
+   "bytes": 4367,
+   "sha256": "b2d2d108107467ecab5d0f2957491af378716785bfd78d74a8711de15b469f73"
+  },
+  "broken.pdf": {
+   "bytes": 34,
+   "sha256": "7c417b3261bbfabf59ea488f5ff51c0f61e6c9f9902ba55838ef3da5704c7dad"
+  },
+  "not-a-pdf.txt": {
+   "bytes": 22,
+   "sha256": "8898bf6e006d19149cf06a2983fe0538332879a4bf36d7e9a06bee3f80f90664"
+  }
+ },
+ "reference": {
+  "metadata": {
+   "time_utc": "2026-11-29T01:22:07Z",
+   "input": "harbour.pdf",
+   "settings": "Second choice (change) shown as picked, then Continue",
+   "click_to_result_ms": "not timed: the task started from the first screen while I was reading it; first status poll 0.72 s after the click",
+   "output": {
+    "bytes": 9248,
+    "sha256": "38d2fdde74fd45f2370c03f9af93a4d199f3233dfa9407587d771ab7edd3260a"
+   },
+   "observations": "Two choice cards (remove all / change) and Continue; no thumbnails. Continue started a task at once, no edit form was shown, and the output has an empty details dictionary (title, author, subject, keywords, both program fields, both dates and the own field all gone). Pages, 2 form fields, all annotations and the 4 bookmarks kept; identifier kept; syntax clean. Its edit form (title field plus add-a-field, per the discovery notes) was not seen live. Free tier: one file per task."
+  },
+  "annotations": {
+   "time_utc": "2026-11-29T01:23:12Z",
+   "input": "harbour.pdf",
+   "settings": "All (all 14 boxes ticked as offered), no page range",
+   "options_visible_after_file_ms": 736,
+   "click_to_download_visible_ms": 1039,
+   "output": {
+    "bytes": 6981,
+    "sha256": "4a4592ad05a69cb9ba46c743dab61f9eaf9098303a5566895d26f560183bab56"
+   },
+   "observations": "14 tick boxes: all, highlight, strikeout, underline, ink, polygon, square, circle, line, polyline, link, text, free text, popup; a page-range field. Output: 10 of 11 annotations and all 4 links removed; the stamp on page 2 stays; both form fields stay; text identical; details kept with a new change date and its own producer name; syntax clean. At 1280x720 the button's lower edge is at y=720.0 after the page scrolls itself by 46 px. At 390 (same session resized): scroll width 474, button at y=766."
+  },
+  "flatten_pictures": {
+   "time_utc": "2026-11-29T01:23:46Z",
+   "input": "harbour.pdf",
+   "settings": "Everything (offered), 150 dpi (offered, behind More options)",
+   "options_visible_after_file_ms": 583,
+   "click_to_download_visible_ms": 3358,
+   "output": {
+    "bytes": 400049,
+    "sha256": "06ad84868212fc7c0f11d664ec311568ffc994cb92671db384c2578f22960497"
+   },
+   "observations": "Two choices: everything (pages become pictures) or form fields only; quality 75/100/150/220 behind More options. Output: 4 pages, one lossless 1240x1753 picture each (about 111 KB of picture data on page 1), no text, no annotations, no form, no bookmarks; title kept, other details dropped; page sizes kept; syntax clean."
+  },
+  "flatten_fields": {
+   "time_utc": "2026-11-29T02:00:26Z",
+   "input": "harbour.pdf",
+   "settings": "Form fields only",
+   "click_to_download_visible_ms": 1792,
+   "output": {
+    "bytes": 13990,
+    "sha256": "483d37727325f9527ca6ee3440688c42ebca9bfe13dc662e0e465f01b78af0f0"
+   },
+   "observations": "Fields drawn into the page and the form emptied; every annotation and link kept; bookmarks and details kept. Page 1 render against the source: 0.02% of pixels differ by more than 32 levels. Syntax clean."
+  },
+  "rename": {
+   "time_utc": "2026-11-29T02:00:40Z",
+   "input": "harbour.pdf, second.pdf, third.pdf",
+   "settings": "Two areas drawn on page 1 (title; fourth body line); pattern filled in by the page as the two area tokens joined by a hyphen",
+   "page_visible_after_file_ms": 1885,
+   "click_to_download_visible_ms": 1809,
+   "output": {
+    "bytes": 20866,
+    "sha256": "a7c5ff68de9867a7af579f511d657aa62e6b01fde45c94d21d7491480f7a32bb"
+   },
+   "observations": "Page 1 of the first file drawn 1180 px wide with previous/next page arrows; areas are drawn by dragging, each gets a numbered token and carries a page number; a base-name token exists; the pattern field and the button sit in a bar fixed to the bottom. Output zip: 3 files, each byte-identical to its input; names are title + hyphen + line text, with the colon dropped and two dots before the extension. At 390 (resized session) the page picture does not shrink: scroll width 1192."
+  },
+  "bookmarks": {
+   "time_utc": "2026-11-29T02:00:50Z",
+   "input": "harbour.pdf",
+   "settings": "Rename 'Overview' to 'Summary' (right-click, Rename), delete 'Notes 4' (right-click, Delete), Create bookmark 'Appendix' on page 4 at top level",
+   "tree_visible_after_file_ms": 854,
+   "click_to_download_visible_ms": 1216,
+   "output": {
+    "bytes": 16860,
+    "sha256": "3db611229b2b727749bbcb2c79894f31245b7162c79a35af1e9ba3830f7e478f"
+   },
+   "observations": "Tree of bookmarks on the left, the page on the right (740 px wide), page box, text search with previous/next, a Create bookmark button for the page in view opening a dialog with title, page and parent picker; right-click menu: Create, Rename, Update, Set page number, Delete, Edit. Clicking a bookmark moves the page view to its page. Output: outline Summary / Arrivals > Berth table / Appendix (page 4, top of page); kept bookmarks keep their fit-page targets; no object titled 'Notes 4' left; everything else kept; syntax clean. Making a bookmark from clicked text and drag reordering are described in its guide and were not tried."
+  }
+ },
+ "candidate": {
+  "outputs": {
+   "metadata-edit-1280/harbour.pdf": {
+    "bytes": 14860,
+    "sha256": "fa688d57fbf346d4fa1761ab29f8317a96eb34d5a7db1d8b1245c40cccf70d6c"
+   },
+   "metadata-removeall-390/harbour.pdf": {
+    "bytes": 14379,
+    "sha256": "19d326c591725748b0a5a3ec27280b382aded8871f8cf02e08ca99023d9c053c"
+   },
+   "annot-default-1280/harbour.pdf": {
+    "bytes": 12507,
+    "sha256": "fd303133430547ba11c992ffb1e9de5b398aff098a8b4b4693a27f8d78601ff4"
+   },
+   "annot-all-1280/harbour.pdf": {
+    "bytes": 11753,
+    "sha256": "df23ca5a18a74b12253456b1eb77c92ebe1c504bf640bb4d410a3ae9ad9af124"
+   },
+   "annot-page2-1280/harbour.pdf": {
+    "bytes": 14366,
+    "sha256": "180bc1b7e219200208f4da9ae4456a88e982c0b62b0499cf3c86b28cf2bb4ea8"
+   },
+   "flatten-default-1280/harbour.pdf": {
+    "bytes": 12956,
+    "sha256": "deec8be3f3c29d63b2f756c06ae3e14ba8846c82ecd119676a8ca10692f5de78"
+   },
+   "flatten-fields-1280/harbour.pdf": {
+    "bytes": 14746,
+    "sha256": "15424709aacd98fc540bf4ef171653290081cddac8e7b374da6b867dad53c436"
+   },
+   "flatten-pictures75-1280/harbour.pdf": {
+    "bytes": 135855,
+    "sha256": "1f878ba45ace4e7a0efdab226cd4678c6a392ae6c738b5cdbcc036a05b1db3d5"
+   },
+   "flatten-pictures150-1280/harbour.pdf": {
+    "bytes": 378186,
+    "sha256": "8159512bfc00e4be469e95e0926b006018193bcfa5663ddfcf95436c7a8ea30f"
+   },
+   "flatten-pictures220-1280/harbour.pdf": {
+    "bytes": 651281,
+    "sha256": "d87ff3ce0674fb8fd89599cd8b3b99590483997eedfc31dc14d470948ee59c6f"
+   },
+   "bookmarks-edit-1280/harbour.pdf": {
+    "bytes": 14962,
+    "sha256": "bed8abbf69db1a39e5d8510633d10cbcdb56a923c67f186112e3864616995e63"
+   },
+   "rename-3files-1280/berrypdf-rename.zip": {
+    "bytes": 20515,
+    "sha256": "31fceff244892a92eecd80b29310567136a97af669ff65db6a6443c9a8b7e15f"
+   },
+   "rename-pattern-390/berrypdf-rename.zip": {
+    "bytes": 20581,
+    "sha256": "05ecea0f388f256539f015a72ddc804e05d9bab2994a1f9266d87c478662e152"
+   }
+  },
+  "click_to_download_ms_3_runs_1280": {
+   "metadata": [
+    557,
+    582,
+    631
+   ],
+   "annotations": [
+    711,
+    535,
+    599
+   ],
+   "flatten-both": [
+    745,
+    570,
+    633
+   ],
+   "flatten-pictures150": [
+    1084,
+    990,
+    1101
+   ],
+   "bookmarks": [
+    675,
+    748,
+    557
+   ],
+   "rename": [
+    410,
+    408,
+    422
+   ]
+  },
+  "work_done_ms_3_runs_1280": {
+   "metadata": [
+    169,
+    195,
+    226
+   ],
+   "annotations": [
+    321,
+    141,
+    196
+   ],
+   "flatten-both": [
+    345,
+    179,
+    232
+   ],
+   "flatten-pictures150": [
+    686,
+    600,
+    696
+   ],
+   "bookmarks": [
+    287,
+    344,
+    170
+   ],
+   "rename": [
+    20,
+    21,
+    26
+   ]
+  },
+  "loaded_ms": {
+   "top_row": "203-252",
+   "first_thumbnail": "1041-1175"
+  },
+  "non_get_requests": 0,
+  "first_screen": "picker, primary and Download in view on 30 of 30 (5 tools x 6 viewports); stage 77-79% of the height on desktop, 83% at 390x664; no sideways scroll",
+  "lighthouse_mobile_performance": {
+   "edit-pdf-metadata": [
+    96,
+    97,
+    99
+   ],
+   "remove-pdf-annotations": [
+    98,
+    100,
+    98
+   ],
+   "flatten-pdf": [
+    96,
+    98,
+    94
+   ],
+   "pdf-bookmarks": [
+    97,
+    97,
+    97
+   ],
+   "rename-pdf": [
+    97,
+    96,
+    97
+   ],
+   "note": "first metadata run failed inside the tool (NO_NAVSTART) and was repeated"
+  },
+  "axe": {
+   "states": 42,
+   "critical": 0,
+   "serious": [
+    "color-contrast on .ip-doc-note, /pdf-bookmarks loaded, 390x664"
+   ],
+   "moderate": [
+    "heading-order in More options, /remove-pdf-annotations, 1280x720"
+   ]
+  }
+ },
+ "verdict": {
+  "feature": "FAIL",
+  "metadata": "PASS",
+  "flatten": "PASS",
+  "annotations": "FAIL (M6, G-3)",
+  "bookmarks": "FAIL (M5, M6, G-2)",
+  "rename": "FAIL (M4, M6, G-1, G-4)"
+ },
+ "not_covered": "Reference metadata edit form; reference error states; cloud imports on either side; reference phone layout on a fresh phone session."
+}

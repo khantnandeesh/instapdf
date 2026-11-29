@@ -197,6 +197,9 @@ One component per repeated element. A tool composes these and never styles its o
 | Text-link actions ("Back to pages", "Show 3 more", a link in a sentence) | `LinkButton` | `components/ui/LinkButton.tsx` |
 | Choice chips and view switches | `SegmentedControl` | `components/ui/SegmentedControl.tsx` |
 | A list row that picks its item (the result's files) | `RowButton` | `components/ui/RowButton.tsx` |
+| One of several on/off choices, as a pill (kinds of annotation) | `ToggleChip` | `components/ui/ToggleChip.tsx` |
+| One page of a loaded file as a picture (page dialogs, the bookmark's page) | `PagePicture` | `components/page-edit/PagePicture.tsx` |
+| Whether a media query matches | `useMedia` | `components/ui/useMedia.ts` |
 | The result's file preview (PDF pages, text, pictures; zoom, full screen) | `FileViewer` | `components/result-viewer/FileViewer.tsx` |
 | Menus and popovers | `MenuButton`, `Popover` | `components/ui/Menu.tsx`, `Popover.tsx` |
 | Dialogs | `Dialog` | `components/ui/Dialog.tsx` |

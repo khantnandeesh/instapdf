@@ -10,7 +10,7 @@ import { cloneElement, memo, useCallback, useEffect, useId, useLayoutEffect, use
 import { setHandoff, takeHandoff } from "@/lib/pdf/handoff";
 import { openPdf, readPageSizes, type OpenedPdf } from "@/lib/pdf/pdfjs";
 import { LazyThumbnails } from "@/lib/pdf/thumbs-lazy";
-import { USER_ERROR } from "@/lib/pdf/user-error";
+import { NOTHING_TO_DO, USER_ERROR } from "@/lib/pdf/user-error";
 import { disposeWorker, warmWorker } from "@/lib/pdf/worker-client";
 import { acceptAttribute, fitsPageBudget, screenFiles } from "@/lib/pdf/validation";
 import { imageFormatOfName } from "@/lib/pdf/image-names";
@@ -758,6 +758,17 @@ export function ToolFlow({
     [announce, tool.flow.progressLabel],
   );
 
+  const [focusPrimaryTick, setFocusPrimaryTick] = useState(0);
+  /** Back to rest from a run that ended with no result (cancelled, or nothing to do): the primary returns and takes the focus. */
+  const toRest = useCallback(() => {
+    settle(workArea.current);
+    setPhase("idle");
+    phaseRef.current = "idle";
+    setPillDone(false);
+    setJobPhase(null);
+    setProgress(0);
+    setFocusPrimaryTick((n) => n + 1);
+  }, []);
   const run = useCallback(async () => {
     const ready = filesRef.current.filter(isReady);
     if (!ready.length || phaseRef.current === "processing") return;
@@ -826,6 +837,12 @@ export function ToolFlow({
       const message = error instanceof Error ? error.message : "unknown error";
       console.error(`[${tool.slug}] processing failed:`, message.startsWith(USER_ERROR) ? "user-facing error" : message);
       const shown = message.startsWith(USER_ERROR) ? message.slice(USER_ERROR.length) : null;
+      // Nothing to do is not a failure (key checks F10 G-5): the tool is ready again, with a note that says why.
+      if (shown?.startsWith(NOTHING_TO_DO)) {
+        toRest();
+        setPagesDim(false);
+        return void pushNotice({ tone: "info", title: shown.slice(NOTHING_TO_DO.length), timeoutMs: 1e4 });
+      }
       setProcessMessage(shown);
       setPagesDim(false);
       setPhase("error");
@@ -835,7 +852,7 @@ export function ToolFlow({
       // The full reason and what to do go in NoticeStack (assertive, never auto-dismissed), with Start over.
       errorNotice.current = pushNotice({ tone: "danger", title: shown ?? copy.errorProcess(tool.flow.progressLabel), action: { label: copy.startOver, onClick: () => startOverRef.current() } });
     }
-  }, [announce, dismissNotice, processFiles, pushNotice, sayProgress, tool.flow.progressLabel, tool.runtime, tool.slug]);
+  }, [announce, dismissNotice, processFiles, pushNotice, sayProgress, toRest, tool.flow.progressLabel, tool.runtime, tool.slug]);
   const submitRef = useRef<() => void>(() => {});
   submitRef.current = () => {
     if (flowCanRun) void run(); // run() itself ignores a second call while one is processing
@@ -843,20 +860,13 @@ export function ToolFlow({
 
   // Cancel really stops the work (F25 §6): the worker is terminated (runInWorker rejects on abort) and a
   // server job is deleted (DELETE /jobs/{id}). The slot is back to rest at once and focus returns to the primary.
-  const [focusPrimaryTick, setFocusPrimaryTick] = useState(0);
   const cancel = useCallback(async () => {
     if (phaseRef.current !== "processing") return;
     const server = serverCancel.current;
     serverCancel.current = null;
     abort.current?.abort();
-    settle(workArea.current);
-    setPhase("idle");
-    phaseRef.current = "idle";
-    setPillDone(false);
-    setJobPhase(null);
-    setProgress(0);
+    toRest();
     announce(copy.cancelled);
-    setFocusPrimaryTick((n) => n + 1);
     // The primary is back on this click; the pages wake a frame later (review S6): taking inert off 990
     // tiles restyles every one (~0.5s), which must not hold the primary's paint.
     // (A run started meanwhile dims them again after its own frame, which comes later.)
@@ -868,7 +878,7 @@ export function ToolFlow({
     const deleted = server ? await server() : false;
     if (runGen.current !== runAtCancel) return;
     pushNotice({ tone: "info", title: deleted ? copy.cancelledServer : copy.cancelledServerLater, timeoutMs: 8000 });
-  }, [announce, pushNotice, tool.runtime]);
+  }, [announce, pushNotice, toRest, tool.runtime]);
   useEffect(() => {
     if (focusPrimaryTick) primaryButton.current?.focus();
   }, [focusPrimaryTick]);

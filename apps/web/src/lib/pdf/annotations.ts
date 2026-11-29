@@ -11,14 +11,18 @@ const N = PDFName.of;
 /** The kinds a reader can pick, and the annotation subtypes each stands for. */
 export const ANNOTATION_KINDS = [
   { value: "highlight", subtypes: ["Highlight"] },
-  { value: "underline", subtypes: ["Underline", "Squiggly"] },
+  { value: "underline", subtypes: ["Underline"] },
+  { value: "squiggly", subtypes: ["Squiggly"] },
   { value: "strikeout", subtypes: ["StrikeOut"] },
+  { value: "insert", subtypes: ["Caret"] },
   { value: "drawing", subtypes: ["Ink"] },
-  { value: "shape", subtypes: ["Square", "Circle", "Polygon", "PolyLine", "Line"] },
-  { value: "note", subtypes: ["Text", "Popup", "Caret"] },
+  { value: "shape", subtypes: ["Square", "Circle", "Polygon"] },
+  { value: "line", subtypes: ["Line", "PolyLine"] },
+  { value: "note", subtypes: ["Text", "Popup"] },
   { value: "text", subtypes: ["FreeText"] },
   { value: "stamp", subtypes: ["Stamp"] },
-  { value: "attachment", subtypes: ["FileAttachment", "Sound", "Movie", "Screen", "RichMedia", "3D"] },
+  { value: "attachment", subtypes: ["FileAttachment"] },
+  { value: "media", subtypes: ["Sound", "Movie", "Screen", "RichMedia", "3D"] },
   { value: "link", subtypes: ["Link"] },
 ] as const;
 export type AnnotationKind = (typeof ANNOTATION_KINDS)[number]["value"] | "other";
@@ -177,8 +181,8 @@ export function appearanceMatrix(rect: number[], bbox: number[], matrix: number[
 const HIDDEN = 2;
 const PRINT = 4;
 const NO_VIEW = 32;
-/** Kinds Flatten leaves as they are: a link draws nothing, and drawing an attachment's icon would throw the attached file away. */
-const NOT_FLATTENED = new Set<AnnotationKind>(["link", "attachment"]);
+/** Kinds Flatten leaves as they are: a link draws nothing, and drawing an attachment's or a clip's icon would throw the file away. */
+const NOT_FLATTENED = new Set<AnnotationKind>(["link", "attachment", "media"]);
 
 /**
  * Draws every annotation that has a drawn form into its page and removes it, so it can no longer

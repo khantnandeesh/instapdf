@@ -13,6 +13,7 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Popover } from "../ui/Popover";
 import { Switch } from "../ui/Switch";
+import { useMedia } from "../ui/useMedia";
 import { dialogCopy } from "./dialog-copy";
 import { formatCount } from "@/lib/format-count";
 
@@ -31,18 +32,6 @@ export type MoreOptionsContent = {
   /** A tool's own field after its toggles (Protect: the password that lifts the restrictions). */
   extra?: ReactNode;
 };
-
-function useMedia(query: string): boolean {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia(query);
-    const sync = () => setOn(mq.matches);
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  }, [query]);
-  return on;
-}
 
 /**
  * Below 640 px a bottom sheet, 640-1023 px a dialog, and from 1024 px (F25 §3.3) a non-modal popover under

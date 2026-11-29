@@ -3,13 +3,23 @@ import type { AnnotationKind } from "@/lib/pdf/annotations";
 
 const pages = (k: number) => `${n(k)} ${k === 1 ? "page" : "pages"}`;
 
-/** The groups a reader switches on and off, and the kinds each stands for (spec F10 §1). */
-export const ANNOTATION_GROUPS: { id: string; label: string; kinds: AnnotationKind[] }[] = [
-  { id: "marks", label: "Highlights and underlines", kinds: ["highlight", "underline", "strikeout"] },
-  { id: "drawings", label: "Drawings and shapes", kinds: ["drawing", "shape"] },
-  { id: "notes", label: "Notes and text boxes", kinds: ["note", "text"] },
-  { id: "stamps", label: "Stamps and attachments", kinds: ["stamp", "attachment", "other"] },
-  { id: "links", label: "Links", kinds: ["link"] },
+/** The kinds a reader switches on and off, one chip each (spec F10 §1, AC-1233). */
+export const ANNOTATION_CHOICES: { id: AnnotationKind; label: string }[] = [
+  { id: "highlight", label: "Highlights" },
+  { id: "underline", label: "Underlines" },
+  { id: "squiggly", label: "Squiggly lines" },
+  { id: "strikeout", label: "Strikethroughs" },
+  { id: "insert", label: "Insert marks" },
+  { id: "drawing", label: "Drawings" },
+  { id: "shape", label: "Shapes" },
+  { id: "line", label: "Lines and arrows" },
+  { id: "note", label: "Notes" },
+  { id: "text", label: "Text boxes" },
+  { id: "stamp", label: "Stamps" },
+  { id: "attachment", label: "Attached files" },
+  { id: "media", label: "Sound and video" },
+  { id: "link", label: "Links" },
+  { id: "other", label: "Everything else" },
 ];
 
 /** Remove annotations copy (spec F10 §1). */
@@ -17,7 +27,10 @@ export const annotationsCopy = {
   step: "Remove",
   gridHint: "Click pages to clean only those. With none picked, every page is cleaned.",
   primary: (k: number) => `Clean ${pages(k)}`,
-  needs: "Switch on something to remove",
+  needs: "Choose something to remove",
+  all: "All",
+  none: "None",
+  kinds: "Kinds of annotation",
   note: "Form fields stay as they are.",
 };
 
@@ -48,6 +61,11 @@ export const metadataCopy = {
   value: "Value",
   removeField: (name: string) => `Remove ${name}`,
   many: "The same details are written to every file.",
+  editDetails: "Edit details",
+  dialogTitle: "File details",
+  dialogHelp: "What a reader shows as the file's properties. Empty a field to take it out of the file.",
+  needsChange: "Change a detail first",
+  done: "Done",
   errors: { empty: "Name the field", characters: "This field name is too long", reserved: "This name is kept for the file's dates", taken: "There is already a field with this name" },
 };
 
@@ -61,10 +79,15 @@ export const renameCopy = {
   stepName: "New name",
   pattern: "Name pattern",
   patternHelp: "{text} is the text found, {name} the old name, {n} the file's number.",
+  patternHelpMany: (k: number) => `{text} is area 1, ${k === 2 ? "{text2} area 2" : "{text2} and {text3} areas 2 and 3"}, {name} the old name, {n} the file's number.`,
+  areas: "Text areas",
+  areaName: (k: number) => `Area ${k}`,
+  addArea: "Add an area",
+  removeArea: (k: number) => `Remove area ${k}`,
   becomes: "First file becomes",
   noText: "No text there in the first file. It keeps its name.",
   dialogTitle: "Which text names the file?",
-  dialogHelp: "Drag a box around the text to use as the name, such as a title or an invoice number. It is read from the first page of every file.",
+  dialogHelp: "Drag a box around the text to use as the name, such as a title or an invoice number. It is read from the same page of every file.",
   areaLabel: "Text area. Arrow keys move it, Shift with arrow keys resizes it.",
   found: "Text here:",
   nothing: "No text in the box",

@@ -25,6 +25,7 @@ export function TextAreaDialog({
   return (
     <AreaDialog
       {...rest}
+      large
       title={c.dialogTitle}
       help={c.dialogHelp}
       areaLabel={c.areaLabel}

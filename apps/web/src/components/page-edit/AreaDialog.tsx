@@ -17,7 +17,7 @@ export function AreaDialog({
   onChange,
   areaLabel,
   ...rest
-}: PageDialogProps & { area: Area | ((index: number) => Area); onChange: (area: Area, index: number) => void; areaLabel: string; controls?: (index: number) => ReactNode; reserve?: number }) {
+}: PageDialogProps & { area: Area | ((index: number) => Area); onChange: (area: Area, index: number) => void; areaLabel: string; controls?: (index: number) => ReactNode; reserve?: number | { whole: number; large: number } }) {
   return (
     <PageDialog
       {...rest}

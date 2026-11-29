@@ -1,0 +1,60 @@
+/* ToggleChip (docs/design/berrypdf.md, shared table): a pill that is on or off. Component-local, so it
+   ships only with the screens that use it. */
+@layer components {
+  .mp-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 2.25rem;
+    padding: 0 0.75rem 0 0.5rem;
+    border-radius: 999px;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1.5px var(--border);
+    color: var(--ink);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    transition:
+      background-color var(--motion-quick) var(--ease-out),
+      color var(--motion-quick) var(--ease-out);
+  }
+  .mp-chip > svg {
+    flex: none;
+    opacity: 0;
+    transform: scale(0.6);
+    transition:
+      opacity var(--motion-quick) var(--ease-out),
+      transform var(--motion-quick) var(--ease-out);
+  }
+  .mp-chip:hover {
+    box-shadow: inset 0 0 0 1.5px var(--brand);
+  }
+  .mp-chip[aria-pressed="true"] {
+    background: var(--brand-soft);
+    box-shadow: inset 0 0 0 1.5px var(--brand);
+    color: var(--brand-strong);
+  }
+  .mp-chip[aria-pressed="true"] > svg {
+    opacity: 1;
+    transform: none;
+  }
+  .mp-chip:focus-visible {
+    outline: 3px solid var(--link);
+    outline-offset: 2px;
+  }
+  /* Fingers get the full 44 px. */
+  @media (pointer: coarse) {
+    .mp-chip {
+      min-height: 2.75rem;
+      padding-inline: 0.625rem 0.875rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mp-chip,
+    .mp-chip > svg {
+      transition: none;
+    }
+  }
+}

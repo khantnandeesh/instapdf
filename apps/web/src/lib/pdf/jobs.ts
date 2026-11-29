@@ -28,7 +28,7 @@ import type { Area } from "./area";
 import { loadForEdit, rotatePdf } from "./rotate";
 import { splitHalfPdf, type HalfOptions } from "./split-half";
 import { measuredLimit, measureWith, partsBySize } from "./split-size";
-import { USER_ERROR } from "./user-error";
+import { NOTHING_TO_DO, USER_ERROR } from "./user-error";
 import { createZipWriter } from "./zip";
 import type { DocumentsJob, JobFile } from "./documents-job";
 import { documentsJob } from "./documents-job";
@@ -200,7 +200,7 @@ export async function runJob(job: Job, onProgress: ProgressFn, env: JobEnv = {})
         // In a batch, a file that had nothing to remove is named: it comes back as it went in.
         return !r.removed && job.files.length > 1 ? { ...r, warnings: [`${file.name} has no annotations of the chosen kinds, so it is unchanged.`] } : r;
       });
-      if (!removed) throw new Error(`${USER_ERROR}No annotations of the chosen kinds were found on ${job.files.length === 1 ? "these pages" : "the pages of these files"}, so there is nothing to remove.`);
+      if (!removed) throw new Error(`${USER_ERROR}${NOTHING_TO_DO}No annotations of the chosen kinds were found on ${job.files.length === 1 ? "these pages" : "the pages of these files"}, so there is nothing to remove.`);
       return out;
     }
     case "repair": {
