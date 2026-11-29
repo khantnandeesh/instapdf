@@ -391,5 +391,51 @@
    "tx-sw-oak-text-split.zip": "378b1a56880c9797a510a9dbd904bc5286263c56d5780d9e6c2f4b75bad2ee81",
    "tx-sw-pine-390-text-split.zip": "41d2d18962cbb9ef3ea1cdffa3f770ca799bbf7f842a6e4ed399600e56cfc5a0"
   }
+ },
+ "run3": {
+  "date": "2026-11-29T00:50Z-01:15Z",
+  "candidate_version": "73294127408a36f368043bfcb43f40cb9897ed50",
+  "reference_tasks_used": 0,
+  "reference_requests": 0,
+  "scope": "only what failed in run 2 (G-13 By text hand-drawn box) plus the phone dialog check; bookmarks, size, in half not re-run",
+  "compared_against": "nothing needed from the reference; the text read is checked against the text under the box drawn on our own screen",
+  "raw_evidence": "/mnt/project-files/evals-cache/f7-split-variants/run3/",
+  "harness": "Playwright headless Chromium, scale 1, 1280x632, 1280x720, 390x664 (touch phone); pikepdf + pypdfium2; 5 runs with an output, 0 non-GET requests, 0 page errors, 0 console errors",
+  "verdict": {
+   "bookmarks": "PASS (run 2, not re-run)",
+   "size": "PASS (run 2, not re-run)",
+   "in-half": "PASS (run 2, not re-run)",
+   "text": "PASS (G-13 closed)"
+  },
+  "items": {
+   "G-13 at 1280x632": "PASS: box 72-89% x 5.5-11.5% around the visible \"Sheet 1 of 10\" (text at 74.9-84.7% x 8.4-9.3%) reads it; 10 files of one page each",
+   "G-13 at 1280x720": "PASS: same, 10 files",
+   "G-13 at 390x664": "PASS: same by mouse and by touch, 10 files each",
+   "other boxes, all three sizes": "empty area 50-70% x 50-60% reads no text; 5-45% x 20-36% reads the eight body rows",
+   "tight boxes (1280x632, 390x664)": "one-row box 10-42% x 25.8-27.3% reads row 3 only; 76-84% x 7.5-10% inside the words still reads them",
+   "dialog geometry": "frame = picture: 232x329 px at 1280x632, 265x374 at 1280x720, 244x345 at 390x664",
+   "phone dialog with page scrolled": "PASS: at scroll 570, 1749, 3497 px the dialog is 20-370 x 34-630 px in a 390x664 window, Close and Done on screen and on top; the page behind does not scroll"
+  },
+  "gaps": {
+   "G-13": "closed",
+   "G-16": "new, minor: Close and Escape keep the drawn box, same as Done; no way to discard",
+   "G-17": "new, minor: a box over less than half a line reads nothing; the line under the page speaks only for the page on show",
+   "G-18": "new, minor: at 390 the text line under the page is cut after about 14 characters",
+   "G-5": "open, not re-tested",
+   "G-6": "open, not re-tested",
+   "G-8": "open, not re-tested",
+   "G-9": "open, not re-tested",
+   "G-10": "open, not re-tested",
+   "G-12": "open",
+   "G-14": "open, not re-tested",
+   "G-15": "open, not re-tested"
+  },
+  "outputs_sha256": {
+   "tx-draw-1280-632-text-split.zip": "171b82a42b7af52db57b0d62f61fa0d7086b10d742614f3e9ceeaed428c69870",
+   "tx-draw-1280-720-text-split.zip": "291c600bccdc9fd76b53d65af63330544c216c910a0b847ac4f0af903b1f74da",
+   "tx-draw-390-664-text-split.zip": "93a2f5d33eb3cef818068a0c46d1d3526e585b6fe58d12c7e29e7f4769d8a7d9",
+   "tx-draw-touch-390-664-text-split.zip": "feadcaa7403c328044949b125e49cd8b3023f692f668021a1ecd65cd67ba6dd2",
+   "dlg-scrolled-draw-split-pdf-by-text-390-664-text-split.zip": "551f01fe597b726a7f42b92453b3b567fda046f40ec80d53523a47a605758da2"
+  }
  }
 }
