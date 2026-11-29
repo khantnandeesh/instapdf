@@ -247,7 +247,8 @@ export function SignDialog({ open, role: initialRole, onClose, onPlace }: { open
           label="How"
           look="tabs"
           value={mode}
-          onChange={setMode}
+          // Leaving the tab ends the camera view: coming back shows the buttons, not a camera that starts by itself.
+          onChange={(m) => (setLive(false), setMode(m))}
           options={[
             { value: "type", label: "Type", icon: <TextBold size={16} /> },
             { value: "draw", label: "Draw", icon: <PenBold size={16} /> },

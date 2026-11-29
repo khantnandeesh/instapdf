@@ -80,7 +80,8 @@ const named = (angle: string) => {
   return n !== null && Object.hasOwn(c.angles, String(n)) ? String(n) : null;
 };
 const anglesFor = (angle: string) => (named(angle) ? ANGLES : [...ANGLES, { value: angle, label: c.ownAngle }]);
-const digits = (text: string) => text.replace(/\D/g, "");
+/** The whole number a field starts with: "12.5" is 12, never 125 (eval G-23). */
+const digits = (text: string) => /^\s*(\d*)/.exec(text)![1];
 
 /** Reads a picked picture: PNG and JPG go in as they are, anything else the browser can draw becomes a PNG. */
 export async function readStampImage(file: File): Promise<StampImage | null> {
@@ -129,6 +130,8 @@ function stampsOf(marks: readonly Mark[], images: Record<string, StampImage>, no
   const other = all.findIndex((s) => typeof s === "string");
   return other < 0 ? (all as Stamp[]) : mc.notReady(other + 1);
 }
+/** The marks that are ready, for the pages: one unfinished mark does not hide the others (eval G-22). */
+const readyOf = (marks: readonly Mark[], images: Record<string, StampImage>) => marks.map((m) => stampOf(m, images[m.id])).filter((s): s is Stamp => typeof s !== "string");
 /** The pictures the marks in use name (a mark switched back to text keeps its picture, but the run leaves it out). */
 const inUse = (marks: readonly Mark[], images: Record<string, StampImage>) => Object.fromEntries(marks.flatMap((m) => (m.kind === "image" && images[m.id] ? [[m.id, images[m.id]]] : [])));
 
@@ -151,6 +154,8 @@ export function WatermarkTool() {
   const mark = marks[now];
   const set = (patch: Partial<Mark>) => setOpts({ marks: optsLive.current.marks.map((m, i) => (i === now ? { ...m, ...patch } : m)) });
   const flow = stampFlow(tool, () => stampsOf(optsLive.current.marks, imagesLive.current), () => 1, () => inUse(optsLive.current.marks, imagesLive.current));
+  // The pages show the marks that are ready, whatever the run still waits for.
+  const shown = stampFlow(tool, () => readyOf(optsLive.current.marks, imagesLive.current), () => 1, () => inUse(optsLive.current.marks, imagesLive.current));
   const status = stampsOf(marks, images, now);
   const changed = (["layout", "angle", "opacity", "imageSize", "x", "y", "font", "size", "colour", "bold"] as const).filter((k) => mark[k] !== (now ? another : first)[k]).length;
   const pick = async (file: File | undefined) => {
@@ -190,7 +195,7 @@ export function WatermarkTool() {
       </Button>
     );
   const rest = (where: string, shape: { w: number; h: number }) => {
-    const all = stampsOf(marks, images, now);
+    const all = readyOf(marks, images);
     const spot = { x: (shareOf(mark.x) ?? 50) / 100, y: (shareOf(mark.y) ?? 50) / 100 };
     return (
       <Group title={sc.stepLook}>
@@ -203,7 +208,7 @@ export function WatermarkTool() {
               <TextInput id={`mark-y-${where}`} label={mc.fromTop} value={mark.y} maxLength={3} inputMode="numeric" invalid={shareOf(mark.y) === null} onChange={(y) => set({ y: digits(y) })} />
               <div className="col-span-2">
                 <SpotPad page={shape} value={spot} label={mc.spot} valueText={(s) => mc.spotValue(Math.round(s.x * 100), Math.round(s.y * 100))} onChange={(s) => set({ x: String(Math.round(s.x * 100)), y: String(Math.round(s.y * 100)) })}>
-                  {typeof all !== "string" && <StampLayer page={shape} objects={stampObjects({ id: "pad", view: [0, 0, shape.w, shape.h], baseRotate: 0 }, all, { n: 1, total: 1, file: "", date: "" })} images={urlsOf(inUse(marks, images))} />}
+                  {all.length > 0 && <StampLayer page={shape} objects={stampObjects({ id: "pad", view: [0, 0, shape.w, shape.h], baseRotate: 0 }, all, { n: 1, total: 1, file: "", date: "" })} images={urlsOf(inUse(marks, images))} />}
                 </SpotPad>
               </div>
             </>
@@ -235,7 +240,7 @@ export function WatermarkTool() {
         gridHint={sc.gridHint}
         primaryLabel={c.primary}
         canRun={() => (bad && mark.kind === "image" && !images[mark.id] ? c.badImage : typeof status === "string" ? status : true)}
-        decorate={flow.decorate}
+        decorate={shown.decorate}
         run={flow.run}
         renderMore={(ctx) => {
           const size = ctx.readyFiles[0]?.pages?.[0];

@@ -278,6 +278,9 @@ test.describe("Key checks run 1 (F9 stamps)", () => {
     // A size no list offered, and a wrong one says why.
     await dialog.locator("#stamp-size-more").fill("5");
     await expect(dialog.locator("#stamp-size-more")).toHaveAttribute("aria-invalid", "true");
+    // A decimal keeps its whole part: 12.5 is never 125 (eval G-23).
+    await dialog.locator("#stamp-size-more").fill("12.5");
+    await expect(dialog.locator("#stamp-size-more")).toHaveValue("12");
     await dialog.locator("#stamp-size-more").fill("31");
     const pad = dialog.getByTestId("spot-pad");
     await pad.scrollIntoViewIfNeeded();
@@ -317,6 +320,10 @@ test.describe("Key checks run 1 (F9 stamps)", () => {
     await expect(text()).toHaveValue("");
     await expect(primary(page)).toBeDisabled();
     await expect(page.getByTestId("dock-status")).toHaveText("Type the watermark text");
+    // The reason is never cut by the button (eval G-21).
+    expect(await page.getByTestId("dock-status").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    // The pages keep showing the mark that is ready (eval G-22).
+    await expect(page.getByTestId("stamp-layer").first().getByTestId("stamp-text")).toHaveText(["ONE"]);
     // Another mark's gap is named, in a few words.
     await page.getByRole("radiogroup", { name: "Mark", exact: true }).locator("visible=true").getByRole("radio", { name: "1" }).click();
     await expect(page.getByTestId("dock-status")).toHaveText("Mark 2 is not ready");
