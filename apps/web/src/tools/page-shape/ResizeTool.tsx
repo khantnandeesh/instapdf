@@ -121,10 +121,12 @@ export function ResizeTool() {
           : undefined
       }
       renderOptions={() => (
-        <div className="flex min-w-0 items-center gap-3 max-sm:flex-1 max-sm:flex-wrap max-sm:gap-2">
-          <SegmentedControl look="tabs" label={c.mode} value={opts.mode} options={MODES} onChange={(mode) => setOpts({ mode })} className="shrink-0" />
+        <div className="flex min-w-0 items-center gap-3 max-lg:flex-1 max-lg:flex-wrap max-lg:gap-2">
+          {/* 1024 to 1279: the row is at its tightest, so the tabs sit closer and the typed sizes stay readable. */}
+          <SegmentedControl look="tabs" label={c.mode} value={opts.mode} options={MODES} onChange={(mode) => setOpts({ mode })} className="shrink-0 lg:max-xl:[&_.mp-tab]:px-3" />
           {/* One slot of one width for both modes: nothing beside it moves when the mode changes. */}
-          <div className="flex w-[232px] min-w-0 items-center gap-2 max-sm:w-full max-sm:flex-none">
+          {/* Typed sizes read whole ("210", "297.5"): tight side padding, centred, and more room from 1280. */}
+          <div className="flex w-[288px] flex-none items-center gap-2 max-lg:w-full lg:max-xl:w-[204px] lg:max-xl:gap-1 [&_.mp-tab]:px-4 lg:max-xl:[&_.mp-tab]:px-2 [&_input]:px-1.5 [&_input]:text-center lg:max-xl:[&_input]:px-1">
             {opts.mode === "size" ? (
               <div className="min-w-0 flex-1">
                 <Select id={`${id}-paper`} label={c.paper} hideLabel value={opts.paper} options={PAPER_OPTIONS} onChange={(paper) => setOpts({ paper: paper as Paper })} />

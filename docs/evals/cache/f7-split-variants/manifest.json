@@ -345,5 +345,51 @@
   "size": "PASS",
   "half": "FAIL (options, G-2, G-3)",
   "text": "FAIL (options, G-4)"
+ },
+ "run2": {
+  "date": "2026-11-28T22:50Z-23:14Z",
+  "candidate_version": "b2736849ce65f12a5696207c318cb1335ed3146d",
+  "reference_tasks_used": 0,
+  "reference_requests": 0,
+  "compared_against": "run 1 cache (ref/)",
+  "raw_evidence": "/mnt/project-files/evals-cache/f7-split-variants/run2/",
+  "verdict": {
+   "bookmarks": "PASS",
+   "size": "PASS",
+   "in-half": "PASS",
+   "text": "FAIL"
+  },
+  "gaps": {
+   "G-1": "closed",
+   "G-2": "closed (slider; no drag on the page, per spec)",
+   "G-3": "closed",
+   "G-4": "closed",
+   "G-7": "closed at 1280; no words on screen at 390 (G-14)",
+   "G-11": "numbering closed; ModDate not re-tested",
+   "G-5": "open, not re-tested",
+   "G-6": "open, not re-tested",
+   "G-8": "open, not re-tested",
+   "G-9": "open, not re-tested",
+   "G-10": "open, not re-tested",
+   "G-12": "open",
+   "G-13": "new, blocks By text: text-area dialog reads a drawn box against the frame, not the page picture, at 1280x632, 1366x657, 390x664; a box drawn around the visible \"Sheet 1 of 10\" reads no text",
+   "G-14": "new, minor: status words not shown at 390",
+   "G-15": "new, minor: tiles do not mark the shared page with Overlap on"
+  },
+  "outputs_sha256": {
+   "bm-l2-overlap-outline-split.zip": "d4fb151a6c85a5d821592d11a834df690fea76454a16c3b8a267e8357f4c6c21",
+   "bm-l1-overlap-390-outline-split.zip": "0de977fb223e6bf662c7c08e56035fc3892d65da0ba6257ab01d3e980ae10497",
+   "bm-l2-plain-outline-split.zip": "6854f8971cc930f6204c8eea50871d0a4f8559e7b43cd36629b8b48489e324db",
+   "hf-half-cut30-half.pdf": "cc4a602cd58e1dd5fc69c58332dac5e90efd958f8804018686b0578fc7337924",
+   "hf-half-cut65-390-half.pdf": "baa520e50913023a1ef622758017e4cd2a9c15617a91193538b26c8467c016b4",
+   "hf-mixed-default-mixed.pdf": "5844b04a9a1d11d4823eb458bd06ac5b9b37f2ccb9d7ecaaf1838dd8ffdb9845",
+   "hf-mixed-off-mixed.pdf": "a3109da56236cbb11355ccca6f440033d131581a501e7e2b43414fa9b2cba70d",
+   "hf-mixed-pick1-mixed.pdf": "7f6fdbd31a5c213c1f97e5d071f383065ea2a22e810ec25d918f5577cea84eb4",
+   "hf-mixed-tb-mixed.pdf": "343ae63929c6488bd5eceac0b09ad3085f3817b3d931c14f05801f577babf6a8",
+   "hf-outline-tb70-outline.pdf": "1e970987fe828b6209705403104525f29f3427617042cd0efefcd90bc5163d32",
+   "sz-500kb-size-split.zip": "cd5b5951209565f6368221b5cf860ddb5eb8fc493c2796479856ddcfe37db6cc",
+   "tx-sw-oak-text-split.zip": "378b1a56880c9797a510a9dbd904bc5286263c56d5780d9e6c2f4b75bad2ee81",
+   "tx-sw-pine-390-text-split.zip": "41d2d18962cbb9ef3ea1cdffa3f770ca799bbf7f842a6e4ed399600e56cfc5a0"
+  }
  }
 }

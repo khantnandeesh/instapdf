@@ -7,7 +7,9 @@
   /* Modal: plain white (no decoration), a 40px leaf corner; rises 8px and settles from 98% in 320ms, no
      overshoot (motion.md S11). lib/motion runs the exit; this CSS entrance is the fallback before it loads. */
   .mp-modal {
-    position: relative;
+    /* Fixed, as a modal <dialog> is by default: it stays on the screen when the page behind is scrolled
+       (anything else here makes it absolute in the top layer, and it scrolls away with the page). */
+    position: fixed;
     box-sizing: border-box;
     border-radius: 24px 24px 40px 24px;
     background: var(--surface);

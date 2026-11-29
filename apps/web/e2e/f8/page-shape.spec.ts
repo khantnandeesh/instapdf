@@ -35,6 +35,26 @@ test.describe("Flip", () => {
 });
 
 test.describe("Resize", () => {
+  test("AC-1053: a typed size reads whole in its field at 1024, 1280 and on phones", async ({ page }, info) => {
+    for (const width of info.project.name === "desktop" ? [800, 1024, 1280] : [page.viewportSize()!.width]) {
+      await page.setViewportSize({ width, height: 664 });
+      await open(page, "resize-pdf", "twelve.pdf");
+      await page.getByRole("radio", { name: "Custom" }).click();
+      for (const side of ["width", "height"]) {
+        const field = page.locator(`input[id$=-${side}]`);
+        await field.fill("297.5");
+        expect(await field.evaluate((f: HTMLInputElement) => f.scrollWidth - f.clientWidth), `${side} at ${width}: nothing cut off`).toBeLessThanOrEqual(0);
+      }
+      // The unit choice is whole and on top: nothing beside it covers it (it slid under Add files at 800).
+      const clear = await page.getByRole("radio", { name: "in", exact: true }).evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.right - 3, r.top + r.height / 2);
+        return !!hit && (el === hit || el.contains(hit) || (el as HTMLInputElement).labels?.[0]?.contains(hit) || hit.contains(el));
+      });
+      expect(clear, `unit at ${width}: not covered`).toBe(true);
+    }
+  });
+
   test("AC-1012: every page goes onto the chosen paper", async ({ page }) => {
     await open(page, "resize-pdf", "mixed-sizes-f4.pdf");
     await page.getByLabel("Paper", { exact: true }).selectOption("letter");
@@ -132,6 +152,38 @@ test.describe("Crop", () => {
     const [w, h] = (await sizes(await fixtureBytes("twelve.pdf")))[0];
     expect(out[0][0]).toBeLessThan(w / 2);
     expect(out[0][1]).toBeLessThan(h / 4);
+  });
+
+  test("AC-1052: on a short screen the box is drawn on the page picture itself: a box over the whole picture keeps the whole page", async ({ page }) => {
+    // 632 px tall: the picture is narrower than the dialog, where the frame once stayed wide (eval run 2).
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: 632 });
+    await open(page, "crop-pdf", "twelve.pdf");
+    await page.getByRole("radio", { name: "Choose area" }).click();
+    await page.getByTestId("choose-area").click();
+    const dialog = page.getByRole("dialog");
+    const frame = dialog.locator(".ip-area");
+    const picture = dialog.locator(".ip-area canvas");
+    await expect(picture).toBeVisible();
+    // Measured once the dialog has finished opening.
+    await dialog.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+    const f = (await frame.boundingBox())!;
+    const c = (await picture.boundingBox())!;
+    expect(Math.abs(f.width - c.width), "frame as wide as the picture").toBeLessThanOrEqual(1);
+    expect(Math.abs(f.x - c.x)).toBeLessThanOrEqual(1);
+    // A box dragged over 5% to 95% of the picture keeps about 90% of the page each way.
+    await page.mouse.move(c.x + c.width * 0.05, c.y + c.height * 0.05);
+    await page.mouse.down();
+    await page.mouse.move(c.x + c.width * 0.5, c.y + c.height * 0.5, { steps: 4 });
+    await page.mouse.move(c.x + c.width * 0.95, c.y + c.height * 0.95, { steps: 4 });
+    await page.mouse.up();
+    await dialog.getByRole("button", { name: "Done", exact: true }).click();
+    await run(page);
+    const out = await sizes((await downloadResult(page)).bytes);
+    const [w, h] = (await sizes(await fixtureBytes("twelve.pdf")))[0];
+    // The wide-frame fault kept 42%; a small phone picture rounds a little.
+    expect(out[0][0] / w).toBeGreaterThan(0.75);
+    expect(out[0][0] / w).toBeLessThan(0.95);
+    expect(out[0][1] / h).toBeGreaterThan(0.75);
   });
 
   test("AC-1026: a page with nothing to trim says so", async ({ page }) => {
