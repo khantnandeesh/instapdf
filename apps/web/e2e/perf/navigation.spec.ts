@@ -70,15 +70,26 @@ test("a page fetched ahead swaps with no skeleton flash", async ({ page }) => {
   await card.scrollIntoViewIfNeeded();
   await card.hover();
   await page.waitForLoadState("networkidle");
-  const seen = page.evaluate(
-    () =>
-      new Promise<boolean>((done) => {
-        const mo = new MutationObserver(() => document.documentElement.hasAttribute("data-ip-pending") && done(true));
-        mo.observe(document.documentElement, { attributes: true });
-        setTimeout(() => done(false), 1500);
-      }),
-  );
+  // When the skeleton showed after the click, if it did: only its render is left for a page fetched
+  // ahead, so the skeleton waits 500 ms for it (lib/perf/fetched-ahead.ts). A loaded machine may take
+  // longer to render, and then the skeleton is right to show; what must not happen is a flicker
+  // within the first 500 ms.
+  await page.evaluate(() => {
+    const w = window as unknown as { __ipClick?: number; __ipPendingAt?: number };
+    document.addEventListener("click", () => (w.__ipClick = performance.now()), { capture: true, once: true });
+    const mo = new MutationObserver(() => {
+      if (w.__ipPendingAt === undefined && document.documentElement.hasAttribute("data-ip-pending")) w.__ipPendingAt = performance.now();
+    });
+    mo.observe(document.documentElement, { attributes: true });
+  });
   await card.click();
   await expect(page.locator("[data-testid=tool-flow]")).toBeVisible();
-  expect(await seen).toBe(false);
+  await expect(page.getByTestId("nav-progress")).toHaveAttribute("data-state", "idle");
+  // The same document (an in-app navigation keeps the window): what it recorded.
+  const t = await page.evaluate(() => {
+    const w = window as unknown as { __ipClick?: number; __ipPendingAt?: number };
+    return { click: w.__ipClick ?? null, pendingAt: w.__ipPendingAt ?? null };
+  });
+  expect(t.click).not.toBeNull();
+  if (t.pendingAt !== null) expect(t.pendingAt - t.click!).toBeGreaterThanOrEqual(480);
 });

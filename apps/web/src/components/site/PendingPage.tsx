@@ -6,7 +6,8 @@
  * it shows at once only for a page fetched ahead, and it wraps every page in a boundary that hydrates
  * after the header, so typing into the page right after load could be lost.
  *
- * So, 80 ms after such a click (a page that lands sooner never flashes), the old page hides and the
+ * So, 80 ms after such a click (a page that lands sooner never flashes; 500 ms for a page whose
+ * content was fetched ahead and has arrived, lib/perf/fetched-ahead.ts), the old page hides and the
  * next one's skeleton takes its place: ToolSkeleton (the tool's own empty state in its busy look,
  * the same frame as the real page, so the swap does not move anything) or PageBlank. It goes in the
  * same render the address changes, as the real page arrives. The progress bar (NavProgress) runs
@@ -20,6 +21,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { inAppHref } from "@/lib/perf/nav-links";
+import { fetchedAhead, PENDING_DELAY_MS } from "@/lib/perf/fetched-ahead";
 import { holdNav } from "@/lib/perf/nav-progress";
 import { PageBlank } from "../tool-flow/PageBlank";
 import { loadedSkeleton, primeSkeleton } from "../tool-flow/skeleton-loader";
@@ -51,7 +53,7 @@ export function PendingPage() {
       window.clearTimeout(giveUp);
       wait = window.setTimeout(() => {
         if (location.pathname === from) setPending({ from, to: url.pathname });
-      }, 80);
+      }, fetchedAhead.has(url.pathname) ? PENDING_DELAY_MS.fetched : PENDING_DELAY_MS.onTheWay);
       giveUp = window.setTimeout(() => setPending(null), 20_000);
     };
     const onShow = (e: PageTransitionEvent) => e.persisted && setPending(null);
