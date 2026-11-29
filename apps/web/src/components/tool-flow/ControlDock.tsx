@@ -229,8 +229,9 @@ export function ControlDock({
         <div
           className={[
             "flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4",
-            gMore || gStart ? "max-sm:flex-row max-sm:flex-wrap max-sm:items-center" : "",
-            gMore ? "max-sm:[&>[data-testid=dock-options]]:basis-full" : "",
+            // With a More options trigger the inline options keep a row of their own up to 768 px: beside the
+            // trigger, the picker and the primary there is no room for them before that (key checks F12 G-3).
+            gMore ? "max-md:flex-row max-md:flex-wrap max-md:items-center max-md:[&>[data-testid=dock-options]]:basis-full" : gStart ? "max-sm:flex-row max-sm:flex-wrap max-sm:items-center" : "",
           ].join(" ")}
         >
           {inline && fieldset(["min-w-0 ip-dimmable", showStart ? "flex-1" : "sm:flex-1"].join(" "))}
@@ -253,8 +254,10 @@ export function ControlDock({
               // except from 390 px beside the icon-only options trigger and Undo│Redo. There the slot takes the rest of
               // the row from a zero basis, so the wider progress pill never wraps it to a new row (AC-632), and the
               // pill tightens to fit (layout.css, .ip-slot--beside).
-              gMore || (gStart && !gSheet && !(ghost ? false : inline))
-                ? "max-sm:min-w-0 max-sm:flex-1"
+              gMore
+                ? "max-md:min-w-0 max-md:flex-1"
+                : gStart && !gSheet && !(ghost ? false : inline)
+                  ? "max-sm:min-w-0 max-sm:flex-1"
                 : gStart
                   ? gSheet
                     ? "ip-slot--beside max-sm:basis-full min-[390px]:max-sm:min-w-0 min-[390px]:max-sm:basis-0 min-[390px]:max-sm:flex-1"

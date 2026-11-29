@@ -1,0 +1,349 @@
+{
+ "feature": "f12-image-text-tools",
+ "run": 1,
+ "captured": "2026-11-29T08:05:38Z/08:06:11Z/08:06:33Z/09:05:44Z/09:06:18Z/09:06:51Z",
+ "expires": "2026-12-29",
+ "raw_evidence": "/mnt/project-files/evals-cache/f12-image-text-tools/run1/ (files/, ref/, out/, shots/, lh/, micro/, logs/, scripts/)",
+ "comparisons": "/mnt/project-files/comparisons/f12-image-text-tools/",
+ "candidate_version": {
+  "at_start_08:02Z": "26b8cc174bc18aca3f47e261c364cfa0ae288618",
+  "at_end_09:07Z": "26b8cc174bc18aca3f47e261c364cfa0ae288618"
+ },
+ "reference_tasks_used": 6,
+ "reference_page_loads": 8,
+ "notes": [
+  "The reference returned a gateway error page at 09:00:11Z; retried at 09:04Z. No task lost.",
+  "The evidence mount appends a provenance block to image files written to it. Our outputs were hashed on local disk and are stored unchanged only inside out/our-outputs-run1.tgz. Image inputs were uploaded to both sites from one local copy (hashes below are of that copy)."
+ ],
+ "harness": "Playwright headless Chromium, 1280x720 and 390x664 (phone: touch, scale 2; reference 390 captured by resizing the same session); M12 also at 1366x657, 1280x632, 1536x730, 1920x969; width sweep 1279..360; Lighthouse 12.8.2 mobile x3 per route; axe-core 4.14.1, 36 states; Pillow + pikepdf + pypdfium2 for outputs",
+ "inputs": {
+  "quay.pdf": {
+   "bytes": 967506,
+   "sha256": "d55d7066142d7d6042984cc43876d1fcffa93b8c3355a5fbc02cf9092f53bed6"
+  },
+  "scramble.pdf": {
+   "bytes": 1800,
+   "sha256": "830fd67bf7b54bd8ae3e4b2f19f4f5fc3742cc3cf5352c993a8ff2ff3ecb3de1"
+  },
+  "scan.pdf": {
+   "bytes": 69439,
+   "sha256": "153215f7528dae1b03b389c584da6d140c42e7301b5aeecb1fbaaeef0c2e502b"
+  },
+  "noimg.pdf": {
+   "bytes": 2901,
+   "sha256": "be7a1a907ec75501df83eb6c30c801634ba88494a7626c8eb5cc23696b36ac40"
+  },
+  "long.pdf": {
+   "bytes": 69870,
+   "sha256": "dc30e9c4e89d6863691b5977f242e2461793bd8109b55bc43ffb4504fd19e0b3"
+  },
+  "poster.pdf": {
+   "bytes": 1562,
+   "sha256": "f9f070f77294bd0625ead1814f8b1c7122e7e09df52160e7bc0bc7882fd3490b"
+  },
+  "locked.pdf": {
+   "bytes": 3731,
+   "sha256": "426eb90d9f48f90fc04f6bc1a959cd32458f199cb37495c6ba1676dd57cfe032"
+  },
+  "nocopy.pdf": {
+   "bytes": 3731,
+   "sha256": "e4c335ec22fc7575d72965c1cd149f29235d2893bba791c26799504b4e1f85c6"
+  },
+  "broken.pdf": {
+   "bytes": 32,
+   "sha256": "19ae5861291d08f6b4178bb0f224b9ec1ee5891664a8fb6d3712638c114f6ce5"
+  },
+  "photo1.jpg": {
+   "bytes": 517614,
+   "sha256": "b9f6e28763e2e1e0f2a6c4e0615c8a4e4ba749a7fda352c1ff191bcef7003a69"
+  },
+  "exif6.jpg": {
+   "bytes": 303699,
+   "sha256": "eb0b259d26f0ec5bea9cea40e056f928d2e7b233eb04c8adc64f7c2c97e8bd78"
+  },
+  "clean-exif3.jpg": {
+   "bytes": 27327,
+   "sha256": "3b985e02b88b9453954cb4cfdcdf97b49baf7dd22af1c6653185523b02f3c6b6"
+  },
+  "clean-exif6.jpg": {
+   "bytes": 27329,
+   "sha256": "9fe954dabebcd764ed4fbb54dec28416b1c10eb8a2f347f051343e64b6f95654"
+  },
+  "clean-exif8.jpg": {
+   "bytes": 27332,
+   "sha256": "c478f3988c56bb31047df1ff916500170ffc4e9b866596b5db4ada7ad4904f56"
+  },
+  "alpha.png": {
+   "bytes": 16423,
+   "sha256": "6ca162f42ac2445416179274e2c14186eff44df591b5371c439687b4b0c62b89"
+  },
+  "tall.png": {
+   "bytes": 1983004,
+   "sha256": "29e2dc34cdf8807abc96e4b86612423a1b4888f871d66a2448804745b86f75d8"
+  },
+  "two.tif": {
+   "bytes": 2816513,
+   "sha256": "9e94905f7b9230d8d7c0932eeb30ccdddcd1513e644bc39c68b8672c87c42f72"
+  },
+  "pic.gif": {
+   "bytes": 84322,
+   "sha256": "74788429bc59941328f1e9a14635ea3a929f75e44803a634df0fb2ae297fa9f5"
+  },
+  "pic.bmp": {
+   "bytes": 921654,
+   "sha256": "d5e567cf70cb7db800dc9a5191d22d1138601ef48df5d309b8855256ee874747"
+  },
+  "pic.webp": {
+   "bytes": 85120,
+   "sha256": "d7e6c9b68856602394becc27cf1d35fead85a55cbb60aeada6d292404b020b55"
+  },
+  "cmyk.jpg": {
+   "bytes": 588103,
+   "sha256": "48c0a35e079d4eff935564d0a4f52e4a0835bb7e64ad575b834d18f7b3a23e18"
+  },
+  "big.jpg": {
+   "bytes": 3735679,
+   "sha256": "f0968db84c90d011206cae4372142b578bfbbb88e0344ae83eb3bd75406cf2fe"
+  },
+  "not-an-image.txt": {
+   "bytes": 21,
+   "sha256": "b2d9765207ea5c5c6f953990f7eaacbbd45584a4b81162a4562f50fbf78eda2d"
+  }
+ },
+ "reference": {
+  "pdf_to_image": {
+   "time_utc": "2026-11-29T08:05:38Z",
+   "input": "quay.pdf",
+   "settings": "JPG, 150 dpi, all pages, name pattern as offered",
+   "click_to_result_ms": 3333,
+   "output": {
+    "bytes": 2154279,
+    "sha256": "42b2ab6ef11f0a31cb19c9be54c8b1149d52b7b86925e833fafe842f646f0d17"
+   },
+   "observations": "5 JPEGs, 1240x1753 (landscape 1649x1275, rotated page 1753x1240), dpi tag 150, very high quality tables, 244-564 KB each; zip entries not in page order. Options: 75/150/220 dpi; JPG/PNG/TIFF; with TIFF: one file with all pages and colours full/grey/black-and-white; file-name pattern. Per-page save button on each thumbnail. Thumbnails 165 px wide drawn at 300 px. Upload: 2 POSTs. Landing states 20 pages, 50 MB, 3 tasks an hour. First thumbnail drawn about 2.0 s after choosing the file (one sample, 09:07Z, no task)."
+  },
+  "image_to_pdf_a4": {
+   "time_utc": "2026-11-29T08:06:11Z",
+   "input": "photo1.jpg, exif6.jpg, alpha.png, tall.png, two.tif, pic.gif",
+   "settings": "A4, auto orientation, no margin, merged",
+   "click_to_result_ms": 2769,
+   "output": {
+    "bytes": 4837513,
+    "sha256": "6d1d29f602c4cbcae545534f6b2bd0d4c359818ceb3b6aa1fb028992d4422549"
+   },
+   "observations": "7 pages sorted by file name, named after the first. True A4 595.28x841.89, landscape for landscape pictures. EXIF orientation 6 applied (900x1200). JPEGs re-compressed (517,614 -> 402,014 B). PNG alpha kept as a soft mask. 400x300 GIF left at 400x300 pt in the page centre. Warning said the TIFF was skipped but both frames are present. Options: fit to image, custom size, A5..A1, Letter, Legal, Ledger, Tabloid, Executive; orientation auto/portrait/landscape; margin none/small/large; merge-into-one switch; drag to reorder; a rotation per file is sent with the task."
+  },
+  "pdf_to_text_quay": {
+   "time_utc": "2026-11-29T08:06:33Z",
+   "input": "quay.pdf",
+   "click_to_result_ms": 1402,
+   "output": {
+    "bytes": 4038,
+    "sha256": "a82e45309332f8ea4ca43d193b28ec80141a21b60235e21ae70acbc8e79b24f0"
+   },
+   "observations": "755 of 755 words, CRLF, no blank lines. Sorted by position: footnote last on each page; two columns joined line by line. No options, no preview."
+  },
+  "extract_images": {
+   "time_utc": "2026-11-29T09:05:44Z",
+   "input": "quay.pdf",
+   "settings": "single images (the other choice leads to the page-to-image tool)",
+   "click_to_result_ms": "not timed: choosing the option starts the task",
+   "output": {
+    "bytes": 7257137,
+    "sha256": "d685f61b1349d7292b4fd26af480322022a7f8c97e7e822d76e31c6bddd883d9"
+   },
+   "observations": "6 PNGs named p<page>_<n>.png: the reused JPEG twice (2,379,909 B each; 215,209 B in the PDF), the transparent picture as RGB without alpha, grey JPEG as RGB PNG, CMYK as RGB PNG, the 1-bit picture as 8-bit grey (501 B). No page choice."
+  },
+  "pdf_to_text_scramble": {
+   "time_utc": "2026-11-29T09:06:18Z",
+   "input": "scramble.pdf",
+   "click_to_result_ms": 1257,
+   "output": {
+    "bytes": 524,
+    "sha256": "2223ae28be612a2f86fd1f1c0f017a18353d326e8816aca5cb472c5bea7c490d"
+   },
+   "observations": "Reading order by position: heading, body lines 1..8, 'First piece, second piece, third piece.', columns joined line by line, footer last."
+  },
+  "image_to_pdf_fit": {
+   "time_utc": "2026-11-29T09:06:51Z",
+   "input": "clean-exif6.jpg, clean-exif3.jpg, clean-exif8.jpg, cmyk.jpg, pic.webp, pic.bmp",
+   "settings": "fit to image, auto, small margin, merged",
+   "click_to_result_ms": 1695,
+   "output": {
+    "bytes": 279504,
+    "sha256": "f29979acbf0cea0b2045a9d24eba1da93f6806193e8e63b0d6c7b601c9ec5a88"
+   },
+   "observations": "6 pages, each the pixel size of its picture in points; the margin is taken out of the picture (1200x900 page, picture drawn 1164x873). EXIF 3, 6, 8 all upright (6 and 8 become 900x1200). Everything re-compressed to RGB JPEG (27 KB -> 13 KB; CMYK 588 KB -> 124 KB; WebP and BMP -> JPEG)."
+  }
+ },
+ "ours": {
+  "timings_ms_median_of_3": {
+   "pdf_to_image": {
+    "load": 1005,
+    "row_after_file": 159,
+    "first_thumbnail": 1096,
+    "click_to_download": 1068
+   },
+   "image_to_pdf": {
+    "load": 877,
+    "row_after_file": 157,
+    "first_thumbnail": 997,
+    "click_to_download": 1612
+   },
+   "pdf_to_text": {
+    "load": 907,
+    "row_after_file": 150,
+    "first_thumbnail": 1193,
+    "click_to_download": 455
+   },
+   "extract_images": {
+    "load": 828,
+    "row_after_file": 164,
+    "first_thumbnail": 1146,
+    "click_to_download": 1060
+   }
+  },
+  "other_timings_ms": {
+   "pdf_to_image_64_pages_jpg_150": 4347,
+   "pdf_to_image_poster_40MP": 1389,
+   "image_to_pdf_40_pictures": 3199
+  },
+  "lighthouse_mobile_performance": {
+   "pdf-to-jpg": [
+    93,
+    100,
+    97
+   ],
+   "jpg-to-pdf": [
+    98,
+    96,
+    94
+   ],
+   "pdf-to-text": [
+    99,
+    97,
+    99
+   ],
+   "extract-images": [
+    99,
+    99,
+    98
+   ]
+  },
+  "axe": {
+   "states": 36,
+   "findings": 0
+  },
+  "outputs": {
+   "p2j-poster-print-pre-1280/poster-1.jpg": {
+    "bytes": 306171,
+    "sha256": "7423f4fbf29db594f7f0ef0d5be6efe9a4f148b52dd0010ea2dd13b5f8417424"
+   },
+   "p2j-jpg-medium-390/quay-images.zip": {
+    "bytes": 980236,
+    "sha256": "71c4e7666f3bba98e65a85bd205b3b7e004126072e322848946a482cd7afbd81"
+   },
+   "txt-quay-1280/clipboard.txt": {
+    "bytes": 4002,
+    "sha256": "821191f83ee3aef5b82c8ca266d2e13065894ec631c8592d3be9b6a35ea48460"
+   },
+   "txt-quay-1280/quay.txt": {
+    "bytes": 4002,
+    "sha256": "821191f83ee3aef5b82c8ca266d2e13065894ec631c8592d3be9b6a35ea48460"
+   },
+   "j2p-default-390/photo1.pdf": {
+    "bytes": 6244469,
+    "sha256": "6c1ff54062d47ae8da60dc697c65c8d4c9e5a08cb73c39e7a7edd5475d3b930c"
+   },
+   "txt-scramble-1280/scramble.txt": {
+    "bytes": 511,
+    "sha256": "47bc48927ced417e8d308db48713ac06a50f53777a8fbef8db93765678881f34"
+   },
+   "j2p-40-1280/many-01.pdf": {
+    "bytes": 791315,
+    "sha256": "743e03a4d13a7eae09fbf6603c6dd7a8c40957b3bab26b7348c0ccbe8a9f7b68"
+   },
+   "j2p-fit-small-1280/photo1.pdf": {
+    "bytes": 6244423,
+    "sha256": "7e193e3042e649ca0375c0806cb4e198b09256f3de6107c0041a78d180d778a9"
+   },
+   "xi-all-390/quay-images.zip": {
+    "bytes": 2623400,
+    "sha256": "776a2752de117267ab4e08d5320dc621d46b8bfcb4f39c47afa28023686660cb"
+   },
+   "p2j-long-jpg-medium-1280/long-images.zip": {
+    "bytes": 17042717,
+    "sha256": "5ca32abf3aba2a28eae301b6b742843f391e827e16c8a6763fec89087b8b55a3"
+   },
+   "j2p-exif-default-1280/clean-exif6.pdf": {
+    "bytes": 5999204,
+    "sha256": "0318a3f832bdee9be1bbca632a0e02e5d99bd9a75a1d0810c823624920528651"
+   },
+   "j2p-edited-1280/clean-exif6.pdf": {
+    "bytes": 3089478,
+    "sha256": "58a4fdcb92ad1c747f3458a98f0b3e3a51d61af276abde77d450947003153287"
+   },
+   "p2j-tiff-one-medium-bw-1280/quay.tiff": {
+    "bytes": 1082058,
+    "sha256": "d850e4eb4acc901cdb0e383e04e7534ec84fc14ef5569850888479542deef27f"
+   },
+   "xi-page4-1280/quay-images.zip": {
+    "bytes": 1957298,
+    "sha256": "a848ace0201ad63814b2b14225ef9785a9bc674a85c8fdc02df5faf0e08539a3"
+   },
+   "p2j-poster-print-1280/poster-1.jpg": {
+    "bytes": 306171,
+    "sha256": "7423f4fbf29db594f7f0ef0d5be6efe9a4f148b52dd0010ea2dd13b5f8417424"
+   },
+   "txt-three-1280/berrypdf-text.zip": {
+    "bytes": 5600,
+    "sha256": "1542c35736d274fa0f2d7e2f9d7347b12980a9471ccd96439e0991c425b7eeb7"
+   },
+   "xi-scan-1280/scan-images.zip": {
+    "bytes": 109919,
+    "sha256": "477e0412230347591443e8521da0869d29269aaf992fb62fd9ecb08bd24f9c12"
+   },
+   "j2p-default-1280/photo1.pdf": {
+    "bytes": 6244469,
+    "sha256": "6c1ff54062d47ae8da60dc697c65c8d4c9e5a08cb73c39e7a7edd5475d3b930c"
+   },
+   "xi-all-1280/quay-images.zip": {
+    "bytes": 2623400,
+    "sha256": "776a2752de117267ab4e08d5320dc621d46b8bfcb4f39c47afa28023686660cb"
+   },
+   "j2p-letter-land-large-1280/photo1.pdf": {
+    "bytes": 6244438,
+    "sha256": "0382ef2374b24c3eaff4448332352d2212c36ffadc0f24816b5aed0af379d4bc"
+   },
+   "p2j-two-files-1280/berrypdf-images.zip": {
+    "bytes": 1202212,
+    "sha256": "53ced35a36424be83688663b5fb438e5c5a777df2eddc577b6ca8f47f42a1d29"
+   },
+   "txt-quay-390/quay.txt": {
+    "bytes": 4002,
+    "sha256": "821191f83ee3aef5b82c8ca266d2e13065894ec631c8592d3be9b6a35ea48460"
+   }
+  }
+ },
+ "verdict": {
+  "overall": "FAIL",
+  "extract_images": "PASS",
+  "pdf_to_image": "FAIL (M11, G-3)",
+  "image_to_pdf": "FAIL (M4, M6, M8; G-1, G-4)",
+  "pdf_to_text": "FAIL (M8, G-2)"
+ },
+ "micro": {
+  "M1": "tie",
+  "M2": "tie",
+  "M3": "win",
+  "M4": "tie; lose on image to PDF",
+  "M5": "win on extract images and image to PDF; tie elsewhere",
+  "M6": "tie on PDF to image; lose on image to PDF",
+  "M7": "win",
+  "M8": "win on extract images; tie on PDF to image; lose on image to PDF and PDF to text",
+  "M9": "tie (ours only)",
+  "M10": "win",
+  "M11": "lose on PDF to image; tie elsewhere",
+  "M12": "win"
+ }
+}

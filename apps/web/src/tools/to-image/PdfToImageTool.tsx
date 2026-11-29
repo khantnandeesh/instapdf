@@ -2,6 +2,7 @@
 import { useRemembered } from "@/components/page-select/hooks";
 import { MoreOptions } from "@/components/page-select/MoreOptions";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { Select } from "@/components/ui/Select";
 import { PAGE_IMAGE_DPI, type PageImageDpi, type PageImageFormat, type PageImageOptions } from "@/lib/pdf/page-images";
 import { flowTool, type FlowTool } from "@/tools/registry";
 import { toImageCopy as c } from "./copy";
@@ -17,6 +18,7 @@ const FORMATS: { value: PageImageFormat; label: string }[] = [
   { value: "tiff", label: "TIFF" },
 ];
 const SIZES = PAGE_IMAGE_DPI.map((dpi) => ({ value: String(dpi), label: c.sizes[dpi].label, title: c.sizes[dpi].title }));
+const SIZE_LIST = PAGE_IMAGE_DPI.map((dpi) => ({ value: String(dpi), label: c.sizes[dpi].full }));
 const check = (s: Record<string, unknown>): Partial<Remembered> => ({
   ...(FORMATS.some((f) => f.value === s.format) ? { format: s.format as PageImageFormat } : {}),
   ...(PAGE_IMAGE_DPI.includes(s.dpi as PageImageDpi) ? { dpi: s.dpi as PageImageDpi } : {}),
@@ -59,9 +61,15 @@ export function PdfToImageTool({ tool = parent, format = "jpg" }: { tool?: FlowT
         />
       )}
       renderOptions={() => (
-        <div className="flex min-w-0 items-center gap-3 max-sm:flex-1 max-sm:flex-wrap">
+        <div className="flex min-w-0 items-center gap-3 max-md:flex-1 max-md:flex-wrap">
           <SegmentedControl look="tabs" label={c.format} value={opts.format} options={FORMATS} onChange={(format) => setOpts({ format })} className="shrink-0" />
-          <SegmentedControl look="tabs" label={c.size} value={String(opts.dpi)} options={SIZES} onChange={(v) => setOpts({ dpi: Number(v) as PageImageDpi })} className="shrink-0" />
+          {/* Four tabs need a row of their own, which the bar gives below 768 px. Beside the other controls
+              (the bar from 768 px, the top row) the same choice is a list, so nothing is ever drawn over it
+              (key checks F12 G-3, G-7). */}
+          <SegmentedControl look="tabs" label={c.size} value={String(opts.dpi)} options={SIZES} onChange={(v) => setOpts({ dpi: Number(v) as PageImageDpi })} className="shrink-0 md:hidden" />
+          <div className="w-[176px] shrink-0 max-md:hidden">
+            <Select id="p2i-size" label={c.size} hideLabel value={String(opts.dpi)} options={SIZE_LIST} onChange={(v) => setOpts({ dpi: Number(v) as PageImageDpi })} />
+          </div>
         </div>
       )}
     />
