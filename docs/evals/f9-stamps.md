@@ -73,7 +73,23 @@ By parity-evaluator, from the cached reference evidence of run 1 (no new referen
 - Stand: G-7, G-9, G-12, G-13, G-14.
 - New: **G-15** (medium) the preview ignores "Added strip" (the output is right). **G-16** (medium, 390) a wrong value disables the run button with no reason in view (the shared bottom bar hides the status). **G-17** (minor) "Enlarge page" shows the page without the stamp. **G-18** (minor, 1280×720) Header and footer's More options opens with its last row under the Done bar. **G-19** (minor) Strength cuts `33.3` to `33.`. **G-20** (medium) the rest of G-6.
 
-After run 2 (not yet re-checked): G-20 and G-19 built (spec AC-1300 to AC-1302). G-15 to G-18 are open.
+## Run 3 (29 Nov, staging 0c33735, Watermark only, ours only, cached reference evidence)
+
+| Check | Watermark |
+|---|---|
+| Output | PASS (run 1 task byte-identical to run 2) |
+| Options | PASS (tie) |
+| Speed | PASS (1.87 s at 1280, 1.85 s at 390; the reference 1.84 s) |
+| Steps | PASS |
+| Privacy | PASS (no non-GET, no off-origin request) |
+| Phone (390) | PASS |
+
+**Watermark PASS.** All three stamp tools now pass.
+
+- Fixed: G-20 (own spot by typing, dragging and arrow keys, exact in the file on four page sizes and a turned page; up to three marks in one run; any typed size, picture width 5 to 100%), G-19.
+- Options is a tie: the reference still has dragging, resizing and turning on the page itself, templates and batch texts (G-26); ours has repeated marks, six fonts and 20 files.
+- New, minor: **G-21** (1280) with a second mark the status "Type the watermark text" is cut by the run button. **G-22** an empty second mark hides every mark in the preview. **G-23** `12.5` typed as a size becomes `125` (Strength `33.3` becomes `333`). **G-24** (1280×720) with "Your own spot" the last rows of More options sit under the Done bar until scrolled. **G-25** mark tabs move 4 to 16 px between a text and a picture mark; the phone dock row moves 3 px.
+- G-16 after run 3: the phone's bottom bar now shows the reason in a bubble over its top edge (shared, `e2e/ui/polish-guards.spec.ts`); inside the More options sheet the reason is still under Done. G-15, G-17, G-18 are open.
 
 ## Not checked
 
