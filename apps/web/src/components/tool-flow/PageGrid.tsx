@@ -130,7 +130,7 @@ export function PageGrid({
           <section key={file.id} aria-label={showHeaders ? file.name : undefined}>
             {(showHeaders || file.status !== "ready") && (
               <div className="mb-2 flex h-10 items-center gap-2">
-                {file.status === "loading" && <Spinner size={16} label={`Reading ${file.name}`} className="text-brand-strong" />}
+                {file.status === "loading" && <Spinner still size={16} label={`Reading ${file.name}`} className="text-brand-strong" />}
                 {file.status === "locked" && <LockIcon size={16} className="text-muted" />}
                 <span className="min-w-0 truncate font-bold text-ink" title={file.name}>
                   {file.status === "loading" ? copy.reading(file.name) : file.name}

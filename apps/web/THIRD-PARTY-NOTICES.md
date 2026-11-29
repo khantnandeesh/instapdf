@@ -10,7 +10,7 @@ The build-time scan, `scripts/licenses.mjs`, also lists them on `/licenses` and 
 - Upstream: The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One, via Google Fonts)
 - Copyright 2016 The Fredoka Project Authors
 - License: SIL Open Font License, Version 1.1 (OFL-1.1, as declared in the installed package's `package.json` and `LICENSE`), reproduced below
-- Use: subset by Fontsource; served as distributed, self-hosted from our own origin by `next/font/local` in `src/app/layout.tsx`. The package ships only CSS and font files (no JavaScript), so the license scan treats it as a font.
+- Use: subset by Fontsource, then split by us into two files with fontTools (`scripts/fonts/subset-fredoka.py`; outlines, weights and the name table with its copyright and licence kept unchanged): `src/fonts/fredoka-core.woff2` (ASCII and common punctuation) and `src/fonts/fredoka-rest.woff2` (the rest of the latin set). Self-hosted from our own origin by `next/font/local` in `src/app/layout.tsx`. The package ships only CSS and font files (no JavaScript), so the license scan treats it as a font.
 
 ```
 Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)

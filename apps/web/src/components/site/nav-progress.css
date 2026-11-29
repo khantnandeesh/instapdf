@@ -1,0 +1,61 @@
+/* Navigation progress bar (NavProgress.tsx). Transform and opacity only. */
+@layer components {
+  .ip-navbar {
+    position: fixed;
+    inset: 0 0 auto 0;
+    height: 3px;
+    z-index: var(--z-progress);
+    pointer-events: none;
+    background: var(--brand);
+    border-radius: 0 2px 2px 0;
+    transform-origin: 0 50%;
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  /* Creeps towards 90% and waits there: a real end is never faked. */
+  .ip-navbar[data-state="run"] {
+    opacity: 1;
+    transform: scaleX(0.9);
+    transition:
+      transform var(--motion-creep) var(--ease-out),
+      opacity var(--motion-micro) var(--ease-out);
+  }
+  .ip-navbar[data-state="done"] {
+    opacity: 0;
+    transform: scaleX(1);
+    transition:
+      transform var(--motion-quick) var(--ease-out),
+      opacity var(--motion-quick) var(--ease-out) var(--motion-quick);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ip-navbar[data-state="run"],
+    .ip-navbar[data-state="done"] {
+      transform: scaleX(1);
+      transition: opacity var(--motion-micro) linear;
+    }
+  }
+}
+
+/* An in-app click on a page not fetched ahead (PendingPage.tsx): the old page hides and the next one's
+   skeleton stands in its place until the address moves. Outside the layers, so no utility on the old
+   page's own elements keeps them shown. */
+html[data-ip-pending] [data-ip-page] > :not([data-ip-pending-view]) {
+  display: none;
+}
+
+/* The skeleton's busy button (components/tool-flow/ToolSkeleton.tsx) shows the berry still and pulsing, the
+   busy look reduced motion gets everywhere: the full berry loader's sheet (components/berry/berry-loader.css)
+   stays with the tools, out of the home page, which fetches the skeleton at idle (e2e/f2 AC-55). */
+.ip-skeleton .mp-berry {
+  width: 20px;
+  height: 20px;
+  animation: ip-pulse var(--motion-pulse) var(--ease-move) infinite;
+}
+.ip-skeleton .mp-berry g {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+.ip-skeleton .mp-berry :is(.halves, .juice, .slash, .lines, .flash, .splash, .tw) {
+  display: none;
+}

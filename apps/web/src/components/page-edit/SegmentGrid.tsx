@@ -237,7 +237,7 @@ export function SegmentGrid({
             {card.status === "ready" && card.fileId && size ? (
               <PageThumb fileId={card.fileId} index={card.thumbIndex} />
             ) : card.status === "loading" ? (
-              <Spinner size={20} label={`Reading ${card.name}`} className="text-brand-strong" />
+              <Spinner still size={20} label={`Reading ${card.name}`} className="text-brand-strong" />
             ) : card.status === "locked" ? (
               <LockIcon size={24} className="text-muted" />
             ) : null}
@@ -360,7 +360,7 @@ export function SegmentGrid({
                     <PageThumb fileId={card.fileId} index={card.thumbIndex} scale={pageTurnScale(card.thumbSize, card.rotation)} />
                   </TilePage>
                 ) : card.status === "loading" ? (
-                  <Spinner size={24} label={`Reading ${card.name}`} className="text-brand-strong" />
+                  <Spinner still size={24} label={`Reading ${card.name}`} className="text-brand-strong" />
                 ) : card.status === "locked" ? (
                   <LockIcon size={28} className="text-muted" />
                 ) : null}

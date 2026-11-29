@@ -80,6 +80,9 @@ jobs:
           NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
           NEXT_PUBLIC_ONEDRIVE_CLIENT_ID: ${{ vars.NEXT_PUBLIC_ONEDRIVE_CLIENT_ID }}
           FONTS_BUCKET: ${{ vars.FONTS_BUCKET }}
+          # The service worker's kill switch: set the repository variable IP_SW to "off" and redeploy
+          # (docs/perf/loading.md). Prod promotes this same image.
+          IP_SW: ${{ vars.IP_SW }}
         run: |
           image="${REGION}-docker.pkg.dev/${PROJECT_ID}/instapdf/web:${SHA}"
           echo "IMAGE=${image}" >> "$GITHUB_ENV"
@@ -101,7 +104,7 @@ jobs:
           echo "::notice::Font library: ${fonts:-in-app copy}"
           docker build -f apps/web/Dockerfile --build-arg "FONTS_ORIGIN=${fonts}" -t "$image" \
             --build-arg NEXT_PUBLIC_CLOUD_SOURCES --build-arg NEXT_PUBLIC_DROPBOX_APP_KEY \
-            --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID --build-arg NEXT_PUBLIC_ONEDRIVE_CLIENT_ID .
+            --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID --build-arg NEXT_PUBLIC_ONEDRIVE_CLIENT_ID --build-arg IP_SW .
           docker push "$image"
 
       - name: Deploy to Cloud Run

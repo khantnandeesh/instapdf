@@ -12,7 +12,9 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
   retries: process.env.CI ? 1 : 0,
-  use: { baseURL },
+  // The service worker serves repeat visits from its own cache, which page.route() cannot see: suites run
+  // without it, and e2e/perf/service-worker.spec.ts turns it on to test it (docs/perf/loading.md).
+  use: { baseURL, serviceWorkers: "block" },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } },

@@ -34,6 +34,12 @@
   html {
     color: var(--ink);
   }
+  /* After an in-app click Next focuses the new page's <main> (and the skip link does too): it lands below the
+     sticky header, at the top of the page, not scrolled up under the header. On <main> alone: a page-wide
+     scroll-padding would scroll the page whenever a control in the sticky header takes focus. */
+  #main {
+    scroll-margin-top: var(--ip-header-h);
+  }
 
   body {
     /* Safety net: nothing should widen the page (clip keeps sticky working). */
@@ -130,6 +136,17 @@
     background: var(--sand);
     color: var(--muted);
     box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--subtle) 45%, var(--sand));
+  }
+  /* A pick or drop that lands before the page's code runs (EarlyIntakeScript): the button wears its
+     busy look until the tool takes the files. Button `wake`. */
+  .ip-wake {
+    display: none;
+  }
+  html[data-ip-waking] .ip-wake {
+    display: grid;
+  }
+  html[data-ip-waking] .ip-wake-label {
+    visibility: hidden;
   }
   .mp-btn--lg {
     font-size: 20px;
@@ -1285,6 +1302,16 @@
     pointer-events: none;
     animation: ip-ring-once var(--motion-ring) var(--ease-move) var(--motion-base) 1;
     transition: opacity var(--motion-quick) var(--ease-out);
+  }
+  /* After an in-app click the page swaps in place: its skeleton first (components/site/PendingPage.tsx),
+     then the real page in the same spot. The title and the drop card are just there, never rising in
+     twice; the drop ring glows once, on the real page. A first load keeps
+     the entrance. */
+  html[data-ip-nav] :is(.mp-intro > h1, .mp-dropcard) {
+    animation: none;
+  }
+  .ip-skeleton .mp-dropcard::after {
+    animation: none;
   }
   /* The floating selection bar rises in. */
   .mp-rise-in {

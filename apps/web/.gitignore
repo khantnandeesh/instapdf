@@ -56,3 +56,6 @@ next-env.d.ts
 # engine pre-compressed at build by scripts/engine-precompress.mjs
 /public/engine/*.br
 /public/engine/*.gz
+
+# the service worker, built after next build by scripts/sw/build.mjs
+/public/sw.js

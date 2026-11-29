@@ -1,24 +1,12 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { leavingHref } from "@/lib/perf/nav-links";
+import { startNavProgress } from "@/lib/perf/nav-progress";
 import { siteCopy } from "../site/copy";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { useLeaveGuard } from "./useLeaveGuard";
-
-/**
- * Same-origin link click that would leave this page (another path), or null.
- * Modified clicks (new tab or window), downloads and other targets are let through.
- */
-export function leavingHref(e: Pick<MouseEvent, "target" | "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "defaultPrevented">, here: URL): URL | null {
-  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return null;
-  const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
-  if (!(a instanceof HTMLAnchorElement) || a.hasAttribute("download")) return null;
-  if (a.target && a.target !== "_self") return null;
-  const url = new URL(a.href, here);
-  if (url.origin !== here.origin || url.pathname === here.pathname) return null;
-  return url;
-}
 
 /**
  * While `active` (the tool holds the user's files), asks before leaving:
@@ -49,7 +37,9 @@ export function LeaveGuard({ active }: { active: boolean }) {
   const leave = () => {
     const url = pending;
     setPending(null);
-    if (url) router.push(url.pathname + url.search + url.hash);
+    if (!url) return;
+    startNavProgress();
+    router.push(url.pathname + url.search + url.hash);
   };
 
   return (

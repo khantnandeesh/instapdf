@@ -132,6 +132,7 @@
   --motion-glide: 1.6s; /* one indeterminate progress glide */
   --motion-flow: 2.4s; /* one cycle of the jam's stripes */
   --motion-ring: 2.4s; /* the drop card's one-time ring */
+  --motion-creep: 10s; /* a wait, not motion: the navigation bar creeping towards 90% while a page is on its way */
 
   --z-header: 899;
   --z-header-link: 900;
@@ -293,10 +294,10 @@
 
   /* One family everywhere: Fredoka, self-hosted with next/font (layout.tsx defines --font-fredoka).
      BerryPDF has no second font: the App styles ("ui") and code use it too. */
-  --font-sans: var(--font-fredoka), Fredoka, system-ui, sans-serif;
-  --font-display: var(--font-fredoka), Fredoka, system-ui, sans-serif;
-  --font-ui: var(--font-fredoka), Fredoka, system-ui, sans-serif;
-  --font-mono: var(--font-fredoka), Fredoka, system-ui, sans-serif;
+  --font-sans: var(--font-fredoka-rest), var(--font-fredoka), Fredoka, system-ui, sans-serif;
+  --font-display: var(--font-fredoka-rest), var(--font-fredoka), Fredoka, system-ui, sans-serif;
+  --font-ui: var(--font-fredoka-rest), var(--font-fredoka), Fredoka, system-ui, sans-serif;
+  --font-mono: var(--font-fredoka-rest), var(--font-fredoka), Fredoka, system-ui, sans-serif;
 
   /* BerryPDF type styles -> text-<style> utilities (size, line height, weight). */
   --text-hero: 44px;

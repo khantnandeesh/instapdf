@@ -85,7 +85,8 @@ describe("engine artifact", () => {
     const { ENGINE_JS, ENGINE_WASM } = await import("./engine-assets");
     const { cloudSourcesOn, configuredProviders, providerList } = await import("../cloud/providers");
     const on = cloudSourcesOn();
-    // Exactly these keys: the two prefetched engine files plus the F23 cloud build values (never the shaping module).
+    // Exactly these keys: the two prefetched engine files, the F23 cloud build values and the service worker
+    // switch (never the shaping module).
     expect(config.env).toEqual({
       ENGINE_JS_PATH: ENGINE_JS,
       ENGINE_WASM_PATH: ENGINE_WASM,
@@ -93,6 +94,8 @@ describe("engine artifact", () => {
       NEXT_PUBLIC_CLOUD_LIST: on ? configuredProviders().join(",") : "",
       NEXT_PUBLIC_CLOUD_NAMES: on ? providerList(configuredProviders()) : "",
       NEXT_PUBLIC_CLOUD_MOCK: process.env.NEXT_PUBLIC_CLOUD_MOCK ?? "",
+      // The service worker's kill switch (scripts/sw/build.mjs, components/site/ServiceWorker.tsx).
+      NEXT_PUBLIC_SW: process.env.IP_SW === "off" ? "off" : "",
     });
   });
 

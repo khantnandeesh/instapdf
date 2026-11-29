@@ -15,4 +15,7 @@ export const legalFacts = {
   recentMax: RECENT_STORED_MAX,
   /** sessionStorage key for the thumbnail-size slider (ToolFlow.tsx). */
   thumbKey: "ip-thumb-size",
+  /** Cache Storage names the service worker keeps (scripts/sw/sw.template.js): pages per release, hashed files. */
+  pageCache: "ip-pages-…",
+  staticCache: "ip-static-v1",
 } as const;

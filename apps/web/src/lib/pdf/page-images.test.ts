@@ -55,3 +55,12 @@ describe("image layout (F12 AC-711, AC-712)", () => {
     expect(imagePageSize(100, 50)).toEqual({ width: 842, height: 595 });
   });
 });
+
+describe("PGM for the text recogniser", () => {
+  it("writes a P5 header and one BT.601 grey byte per pixel", async () => {
+    const { pgmHeader, rgbaToGrey } = await import("./page-images");
+    expect(new TextDecoder().decode(pgmHeader(3, 2))).toBe("P5\n3 2\n255\n");
+    const grey = rgbaToGrey(Uint8Array.from([255, 255, 255, 255, 0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255]));
+    expect([...grey]).toEqual([255, 0, 76, 149]);
+  });
+});
