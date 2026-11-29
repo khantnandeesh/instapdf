@@ -8,6 +8,7 @@
  */
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { fetchedAhead } from "@/lib/perf/fetched-ahead";
 
 const BYPASS = /^\/(?:api|cloud|cloud-mock|test-fixtures|_next)(?:\/|$)/;
 
@@ -23,6 +24,7 @@ export function IntentPrefetch() {
       const url = new URL(a.href, location.href);
       if (url.origin !== location.origin || done.has(url.pathname) || BYPASS.test(url.pathname)) return;
       done.add(url.pathname);
+      fetchedAhead.add(url.pathname);
       router.prefetch(url.pathname);
     };
     const events = ["pointerover", "touchstart", "focusin"] as const;
