@@ -139,3 +139,26 @@ test.describe("polish guards (desktop)", () => {
     expect(await slider.evaluate((e) => getComputedStyle(e).outlineStyle)).toBe("none");
   });
 });
+
+test.describe("polish guards (phone)", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the bottom bar says why the main button waits, in a bubble that covers no control and moves nothing", async ({ page }) => {
+    await ready(page, "/delete-pdf-pages", "three-pages.pdf");
+    const status = page.getByTestId("dock-status");
+    const bar = page.locator("[data-ip-dock=bar]");
+    await expect(status).toHaveText("Pick pages to delete");
+    await expect(status).toHaveAttribute("data-reason", "");
+    await expect.poll(async () => (await status.boundingBox())!.height).toBeGreaterThan(20);
+    const [s, b] = [(await status.boundingBox())!, (await bar.boundingBox())!];
+    expect(s.y + s.height, "the bubble sits above the bar").toBeLessThanOrEqual(b.y);
+    expect(s.x, "inside the screen").toBeGreaterThanOrEqual(8);
+    expect(s.x + s.width, "inside the screen").toBeLessThanOrEqual(390 - 8);
+    // Ready to run: the bubble goes and the bar keeps its box.
+    await page.getByPlaceholder("2, 5-7, last").fill("2");
+    await expect(status).not.toHaveAttribute("data-reason", "");
+    expect((await status.boundingBox())!.height).toBeLessThanOrEqual(1);
+    const after = (await bar.boundingBox())!;
+    expect([after.y, after.height]).toEqual([b.y, b.height]);
+  });
+});

@@ -1189,7 +1189,12 @@ export function ToolFlow({
     )
   ) : (
     <>
-      <C.SlotStatus id={statusId} text={statusText} extra={state === "ready" && runCheck === true ? readyNote : undefined} />
+      <C.SlotStatus
+        id={statusId}
+        text={statusText}
+        extra={state === "ready" && runCheck === true ? readyNote : undefined}
+        reason={state === "ready" && !ownerBlocked.length && typeof runCheck === "string"}
+      />
       {primary}
     </>
   );

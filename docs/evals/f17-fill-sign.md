@@ -46,9 +46,14 @@ None blocks. All are minor unless the owner rules otherwise on G-1.
 11. **G-11 (weight).** 412 KB of script on the wire for the landing page before any file is chosen.
 12. **G-12 (coverage).** See below.
 
-## After run 1 (29 Nov, not yet re-checked)
+## Run 2 (29 Nov, staging 0c33735, options and G-2 only, ours only, cached reference evidence)
 
-Built to turn the options tie into a win and to close G-2 and G-6: a camera route for signatures, fourteen typed styles with long names shown in full, and near-miss taps that go to the nearest tick box only (spec AC-1297 to AC-1299). Re-check of options and G-2 on staging, from the cached reference evidence, is next.
+**Options is now a win; G-2 and G-6 are fixed.** Built after run 1 (spec AC-1297 to AC-1299):
+
+- Fourteen typed styles; a 22-letter name shows whole in every tile at 1280 and 390.
+- Camera: reached by an in-site link, the live view opens, Take photo gives a cleaned picture and the camera stops on every way out. On a phone the button opens the camera through a capture input; a photo of ink on unevenly lit grey paper comes back as the ink alone, cut to the ink. `Permissions-Policy: camera=(self)` on every page checked. No non-GET request.
+- G-2: run 1's tap now ticks Agree and leaves Size alone; 31 of 32 near-miss taps changed the nearest field or nothing.
+- New, minor: **G-13** after Use camera, Type and back to Upload the camera starts again by itself. **G-14** ink colours sit below the fourteen tiles and need a scroll. **G-15** (note) a tap 12 px below the "large" radio selects it though the Colour list's corner is 0.8 px nearer. **G-16** (trivial) a 56-letter name is cut by 6 px in one tile at 390.
 
 ## Not checked
 
