@@ -1,5 +1,58 @@
 # Key checks: F10 Metadata, Bookmarks, Rename, Clear annotations, Flatten
 
+## Run 2 (29 Nov 2026, re-check of the run 1 gaps)
+
+**Verdict: FAIL.** Clear annotations and Rename now pass. Bookmarks still loses M5: the page beside the list is a thumbnail, not a page one can read. Metadata's own change (G-6) is good, but the dialog it now opens in breaks when the form is taller than the screen (G-13), which a file with a few fields of its own triggers on opening. Flatten was not re-checked (passed in run 1, not in scope).
+
+| Tool (route) | Run 1 | Run 2 | Lost check | Blocking gaps |
+|---|---|---|---|---|
+| Clear annotations (`/remove-pdf-annotations`) | FAIL | **PASS** | none (M6 now a win) | none |
+| Rename by content (`/rename-pdf`) | FAIL | **PASS** | none (M4 tie at 1280×720, M6 win) | none; G-4 stays open as minor at 390×664 |
+| Bookmarks (`/pdf-bookmarks`) | FAIL | **FAIL** | M5 (M6 now a tie) | G-2 (rest), G-13 |
+| Metadata (`/edit-pdf-metadata`) | PASS | **FAIL** | M11 | G-13 |
+| Flatten (`/flatten-pdf`) | PASS | not re-checked | | |
+
+- Run: 2026-11-29, 04:05–04:30 UTC, by parity-evaluator. Lean re-check (workflow step 5): only the run 1 gaps and their lost micro-checks, on ours.
+- Candidate: staging https://web-staging-qzq5fa2g7q-uc.a.run.app. `/api/health` reported `fd3d88f5306272ae20f54b30b7e2a81e22eae6ca` at the start and at the end (04:30 UTC).
+- Reference: **no task and no page load.** Judged against the cached run 1 evidence (`run1/ref/`, manifest notes).
+- Independent: I read the updated spec and my own run 1. No application source, no builder notes.
+- Harness: Playwright (headless Chromium) at 1280×720 and 390×664 (touch, scale 2); axe-core 4.14.1 on 12 states (loaded and dialog or options, four tools, both widths): **0 findings**. Outputs checked with pikepdf. No Lighthouse this run. 0 non-GET requests in every run with an output.
+- Evidence (not in git): `/mnt/project-files/evals-cache/f10-doc-tools/run2/` (`shots/`, `out/`, `scripts/`, two extra test files `harbour8.pdf` with 9 bookmarks and `harbour-own4.pdf` with 4 fields of its own).
+
+### Status of the run 1 gaps
+
+| Gap | Tool | Status | What I saw |
+|---|---|---|---|
+| G-1 several areas, other pages | Rename | **closed** | "Add an area" up to three, tabs Area 1 to 3, each area goes with the page shown (arrows, 1 / 4). Pattern follows as `{text} {text2}`. 3 files, title plus fourth body line, both widths: zip of 3, files byte-identical to the inputs, names `Harbour Log Quay Seven P1 line 4- vessel 103 moored at quay 4, cargo 10 tonnes.pdf` and so on: the same two texts the reference joined in its task, without its doubled dot. The reference takes any number of areas, ours three; with 20 files against 5 and the name shown first I score M6 a win |
+| G-4 readable page | Rename | **closed at 1280×720; open, minor, at 390×664** | 1280×720: the page is 812 px wide in an 880 px dialog and scrolls in its own view; 11 pt text is about 15 px tall (reference: 1,180 px). "Whole page" shrinks it to 205×290 and "Larger page" brings it back. 390×664: the page is now **165×234 px** (run 1: 244×345) in a dialog with 302 px of usable width, and there is no larger view; a one-line box is under 5 px tall. Kept minor as in run 1 (the cached reference phone view is a resized desktop page), but it got smaller, not larger |
+| G-8 first box size | Rename | **closed** | The first box is 9% of the page height and catches only the title: `Text here: Harbour Log Quay Seven` on opening, both widths |
+| G-3 kinds one by one | Clear annotations | **closed** | 15 chips with All and None; links off as offered. Strikethroughs alone: the strikeout went, highlight and underline stayed. Drawings alone: the ink went, the square stayed. Strikethroughs plus Stamps at 390×664: both went, nothing else. All outputs syntax-clean. No chip moves when switched (positions equal before and after None). With None the button reads "Clear annotations", is off, and "Choose something to remove" sits beside it. Left over: squares, circles and polygons are one chip ("Shapes"), lines and polylines another, where the reference has a box each; ours has six kinds the reference lacks (stamps, which it leaves in the file, among them). M6: win |
+| G-5 nothing to remove | Clear annotations | **closed** | `second.pdf` as offered, both widths: a blue note "No annotations of the chosen kinds were found on these pages, so there is nothing to remove." with a dismiss button; no red row, no "Try again", no download, the button is ready again. Left over, see G-16 |
+| G-2 the page while editing | Bookmarks | **open (partly fixed)** | Fixed: a page picture with the caption "Page 3: where Berth table opens" follows the row in hand and the page number as it is typed, both widths; a wrong number shows an empty sheet, "This bookmark opens no page yet" and "Page numbers go from 1 to 4". With more than five bookmarks "Find a bookmark" filters by name. Add, name, page, save still work: 10 bookmarks written, outline as edited, both widths, same bytes. Not fixed: the picture is **285×403 px at 1280×720 and 94×133 px at 390×664** against the reference's 740 px page: only the heading can be read at 1280 and nothing at 390; clicking it does nothing; no stepping through pages except by typing numbers; no search of the page text; no bookmark from clicked text; no drag reorder. The job is "find where a section starts and bookmark it", and that still needs another viewer. **M5 stays lost.** M6 is now a tie |
+| G-6 form behind More options | Metadata | **closed** (but see G-13) | "Edit details" is a labelled button at both widths (100×38, in the bar at 390×664). The form opens in an 880 px dialog at 1280×720 with no cut value. With one file the button is off with "Change a detail first"; it turns on after a change and off again when the change is undone. Remove all runs at once; two files run at once. Edit output: title changed, new field written, creation date kept, change date set; remove all: no details, no identifier; all syntax-clean, both widths |
+| G-9 contrast, heading order | Bookmarks, Clear annotations | **closed** | axe: no finding on `/pdf-bookmarks` with a file in at 390×664, none in the options of `/remove-pdf-annotations` at 1280×720 |
+| G-7, G-10, G-11, G-12 | | not re-checked | minor in run 1, not in this re-check |
+
+### New gaps
+
+13. **G-13 (shared dialog; Metadata and Bookmarks, M11, blocking).** When the content is taller than the dialog, the heading block gives way instead of the body scrolling under it: the first row is drawn over the intro text, and "Add a field" and "Done" slide out below the dialog's lower edge. Steps and numbers:
+    - `/edit-pdf-metadata`, 390×664, `harbour.pdf` (one field of its own) → Edit details → Add a field: the "Title" label sits on the second line of the intro (49 px overlap). One more field: "Done" is at y=642–680 on a 664 px screen.
+    - `/edit-pdf-metadata`, 1280×720, `harbour-own4.pdf` (four fields of its own) → Edit details: on opening, "Title" touches the intro and "Done" is at y=696–734 with the dialog ending at 704, so only its top edge shows. After adding fields to `harbour.pdf` and scrolling, the heading and the close button are cut at the top. The same on opening at 390×664. The spec allows 20 such fields.
+    - `/pdf-bookmarks`, 390×664, any file with more than five bookmarks (`harbour8.pdf`) → Edit bookmarks: the page sheet covers two lines of the intro (45 px overlap).
+    Wanted: heading and intro keep their height, the body scrolls, the button row stays in view. One fix in the shared dialog should clear all three. Captures: `shots/md-8-manyfields-*.png`, `shots/md-9-own4-*.png`, `shots/md-3-edited-390.png`, `shots/bm-8-added-390.png`.
+14. **G-14 (Rename, minor; 1280×720).** A third area is placed at y=545 while the page view ends at y=522: the box is out of sight and the line says "No text in the box" until the user scrolls the page. The view should bring a new box into sight. Also: only the area in hand is drawn, so two areas on one page cannot be seen together (the reference shows all, numbered); the second and third boxes start five lines tall (the G-8 point, for areas 2 and 3).
+15. **G-15 (Rename, minor; both widths).** In the area dialog "Add an area" is a 116 px text button until the first press, then a 34 px icon at another place; at 390×664 a third area wraps the remove and add icons to a new line, the dialog grows and the page jumps up 20 px. At 1280×720 the tooltip of the button just pressed ("Remove area 2", "Add an area") stays over the "1 / 4" page counter.
+16. **G-16 (Clear annotations, minor; both widths).** After a run with nothing to remove, the screen-reader status still says "Removing 25%" and the console logs `[remove-pdf-annotations] processing failed: user-facing error`. The status should be cleared or say the same as the note.
+17. **G-17 (Metadata, minor).** At 390×664 the reason "Change a detail first" is only read out, not shown: the user sees a grey "Save metadata" and no why. In the dialog at 390×664 the own-field name is still cut ("Departmer", 101 px box) and so is the producer value. After "Add a field" the focus stays on that button instead of the new name box (Bookmarks moves it to the new row).
+
+### What the builders need to do to pass
+
+1. G-13: fix the shared dialog (heading fixed, body scrolls, buttons in view). Clears Metadata and one of the two Bookmarks blockers.
+2. G-2: give the bookmark dialog a page one can read and walk through: at 1280×720 the dialog has 880 px, the list needs about 470; at 390×664 a tap on the sheet could open the page large. Making a bookmark from text on that page would turn M5 from tie to win; without at least a readable page it stays lost.
+3. G-4 at 390×664: let the page use the dialog's width, or give the phone the same scrolling view as the desktop.
+
+A re-check of these needs no reference task.
+
 ## Run 1 (29 Nov 2026)
 
 **Verdict: FAIL.** Three of the five tools lose a micro-check against the reference and no owner waiver is on record. Metadata and Flatten pass. Everything that was built works end to end on staging at both widths; what fails is the set of things the reference lets a user do and ours does not.

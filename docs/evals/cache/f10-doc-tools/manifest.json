@@ -291,5 +291,97 @@
   "bookmarks": "FAIL (M5, M6, G-2)",
   "rename": "FAIL (M4, M6, G-1, G-4)"
  },
- "not_covered": "Reference metadata edit form; reference error states; cloud imports on either side; reference phone layout on a fresh phone session."
+ "not_covered": "Reference metadata edit form; reference error states; cloud imports on either side; reference phone layout on a fresh phone session.",
+ "run2": {
+  "date": "2026-11-29",
+  "time_utc": "04:05-04:30",
+  "scope": "re-check of run 1 gaps G-1..G-6, G-8, G-9 on the candidate only; Flatten not re-checked",
+  "candidate_version": {
+   "at_start": "fd3d88f5306272ae20f54b30b7e2a81e22eae6ca",
+   "at_end_04:30Z": "fd3d88f5306272ae20f54b30b7e2a81e22eae6ca"
+  },
+  "reference_tasks_used": 0,
+  "reference_page_loads": 0,
+  "reference_evidence": "cached run 1 (captured 2026-11-29, expires 2026-12-29)",
+  "raw_evidence": "/mnt/project-files/evals-cache/f10-doc-tools/run2/ (shots/, out/, scripts/, harbour8.pdf, harbour-own4.pdf)",
+  "harness": "Playwright headless Chromium, 1280x720 and 390x664 (touch, scale 2); axe-core 4.14.1 on 12 states, 0 findings; pikepdf for outputs; 0 non-GET requests",
+  "verdict": {
+   "overall": "FAIL",
+   "annotations": "PASS",
+   "rename": "PASS (G-4 open, minor, at 390x664)",
+   "bookmarks": "FAIL (M5; G-2 partly fixed, G-13)",
+   "metadata": "FAIL (M11; G-13)",
+   "flatten": "not re-checked (PASS in run 1)"
+  },
+  "gaps": {
+   "closed": [
+    "G-1",
+    "G-3",
+    "G-5",
+    "G-6",
+    "G-8",
+    "G-9",
+    "G-4 at 1280x720"
+   ],
+   "open": [
+    "G-2 (page picture 285x403 at 1280, 94x133 at 390; no reading size, no bookmark from text, no drag)",
+    "G-4 at 390x664 (page 165x234, was 244x345)"
+   ],
+   "new": [
+    "G-13 shared dialog: tall content overlaps the intro and pushes Done out of view (blocking; Metadata, Bookmarks)",
+    "G-14 Rename: third area placed out of sight; only the area in hand drawn",
+    "G-15 Rename: Add an area changes shape and place, wrap and jump at 390, tooltip over page counter",
+    "G-16 Clear annotations: stale 'Removing 25%' status and console error after nothing-to-remove",
+    "G-17 Metadata: wait reason not visible at 390, cut values at 390, focus after Add a field"
+   ],
+   "not_rechecked": [
+    "G-7",
+    "G-10",
+    "G-11",
+    "G-12"
+   ]
+  },
+  "observations": {
+   "annotations": "15 chips + All/None, links off as offered; chips do not move when switched. Strikethroughs only: StrikeOut removed, rest kept (14,565 B). Drawings only: Ink removed, Square kept (14,609 B). Strikethroughs+Stamps at 390: both removed (14,390 B). None: button off with 'Choose something to remove'. Nothing to remove (second.pdf): blue info note, no error row, no download, ready again, both widths.",
+   "bookmarks": "Dialog 880x611 at 1280, 350x632 at 390. Page picture follows focused row and typed page number at both widths; caption names the page; wrong number empties the sheet and says the range. Search field from 6 bookmarks, filters by name. Add + save works, 15,861 B, same bytes at both widths. Picture is 285x403 (1280) and 94x133 (390); click does nothing.",
+   "rename": "Dialog 880x676 at 1280 with the page 812 px wide in a scrolling view (390 px tall); Whole page gives 205x290. At 390 the page is 165x234. Up to three areas, tabs, each tied to the page shown. First box 715x103 on an 812x1148 page, catches the title only. Pattern follows as {text} {text2}. Zip 20,851 B, 3 files byte-identical to inputs, names title + line text.",
+   "metadata": "Edit / Remove all + 'Edit details' button (100x38) at both widths. Dialog 880x600 at 1280, 350x632 at 390. One file: Save off with 'Change a detail first' (sr-only at 390), on after a change, off again after undoing it. Two files: on at once. Remove all: on at once. Edit output 14,925 B; remove all 14,379 B, no Info, no XML copy, no identifier."
+  },
+  "timings_ms_click_to_download": {
+   "annotations": [
+    544,
+    559,
+    575
+   ],
+   "bookmarks": [
+    541,
+    557
+   ],
+   "rename": [
+    839,
+    676
+   ],
+   "metadata_edit": [
+    555,
+    596
+   ],
+   "metadata_remove_all": [
+    608,
+    608
+   ]
+  },
+  "outputs_sha256": {
+   "annot-strike-1280/harbour.pdf": "35c605495870b7453f07b08a4c12269aea810bd520a765ba27c0d7203d6cb2bb",
+   "annot-ink-1280/harbour.pdf": "1fdd93074a49eecef114f8f08a68885736586565b6b035bf337464617bf03feb",
+   "annot-strikestamp-390/harbour.pdf": "4ef62ad272d12c47864cc46ce0f58ee97840e0276df3c0450865e89bf5b73415",
+   "bm-1280/harbour8.pdf": "54d7627070a3deb0411bd17146ab96b5d9a4996fce76bfa65caf710cb68593c6",
+   "bm-390/harbour8.pdf": "54d7627070a3deb0411bd17146ab96b5d9a4996fce76bfa65caf710cb68593c6",
+   "md-edit-1280/harbour.pdf": "affe1701a70f14f62d8f6d50476f56535df606326bd2934480aca5dad716be97",
+   "md-edit-390/harbour.pdf": "1387082cd1a9ee35f178b5cadde5b8d91d4bfea55a8ede2ddf2dceaf844ee25c",
+   "md-removeall-1280/harbour.pdf": "19d326c591725748b0a5a3ec27280b382aded8871f8cf02e08ca99023d9c053c",
+   "md-removeall-390/harbour.pdf": "19d326c591725748b0a5a3ec27280b382aded8871f8cf02e08ca99023d9c053c",
+   "rn-1280/berrypdf-rename.zip": "5d7653f361c5a14703b8e5b1f0d41a5feff4af971d701fabf0b5647f047f5cd3",
+   "rn-390/berrypdf-rename.zip": "5d7653f361c5a14703b8e5b1f0d41a5feff4af971d701fabf0b5647f047f5cd3"
+  }
+ }
 }

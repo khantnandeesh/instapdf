@@ -17,6 +17,7 @@ export const bookmarksCopy = {
   none: "No bookmark has that in its name.",
   peek: (page: number, title: string) => (title.trim() ? `Page ${page}: where ${title.trim()} opens` : `Page ${page}`),
   peekNone: "This bookmark opens no page yet",
+  read: "Read the page",
   name: "Name",
   page: "Page",
   /** A bookmark from the file that opens no page of it (a web link, a heading): shown in its empty page field. */

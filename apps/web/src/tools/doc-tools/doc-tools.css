@@ -136,6 +136,18 @@
   box-shadow: 0 0 0 4px var(--milk);
 }
 @media (max-width: 1023.98px) {
+  .ip-bm-peek {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .ip-bm-peek > figcaption {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .ip-bm-peek > .mp-btn {
+    flex: none;
+  }
   .ip-bm-split .ip-bm-list {
     max-height: max(96px, min(30dvh, 420px));
   }
@@ -151,7 +163,7 @@
     min-width: 0;
   }
   .ip-bm-peek {
-    flex: 0 0 340px;
+    flex: 0 0 380px;
   }
   .ip-bm-sheet {
     width: min(100%, calc(min(56dvh, 100dvh - 300px) * var(--ratio)));
