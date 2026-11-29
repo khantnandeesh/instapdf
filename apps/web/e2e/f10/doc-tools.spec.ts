@@ -60,7 +60,7 @@ test.describe("Remove annotations", () => {
     await expect(page.getByTestId("dock-status")).toHaveText("Choose something to remove");
     await inOptions(page, async () => kind(page, "Highlights").click());
     await primary(page).click();
-    await expect(page.getByText(/No annotations of the chosen kinds were found/)).toBeVisible();
+    await expect(page.getByTestId("notice").getByText(/No annotations of the chosen kinds were found/)).toBeVisible();
     // Nothing to do is a note, not a failure: the tool is ready again, with nothing to try again.
     await expect(flow(page)).toHaveAttribute("data-state", "ready");
     await expect(page.getByTestId("process-error")).toHaveCount(0);
@@ -302,7 +302,9 @@ test.describe("Bookmarks", () => {
     await box.getByRole("textbox", { name: /^Name of bookmark 1/ }).fill("Start");
     const peek = box.getByTestId("bm-peek");
     await expect(peek).toHaveAttribute("data-page", "1");
-    await expect(peek.locator("canvas")).toBeVisible();
+    // The picture is beside the list from 1024 px; below, the line names the page and the viewer shows it.
+    if ((page.viewportSize()?.width ?? 0) >= 1024) await expect(peek.locator("canvas")).toBeVisible();
+    else await expect(peek.locator("canvas")).toHaveCount(0);
     await box.getByRole("textbox", { name: "Page for Start" }).fill("3");
     await expect(peek).toHaveAttribute("data-page", "3");
     await expect(peek).toContainText("Page 3: where Start opens");
@@ -430,3 +432,55 @@ test.describe("Metadata", () => {
     expect(new TextDecoder("latin1").decode(out.bytes)).not.toContain("xmpmeta");
   });
 });
+
+test("AC-1305: a form taller than the screen scrolls inside the dialog; the title, the intro and Done keep their place (key checks G-13)", async ({ page }) => {
+  await open(page, "edit-pdf-metadata", "three-pages.pdf");
+  const details = page.getByTestId("meta-edit").locator("visible=true").first();
+  await expect(details).toBeEnabled();
+  await details.click();
+  const box = page.getByRole("dialog");
+  const add = box.getByTestId("meta-add-more");
+  for (let i = 0; i < 6; i++) {
+    await add.click();
+    // The new field takes the focus (G-17).
+    await expect(box.locator(`#meta-own-name-${i}-more`)).toBeFocused();
+  }
+  await box.evaluate((d) => Promise.all(d.getAnimations({ subtree: true }).filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished)));
+  const m = await box.evaluate((d) => {
+    const r = (el: Element) => el.getBoundingClientRect();
+    const body = d.querySelector("[data-testid=dialog-body]")!;
+    const intro = d.querySelector("h2")!.parentElement!;
+    return { dialog: r(d), body: r(body), intro: r(intro), footer: r(d.querySelector("[data-testid=dialog-footer]")!), scrolls: body.scrollHeight > body.clientHeight, self: d.scrollHeight - d.clientHeight, vh: innerHeight };
+  });
+  expect(m.scrolls, "the content scrolls").toBe(true);
+  expect(m.self, "the dialog itself does not").toBeLessThanOrEqual(1);
+  expect(m.intro.bottom, "the content starts under the intro").toBeLessThanOrEqual(m.body.top + 8.5);
+  expect(m.intro.top).toBeGreaterThanOrEqual(m.dialog.top);
+  expect(m.footer.top, "the buttons are under the content").toBeGreaterThanOrEqual(m.body.bottom - 8.5);
+  expect(m.footer.bottom, "Done is inside the dialog").toBeLessThanOrEqual(m.dialog.bottom);
+  expect(m.dialog.bottom).toBeLessThanOrEqual(m.vh);
+  await expect(box.getByRole("button", { name: "Done", exact: true })).toBeInViewport({ ratio: 1 });
+});
+
+test("AC-1306: Read the page opens the bookmark's page in the page viewer, and closing it returns to the list (key checks G-2)", async ({ page }) => {
+  await open(page, "pdf-bookmarks", "three-pages.pdf");
+  const edit = page.locator('[data-testid^="bm-edit-"]').locator("visible=true").first();
+  await expect(edit).toBeEnabled();
+  await edit.click();
+  const box = page.getByRole("dialog");
+  for (let i = 0; i < 7; i++) await box.getByTestId("bm-add").click();
+  await box.getByRole("textbox", { name: /^Page/ }).last().fill("2");
+  await expect(box.getByTestId("bm-peek")).toHaveAttribute("data-page", "2");
+  // A long list scrolls in its own box: the dialog's content never scrolls around it (one scroller).
+  expect(await box.getByTestId("dialog-body").evaluate((b) => b.scrollHeight - b.clientHeight), "the dialog fits its content").toBeLessThanOrEqual(1);
+  await box.getByTestId("bm-read").click();
+  await expect(page.getByTestId("page-preview-page")).toBeVisible();
+  await expect(page.getByTestId("page-preview-counter")).toContainText(/2\s*(\/|of)\s*3/);
+  // On top of the bookmarks dialog, and filling the screen.
+  const top = await page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest("dialog")?.querySelector("[data-testid=page-preview]") !== null);
+  expect(top, "the viewer is the top layer").toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(1);
+  await expect(box.getByTestId("bm-list")).toBeVisible();
+});
+

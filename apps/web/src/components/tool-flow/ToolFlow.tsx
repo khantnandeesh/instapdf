@@ -835,14 +835,16 @@ export function ToolFlow({
     } catch (error) {
       if (controller.signal.aborted) return;
       const message = error instanceof Error ? error.message : "unknown error";
-      console.error(`[${tool.slug}] processing failed:`, message.startsWith(USER_ERROR) ? "user-facing error" : message);
       const shown = message.startsWith(USER_ERROR) ? message.slice(USER_ERROR.length) : null;
-      // Nothing to do is not a failure (key checks F10 G-5): the tool is ready again, with a note that says why.
+      // Nothing to do is not a failure (key checks F10 G-5): the tool is ready again, with a note that says why
+      // (read out too, so the last progress words do not linger: G-16).
       if (shown?.startsWith(NOTHING_TO_DO)) {
         toRest();
         setPagesDim(false);
+        announce(shown.slice(NOTHING_TO_DO.length));
         return void pushNotice({ tone: "info", title: shown.slice(NOTHING_TO_DO.length), timeoutMs: 1e4 });
       }
+      console.error(`[${tool.slug}] processing failed:`, shown === null ? message : "user-facing error");
       setProcessMessage(shown);
       setPagesDim(false);
       setPhase("error");

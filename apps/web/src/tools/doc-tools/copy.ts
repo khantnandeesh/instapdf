@@ -81,6 +81,7 @@ export const renameCopy = {
   patternHelp: "{text} is the text found, {name} the old name, {n} the file's number.",
   patternHelpMany: (k: number) => `{text} is area 1, ${k === 2 ? "{text2} area 2" : "{text2} and {text3} areas 2 and 3"}, {name} the old name, {n} the file's number.`,
   areas: "Text areas",
+  area: "Area",
   areaName: (k: number) => `Area ${k}`,
   addArea: "Add an area",
   removeArea: (k: number) => `Remove area ${k}`,

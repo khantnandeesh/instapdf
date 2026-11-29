@@ -155,6 +155,15 @@ export function RenameTool() {
     </>
   );
   const spot = spots[at];
+  // The area in hand is in sight in the larger page view (key checks F10 G-14): a new box lower on the page is scrolled to.
+  const activeY = spots[Math.min(active, spots.length - 1)]?.area.y;
+  useEffect(() => {
+    if (!open || activeY === undefined) return;
+    const view = document.querySelector<HTMLElement>('dialog[open] [data-testid="page-view"]');
+    if (view) view.scrollTop = Math.max(0, activeY * view.scrollHeight - 24);
+    // Only when another area comes to hand: dragging the one in hand never moves the page under the pointer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, spots.length, open]);
   const addSpot = () => {
     follow(spots.length, spots.length + 1);
     setSpots((all) => [...all, { area: nextArea(all.length), page: all[at]?.page ?? 0 }]);
@@ -213,7 +222,7 @@ export function RenameTool() {
           onPage={(page) => setSpots((all) => (all[at] && all[at].page !== page ? all.map((s, i) => (i === at ? { ...s, page } : s)) : all))}
           large
           // Everything but the page: the header (four lines on a phone), the status line, the areas row and Done.
-          reserve={{ whole: 430, large: 330 }}
+          reserve={{ whole: 360, large: 330 }}
           title={c.dialogTitle}
           help={c.dialogHelp}
           areaLabel={c.areaLabel}
@@ -223,9 +232,13 @@ export function RenameTool() {
             return text ? (<>{c.found} <strong className="font-semibold text-ink-black">{text}</strong></>) : c.nothing;
           }}
           controls={() => (
-            <div className="flex min-h-11 w-full flex-wrap items-center gap-2" data-testid="rename-areas">
+            // One line at every width (key checks F10 G-15): the word once, then a short tab for each area.
+            <div className="flex min-h-11 w-full items-center gap-2" data-testid="rename-areas">
               {spots.length > 1 && (
-                <SegmentedControl look="tabs" label={c.areas} value={String(at)} options={spots.map((_, i) => ({ value: String(i), label: c.areaName(i + 1) }))} onChange={(v) => setActive(Number(v))} />
+                <>
+                  <span className="text-[14px] font-semibold text-ink-black" aria-hidden="true">{c.area}</span>
+                  <SegmentedControl look="tabs" label={c.areas} value={String(at)} options={spots.map((_, i) => ({ value: String(i), label: c.areaName(i + 1), node: <><span className="sr-only">{c.area} </span>{i + 1}</> }))} onChange={(v) => setActive(Number(v))} />
+                </>
               )}
               <span className="flex-1" />
               {spots.length > 1 && (
@@ -233,6 +246,7 @@ export function RenameTool() {
                   label={c.removeArea(at + 1)}
                   size="sm"
                   icon={<TrashIcon size={16} />}
+                  tooltip={false}
                   data-testid="rename-area-remove"
                   onClick={() => {
                     follow(spots.length, spots.length - 1);
@@ -243,7 +257,7 @@ export function RenameTool() {
               )}
               {/* With tabs in the row the button is its icon (a phone's row has no room for the words). */}
               {spots.length > 1 ? (
-                <IconButton label={c.addArea} size="sm" icon={<PlusIcon size={16} />} disabled={spots.length >= MAX_AREAS} data-testid="rename-area-add" onClick={addSpot} />
+                <IconButton label={c.addArea} size="sm" tooltip={false} icon={<PlusIcon size={16} />} disabled={spots.length >= MAX_AREAS} data-testid="rename-area-add" onClick={addSpot} />
               ) : (
                 <Button variant="plain" size="sm" iconStart={<PlusIcon size={16} />} data-testid="rename-area-add" onClick={addSpot}>
                   {c.addArea}

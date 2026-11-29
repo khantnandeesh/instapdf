@@ -176,15 +176,22 @@ export function BookmarksDialog({ open, onClose, rows, onChange, pageCount, file
             </span>
           </VisuallyHidden>
         </div>
-        {/* The page the bookmark in hand opens (key checks F10 G-2): beside the list from 1024 px, a small one over it below. */}
+        {/* The page the bookmark in hand opens (key checks F10 G-2): beside the list from 1024 px; below, one line over it. */}
         {rows.length > 0 && (
           <figure className="ip-bm-peek" data-testid="bm-peek" data-page={peek === null ? undefined : peek + 1}>
-            <div className="ip-bm-sheet" style={{ aspectRatio: `${peekSize.width} / ${peekSize.height}`, ["--ratio" as string]: peekSize.width / peekSize.height }}>
-              {peek !== null && <PagePicture api={api} fileId={file?.id} index={peek} size={peekSize} draw={roomy ? 720 : 360} show={open} />}
-            </div>
+            {/* Below 1024 px a picture that fits is too small to read: the line says which page, and the viewer shows it. */}
+            {roomy && (
+              <div className="ip-bm-sheet" style={{ aspectRatio: `${peekSize.width} / ${peekSize.height}`, ["--ratio" as string]: peekSize.width / peekSize.height }}>
+                {peek !== null && <PagePicture api={api} fileId={file?.id} index={peek} size={peekSize} draw={720} show={open} />}
+              </div>
+            )}
             <figcaption className="ip-doc-note" aria-live="polite">
               {peek === null ? c.peekNone : c.peek(peek + 1, current?.title ?? "")}
             </figcaption>
+            {/* Reading size, and stepping through the pages to find where a section starts: the shared page viewer. */}
+            <Button variant="plain" disabled={peek === null || !file} data-testid="bm-read" onClick={() => file && peek !== null && api?.openPreview(Array.from({ length: pageCount }, (_, index) => ({ fileId: file.id, index, rotation: 0 })), peek)}>
+              {c.read}
+            </Button>
           </figure>
         )}
       </div>

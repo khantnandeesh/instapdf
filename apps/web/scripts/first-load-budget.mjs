@@ -32,12 +32,15 @@ const BUDGET_KB = {
   // F4 page tools (spec F4/F5 UI P-12): Rotate + the range parser, field and stepper (+ marks on Split).
   // +1 kB entry on Split and Delete (F12 Extract images): each live tool adds its flow entry to the registry every route loads.
   // +1 kB entry (F10 key checks, 29 Nov): a run that finds nothing to do ends in a note and the tool at rest (shared flow).
-  "/split-pdf/page": [151, 160],
+  // +1 kB (F10 key checks run 2, 29 Nov): the shared dialog keeps its title and buttons in place while its content scrolls.
+  "/split-pdf/page": [151, 161],
   // +1 kB entry (F10 key checks, 29 Nov): a run that finds nothing to do ends in a note and the tool at rest (shared flow).
-  "/split-pdf-by-bookmarks/page": [151, 160],
+  // +1 kB (F10 key checks run 2, 29 Nov): the shared dialog keeps its title and buttons in place while its content scrolls.
+  "/split-pdf-by-bookmarks/page": [151, 161],
   "/split-pdf-by-size/page": [144, 154],
   // +1 kB entry (F10 key checks, 29 Nov): a run that finds nothing to do ends in a note and the tool at rest (shared flow).
-  "/split-pdf-by-text/page": [151, 160],
+  // +1 kB (F10 key checks run 2, 29 Nov): the shared dialog keeps its title and buttons in place while its content scrolls.
+  "/split-pdf-by-text/page": [151, 161],
   // +1 kB: the cut line on the tiles and its slider, and pages of another shape left whole (F7 key checks G-2, G-3).
   "/split-pdf-in-half/page": [146, 156],
   "/crop-pdf/page": [145, 155],
@@ -82,7 +85,8 @@ const BUDGET_KB = {
   "/grayscale-pdf/page": [144, 154],
   "/repair-pdf/page": [143, 153],
   // +1 kB: it sat at its limit and the shared flow grew by the OCR job's registry entry (F15).
-  "/rename-pdf/page": [146, 156],
+  // +1 kB (F10 key checks run 2, 29 Nov): the shared dialog keeps its title and buttons in place while its content scrolls.
+  "/rename-pdf/page": [147, 157],
   "/pdf-bookmarks/page": [145, 155],
   "/edit-pdf-metadata/page": [145, 155],
   // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).

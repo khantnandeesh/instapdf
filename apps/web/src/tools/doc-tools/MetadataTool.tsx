@@ -82,6 +82,15 @@ export function MetadataTool() {
   const [base, setBase] = useState("");
   // The options are drawn in more than one place, so the same file can report twice: the second must not undo edits.
   const filled = useRef("");
+  // A field just added takes the focus (its name), in view.
+  const focusOwn = useRef("");
+  useEffect(() => {
+    if (!focusOwn.current) return;
+    const el = document.getElementById(focusOwn.current);
+    focusOwn.current = "";
+    el?.focus();
+    el?.scrollIntoView({ block: "nearest" });
+  });
   const [fileCount, setFileCount] = useState(0);
   const patch = (p: Partial<Form>) => setForm((f) => ({ ...f, ...p }));
   const setOwn = (i: number, p: Partial<MetadataField>) => setForm((f) => ({ ...f, own: f.own.map((o, k) => (k === i ? { ...o, ...p } : o)) }));
@@ -119,7 +128,7 @@ export function MetadataTool() {
           </div>
         ))}
         {form.own.length < FIELD_LIMITS.custom && (
-          <Button variant="soft" iconStart={<PlusIcon />} className="self-start" data-testid={`meta-add-${where}`} onClick={() => setForm((f) => ({ ...f, own: [...f.own, { name: "", value: "" }] }))}>
+          <Button variant="soft" iconStart={<PlusIcon />} className="self-start" data-testid={`meta-add-${where}`} onClick={() => { focusOwn.current = `meta-own-name-${form.own.length}-${where}`; setForm((f) => ({ ...f, own: [...f.own, { name: "", value: "" }] })); }}>
             {c.add}
           </Button>
         )}

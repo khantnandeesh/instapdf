@@ -311,7 +311,7 @@ for (const size of SIZES) {
       const dialog = openDialog(page);
       await expect(dialog.getByLabel("Password", { exact: true })).toBeVisible();
       await expectNormalButtons(dialog, "password", size.project === "desktop");
-      await expectQuietTop(dialog, dialog.locator("[data-ip-scroll] > :nth-child(2)"), "password");
+      await expectQuietTop(dialog, dialog.locator("[data-testid=dialog-body] > :first-child"), "password");
       await expectFocusRules(page, dialog.getByRole("button", { name: "Show password" }), "password");
       await expectEscapeCloses(page, "password");
     });
@@ -336,7 +336,7 @@ for (const size of SIZES) {
       const dialog = openDialog(page);
       await expect(dialog.getByTestId("picker-grid")).toBeVisible();
       await expectNormalButtons(dialog, "page picker", size.project === "desktop");
-      await expectQuietTop(dialog, dialog.locator("[data-ip-scroll] > :nth-child(2)"), "page picker");
+      await expectQuietTop(dialog, dialog.locator("[data-testid=dialog-body] > :first-child"), "page picker");
       await expectFocusRules(page, dialog.getByRole("button", { name: "Select all" }), "page picker");
       await expectEscapeCloses(page, "page picker");
     });
@@ -352,7 +352,7 @@ for (const size of SIZES) {
       const dialog = openDialog(page);
       await expect(dialog).toBeVisible();
       await expectNormalButtons(dialog, "move to position", size.project === "desktop");
-      await expectQuietTop(dialog, dialog.locator("[data-ip-scroll] > :nth-child(2)"), "move to position");
+      await expectQuietTop(dialog, dialog.locator("[data-testid=dialog-body] > :first-child"), "move to position");
       await expectEscapeCloses(page, "move to position");
     });
 
