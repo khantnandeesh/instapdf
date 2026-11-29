@@ -1,5 +1,49 @@
 # Key checks: F7 Split by bookmarks, by size, by text, in half
 
+## Run 3 (29 Nov 2026, re-check of failures)
+
+**Verdict: PASS for the item re-checked.** G-13 is closed: a box drawn by hand around text that is seen on the page now reads that text and splits by it, at 1280×632, 1280×720 and 390×664, by mouse and by touch. G-13 was the only thing Split by text lost in run 2, so it moves to PASS. Bookmarks, size and in half were not re-run on this build; their run 2 results stand.
+
+| Item | Run 3 | Numbers |
+|---|---|---|
+| G-13 By text: hand-drawn box, 1280×632 | **PASS** | box around "Sheet 1 of 10" reads "Sheet 1 of 10"; 10 files, one page each (run 2: "No text in the box on this page", button waits) |
+| G-13 By text: hand-drawn box, 1280×720 | **PASS** | same: 10 files |
+| G-13 By text: hand-drawn box, 390×664 | **PASS** | same by mouse and by touch: 10 files each |
+| Dialog stays on screen on a phone with the page scrolled | **PASS** | 390×664, page scrolled 570, 1,749 and 3,497 px (the end): dialog 20–370 × 34–630 px, Close and Done on screen and on top every time |
+
+- Run: 2026-11-29, about 00:50–01:15 UTC, by parity-evaluator. Scope: only what failed in run 2 (G-13), plus the phone dialog check.
+- Candidate: staging, `/api/health` reported `73294127408a36f368043bfcb43f40cb9897ed50` at the start and at the end.
+- Reference: **no request sent, 0 tasks**. Nothing in this item needs the reference: the test is whether a box drawn on our own screen reads the text under it.
+- Independent: read the run 1 and run 2 notes only. No source code, no builder notes.
+- Harness: Playwright (headless Chromium, scale 1; 390×664 as a touch phone). Outputs checked with pikepdf and pypdfium2. 5 runs with an output, all with 0 non-GET requests, 0 page errors, 0 console errors.
+- Evidence (not in git): `/mnt/project-files/evals-cache/f7-split-variants/run3/` (captures, outputs, logs, `scripts/`). Test file: `text.pdf`.
+
+What the dialog looks like now: the page picture fills its frame at all three sizes (frame = picture = 232 × 329 px at 1280×632, 265 × 374 at 1280×720, 244 × 345 at 390×664; in run 2 the frame was 332 px, or 302 px on the phone, around a narrower picture).
+
+Method: open `/split-pdf-by-text`, add `text.pdf`, Choose text area, then drag boxes over stated fractions of the page picture. Where the text really is on page 1 (from the file, with pypdfium2): "Sheet 1 of 10" at 74.9–84.7% across, 8.4–9.3% down; the eight body rows at 12.3–39.4% across, 22.8–34.9% down; row 3 at 26.0–27.1% down. Each box below was started outside the box already on show, so it is a new box, not a move.
+
+| Box drawn (left–right × top–bottom) | What is there | 1280×632 | 1280×720 | 390×664 mouse | 390×664 touch |
+|---|---|---|---|---|---|
+| 50–70% × 50–60% | nothing | "No text in the box on this page" | same | same | same |
+| 5–45% × 20–36% | the eight body rows | all eight rows, "P1 row 1: crates 100, baskets 10." to "P1 row 8: crates 107, baskets 17." | same | same | same |
+| 72–89% × 5.5–11.5%, drawn right to left (the run 2 box) | "Sheet 1 of 10" | "Sheet 1 of 10"; next page "Sheet 2 of 10" | same | same | same |
+| then Done, Split | | "10 pages · 10 files"; zip of 10 files, 12,494 B | 10 files, 12,493 B | 10 files, 12,493 B | 10 files, 12,494 B |
+
+- Every zip holds `Sheet 1 of 10.pdf` to `Sheet 10 of 10.pdf`, one page each, each holding the sheet its name says, all syntax clean.
+- Tighter boxes (1280×632 and 390×664, same result at both): 10–42% × 25.8–27.3%, a box one row high, reads only "P1 row 3: crates 102, baskets 12."; 76–84% × 7.5–10%, a box inside the words "Sheet 1 of 10", still reads them.
+- Drawn with the page behind scrolled 1,749 px at 390×664: reads "Sheet 1 of 10", 10 files.
+- Phone dialog: at 390×664 I scrolled the page by two finger swipes (570 px), to the middle and to the very end, then tapped "Change text area" on the bottom bar. Each time the dialog sat at 20–370 × 34–630 px inside the 390 × 664 window, with Close at 322–356 × 48–82 and Done at 279–346 × 572–610, both hit by a tap at their centre. Swiping up and down with the dialog open does not move the page behind it or the dialog. No sideways scroll.
+
+Seen in passing (none loses a check):
+
+- **G-16 (By text and Crop, dialog, minor).** Close (the ×) and Escape keep whatever was drawn, the same as Done (drawn "Sheet 1 of 10", pressed Close or Escape: "10 pages · 10 files"). There is no way to leave the dialog and throw a slip of the finger away, and on a phone a swipe that starts on the box or its handle moves or stretches it. Either make Close and Escape discard, or add an Undo or Reset in the dialog.
+- **G-17 (By text, minor).** A box that covers less than half of a line reads nothing: 80–95% × 6–12% covers the right half of "Sheet 1 of 10" (74.9–84.7%) and says "No text in the box on this page", while the wider "Sheet 10 of 10" on the last page is read, so the tool offers "10 pages · 2 files". The rule looks like "the middle of the line must be in the box". It is a fair rule, but the line under the page only speaks for the page on show; saying how many pages have text in the box would show the surprise before the split.
+- **G-18 (By text, phone wording, minor).** At 390 the line under the page cuts off after about 14 characters ("Text here: Grower: Maple F…"), so two values that differ only at the end look the same. Let it wrap to two lines.
+
+Still open from earlier runs and not re-tested: G-5, G-6, G-8, G-9, G-10, G-12, G-14, G-15.
+
+---
+
 ## Run 2 (2026-11-28): re-check of the lost checks
 
 **Verdict: FAIL.** Split by bookmarks, Split in half and Split by size pass. Split by text has its "Text starts with" filter, but a box drawn by hand in its text-area dialog reads the wrong part of the page at 1280×632, 1366×657 and 390×664 (G-13).

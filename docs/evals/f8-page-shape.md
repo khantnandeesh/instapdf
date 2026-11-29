@@ -1,5 +1,54 @@
 # Key checks: F8 Crop, Resize, Flip, N-up
 
+## Run 3 (29 Nov 2026, re-check of failures)
+
+**Verdict: PASS for the item re-checked.** G-13 is closed: a box drawn by hand in Crop's "What should stay?" dialog now gives the crop that was drawn, at 1280×632, 1280×720 and 390×664, shared and per page, by mouse and by touch. G-13 was the only thing Crop lost in run 2, so Crop moves to PASS. Resize, Flip and N-up were not re-run on this build; their run 2 results stand.
+
+| Item | Run 3 | Numbers |
+|---|---|---|
+| G-13 Crop: hand-drawn box, 1280×632 | **PASS** | drawn 5–95% × 4–96%: 189.0 × 273.3 mm (run 2: 89 mm wide); worst edge error 0.05 pt |
+| G-13 Crop: hand-drawn box, 1280×720 | **PASS** | same box: 189.0 × 273.3 mm; worst edge error 0.02 pt |
+| G-13 Crop: hand-drawn box, 390×664 | **PASS** | same box: 189.0 × 273.3 mm (run 2: 113 mm wide); worst edge error 0.05 pt |
+| Dialog stays on screen on a phone with the page scrolled | **PASS** | 390×664, page scrolled 570, 1,424 and 2,848 px (the end): dialog 20–370 × 16–648 px, Close and Done on screen and on top every time |
+
+- Run: 2026-11-29, about 00:50–01:15 UTC, by parity-evaluator. Scope: only what failed in run 2 (G-13), plus the phone dialog check.
+- Candidate: staging, `/api/health` reported `73294127408a36f368043bfcb43f40cb9897ed50` at the start and at the end.
+- Reference: **no request sent, 0 tasks**. Nothing in this item needs the reference: the test is whether our output matches the box drawn on our own screen.
+- Independent: read the run 1 and run 2 notes only. No source code, no builder notes.
+- Harness: Playwright (headless Chromium, scale 1; 390×664 as a touch phone). Outputs checked with pikepdf (boxes, syntax) and pypdfium2 (page 1 of the output rendered and compared with the same region of the source page). 11 runs with an output, all with 0 non-GET requests, 0 page errors, 0 console errors.
+- Evidence (not in git): `/mnt/project-files/evals-cache/f8-page-shape/run3/` (captures, outputs, logs, `scripts/`). Test file: `shape.pdf`.
+
+What the dialog looks like now: the page picture fills its frame at all three sizes (frame = picture = 157 × 222 px at 1280×632, 219 × 310 at 1280×720, 180 × 254 at 390×664; in run 2 the frame was 332 px wide). The picture is the page itself, not a stretched one: the page's blue frame lines sit at 14.7–84.6% of the picture's width on screen and at 14.9–85.0% in the source.
+
+Method: open `/crop-pdf`, add `shape.pdf`, Choose area, drag a box over stated fractions of the page picture, Done, Crop PDF, download. Expected box = those fractions of the A4 page (595.3 × 841.9 pt). "Edge error" is the largest gap between any of the four output box edges and the expected one. "Render diff" is the mean difference between the output's page 1 and the same region of the source page, both rendered at 144 dpi (0 = same picture, 255 = opposite).
+
+| Size | Box drawn (left–right × top–bottom) | Fields after drawing (T / R / B / L mm) | Output page 1 box, pt | Output size | Expected | Edge error | Render diff |
+|---|---|---|---|---|---|---|---|
+| 1280×632 | 5–95% × 4–96% | 11.9 / 10.5 / 11.9 / 10.5 | `[29.7 33.6 565.6 808.2]` | 189.0 × 273.3 mm | 189.0 × 273.2 mm | 0.05 pt | 1.1 |
+| 1280×720 | 5–95% × 4–96% | 11.9 / 10.5 / 11.9 / 10.5 | `[29.8 33.6 565.5 808.2]` | 189.0 × 273.3 mm | 189.0 × 273.2 mm | 0.02 pt | 1.1 |
+| 390×664 | 5–95% × 4–96% | 11.9 / 10.5 / 11.9 / 10.5 | `[29.8 33.7 565.5 808.3]` | 189.0 × 273.3 mm | 189.0 × 273.2 mm | 0.05 pt | 1.0 |
+| 1280×632 | 4–60% × 5–55% | 14.8 / 84 / 133.6 / 8.4 | `[23.8 378.8 357.2 799.8]` | 117.6 × 148.5 mm | 117.6 × 148.5 mm | 0.05 pt | 2.0 |
+| 1280×720 | 4–60% × 5–55% | 14.8 / 84 / 133.6 / 8.4 | `[23.8 378.8 357.2 799.8]` | 117.6 × 148.5 mm | 117.6 × 148.5 mm | 0.02 pt | 1.9 |
+| 390×664 | 4–60% × 5–55% | 14.8 / 84 / 133.7 / 8.4 | `[23.8 378.9 357.2 799.8]` | 117.6 × 148.5 mm | 117.6 × 148.5 mm | 0.05 pt | 1.6 |
+| 390×664, touch | 4–60% × 5–55% | 14.8 / 84 / 133.7 / 8.4 | `[23.8 378.9 357.2 799.8]` | 117.6 × 148.5 mm | 117.6 × 148.5 mm | 0.05 pt | 1.6 |
+| 1280×632, per page | p1 4–60% × 5–55%; p2 40–97% × 50–97% | p1 14.8 / 84 / 133.6 / 8.4; p2 148.5 / 6.3 / 8.9 / 84 | p1 `[23.8 378.8 357.2 799.8]`; p2 `[238.1 25.2 577.5 420.9]` | 117.6 × 148.5 mm; 119.7 × 139.6 mm | 117.6 × 148.5 mm; 119.7 × 139.6 mm | 0.05 pt; 0.06 pt | 2.0; 0.1 |
+| 1280×720, per page | same | same | p1 `[23.8 378.8 357.2 799.8]`; p2 `[238.1 25.2 577.4 420.9]` | 117.6 × 148.5 mm; 119.7 × 139.6 mm | 117.6 × 148.5 mm; 119.7 × 139.6 mm | 0.02 pt; 0.02 pt | 1.9; 0.1 |
+| 390×664, per page | same | same | p1 `[23.8 378.8 357.2 799.8]`; p2 `[238.1 25.2 577.4 420.9]` | 117.6 × 148.5 mm; 119.7 × 139.6 mm | 117.6 × 148.5 mm; 119.7 × 139.6 mm | 0.02 pt; 0.03 pt | 1.9; 0.1 |
+
+- Per page ("A box per page" on, page 1 drawn from the top left, page 2 drawn backwards from the bottom right): pages 1 and 2 each get their own box as drawn, and pages 3–6 keep the offered box (168 × 237.6 mm on A4), at all three sizes.
+- Touch at 390×664 (a finger drag sent as touch events): same fields and a byte-identical output to the mouse run (`e4051b88…`).
+- Drawn with the page behind scrolled 1,424 px at 390×664: same fields (14.9 / 84 / 133.7 / 8.4) and page 1 box `[23.8 378.9 357.2 799.8]`.
+- Other page sizes with one shared box: the box is applied as the same share of each page as seen (the turned page, the landscape page and the Letter page each get 4–60% × 5–55% of their own width and height). All six pages are syntax clean.
+- Phone dialog: at 390×664 I scrolled the page by two finger swipes (570 px), to the middle and to the very end, then tapped "Edit area" on the bottom bar. Each time the dialog sat at 20–370 × 16–648 px inside the 390 × 664 window, with Close at 322–356 × 30–64 and Done at 279–346 × 590–628, both hit by a tap at their centre. With "A box per page" on it is 26–638 px high. Swiping up and down with the dialog open does not move the page behind it (scroll stays at 570) or the dialog. No sideways scroll.
+
+Seen in passing (none loses a check):
+
+- **G-15 (Crop and By text, dialog, minor).** Close (the ×) and Escape keep whatever was drawn, the same as Done. There is no way to leave the dialog and throw a slip of the finger away. On a phone a swipe that starts on the box moves it (that is how I noticed: one swipe over the picture moved the crop box to Top 59.4, Bottom 0, and it was still there after Close). Either make Close and Escape discard, or add an Undo or Reset in the dialog.
+
+Still open from earlier runs and not re-tested: G-5, G-7, G-8, G-9, G-11, G-12, G-14.
+
+---
+
 ## Run 2 (2026-11-28): re-check of the lost checks
 
 **Verdict: FAIL.** Resize, N-up and Flip pass. Crop still fails: the two options it lacked are there and write the right boxes, but a box drawn by hand in the crop dialog lands on the wrong part of an upright page at 1280×632, 1366×657 and 390×664 (G-13).

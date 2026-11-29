@@ -721,5 +721,326 @@
    "nup32-shape-shape.pdf": "5a8c01f47f65f972a0af2d7d7b8162b36bf5b54555b0153f1d385e2b266643ab",
    "nup4-shape-shape.pdf": "1053bea0a7873bc05b830492f3201027d5db66704fa52a0347216d3fe6c0a3f0"
   }
+ },
+ "run3": {
+  "date": "2026-11-29T00:50Z-01:15Z",
+  "candidate_version": "73294127408a36f368043bfcb43f40cb9897ed50",
+  "reference_tasks_used": 0,
+  "reference_requests": 0,
+  "scope": "only what failed in run 2 (G-13 Crop hand-drawn box) plus the phone dialog check; Resize, Flip, N-up not re-run",
+  "compared_against": "nothing needed from the reference; the output is checked against the box drawn on our own screen",
+  "raw_evidence": "/mnt/project-files/evals-cache/f8-page-shape/run3/",
+  "harness": "Playwright headless Chromium, scale 1, 1280x632, 1280x720, 390x664 (touch phone); pikepdf + pypdfium2; 11 runs with an output, 0 non-GET requests, 0 page errors, 0 console errors",
+  "verdict": {
+   "crop": "PASS (G-13 closed)",
+   "resize": "PASS (run 2, not re-run)",
+   "flip": "PASS (run 1, not re-run)",
+   "n-up": "PASS (run 2, not re-run)"
+  },
+  "items": {
+   "G-13 at 1280x632": "PASS: drawn 5-95% x 4-96% gives 189.0 x 273.3 mm, worst edge error 0.05 pt; drawn 4-60% x 5-55% gives 117.6 x 148.5 mm, 0.05 pt",
+   "G-13 at 1280x720": "PASS: 189.0 x 273.3 mm, 0.02 pt; 117.6 x 148.5 mm, 0.02 pt",
+   "G-13 at 390x664": "PASS: 189.0 x 273.3 mm, 0.05 pt; 117.6 x 148.5 mm, 0.05 pt; touch gives the same bytes as mouse",
+   "per page": "PASS at all three sizes: page 1 117.6 x 148.5 mm, page 2 119.7 x 139.6 mm as drawn (worst 0.06 pt), pages 3-6 keep the offered box",
+   "dialog geometry": "frame = picture: 157x222 px at 1280x632, 219x310 at 1280x720, 180x254 at 390x664",
+   "phone dialog with page scrolled": "PASS: at scroll 570, 1424, 2848 px the dialog is 20-370 x 16-648 px in a 390x664 window, Close and Done on screen and on top; the page behind does not scroll"
+  },
+  "checks": {
+   "crop-drawA-1280-632-shape.pdf": {
+    "sha256": "192aefbf6385c6dc2d641a09a9cf98d74eac751d15c03f9fffee6611c7c1e3b1",
+    "pages": [
+     {
+      "page": 1,
+      "box": [
+       29.71,
+       33.64,
+       565.57,
+       808.24
+      ],
+      "want": [
+       29.76,
+       33.68,
+       565.51,
+       808.21
+      ],
+      "max_err_pt": 0.05,
+      "render_mad": 1.15
+     }
+    ]
+   },
+   "crop-drawA-1280-720-shape.pdf": {
+    "sha256": "6b4d5963cdb1137416cc8d4fed785eb75574a36dde2cc305a54d3c9e339d9d62",
+    "pages": [
+     {
+      "page": 1,
+      "box": [
+       29.75,
+       33.65,
+       565.53,
+       808.23
+      ],
+      "want": [
+       29.76,
+       33.68,
+       565.51,
+       808.21
+      ],
+      "max_err_pt": 0.02,
+      "render_mad": 1.11
+     }
+    ]
+   },
+   "crop-drawA-390-664-shape.pdf": {
+    "sha256": "02c95ace8b75944122aa1192dfaf16b01483ca28468aa62d747a65d770c6a395",
+    "pages": [
+     {
+      "page": 1,
+      "box": [
+       29.75,
+       33.68,
+       565.52,
+       808.26
+      ],
+      "want": [
+       29.76,
+       33.68,
+       565.51,
+       808.21
+      ],
+      "max_err_pt": 0.05,
+      "render_mad": 1.02
+     }
+    ]
+   },
+   "crop-drawB-1280-632-shape.pdf": {
+    "sha256": "7ba1686b7c181a2360e4bb9e844eaa2e367ef74f96b9a8bb8ead011dd5815749",
+    "pages": [
+     {
+      "page": 1,
+      "box": [
+       23.76,
+       378.84,
+       357.18,
+       799.82
+      ],
+      "want": [
+       23.81,
+       378.85,
+       357.17,
+       799.8
+      ],
+      "max_err_pt": 0.05,
+      "render_mad": 1.99
+     }
+    ]
+   },
+   "crop-drawB-1280-720-shape.pdf": {
+    "sha256": "24cbd5e41d3bd62f3d95084bb8dea1646bea2eeec003d911fd4f8f6f9976bf55",
+    "pages": [
+     {
+      "page": 1,
+      "box": [
+       23.8,
+       378.84,
+       357.17,
+       799.81
+      ],
+      "want": [
+       23.81,
+       378.85,
+       357.17,
+       799.8
+      ],
+      "max_err_pt": 0.02,
+      "render_mad": 1.93
+     }
+    ]
+   },
+   "crop-drawB-390-664-shape.pdf": {
+    "sha256": "e4051b880fec9f0afbdfb2734e3d144d5386cb8e90b530668da8df2adfb6d6a3",
+    "pages": [
+     {
+      "page": 1,
+      "box": [
+       23.8,
+       378.87,
+       357.17,
+       799.84
+      ],
+      "want": [
+       23.81,
+       378.85,
+       357.17,
+       799.8
+      ],
+      "max_err_pt": 0.05,
+      "render_mad": 1.64
+     }
+    ]
+   },
+   "crop-perpage-1280-632-shape.pdf": {
+    "sha256": "fa9403683f88b50656f495105726956ac2ef60996daf54bdb73d182d68dcc042",
+    "pages": [
+     {
+      "page": 1,
+      "box": [
+       23.76,
+       378.84,
+       357.18,
+       799.82
+      ],
+      "want": [
+       23.81,
+       378.85,
+       357.17,
+       799.8
+      ],
+      "max_err_pt": 0.05,
+      "render_mad": 1.99
+     },
+     {
+      "page": 2,
+      "box": [
+       238.1,
+       25.22,
+       577.47,
+       420.94
+      ],
+      "want": [
+       238.11,
+       25.26,
+       577.42,
+       420.94
+      ],
+      "max_err_pt": 0.06,
+      "render_mad": 0.1
+     }
+    ]
+   },
+   "crop-perpage-1280-720-shape.pdf": {
+    "sha256": "ff919bf8a2b7ac9385f8d97f19fb59c4404755738fa77442493f4198404337fd",
+    "pages": [
+     {
+      "page": 1,
+      "box": [
+       23.8,
+       378.84,
+       357.17,
+       799.81
+      ],
+      "want": [
+       23.81,
+       378.85,
+       357.17,
+       799.8
+      ],
+      "max_err_pt": 0.02,
+      "render_mad": 1.93
+     },
+     {
+      "page": 2,
+      "box": [
+       238.11,
+       25.23,
+       577.43,
+       420.94
+      ],
+      "want": [
+       238.11,
+       25.26,
+       577.42,
+       420.94
+      ],
+      "max_err_pt": 0.02,
+      "render_mad": 0.1
+     }
+    ]
+   },
+   "crop-perpage-390-664-shape.pdf": {
+    "sha256": "733e7234c85dfb50c7c842ee3f26bc85fc13f512fa8dc7b7c1fcc64daa32f2f2",
+    "pages": [
+     {
+      "page": 1,
+      "box": [
+       23.8,
+       378.84,
+       357.17,
+       799.81
+      ],
+      "want": [
+       23.81,
+       378.85,
+       357.17,
+       799.8
+      ],
+      "max_err_pt": 0.02,
+      "render_mad": 1.93
+     },
+     {
+      "page": 2,
+      "box": [
+       238.11,
+       25.23,
+       577.43,
+       420.94
+      ],
+      "want": [
+       238.11,
+       25.26,
+       577.42,
+       420.94
+      ],
+      "max_err_pt": 0.03,
+      "render_mad": 0.09
+     }
+    ]
+   },
+   "crop-touchB-390-664-shape.pdf": {
+    "sha256": "e4051b880fec9f0afbdfb2734e3d144d5386cb8e90b530668da8df2adfb6d6a3",
+    "pages": [
+     {
+      "page": 1,
+      "box": [
+       23.8,
+       378.87,
+       357.17,
+       799.84
+      ],
+      "want": [
+       23.81,
+       378.85,
+       357.17,
+       799.8
+      ],
+      "max_err_pt": 0.05,
+      "render_mad": 1.64
+     }
+    ]
+   }
+  },
+  "gaps": {
+   "G-13": "closed",
+   "G-15": "new, minor: Close and Escape keep the drawn box, same as Done; no way to discard",
+   "G-5": "open, not re-tested",
+   "G-7": "open, not re-tested",
+   "G-8": "open, not re-tested",
+   "G-9": "not re-tested",
+   "G-11": "not re-tested",
+   "G-12": "open",
+   "G-14": "open, not re-tested"
+  },
+  "outputs_sha256": {
+   "crop-drawA-1280-632-shape.pdf": "192aefbf6385c6dc2d641a09a9cf98d74eac751d15c03f9fffee6611c7c1e3b1",
+   "crop-drawA-1280-720-shape.pdf": "6b4d5963cdb1137416cc8d4fed785eb75574a36dde2cc305a54d3c9e339d9d62",
+   "crop-drawA-390-664-shape.pdf": "02c95ace8b75944122aa1192dfaf16b01483ca28468aa62d747a65d770c6a395",
+   "crop-drawB-1280-632-shape.pdf": "7ba1686b7c181a2360e4bb9e844eaa2e367ef74f96b9a8bb8ead011dd5815749",
+   "crop-drawB-1280-720-shape.pdf": "24cbd5e41d3bd62f3d95084bb8dea1646bea2eeec003d911fd4f8f6f9976bf55",
+   "crop-drawB-390-664-shape.pdf": "e4051b880fec9f0afbdfb2734e3d144d5386cb8e90b530668da8df2adfb6d6a3",
+   "crop-perpage-1280-632-shape.pdf": "fa9403683f88b50656f495105726956ac2ef60996daf54bdb73d182d68dcc042",
+   "crop-perpage-1280-720-shape.pdf": "ff919bf8a2b7ac9385f8d97f19fb59c4404755738fa77442493f4198404337fd",
+   "crop-perpage-390-664-shape.pdf": "733e7234c85dfb50c7c842ee3f26bc85fc13f512fa8dc7b7c1fcc64daa32f2f2",
+   "crop-touchB-390-664-shape.pdf": "e4051b880fec9f0afbdfb2734e3d144d5386cb8e90b530668da8df2adfb6d6a3",
+   "dlg-scrolled-draw-crop-pdf-390-664-shape.pdf": "420327bda6d52f2d8ba8582e31094c55a38724eb9683834f2deec462f9b5ff58"
+  }
  }
 }
