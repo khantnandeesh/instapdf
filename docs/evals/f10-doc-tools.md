@@ -1,5 +1,59 @@
 # Key checks: F10 Metadata, Bookmarks, Rename, Clear annotations, Flatten
 
+## Run 3 (29 Nov 2026, re-check of the run 2 gaps)
+
+**Verdict: FAIL, on one new layout fault.** The two run 2 blockers are fixed: the shared dialog now keeps its heading and buttons while the content scrolls (G-13), and a bookmark's page can be read and walked through inside the tool (G-2), so Bookmarks no longer loses M5. Metadata passes again. Bookmarks still fails, on a new and small fault in the screen that was changed: at 1280×720 a long bookmark name squeezes the list (G-18). Whether G-18 blocks is a judgement on M11; the owner can waive it in writing.
+
+| Tool (route) | Run 1 | Run 2 | Run 3 | Lost check | Blocking gaps |
+|---|---|---|---|---|---|
+| Metadata (`/edit-pdf-metadata`) | PASS | FAIL | **PASS** | none (M11 back to a tie) | none |
+| Bookmarks (`/pdf-bookmarks`) | FAIL | FAIL | **FAIL** | M11 (M5 now a tie) | G-18 |
+| Rename by content (`/rename-pdf`) | FAIL | PASS | **PASS** | none | none; G-4 at 390×664, G-14, G-15 stay open as minor |
+| Clear annotations (`/remove-pdf-annotations`) | FAIL | PASS | **PASS** | none | none |
+| Flatten (`/flatten-pdf`) | PASS | not re-checked | PASS (carried from run 1) | | |
+
+- Run: 2026-11-29, 05:50–06:10 UTC, by parity-evaluator. Lean re-check (workflow step 5): only what failed in run 2, on ours.
+- Candidate: staging https://web-staging-qzq5fa2g7q-uc.a.run.app. `/api/health` reported `27f6d14dc0a5220ecaf39af0a64f0715a280318a` at the start and at the end (06:07 UTC).
+- Reference: **no task and no page load.** Judged against the cached run 1 evidence.
+- Independent: I read the spec and my own runs 1 and 2. No application source, no builder notes.
+- Harness: Playwright (headless Chromium) at 1280×720 and 390×664 (touch, scale 2); axe-core 4.14.1 on 14 states (the changed dialogs, the page viewer, both widths): **0 findings**. Outputs checked with pikepdf: 6 files, all syntax-clean. 0 non-GET requests, 0 console errors.
+- Evidence (not in git): `/mnt/project-files/evals-cache/f10-doc-tools/run3/` (`shots/`, `out/`, `logs/`, `scripts/`, and one new test file `longdoc.pdf`: 60 pages, 11 pt text, 8 pt footnotes, five section headings, no bookmarks).
+
+### Status of the gaps
+
+| Gap | Tool | Status | What I saw |
+|---|---|---|---|
+| G-13 shared dialog | Metadata, Bookmarks | **closed** | Metadata, 390×664, `harbour.pdf`, six fields added: the dialog stays at y=16–648, the heading at y=36, "Done" at y=590–628 after every step; the form scrolls in its own area (y=140–582) and nothing is drawn over the intro. Metadata, 1280×720, `harbour-own4.pdf`: on opening the dialog is y=16–704, "Done" at y=646–684, the form scrolls (542 of 616 px shown). Same with eight fields added to `harbour.pdf`, and with `harbour-own4.pdf` at 390×664. "Done" pressed in every state and the dialog closed. Bookmarks, 390×664, `harbour8.pdf` (9 bookmarks, then 12): heading y=68, list scrolls at y=321–520, "Add bookmark" and "Done" at y=558–596; no overlap. No double scrollbar, no sideways scroll. Left over: G-19 |
+| G-2 the page while editing | Bookmarks | **closed as a blocker; M5 is a tie** | "Read the page" opens the page of the bookmark in hand over the whole screen in 60–80 ms: 461×652 px at 1280×720, 374×528 px at 390×664 (11 pt text reads at both; the 8 pt footnote is about 6 px at 1280). Arrows on screen and on the keyboard step through the pages, 33–90 ms a page; 15 presses in a row land on the right page in 0.1 s; the ends switch the arrow off; the page is announced; Escape goes back to the "Read the page" button with every row as it was. A wrong page number switches the button off and says "Page numbers go from 1 to 60". Below 1024 px the small picture is gone and one line reads "Page 3: where Berth table opens". **The job, on `longdoc.pdf` at both widths:** Add bookmark, type the name, Read the page (it opens on the page of the bookmark before, so the search goes on from there), step to the heading, read the number, Escape, type the number; three sections found on pages 7, 18 and 33 with 32 key presses, saved, outline right, same bytes at both widths. No other viewer was needed. Against the cached reference: it shows tree and page at once (740 px), has a text search and fills in the page in view when a bookmark is made; ours reads the page on its own screen and the number is carried back by hand, but works by keyboard and on a phone, where the reference needs a right-click. I score M5 a tie. **Bookmark from clicked text and drag reorder, still not built, are a minor gap and do not lose a check on their own:** the cache holds them only as described in the reference's guide, never seen live, and moving is in each row's menu. Left over: G-20 |
+| G-17 | Metadata | **focus closed; the rest open, minor (not changed)** | After "Add a field" the focus is in the new name box at both widths and typing goes there. Still: at 390×664 "Change a detail first" is a 1×1 px read-out only, and the own-field name box is 101 px ("Departmer") |
+| G-4 at 390×664 | Rename | **open, minor** | The page is 215×304 px (run 2: 165×234; run 1: 244×345) in a dialog with 302 px of usable width; no larger view, no scrolling view; 11 pt text is about 4 px tall |
+| G-14 | Rename | **partly closed, minor** | 1280×720: the page view now scrolls to a new area (third box at y=156–260 in the view y=132–522). Still: only the area in hand is drawn; the second and third boxes start 103 px tall and catch five lines |
+| G-15 | Rename | **partly closed, minor** | Closed: at 390×664 the third area stays on one line (y=536–570), the dialog and the page do not move; no tooltip is left over the page counter at 1280×720. Open, and worse than I wrote in run 2: "Add an area" is a 116 px text button (x=940–1056 at 1280; 230–346 at 390) until the first press, then a 34 px icon at the right end, and the "Remove area 2" icon (x=980–1014; 270–304) lands under the pointer. **A second press at the same place removes the area just added**, at both widths (measured: two areas after the first press, one after the second) |
+| G-16 | Clear annotations | **closed** | `second.pdf` as offered, both widths: the read-out and the note both say "No annotations of the chosen kinds were found on these pages, so there is nothing to remove."; no "Removing 25%" anywhere; no console error; a second run behaves the same |
+| G-7, G-10, G-11, G-12 | | not re-checked | minor |
+
+### New gaps
+
+18. **G-18 (Bookmarks, M11, blocking; 1280×720, any width from 1024 px).** The line under the page picture ("Page 1: where … opens") does not shorten: with a name over about 45 characters it grows and pushes the list narrower. Steps: `/pdf-bookmarks` → `harbour.pdf` → Edit bookmarks → type a longer name in the first row. Name box width: 296 px up to 40 characters, 274 at 50, **152 at 70, 41 at 90**; the picture slides left by up to 127 px and "Read the page" with it. The box shrinks while one types in it, the other names are cut ("Berth", "Cargo" at 90), and the layout jumps each time the focus goes from a long name to a short one. A file that already has a long bookmark name opens like this. At 390×664 the same line shortens with "…" and nothing moves. Wanted: the line shortens or wraps inside its own column; the list column keeps its width. Captures: `shots/bm-6-name70-1280.png`, `shots/job-6-longname-1280.png`, `logs/ln.out`.
+19. **G-19 (shared dialog, minor; both widths).** What is left of G-13.
+    - A dialog that is not yet full height grows around its middle, so the heading and the button just pressed move. Bookmarks at 390×664 from an empty list: "Add bookmark" at y=430, 458, 483, 508 after each press (a second tap at the same place misses the 38 px button). Bookmarks at 1280×720: the first bookmark moves the button from y=436 to y=627. Metadata at 1280×720: the heading goes y=80, 53, 36 over the first two added fields. Wanted: the top edge (or the button row) stays put.
+    - The focus glow of a new field is cut flat at the lower edge of the scrolling area when the field ends exactly there (Metadata, 1280×720, third added field, y=638; 390×664, first added field, y=582). After adding, "Add a field" is out of sight below the new row, and at 1280×720 with three own fields it rests half cut (y=612–650 in an area ending at 638).
+    - Bookmarks at 390×664: the dialog stops at 568 px (y=48–616) where Metadata uses 632, so four rows show where five would fit.
+20. **G-20 (Bookmarks page viewer, minor; both widths).** What is left of G-2, in the order I would do it:
+    - The viewer does not hand its page back: after stepping to the page wanted, the number must be remembered and typed in the row. A "Use this page" button in the viewer would make the job one step shorter than the reference's.
+    - No zoom: click, double click and Ctrl+wheel do nothing; at 1280×720 the page uses 461 of 1,280 px.
+    - No text search and no page box in the viewer (the reference has both); in a long file the only jump is to type a number in the row first.
+    - When an arrow switches off at the first or last page the focus falls to the page body (the arrow keys go on working; Tab goes to Close).
+    - At 1280×720 the small picture beside the list still does nothing when clicked.
+    - Bookmark from clicked text, drag reorder: not built.
+
+### What the builders need to do to pass
+
+1. G-18: keep the list column's width whatever the caption's length. That is the only blocker.
+2. Worth doing in the same round: the second press on "Add an area" (G-15), "Use this page" in the viewer (G-20), the dialog's top edge staying put (G-19).
+
+A re-check needs no reference task.
+
 ## Run 2 (29 Nov 2026, re-check of the run 1 gaps)
 
 **Verdict: FAIL.** Clear annotations and Rename now pass. Bookmarks still loses M5: the page beside the list is a thumbnail, not a page one can read. Metadata's own change (G-6) is good, but the dialog it now opens in breaks when the form is taller than the screen (G-13), which a file with a few fields of its own triggers on opening. Flatten was not re-checked (passed in run 1, not in scope).

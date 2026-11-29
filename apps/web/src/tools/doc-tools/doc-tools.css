@@ -162,8 +162,15 @@
     flex: 1 1 0;
     min-width: 0;
   }
+  /* A fixed column: a long bookmark name shortens in the caption and never squeezes the list (key checks G-18). */
   .ip-bm-peek {
     flex: 0 0 380px;
+    min-width: 0;
+    max-width: 380px;
+  }
+  .ip-bm-peek > figcaption {
+    width: 100%;
+    text-align: center;
   }
   .ip-bm-sheet {
     width: min(100%, calc(min(56dvh, 100dvh - 300px) * var(--ratio)));
