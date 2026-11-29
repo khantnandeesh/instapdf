@@ -149,9 +149,10 @@ test("AC-634 AC-640: the label reads '<verb>… n%', the fill tracks n and never
   expect(snap.text).toBe(`${snap.now}%`);
   expect(snap.label).toBe(`Compressing… ${snap.now}%`);
   expect(Math.abs(snap.scale - snap.now / 100)).toBeLessThanOrEqual(0.01);
-  await expect(page.getByTestId("processing").getByText("Done")).toBeVisible({ timeout: 5000 });
+  // The Done tick is short (250 ms): on a loaded runner a live look can miss it, so the page's own log is read.
   await expect(flow(page)).toHaveAttribute("data-state", "done");
-  const { fills } = await pillLog(page);
+  const { fills, phases } = await pillLog(page);
+  expect(phases.at(-1), "the pill ended on its done tick").toBe("done");
   expect(fills.length).toBeGreaterThan(3);
   for (let i = 1; i < fills.length; i++) expect(fills[i], "the fill never decreases").toBeGreaterThanOrEqual(fills[i - 1]);
 });
