@@ -113,7 +113,8 @@ test.describe("service worker", () => {
       s.src = "/_next/static/chunks/0000-gone-from-the-server.js";
       document.head.append(s);
     });
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __ipMark?: boolean }).__ipMark ?? false), { timeout: 10_000 }).toBe(false);
+    // A read that lands in the middle of the reload has no page to ask ("execution context was destroyed"): asked again.
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __ipMark?: boolean }).__ipMark ?? false).catch(() => "reloading"), { timeout: 10_000 }).toBe(false);
     await expect(page.getByRole("heading", { level: 1, name: "Merge PDF" })).toBeVisible();
   });
 });
