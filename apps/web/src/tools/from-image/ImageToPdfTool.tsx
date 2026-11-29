@@ -150,7 +150,7 @@ export function ImageToPdfTool() {
         toolbarEnd={(w) => <AddMenus ws={ws} w={w} loaded={[]} />}
         dockStart={ws.renderHistory}
         optionsBadge={changed ? mergeCopy.changed(changed) : undefined}
-        rowOptions={() => <div className="flex items-center gap-2 [&>div]:w-[156px]">{selects("i2p-row", true)}</div>}
+        rowOptions={() => <div className="flex items-center gap-2 [&>div]:w-[164px]">{selects("i2p-row", true)}</div>}
         renderOptions={() => (
           <div className="flex flex-col gap-3.5">
             {selects("i2p", false)}

@@ -244,3 +244,49 @@ Closed: **G-2, G-3, G-13, G-14, G-16, G-17**. Carried open without a re-test, as
 18. **G-18 (Image to PDF, M11, blocking; 1280×720, 1366×657, 1536×730, 1920×969).** The Margin list in the top row is too narrow for two of its three names. Steps: `/jpg-to-pdf` → add a picture → Margin → "Large margin" or "Small margin". The list is 140 px wide with 84 px for text; "Small margin" needs 87.7 px and "Large margin" 89.8 px, so they read "Small margir" and "Large margiı". "No margin" (69.7 px) fits. In run 2 the lists were 146 px in the A4 state and both names fitted, so this came in with the G-13 fix. Not affected: the sheet at 390 (302 px of room) and the same list inside More options. Wanted: at least 6 px more room for the text in that list (a wider list or less padding beside the arrow), with the row still steady. Capture: `r3-11-margin-label-clipped-j2p`. This is the only thing between Image to PDF and a pass; the owner may waive it in writing.
 
 A fourth run needs no reference task and only one check: the Margin list at 1280 and 1366 with each of its three names, and the row positions again.
+
+## Run 4 (29 Nov 2026, third re-check)
+
+**Verdict: PASS.** G-18 is fixed: every name in the top-row lists shows whole at 1280, 1366, 1536 and 1920, and the row is still steady. With run 3's results for the other three tools, all four F12 tools now pass.
+
+| Tool (route) | Run 3 | Run 4 | Still blocking |
+|---|---|---|---|
+| Extract images (`/extract-images`) | PASS | **PASS** (not re-run) | none |
+| PDF to text (`/pdf-to-text`) | PASS | **PASS** (not re-run) | none |
+| PDF to image (`/pdf-to-jpg`) | PASS | **PASS** (not re-run) | none |
+| Image to PDF (`/jpg-to-pdf`) | FAIL (G-18) | **PASS** | none; G-18 closed |
+
+- Run: 2026-11-29, by parity-evaluator. Candidate: staging at `e633dd8c6e2149f2d2cb5eadaef53e0fde539051`, read from `/api/health` at the start and the end.
+- Reference: **no requests and no tasks.** Nothing here needed it.
+- Scope: two checks on ours only, as asked. Not re-run: outputs, Lighthouse, axe, SEO, the other three tools, 390 on Image to PDF. Those stand as measured in runs 1 to 3, on earlier builds.
+- Independent: no application source, no builder notes.
+- Harness: one Playwright script (headless Chromium, device scale 2). 0 non-GET requests, 0 requests to another host, 0 console errors.
+- Evidence (not in git): `/mnt/project-files/evals-cache/f12-image-text-tools/run4/` (`scripts/r4.cjs`, `logs/r4.log`, `shots/`).
+
+### What was re-checked
+
+| Check | Tool | Result | What I measured |
+|---|---|---|---|
+| G-18 names cut | Image to PDF | **fixed**, 1280, 1366, 1536, 1920 (×800) | `delta.jpg` added. The lists are now 146.7 px wide with 91 px for text at 1280 and 1366 (140 and 84 in run 3), and 156 px with 100 px at 1536 and 1920. Needed: "Large margin" 89.8, "Small margin" 87.7, "No margin" 69.7, "Fit to image" 80.5, "Landscape" 74, "Executive" 65, "Own size" 60.9, "Tabloid" 50; every other size name is shorter. I selected all 3 margins, all 11 page sizes and all 3 orientations at each width and read the zoomed captures: every name is whole, with clear space before the arrow. The tightest is "Large margin" at 1280 and 1366, with 1.2 px to spare. Captures: `shots/c1-sheet-zoom-all-widths.png`, `shots/c1-<width>-zoom-*.png` |
+| G-13 top row steady | Image to PDF | **still fixed**, all four widths | 18 states at each width. The size list, margin list, More options, Undo, Redo and Convert moved 0 px and kept their widths in every state. The third place holds the orientation list, the two own-size fields with "mm", or stays empty for Fit to image; what follows does not shift. No sideways scroll. Captures: `shots/c1-sheet-rows-1280.png`, `shots/c1-sheet-rows-1366.png` |
+| Overlap in the row | Image to PDF | **none** | No control covers another. Undo and Redo are one joined pair that shares its middle border (boxes meet by 1.5 px); that is how the pair is drawn, both arrows are whole. Capture: `shots/c1-1280-undo-redo-zoom.png` |
+| Full-screen button | Rotate (result screen) | **pass**, 1280×800, 1024×768, 390×844 | `three-pages.pdf`, page 1 turned right, run. The button ("Open the preview full screen", 34 px) sits in the pill bar at the bottom middle of the preview box, inside it: at 1280 the box is 73 to 727 px across and 165 to 773 down, the pill 353 to 447 and 721 to 761; at 1024 the box is 73 to 471, the pill 225 to 319; at 390 the box is 29 to 361, the pill 170 to 220. Nothing covers it. A click (a tap at 390) opens a modal viewer that fills the window (1280×800, 1024×768, 390×844) with the file name, a close button and the pages. Escape closes it and focus goes back to the button. Captures: `shots/c2-sheet-result-and-viewer.png`, `shots/c2-<width>-*.png` |
+
+### Micro-checks that changed
+
+| # | Tool | Run 3 | Run 4 | Why |
+|---|---|---|---|---|
+| M11 | Image to PDF | lose (G-18) | tie | All names whole, row steady, no overlap |
+
+No micro-check is a lose on any of the four tools.
+
+### Gaps after run 4
+
+Closed: **G-18** (and, from before, G-2, G-3, G-13, G-14, G-16, G-17). Nothing blocks.
+
+Carried open as minors, not re-tested: **G-5, G-6, G-8(b) and (c), G-9, G-10, G-11, G-15**. G-12 stands.
+
+Seen in passing, not gaps:
+
+1. "Large margin" has 1.2 px to spare at 1280 and 1366. It fits in headless Chromium with the page's own font; a fallback font or a longer name added later would cut again. A few more pixels of room would make it safe.
+2. At 390 the result pill on Rotate holds only the full-screen button; at 1280 and 1024 it also shows the page count ("1 / 3"). The 390 preview shows page 1 alone, with about 120 px of empty space above the page and 70 px between the page and the pill.
