@@ -1,5 +1,43 @@
 # Key checks: F10 Metadata, Bookmarks, Rename, Clear annotations, Flatten
 
+## Run 4 (29 Nov 2026, small re-check of G-18 and G-15)
+
+**Verdict: PASS.** The one blocker from run 3 is fixed: a long bookmark name no longer squeezes the list (G-18), so Bookmarks ties M11 and no tool loses a micro-check. The second press on "Add an area" no longer removes the new area (G-15). Only these two points were run; everything else is carried forward from runs 1 to 3 and was measured on earlier builds.
+
+| Tool (route) | Run 1 | Run 2 | Run 3 | Run 4 | Lost check | Blocking gaps |
+|---|---|---|---|---|---|---|
+| Metadata (`/edit-pdf-metadata`) | PASS | FAIL | PASS | PASS (carried from run 3) | none | none |
+| Bookmarks (`/pdf-bookmarks`) | FAIL | FAIL | FAIL | **PASS** | none (M11 now a tie) | none |
+| Rename by content (`/rename-pdf`) | FAIL | PASS | PASS | **PASS** | none | none |
+| Clear annotations (`/remove-pdf-annotations`) | FAIL | PASS | PASS | PASS (carried from run 3) | none | none |
+| Flatten (`/flatten-pdf`) | PASS | not re-checked | carried | PASS (carried from run 1) | none | none |
+
+- Run: 2026-11-29, 06:55–07:15 UTC, by parity-evaluator. Lean re-check: two points, on ours only.
+- Candidate: staging https://web-staging-qzq5fa2g7q-uc.a.run.app. `/api/health` reported `8722fc0cddb89ef016e33673e4abe7d355c73c53` at the start and at the end (07:13 UTC).
+- Reference: **no task and no page load.**
+- Independent: I read my own runs 1 to 3 only. No application source, no builder notes.
+- Harness: Playwright (headless Chromium) at 1280×720, 1024×720 and 390×664 (touch, scale 2). 0 non-GET requests, 0 console errors. Not run this time: axe, Lighthouse, output checks, and the three tools marked "carried".
+- Evidence (not in git): `/mnt/project-files/evals-cache/f10-doc-tools/run4/` (`shots/`, `logs/`, `scripts/`).
+
+### Status of the two gaps
+
+| Gap | Tool | Status | What I saw |
+|---|---|---|---|
+| G-18 long name squeezes the list | Bookmarks | **closed** | `harbour8.pdf` and `harbour.pdf`, at 1280×720 and 1024×720, first name set to 20, 40, 45, 50, 70 and 90 characters (filled at once, and typed key by key): the name box stays **296 px** at every length (run 3: 274 at 50, 152 at 70, 41 at 90); rows 2 and 3 stay 296 and 284 px. The caption under the page picture stays one line of 380 px and ends in "…" from 50 characters on. Nothing else moves: at 1280 the page picture stays at x=723–1009, y=145–548, "Read the page" at x=813–919, "Add bookmark" and "Done" at y=627–665, the list at x=220–656, the dialog at 200–1080; the same holds at 1024, shifted 128 px left. Moving the focus from the long name to a short one and back changes nothing. "Read the page" still opens the page (461×652 px) and Escape returns to that button. No sideways scroll. Captures: `shots/bm-name45-…`, `bm-name70-…`, `bm-name90-…` for both files and widths; `logs/bm.out`, `logs/bm2.out` |
+| G-15 second press on "Add an area" | Rename | **closed** | `harbour.pdf`, 1280×720 (mouse) and 390×664 (touch), run twice each, with 0.7 s and 0.1 s between presses. First press on the text button (centre 998,602 at 1280; 288,553 at 390) gives two areas. The remove icon now sits beside the area tabs (x=377–411 at 1280; 197–231 at 390), and the spot just pressed is empty. Presses 2, 3 and 4 at the same spot leave **two areas** each time. Third area added with the "+" icon: tabs 1, 2, 3, the remove icon and "+" are all on one line (y=585–619 at 1280; y=536–570 at 390, tabs x=87–238, remove 250–284, "+" 312–346); the dialog does not move and there is no sideways scroll. With three areas "+" is switched off and two more presses on it do nothing. Removing on purpose still works (back to two). Captures: `shots/rn-press1-…`, `rn-press2-…`, `rn-three-…`; `logs/rn.out`, `logs/rn2.out` |
+
+### Minor gaps still open (none blocks)
+
+1. **G-15, what is left (Rename).** "Add an area" is still a 116 px text button until the first press and then a 34 px icon at the right end, so a second press at the same spot adds nothing; the next area needs a move to the "+".
+2. **G-19 (shared dialog).** A dialog that is not yet full height grows around its middle, so the heading and the button just pressed move; the focus glow is cut at the edge of the scrolling area; Bookmarks at 390×664 stops at 568 px. Not re-checked.
+3. **G-20 (Bookmarks page viewer).** No "Use this page", no zoom, no text search or page box; focus falls to the page when an arrow switches off; the small picture does nothing when clicked; bookmark from clicked text and drag reorder not built. Not re-checked.
+4. **G-17, what is left (Metadata, 390×664).** "Change a detail first" is read out only; the own-field name box is 101 px. Not re-checked.
+5. **G-4 at 390×664 (Rename).** The page is 214×304 px with no larger view (seen again in this run's capture).
+6. **G-14, what is left (Rename).** Only the area in hand is drawn; new boxes start about 103 px tall. Not re-checked.
+7. **G-7, G-10, G-11, G-12.** As in run 1. Not re-checked.
+
+A full run on build `8722fc0` (axe, Lighthouse, outputs, all five tools) has not been done; the carried results come from builds before it.
+
 ## Run 3 (29 Nov 2026, re-check of the run 2 gaps)
 
 **Verdict: FAIL, on one new layout fault.** The two run 2 blockers are fixed: the shared dialog now keeps its heading and buttons while the content scrolls (G-13), and a bookmark's page can be read and walked through inside the tool (G-2), so Bookmarks no longer loses M5. Metadata passes again. Bookmarks still fails, on a new and small fault in the screen that was changed: at 1280×720 a long bookmark name squeezes the list (G-18). Whether G-18 blocks is a judgement on M11; the owner can waive it in writing.

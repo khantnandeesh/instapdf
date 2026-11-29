@@ -284,12 +284,12 @@
   }
  },
  "verdict": {
-  "feature": "FAIL",
-  "metadata": "PASS",
-  "flatten": "PASS",
-  "annotations": "FAIL (M6, G-3)",
-  "bookmarks": "FAIL (M5, M6, G-2)",
-  "rename": "FAIL (M4, M6, G-1, G-4)"
+  "overall": "PASS",
+  "metadata": "PASS (carried from run 3)",
+  "bookmarks": "PASS (M11 a tie; G-18 closed)",
+  "rename": "PASS (G-15 closed)",
+  "annotations": "PASS (carried from run 3)",
+  "flatten": "PASS (carried from run 1, not re-checked)"
  },
  "not_covered": "Reference metadata edit form; reference error states; cloud imports on either side; reference phone layout on a fresh phone session.",
  "run2": {
@@ -477,5 +477,50 @@
    "md-edit-1280/harbour.pdf": "e34666570b658303a81eeb49756382bf2a1481ecd6a73e5d9d6cdd154b102dea",
    "md-edit-390/harbour.pdf": "5825284c6de4344ef2786f0f234dccf717fbb0256a4ed54d7d35e65afeb56d11"
   }
+ },
+ "run4": {
+  "date": "2026-11-29",
+  "time_utc": "06:55-07:15",
+  "scope": "small re-check of G-18 (Bookmarks) and G-15 (Rename) on the candidate only; Metadata, Clear annotations and Flatten carried forward, not re-checked; no axe, Lighthouse or output checks",
+  "candidate_version": {
+   "at_start": "8722fc0cddb89ef016e33673e4abe7d355c73c53",
+   "at_end_07:13Z": "8722fc0cddb89ef016e33673e4abe7d355c73c53"
+  },
+  "reference_tasks_used": 0,
+  "reference_page_loads": 0,
+  "reference_evidence": "cached run 1 (captured 2026-11-29, expires 2026-12-29)",
+  "raw_evidence": "/mnt/project-files/evals-cache/f10-doc-tools/run4/ (shots/, logs/, scripts/)",
+  "harness": "Playwright headless Chromium, 1280x720, 1024x720 and 390x664 (touch, scale 2); 0 non-GET requests; 0 console errors",
+  "observations": {
+   "G-18": "closed. harbour8.pdf and harbour.pdf at 1280x720 and 1024x720, name of 20/40/45/50/70/90 characters: name box 296 px at every length (run 3: 274/152/41 at 50/70/90); caption one line of 380 px with an ellipsis from 50 characters; page picture x=723-1009 y=145-548, Read the page x=813-919, Add bookmark and Done y=627-665, list x=220-656 unchanged at 1280 (same at 1024, 128 px left); focus changes move nothing; viewer opens at 461x652 and Escape returns to the button",
+   "G-15": "closed. harbour.pdf at 1280x720 (mouse) and 390x664 (touch), twice each: first press gives two areas; presses 2 to 4 at the same spot leave two areas; the remove icon is now beside the tabs (x=377-411 at 1280, 197-231 at 390). Three areas on one line (y=585-619 at 1280, y=536-570 at 390); plus icon switched off at three; deliberate remove works. Left over, minor: the text button still becomes a 34 px icon at the right end"
+  },
+  "verdict": {
+   "overall": "PASS",
+   "metadata": "PASS (carried from run 3)",
+   "bookmarks": "PASS (M11 a tie; G-18 closed)",
+   "rename": "PASS (G-15 closed)",
+   "annotations": "PASS (carried from run 3)",
+   "flatten": "PASS (carried from run 1, not re-checked)"
+  },
+  "gaps": {
+   "closed": [
+    "G-18",
+    "G-15 (second press, one line)"
+   ],
+   "open_minor": [
+    "G-15 remainder (button changes size and place)",
+    "G-19",
+    "G-20",
+    "G-17 remainder",
+    "G-4 at 390x664",
+    "G-14 remainder",
+    "G-7",
+    "G-10",
+    "G-11",
+    "G-12"
+   ]
+  },
+  "caveat": "carried results were measured on builds before 8722fc0; no full run on this build"
  }
 }
