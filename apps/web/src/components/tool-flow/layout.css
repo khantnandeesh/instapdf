@@ -245,6 +245,32 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  /* Why the primary waits ("Mark 2 is not ready"; evals F9 G-16, F10): the one status the bar shows, as a
+     bubble over the bar's top edge (the field bubble's look), so nothing moves and no control is covered. A field's own bubble wins. */
+  [data-ip-dock="bar"] .ip-slot:has(> .ip-slot__status[data-reason]) {
+    position: static; /* the bubble measures from the bar */
+  }
+  [data-ip-dock="bar"]:not(:has(.ip-fb:not([data-empty]))) .ip-slot__status[data-reason] {
+    display: block;
+    bottom: calc(100% + 8px);
+    right: 16px;
+    z-index: 30;
+    width: max-content;
+    max-width: min(340px, calc(100vw - 32px));
+    height: auto;
+    clip-path: none;
+    white-space: normal;
+    pointer-events: none;
+    border: 1.5px solid var(--border-card);
+    border-radius: 10px;
+    background: var(--color-surface-raised);
+    padding: 6px 12px;
+    box-shadow: var(--shadow-menu);
+    color: var(--ink);
+    font-size: 13px;
+    text-align: start;
+    animation: ip-nudge-up var(--motion-micro) var(--ease-out) both;
+  }
   .ip-slot__main {
     height: 48px;
     padding-block: 0;

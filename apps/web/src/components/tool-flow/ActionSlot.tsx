@@ -23,9 +23,10 @@ export function ActionSlot({ kind = "tool", children, className }: { kind?: "too
 /**
  * At rest: the status line before the primary ("250 pages · 250 files", its full text as a tooltip). Each
  * short part stays whole; when the parts don't fit on one line they stack, one per line, and the "·" goes
- * (a wrapped line never starts or ends with a separator; owner polish rule).
+ * (a wrapped line never starts or ends with a separator; owner polish rule). `reason` marks a line that says
+ * why the primary waits: the bottom bar (below 1024px) shows it as a small bubble over the button.
  */
-export function SlotStatus({ id, text, extra }: { id: string; text: string; extra?: string }) {
+export function SlotStatus({ id, text, extra, reason }: { id: string; text: string; extra?: string; reason?: boolean }) {
   const full = extra ? `${text} · ${extra}` : text;
   const parts = full.split(" · ");
   const ref = useRef<HTMLParagraphElement>(null);
@@ -44,7 +45,7 @@ export function SlotStatus({ id, text, extra }: { id: string; text: string; extr
     return () => ro.disconnect();
   }, [full, parts.length]);
   return (
-    <p ref={ref} id={id} className="ip-slot__status" title={full} data-testid="dock-status">
+    <p ref={ref} id={id} className="ip-slot__status" title={full} data-testid="dock-status" data-reason={reason ? "" : undefined}>
       {parts.map((part, i) => (
         <Fragment key={i}>
           {i > 0 && <span className="ip-slot__sep"> · </span>}
