@@ -45,6 +45,8 @@ const ready = (page: Page) => expect(page.getByTestId("tool-flow")).toHaveAttrib
 async function expectClearCorner(dialog: Locator, where: string) {
   const found = await dialog.evaluate((d) => {
     const out: string[] = [];
+    // A modal stays on the screen when the page behind is scrolled: fixed, never absolute.
+    if (d.matches("dialog:modal") && getComputedStyle(d).position !== "fixed") out.push(`the dialog is ${getComputedStyle(d).position}, not fixed`);
     const close = d.querySelector<HTMLElement>('[aria-label="Close"]');
     if (close) {
       const c = close.getBoundingClientRect();
