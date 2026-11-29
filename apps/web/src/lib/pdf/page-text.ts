@@ -93,7 +93,8 @@ function blocksOf(pieces: readonly TextPiece[]): Block[] {
       for (let j = i + 1; j < blocks.length && j <= i + 16; j++) {
         const y = blocks[j].firstY;
         if (Number.isNaN(y) || y <= b.firstY) continue; // more text below it (a second footnote, a page number)
-        early = y < prev.lastY;
+        // ...and only when it goes on under the text before (the next column beside a gap is not a return).
+        early = y < prev.lastY && Math.abs(blocks[j].left - prev.left) <= 36;
         break;
       }
     }

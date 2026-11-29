@@ -78,6 +78,10 @@ describe("countWords", () => {
     const right = [700, 688, 676, 664, 652, 640].map((y, i) => at(`R${i + 1}`, 320, y));
     expect(flat([at("Abstract", 150, 700), at("l1", 72, 660), at("l2", 72, 648), at("l3", 72, 636), ...right])).toBe("Abstract l1 l2 l3 R1 R2 R3 R4 R5 R6");
     expect(flat([at("body1", 72, 700), at("body2", 72, 688), at("quote a", 100, 650), at("quote b", 100, 638), ...right])).toBe("body1 body2 quote a quote b R1 R2 R3 R4 R5 R6");
+    // A short right-hand block beside a gap in the left column does not split the column.
+    const leftCol = [700, 688, 620, 608, 596].map((y, i) => at(`a${i + 1}`, 72, y));
+    const beside = [670, 658, 646].map((y, i) => at(`r${i + 1}`, 320, y));
+    expect(flat([...leftCol, ...beside])).toBe("a1 a2 a3 a4 a5 r1 r2 r3");
     // Drawn in order, paragraphs with wide gaps stay as they are.
     expect(flat([at("one", 72, 700), at("two", 72, 600), at("three", 72, 500), at("Footnote", 72, 60)])).toBe("one two three Footnote");
   });
