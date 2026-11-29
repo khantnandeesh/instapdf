@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { exceedsPixelCap, imageFormatOfName, imagePageSize, imagePlacement, probeImage, sniffFormat } from "./images";
+import { exceedsPixelCap, imageFormatOfName, imagePageSize, imagePlacement, jpegOrientation, orientationMatrix, probeImage, sniffFormat } from "./images";
 import { decodeTiffFrame, readTiff, TIFF_DECODER_TAGS, tiffFrameSizes, type TiffFile } from "./tiff";
 
 const fx = async (name: string) => new Uint8Array(await readFile(new URL(`../../../tests/fixtures/${name}`, import.meta.url)));
@@ -42,6 +42,45 @@ describe("image intake", () => {
     expect(big.x).toBeCloseTo(36);
     expect(big.y).toBeGreaterThanOrEqual(36);
     expect(big.height / big.width).toBeCloseTo(4 / 3);
+  });
+  it("reads a JPEG's EXIF turn and reports the upright size (key checks F12 G-1)", () => {
+    // SOI, APP1 "Exif" with one little-endian IFD entry 0x0112 = 6, then SOF0 100 wide, 40 high.
+    const exif = (orientation: number) => {
+      const tiff = [0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0, 0, 0, 0, 0];
+      const app1 = [0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
+      const sof = [0xff, 0xc0, 0, 11, 8, 0, 40, 0, 100, 1, 1, 0x11, 0];
+      return new Uint8Array([0xff, 0xd8, 0xff, 0xe1, (app1.length + 2) >> 8, (app1.length + 2) & 255, ...app1, ...sof, 0xff, 0xd9]);
+    };
+    expect(jpegOrientation(exif(6))).toBe(6);
+    expect(probeImage(exif(6))).toMatchObject({ format: "jpeg", width: 40, height: 100, orientation: 6 });
+    expect(probeImage(exif(3))).toMatchObject({ width: 100, height: 40, orientation: 3 });
+    expect(probeImage(exif(1))).toMatchObject({ width: 100, height: 40 });
+    expect(jpegOrientation(new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 4, 1, 2]))).toBe(1);
+  });
+  it("turns a stored image into its upright box (the unit square's corners land on the box)", () => {
+    const box = { x: 10, y: 20, width: 40, height: 100 };
+    const at = (m: number[], u: number, v: number) => [m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5]];
+    for (let o = 2; o <= 8; o++) {
+      const m = orientationMatrix(o, box);
+      const xs = [at(m, 0, 0), at(m, 1, 0), at(m, 0, 1), at(m, 1, 1)];
+      expect(Math.min(...xs.map((p) => p[0]))).toBe(10);
+      expect(Math.max(...xs.map((p) => p[0]))).toBe(50);
+      expect(Math.min(...xs.map((p) => p[1]))).toBe(20);
+      expect(Math.max(...xs.map((p) => p[1]))).toBe(120);
+    }
+    // 6 = the camera was turned a quarter clockwise: the stored top-left (0, 1) shows at the top right.
+    expect(at(orientationMatrix(6, box), 0, 1)).toEqual([50, 120]);
+    // 3 = upside down: the stored top-left shows at the bottom right.
+    expect(at(orientationMatrix(3, box), 0, 1)).toEqual([50, 20]);
+    // 8 = a quarter anticlockwise: the stored top-left shows at the bottom left.
+    expect(at(orientationMatrix(8, box), 0, 1)).toEqual([10, 20]);
+  });
+  it("lays an image on a page of the maker's own, in millimetres", () => {
+    const layout = { size: "custom" as const, orientation: "auto" as const, margin: 0, custom: { width: 100, height: 200 } };
+    const page = imagePageSize(400, 300, layout);
+    expect(page.width).toBeCloseTo((100 * 72) / 25.4, 1);
+    expect(page.height).toBeCloseTo((200 * 72) / 25.4, 1);
+    expect(imagePageSize(400, 300, { size: "tabloid", orientation: "portrait", margin: 0 })).toEqual({ width: 792, height: 1224 });
   });
   it("reads TIFF frames and decodes them (AC-8)", async () => {
     const bytes = await fx("fox.tiff");

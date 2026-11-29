@@ -15,7 +15,8 @@ export const MAX_IMAGE_PIXELS = 50_000_000;
 /** Margin around an image on its page, in points. */
 export const IMAGE_MARGIN = 36;
 
-export type ImageProbe = { format: ImageFormat; width: number; height: number };
+/** `width` and `height` are the picture as shown (a photo's stored turn applied); `orientation` is the turn stored in a JPEG (EXIF, 1 to 8; 1 = none). */
+export type ImageProbe = { format: ImageFormat; width: number; height: number; orientation?: number };
 
 const u16be = (b: Uint8Array, o: number) => (b[o] << 8) | b[o + 1];
 const u16le = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8);
@@ -57,6 +58,40 @@ function jpegSize(b: Uint8Array): { width: number; height: number } | null {
 }
 
 /**
+ * The orientation a camera stored in a JPEG (EXIF tag 0x0112): 1 = as stored, 3 = upside down, 6 and 8 = on
+ * its side, 2, 4, 5 and 7 = the same mirrored. 1 when there is none or it cannot be read.
+ */
+export function jpegOrientation(b: Uint8Array): number {
+  let o = 2;
+  while (o + 4 < b.length && b[o] === 0xff) {
+    const marker = b[o + 1];
+    if (marker === 0xda || marker === 0xd9) break;
+    const len = u16be(b, o + 2);
+    if (marker === 0xe1 && o + 10 < b.length && ascii(b, o + 4, 4) === "Exif") {
+      const t = o + 10; // the TIFF header inside the segment
+      if (t + 8 > b.length) return 1;
+      const le = b[t] === 0x49;
+      const u16 = (at: number) => (le ? u16le(b, at) : u16be(b, at));
+      const u32 = (at: number) => (le ? (u16le(b, at) | (u16le(b, at + 2) << 16)) >>> 0 : u32be(b, at));
+      const dir = t + u32(t + 4);
+      if (dir + 2 > b.length) return 1;
+      const count = u16(dir);
+      for (let i = 0; i < count; i++) {
+        const e = dir + 2 + i * 12;
+        if (e + 12 > b.length) return 1;
+        if (u16(e) === 0x0112) {
+          const v = u16(e + 8);
+          return v >= 1 && v <= 8 ? v : 1;
+        }
+      }
+      return 1;
+    }
+    o += 2 + len;
+  }
+  return 1;
+}
+
+/**
  * Pixel size from the header, without decoding. Null when the bytes are not
  * an image we can read. TIFF needs its decoder (multi-frame): see `tiff.ts`.
  */
@@ -67,9 +102,16 @@ export function probeImage(b: Uint8Array): ImageProbe | null {
     case "png":
       if (b.length >= 24 && ascii(b, 12, 4) === "IHDR") size = { width: u32be(b, 16), height: u32be(b, 20) };
       break;
-    case "jpeg":
+    case "jpeg": {
       size = jpegSize(b);
+      // A photo taken on its side is shown turned (as every viewer does): its page is the turned shape.
+      const orientation = jpegOrientation(b);
+      if (size && orientation > 1) {
+        if (size.width < 1 || size.height < 1) return null;
+        return { format: "jpeg", orientation, ...(orientation >= 5 ? { width: size.height, height: size.width } : size) };
+      }
       break;
+    }
     case "gif":
       if (b.length >= 10) size = { width: u16le(b, 6), height: u16le(b, 8) };
       break;
@@ -97,17 +139,50 @@ export function probeImage(b: Uint8Array): ImageProbe | null {
 
 export const exceedsPixelCap = (width: number, height: number) => width * height > MAX_IMAGE_PIXELS;
 
+/**
+ * The matrix that draws a JPEG's stored pixels upright in a box, for its EXIF orientation: [a b c d e f] of a
+ * PDF `cm` (the unit square of the image mapped into the box). The JPEG's bytes are kept as they are.
+ */
+export function orientationMatrix(orientation: number, b: { x: number; y: number; width: number; height: number }): [number, number, number, number, number, number] {
+  const { x, y, width: w, height: h } = b;
+  switch (orientation) {
+    case 2:
+      return [-w, 0, 0, h, x + w, y];
+    case 3:
+      return [-w, 0, 0, -h, x + w, y + h];
+    case 4:
+      return [w, 0, 0, -h, x, y + h];
+    case 5:
+      return [0, -h, -w, 0, x + w, y + h];
+    case 6:
+      return [0, -h, w, 0, x, y + h];
+    case 7:
+      return [0, h, w, 0, x, y];
+    case 8:
+      return [0, h, -w, 0, x + w, y];
+    default:
+      return [w, 0, 0, h, x, y];
+  }
+}
+
 /** Page sizes Image to PDF offers, in points, portrait. "fit" makes the page the size of the image. */
 export const IMAGE_PAGE_SIZES = {
   a4: { width: 595, height: 842 },
   a3: { width: 842, height: 1191 },
   a5: { width: 420, height: 595 },
+  a2: { width: 1191, height: 1684 },
+  a1: { width: 1684, height: 2384 },
   letter: { width: 612, height: 792 },
   legal: { width: 612, height: 1008 },
+  tabloid: { width: 792, height: 1224 },
+  executive: { width: 522, height: 756 },
 } as const;
-export type ImagePageSizeName = "fit" | keyof typeof IMAGE_PAGE_SIZES;
+export type ImagePageSizeName = "fit" | "custom" | keyof typeof IMAGE_PAGE_SIZES;
+/** A page size of the maker's own, in millimetres a side. */
+export const CUSTOM_PAGE_MM = { min: 10, max: 5080 } as const;
+const MM = 72 / 25.4;
 /** How Image to PDF lays an image on its page (spec F12 §3). `margin` is in points on every side. */
-export type ImageLayout = { size: ImagePageSizeName; orientation: "auto" | "portrait" | "landscape"; margin: number };
+export type ImageLayout = { size: ImagePageSizeName; orientation: "auto" | "portrait" | "landscape"; margin: number; /** For "custom": the page in millimetres, used as given. */ custom?: { width: number; height: number } };
 /** The longest page side a PDF may have (PDF 1.7, Annex C): 200 inches. */
 const MAX_PAGE_SIDE = 14_400;
 
@@ -126,6 +201,10 @@ function layoutPage(width: number, height: number, layout: ImageLayout): PageSiz
   if (layout.size === "fit") {
     const k = Math.min(1, (MAX_PAGE_SIDE - 2 * layout.margin) / Math.max(width, height));
     return { width: width * k + 2 * layout.margin, height: height * k + 2 * layout.margin };
+  }
+  if (layout.size === "custom") {
+    const side = (mm: number | undefined) => Math.min(CUSTOM_PAGE_MM.max, Math.max(CUSTOM_PAGE_MM.min, mm || 210)) * MM;
+    return { width: side(layout.custom?.width), height: side(layout.custom?.height ?? 297) };
   }
   const p = IMAGE_PAGE_SIZES[layout.size];
   const landscape = layout.orientation === "landscape" || (layout.orientation === "auto" && width > height);
@@ -146,7 +225,8 @@ export function imagePageSize(width: number, height: number, layout: ImageLayout
 export function imagePlacement(width: number, height: number, layout: ImageLayout | undefined = previewLayout): { page: PageSize; x: number; y: number; width: number; height: number } {
   const page = imagePageSize(width, height, layout);
   const margin = layout ? layout.margin : IMAGE_MARGIN;
-  const fit = Math.min((page.width - 2 * margin) / width, (page.height - 2 * margin) / height);
+  // On a very small page of the maker's own the margin gives way, so the picture always has room.
+  const fit = Math.max(Math.min((page.width - 2 * margin) / width, (page.height - 2 * margin) / height), Math.min(page.width / width, page.height / height) / 2);
   const scale = layout ? fit : Math.min(1, fit);
   const w = width * scale;
   const h = height * scale;

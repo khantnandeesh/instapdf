@@ -13,6 +13,28 @@ describe("pageText", () => {
   it("drops trailing spaces and extra blank lines", () => {
     expect(pageText([at("a  ", 700, true), at("", 690, true), at("", 680, true), at("", 670, true), at("b", 600, true)])).toBe("a\n\nb");
   });
+  it("puts text drawn out of order back in reading order (key checks G-2)", () => {
+    const px = (str: string, x: number, y: number, hasEOL = false) => ({ str, hasEOL, height: 12, width: str.length * 6, transform: [1, 0, 0, 1, x, y] });
+    const drawn = [
+      px("Footer drawn first.", 72, 60, true),
+      px("Line 3", 72, 600, true),
+      px("Line 2", 72, 614, true),
+      px("Line 1", 72, 628, true),
+      px("third piece.", 260, 560),
+      px("second piece,", 160, 560),
+      px("First piece,", 72, 560),
+      px("Right one", 320, 500, true),
+      px("Right two", 320, 486, true),
+      px("Left one", 72, 500, true),
+      px("Left two", 72, 486, true),
+      px("Heading drawn last", 72, 700, true),
+    ];
+    expect(pageText(drawn)).toBe("Heading drawn last\n\nLine 1\nLine 2\nLine 3\n\nFirst piece, second piece, third piece.\n\nLeft one\nLeft two\n\nRight one\nRight two\n\nFooter drawn first.");
+  });
+  it("keeps a table row by row and a file drawn in order as it is", () => {
+    const px = (str: string, x: number, y: number, hasEOL = false) => ({ str, hasEOL, height: 12, width: str.length * 6, transform: [1, 0, 0, 1, x, y] });
+    expect(pageText([px("Berth", 72, 500), px(" ", 100, 500), px("Ship", 200, 500, true), px("1", 72, 486), px(" ", 80, 486), px("Tern", 200, 486, true)])).toBe("Berth Ship\n1 Tern");
+  });
   it("is empty for a page with no text", () => {
     expect(pageText([])).toBe("");
   });

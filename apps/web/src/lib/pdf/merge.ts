@@ -49,7 +49,7 @@ import {
   type PDFObject,
 } from "@cantoo/pdf-lib";
 import { segmentsOf, type PageSize } from "../page-list";
-import { imagePlacement, probeImage, sniffFormat, type ImageFormat, type ImageLayout } from "./images";
+import { imagePlacement, orientationMatrix, probeImage, sniffFormat, type ImageFormat, type ImageLayout } from "./images";
 import { dropStructureLinks, readDocInfo, readLang, readPageLabels, writeDocInfo, writeLang, writePageLabels, type DocInfo, type PageLabel } from "./doc-props";
 import { buildAcroForm, detachAnnotations, flattenFields, removeWidgets } from "./forms";
 import type { MergeOptions } from "./merge-options";
@@ -107,7 +107,7 @@ type OpenedPdf = {
   meta: SourceMeta;
   encrypted: boolean;
 };
-type OpenedImage = { kind: "image"; input: MergeSourceInput; bytes: Uint8Array; format: ImageFormat; frames: PageSize[]; tiff?: TiffFile; meta: SourceMeta; encrypted: false };
+type OpenedImage = { kind: "image"; input: MergeSourceInput; bytes: Uint8Array; format: ImageFormat; frames: PageSize[]; /** A JPEG's stored turn (EXIF), when it has one. */ orientation?: number; tiff?: TiffFile; meta: SourceMeta; encrypted: false };
 export type OpenedSource = OpenedPdf | OpenedImage;
 
 /** A source bound to one output: its object copier and the output refs reserved for its pages. */
@@ -124,7 +124,7 @@ type PdfSource = {
   /** Prune resources (the output does not hold every page of the source). */
   prune: boolean;
 };
-type ImageSource = { kind: "image"; input: MergeSourceInput; bytes: Uint8Array; format: ImageFormat; embedded: Map<number, ImageDraw>; frames: PageSize[]; tiff?: TiffFile };
+type ImageSource = { kind: "image"; input: MergeSourceInput; bytes: Uint8Array; format: ImageFormat; embedded: Map<number, ImageDraw>; frames: PageSize[]; orientation?: number; tiff?: TiffFile };
 type Loaded = PdfSource | ImageSource;
 
 /**
@@ -293,7 +293,15 @@ async function embedImageFrame(out: PDFDocument, src: ImageSource, frame: number
   let draw: ImageDraw;
   if (src.format === "jpeg" || src.format === "png") {
     const image = src.format === "jpeg" ? await out.embedJpg(src.bytes) : await out.embedPng(src.bytes);
-    draw = (page, b) => page.drawImage(image, b);
+    const turn = src.orientation ?? 1;
+    // A photo with a stored turn is drawn upright through a matrix: its JPEG bytes stay exactly as they are.
+    draw =
+      turn > 1
+        ? (page, b) => {
+            const name = page.node.newXObject("Image", image.ref);
+            page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...orientationMatrix(turn, b)), drawObject(name), popGraphicsState());
+          }
+        : (page, b) => page.drawImage(image, b);
   } else if (src.format === "tiff") {
     const { decodeTiffFrame } = await import("./tiff");
     const f = await decodeTiffFrame(src.bytes, src.tiff!, frame);
@@ -337,6 +345,7 @@ export async function openSource(s: MergeSourceInput, options: Pick<MergeOptions
     if (!format) throw new Error("Unreadable image");
     let frames: PageSize[] = [];
     let tiff: TiffFile | undefined;
+    let orientation: number | undefined;
     if (format === "tiff") {
       const { readTiff } = await import("./tiff");
       const r = readTiff(bytes);
@@ -347,9 +356,10 @@ export async function openSource(s: MergeSourceInput, options: Pick<MergeOptions
     } else {
       const probe = probeImage(bytes);
       if (probe) frames = [{ width: probe.width, height: probe.height }];
+      orientation = probe?.orientation;
     }
     if (!frames.length) throw new Error("Unreadable image");
-    return { kind: "image", input: s, bytes, format, frames, tiff, meta: { name: s.name, kind: "image", outline: [] }, encrypted: false };
+    return { kind: "image", input: s, bytes, format, frames, orientation, tiff, meta: { name: s.name, kind: "image", outline: [] }, encrypted: false };
   }
   const { doc, wasEncrypted } = await loadForEdit(bytes, s.password);
   // Fields that cannot be flattened stay fillable (merged as in "merge, rename duplicates").
@@ -416,7 +426,7 @@ export function widgetsOf(page: PDFPage): { refs: PDFRef[]; count: number } {
  * /DR and /DA are copied only when a used page has a widget.
  */
 function bindSource(o: OpenedSource, usedIndexes: Set<number>, options: MergeOptions, out: PDFDocument): { loaded: Loaded; meta: SourceMeta } {
-  if (o.kind === "image") return { loaded: { kind: "image", input: o.input, bytes: o.bytes, format: o.format, embedded: new Map(), frames: o.frames, tiff: o.tiff }, meta: o.meta };
+  if (o.kind === "image") return { loaded: { kind: "image", input: o.input, bytes: o.bytes, format: o.format, embedded: new Map(), frames: o.frames, orientation: o.orientation, tiff: o.tiff }, meta: o.meta };
   const { doc, pages } = o;
   const copier = PDFObjectCopier.for(doc.context, out.context);
   const traversed = (copier as unknown as { traversedObjects: Map<unknown, unknown> }).traversedObjects;

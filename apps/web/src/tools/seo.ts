@@ -2171,7 +2171,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     features: [
       { title: "Clean edges on text and lines", text: "PNG stores every pixel exactly as it was drawn, so small type, thin table lines and chart labels keep clean edges. It is the format to use when a page goes into a slide, a wiki or a bug report." },
       { title: "Sharper than a screenshot", text: "A screenshot is limited to the size of your screen. Here each page is drawn from the PDF itself at up to 300 dpi, so an A4 page comes out at 2480 × 3508 pixels, with no window edges to crop away." },
-      { title: "Grey PNGs for documents", text: "Turn on Black and white under More options and every page is saved in shades of grey. Text documents and scanned letters then carry no colour cast from the paper or the scanner." },
+      { title: "Grey PNGs for documents", text: "Turn on Greyscale under More options and every page is saved in shades of grey. Text documents and scanned letters then carry no colour cast from the paper or the scanner." },
       { title: "Several PDFs in one go", text: "Add up to 20 PDFs at once. Every page becomes its own PNG, named after its file and page number, such as report-01.png, and all of them arrive together in one ZIP." },
     ],
     howTo: "How to convert a PDF to PNG",
@@ -2223,7 +2223,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       { title: "One multi-page TIFF per PDF", text: "Switch on One TIFF file with all pages and each PDF becomes a single TIFF, named after it, with its pages in order. Only the pages you clicked go in, so you can leave out a cover or blank backs." },
       { title: "Lossless compression", text: "Pages are packed with Deflate, a lossless method that common image viewers and editors read. Nothing is blurred or speckled, so a page kept for the record shows exactly what the PDF showed at that resolution." },
       { title: "Resolution saved in the file", text: "Each TIFF records its dots per inch, so a page made at 300 dpi prints at its real paper size in programs that read the setting. A very large page reduced to fit the limits records the resolution it really has." },
-      { title: "Grey pages, smaller files", text: "Black and white under More options saves pages as 8-bit grey, with one value per pixel instead of three, so the files get smaller. It suits text documents and scanned letters that have no colour worth keeping." },
+      { title: "Grey pages, smaller files", text: "Greyscale under More options saves pages as 8-bit grey, with one value per pixel instead of three, so the files get smaller. It suits text documents and scanned letters that have no colour worth keeping." },
     ],
     howTo: "How to convert a PDF to TIFF",
     steps: [
@@ -2247,11 +2247,11 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "Can I use the TIFF to send a fax?",
-        a: "Turn on Black and white for grey pages. The files are 8-bit grey with Deflate compression, not 1-bit Group 4 fax files, so a fax service that asks for that exact format will need them converted.",
+        a: "Turn on Greyscale for grey pages. The files are 8-bit grey with Deflate compression, not 1-bit Group 4 fax files, so a fax service that asks for that exact format will need them converted.",
       },
       {
         q: "Why is the TIFF file so large?",
-        a: "TIFF keeps every pixel, so a colour page at 300 dpi can run to several megabytes even after compression. Turn on Black and white, or pick a lower resolution, for smaller files.",
+        a: "TIFF keeps every pixel, so a colour page at 300 dpi can run to several megabytes even after compression. Turn on Greyscale, or pick a lower resolution, for smaller files.",
       },
       {
         q: "Can I turn the TIFF back into a PDF?",

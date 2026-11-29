@@ -6,13 +6,13 @@
 import type { ToolOutput } from "@/components/tool-flow/types";
 import { derivedName, uniqueNames } from "./naming";
 import { openPdf } from "./pdfjs";
-import { USER_ERROR } from "./user-error";
+import { NOTHING_TO_DO, USER_ERROR } from "./user-error";
 
 /** The part of a pdf.js text item the layout needs. */
-export type TextPiece = { str: string; hasEOL?: boolean; transform?: number[]; height?: number };
+export type TextPiece = { str: string; hasEOL?: boolean; transform?: number[]; height?: number; width?: number };
 
-/** One page's pieces as plain text: line ends kept, a gap of more than 1.6 lines becomes a blank line. */
-export function pageText(pieces: readonly TextPiece[]): string {
+/** One run of pieces as plain text: line ends kept, a gap of more than 1.6 lines becomes a blank line. */
+function runText(pieces: readonly TextPiece[]): string {
   let out = "";
   let lastY: number | null = null;
   let lastH = 0;
@@ -27,6 +27,91 @@ export function pageText(pieces: readonly TextPiece[]): string {
     }
     out += p.str;
     if (p.hasEOL) out += "\n";
+  }
+  return out;
+}
+
+/** A run of pieces the file draws in reading order (along a line, then down the page), and the box it covers. */
+type Block = { pieces: TextPiece[]; left: number; top: number; bottom: number; firstY: number; lastY: number; h: number };
+
+/**
+ * Splits the pieces where the drawing order stops being the reading order: a piece that sits higher on the
+ * page than the one before it, or to its left on the same line. Pieces with no ink (spaces, line ends) stay
+ * with the run they follow.
+ */
+function blocksOf(pieces: readonly TextPiece[]): Block[] {
+  const blocks: Block[] = [];
+  let cur: Block | null = null;
+  let lastX = 0;
+  let lineRight = 0;
+  for (const p of pieces) {
+    const x = p.transform?.[4];
+    const y = p.transform?.[5];
+    if (!p.str.trim() || x === undefined || y === undefined) {
+      if (cur) cur.pieces.push(p);
+      else blocks.push((cur = { pieces: [p], left: Infinity, top: -Infinity, bottom: Infinity, firstY: NaN, lastY: NaN, h: 0 }));
+      continue;
+    }
+    const h: number = p.height || cur?.h || 0;
+    const slack = 0.5 * Math.max(h, cur?.h ?? 0, 1);
+    const sameLine = cur !== null && Math.abs(y - cur.lastY) <= slack;
+    // Down the page, a new line starts no further right than the last one reached (a jump right is another column).
+    const follows = cur !== null && (Number.isNaN(cur.lastY) || (sameLine ? x >= lastX - slack : y < cur.lastY && x <= lineRight + slack));
+    if (!cur || !follows) blocks.push((cur = { pieces: [], left: x, top: y + h, bottom: y, firstY: y, lastY: y, h }));
+    cur.pieces.push(p);
+    if (Number.isNaN(cur.firstY)) cur.firstY = y;
+    cur.left = Math.min(cur.left, x);
+    cur.top = Math.max(cur.top, y + h);
+    cur.bottom = Math.min(cur.bottom, y);
+    cur.lastY = y;
+    cur.h = h || cur.h;
+    const right = x + (p.width ?? p.str.length * (h || 10) * 0.5);
+    lineRight = sameLine && follows ? Math.max(lineRight, right) : right;
+    lastX = x;
+  }
+  return blocks.filter((b) => !Number.isNaN(b.firstY) || b.pieces.some((p) => p.str));
+}
+
+/**
+ * One page's pieces as plain text, in reading order (spec F12 §4, key checks G-2). Most files draw their text
+ * in reading order, and that order is kept inside each run (so a table stays row by row and a column stays
+ * whole). Runs drawn out of order are put back by where they sit: top to bottom, and side by side runs
+ * (columns, pieces of one line) left to right.
+ */
+export function pageText(pieces: readonly TextPiece[]): string {
+  const blocks = blocksOf(pieces);
+  const placed = blocks.filter((b) => !Number.isNaN(b.firstY)).sort((a, b) => b.top - a.top);
+  // Bands: runs that share most of their height sit side by side and read left to right.
+  const ordered: Block[] = [];
+  for (let i = 0; i < placed.length; ) {
+    const band = [placed[i]];
+    let top = placed[i].top;
+    let bottom = placed[i].bottom;
+    let j = i + 1;
+    for (; j < placed.length; j++) {
+      const b = placed[j];
+      const shared = Math.min(top, b.top) - Math.max(bottom, b.bottom);
+      if (shared <= 0.5 * Math.min(top - bottom || b.h || 1, b.top - b.bottom || b.h || 1)) break;
+      band.push(b);
+      top = Math.max(top, b.top);
+      bottom = Math.min(bottom, b.bottom);
+    }
+    ordered.push(...band.sort((a, b) => a.left - b.left));
+    i = j;
+  }
+  let out = "";
+  let prev: Block | null = null;
+  for (const b of ordered) {
+    const text = runText(b.pieces).replace(/\s+$/, "");
+    if (!text) continue;
+    if (prev) {
+      const h = Math.max(b.h, prev.h, 1);
+      // The next piece of the same line, a new line, or a new paragraph further down.
+      if (Math.abs(prev.lastY - b.firstY) <= 0.5 * h) out += /\s$/.test(out) ? "" : " ";
+      else out += prev.lastY - b.firstY > 1.6 * h || b.firstY > prev.lastY ? "\n\n" : "\n";
+    }
+    out += text;
+    prev = b;
   }
   // No trailing spaces on a line, at most one blank line in a row, none at the ends.
   return out
@@ -72,7 +157,7 @@ export async function pdfsToText(sources: readonly TextSource[], signal: AbortSi
     }
   }
   if (!outputs.length) {
-    throw new Error(`${USER_ERROR}${sources.length === 1 ? "This PDF has" : "These PDFs have"} no text to copy out. Scanned pages are pictures of text and need OCR first.`);
+    throw new Error(`${USER_ERROR}${NOTHING_TO_DO}${sources.length === 1 ? "This PDF has" : "These PDFs have"} no text to copy out. Scanned pages are pictures of text and need OCR first.`);
   }
   const warnings = empty.map((name) => `${name} has no text (it may be a scan), so it was skipped.`);
   const words = outputs.reduce((n, o) => n + countWords(o.text), 0);

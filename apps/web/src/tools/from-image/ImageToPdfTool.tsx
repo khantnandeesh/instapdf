@@ -5,11 +5,14 @@ import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import { ChevronDownIcon } from "@/components/ui/icons";
 import type { MenuEntry } from "@/components/ui/Menu";
 import { Select } from "@/components/ui/Select";
+import { Switch } from "@/components/ui/Switch";
+import { TextInput } from "@/components/ui/TextInput";
 import { cx } from "@/components/ui/cx";
 import { sortPages, type SortKey } from "@/lib/page-list";
-import { IMAGE_PAGE_SIZES, setImagePreviewLayout, type ImageLayout, type ImagePageSizeName } from "@/lib/pdf/images";
+import type { ProcessFn } from "@/components/tool-flow/types";
+import { CUSTOM_PAGE_MM, IMAGE_PAGE_SIZES, setImagePreviewLayout, type ImageLayout, type ImagePageSizeName } from "@/lib/pdf/images";
 import { ORGANIZE_OPTIONS } from "@/lib/pdf/merge-options";
-import { pdfOutputName } from "@/lib/pdf/naming";
+import { pdfOutputName, uniqueNames } from "@/lib/pdf/naming";
 import { mergeCopy } from "@/tools/merge/copy";
 import { AddMenus, EditorDialogs, EditWorkspace, usePrefetchEditing } from "@/tools/merge/editing";
 import { fullHistory } from "@/tools/merge/full-history";
@@ -22,15 +25,24 @@ const tool = flowTool("jpg-to-pdf");
 /** In the grid every image is its own page: the tile shows the whole image, whatever page size is chosen. */
 const PREVIEW: ImageLayout = { size: "fit", orientation: "auto", margin: 0 };
 
-type Remembered = { size: ImagePageSizeName; orientation: ImageLayout["orientation"]; margin: "0" | "36" | "72" };
-const defaults: Remembered = { size: "a4", orientation: "auto", margin: "0" };
-const SIZES = (["fit", ...Object.keys(IMAGE_PAGE_SIZES)] as ImagePageSizeName[]).map((value) => ({ value, label: c.sizes[value] }));
+type Remembered = { size: ImagePageSizeName; orientation: ImageLayout["orientation"]; margin: "0" | "36" | "72"; /** The maker's own page, in millimetres as typed. */ customW: string; customH: string; separate: boolean };
+const defaults: Remembered = { size: "a4", orientation: "auto", margin: "0", customW: "210", customH: "297", separate: false };
+const SIZES = (["fit", ...Object.keys(IMAGE_PAGE_SIZES), "custom"] as ImagePageSizeName[]).map((value) => ({ value, label: c.sizes[value] }));
+/** A typed side in millimetres, or null when it is not a size a page can have. */
+const mm = (text: string) => {
+  const v = Number(text.replace(",", "."));
+  return text.trim() && Number.isFinite(v) && v >= CUSTOM_PAGE_MM.min && v <= CUSTOM_PAGE_MM.max ? v : null;
+};
+const typedMm = (v: unknown) => (typeof v === "string" && /^[\d.,]{0,7}$/.test(v) ? v : null);
 const ORIENTATIONS = (["auto", "portrait", "landscape"] as const).map((value) => ({ value, label: c.orientations[value] }));
 const MARGINS = (["0", "36", "72"] as const).map((value) => ({ value, label: c.margins[value] }));
 const check = (s: Record<string, unknown>): Partial<Remembered> => ({
   ...(SIZES.some((o) => o.value === s.size) ? { size: s.size as ImagePageSizeName } : {}),
   ...(ORIENTATIONS.some((o) => o.value === s.orientation) ? { orientation: s.orientation as Remembered["orientation"] } : {}),
   ...(MARGINS.some((o) => o.value === s.margin) ? { margin: s.margin as Remembered["margin"] } : {}),
+  ...(typedMm(s.customW) !== null ? { customW: s.customW as string } : {}),
+  ...(typedMm(s.customH) !== null ? { customH: s.customH as string } : {}),
+  ...(typeof s.separate === "boolean" ? { separate: s.separate } : {}),
 });
 
 const menuButton = `${toolbarButton} max-xl:size-11 max-xl:px-0`;
@@ -56,32 +68,64 @@ export function ImageToPdfTool() {
     return (["name-asc", "name-desc", "date-asc", "date-desc"] as const).map((k) => ({ id: k, label: mergeCopy.sortItems[k], disabled: !enough, onSelect: () => sortBy(k) }));
   };
 
-  const changed = (Object.keys(defaults) as (keyof Remembered)[]).filter((k) => opts[k] !== defaults[k] && !(k === "orientation" && opts.size === "fit")).length;
+  const fixedShape = opts.size === "fit" || opts.size === "custom";
+  const changed = (["size", "orientation", "margin", "separate"] as const).filter((k) => opts[k] !== defaults[k] && !(k === "orientation" && fixedShape)).length;
+  const customOk = opts.size !== "custom" || (mm(opts.customW) !== null && mm(opts.customH) !== null);
+  const side = (id: string, key: "customW" | "customH", compact: boolean) => (
+    <TextInput id={`${id}-${key}`} label={compact ? (key === "customW" ? c.customWidth : c.customHeight) : key === "customW" ? c.width : c.height} hideLabel={compact} value={opts[key]} maxLength={7} inputMode="decimal" invalid={mm(opts[key]) === null} onChange={(v) => typedMm(v) !== null && setOpts({ [key]: v } as Partial<Remembered>)} className={cx("min-w-0 flex-1", compact && "[&_input]:px-2 [&_input]:text-center")} />
+  );
   // The same three fields twice: one compact row from 1280 px, labelled and stacked behind Options below it.
   const selects = (id: string, compact: boolean) => (
     <>
       <Select id={`${id}-size`} label={c.size} hideLabel={compact} value={opts.size} options={SIZES} onChange={(size) => setOpts({ size })} />
       <Select id={`${id}-margin`} label={c.margin} hideLabel={compact} value={opts.margin} options={MARGINS} onChange={(margin) => setOpts({ margin })} />
-      {/* A page that fits its image has no orientation to choose; the slot stays so nothing shifts. */}
-      <div className={cx(opts.size === "fit" && "invisible")} aria-hidden={opts.size === "fit" || undefined} inert={opts.size === "fit"}>
-        <Select id={`${id}-orientation`} label={c.orientation} hideLabel={compact} value={opts.orientation} options={ORIENTATIONS} onChange={(orientation) => setOpts({ orientation })} />
-      </div>
+      {/* The third slot: the orientation, or the two sides of a page of the maker's own. A page that fits its
+          image has neither; the slot stays so nothing shifts. */}
+      {opts.size === "custom" ? (
+        <div className="flex items-end gap-1" data-testid={`${id}-custom`} title={compact ? c.customUnitTitle : undefined}>
+          {side(id, "customW", compact)}
+          <span className="pb-2.5 text-muted" aria-hidden="true">×</span>
+          {side(id, "customH", compact)}
+        </div>
+      ) : (
+        <div className={cx(opts.size === "fit" && "invisible")} aria-hidden={opts.size === "fit" || undefined} inert={opts.size === "fit"}>
+          <Select id={`${id}-orientation`} label={c.orientation} hideLabel={compact} value={opts.orientation} options={ORIENTATIONS} onChange={(orientation) => setOpts({ orientation })} />
+        </div>
+      )}
     </>
   );
+
+  const layout = () => {
+    const o = optsLive.current;
+    return { ...ORGANIZE_OPTIONS, bookmarks: "remove" as const, imageLayout: { size: o.size, orientation: o.orientation, margin: Number(o.margin), custom: { width: mm(o.customW) ?? 210, height: mm(o.customH) ?? 297 } } };
+  };
+  const one = ws.runList(() => pagesRef.current, layout, (first) => pdfOutputName(first ?? "images.pdf"));
+  /** One PDF, or one for each image in a ZIP (key checks F12 G-4). */
+  const process: ProcessFn = async (ready, signal, onProgress, job) => {
+    const pages = pagesRef.current;
+    if (!optsLive.current.separate || pages.length < 2) return one(ready, signal, onProgress, job);
+    const { createZipWriter } = await import("@/lib/pdf/zip");
+    const made: { name: string; pageCount: number; bytes: Uint8Array }[] = [];
+    const warnings: string[] = [];
+    for (let i = 0; i < pages.length; i++) {
+      const out = await ws.runList(() => [pages[i]], layout, (first) => pdfOutputName(first ?? "image.pdf"))(ready, signal, (f) => onProgress((i + f) / pages.length), job);
+      made.push({ name: out.name, pageCount: out.pageCount ?? 1, bytes: new Uint8Array(await out.blob.arrayBuffer()) });
+      for (const w of out.warnings ?? []) if (!warnings.includes(w)) warnings.push(w);
+    }
+    const names = uniqueNames(made.map((m) => m.name));
+    const zip = createZipWriter();
+    made.forEach((m, i) => zip.add(names[i], m.bytes));
+    const blob = zip.finish();
+    return { name: c.zipName, type: "application/zip", blob, size: blob.size, entries: made.map((m, i) => ({ name: names[i], pageCount: m.pageCount })), wasEncrypted: false, warnings: warnings.length ? warnings : undefined };
+  };
 
   return (
     <>
       <ToolFlow
         tool={tool}
         {...ws.flowProps}
-        process={ws.runList(
-          () => pagesRef.current,
-          () => {
-            const o = optsLive.current;
-            return { ...ORGANIZE_OPTIONS, bookmarks: "remove", imageLayout: { size: o.size, orientation: o.orientation, margin: Number(o.margin) } };
-          },
-          (first) => pdfOutputName(first ?? "images.pdf"),
-        )}
+        process={process}
+        canRun={() => (customOk ? true : c.customNeeds)}
         copyOverrides={{ pickerButton: c.pickerButton, pickerHint: c.pickerHint, limits: c.limits, limitsFull: c.limitsFull, statusEmpty: c.statusEmpty, errorType: c.errorType }}
         readyStatus={() => c.status(ws.readyPages.length)}
         renderWorkspace={(w) => <EditWorkspace ws={ws} w={w} labels={{ pages: { list: c.pagesLabel }, segments: { list: c.filesLabel } }} />}
@@ -95,9 +139,14 @@ export function ImageToPdfTool() {
         toolbarEnd={(w) => <AddMenus ws={ws} w={w} loaded={[]} />}
         dockStart={ws.renderHistory}
         optionsBadge={changed ? mergeCopy.changed(changed) : undefined}
-        rowOptionsComplete
         rowOptions={() => <div className="flex items-center gap-2 [&>div]:w-[150px]">{selects("i2p-row", true)}</div>}
-        renderOptions={() => <div className="flex flex-col gap-3.5">{selects("i2p", false)}</div>}
+        renderOptions={() => (
+          <div className="flex flex-col gap-3.5">
+            {selects("i2p", false)}
+            <Switch id="i2p-separate" label={c.separate} checked={opts.separate} onChange={(separate) => setOpts({ separate })} spread describedBy="i2p-separate-help" />
+            <p id="i2p-separate-help" className="-mt-2.5 text-[14px] text-muted">{c.separateHelp}</p>
+          </div>
+        )}
       />
       <EditorDialogs ws={ws} />
     </>

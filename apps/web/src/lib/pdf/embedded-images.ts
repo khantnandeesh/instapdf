@@ -13,7 +13,7 @@ import { openPdf } from "./pdfjs";
 import { resolveImage, toRgba, type DecodedImage, type Objs } from "./pdfjs-images";
 
 export { toRgba, type DecodedImage } from "./pdfjs-images";
-import { USER_ERROR } from "./user-error";
+import { NOTHING_TO_DO, USER_ERROR } from "./user-error";
 
 export type ImageSource = { name: string; source: Blob; password?: string; pageCount: number; pages: number[] };
 
@@ -160,7 +160,7 @@ export async function extractImages(sources: readonly ImageSource[], signal: Abo
   }
 
   if (!outputs.length) {
-    throw new Error(`${USER_ERROR}${skipped ? "The images on these pages are too large to save on this device." : "No images were found on these pages. Text and drawings are not images; PDF to image saves whole pages as pictures."}`);
+    throw new Error(`${USER_ERROR}${skipped ? "The images on these pages are too large to save on this device." : `${NOTHING_TO_DO}No images were found on these pages. Text and drawings are not images; PDF to image saves whole pages as pictures.`}`);
   }
   const warnings = skipped ? [skipped === 1 ? "1 image was too large to save and was left out." : `${skipped} images were too large to save and were left out.`] : undefined;
   const unit = (n: number) => (n === 1 ? "1 image" : `${n} images`);

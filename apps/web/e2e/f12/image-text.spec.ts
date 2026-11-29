@@ -19,6 +19,19 @@ async function openReady(page: Page, slug: string, ...names: string[]) {
 }
 const tile = (page: Page, n: number, total: number) => page.getByRole("button", { name: `Page ${n} of ${total}`, exact: true });
 const tab = (page: Page, name: string) => page.locator("[data-ip-dock]").getByRole("radio", { name, exact: true });
+/** The resolution: tabs on their own row below 768 px, a list beside the other controls from there. */
+const resolution = async (page: Page, label: "Small" | "Medium" | "Large" | "Print") => {
+  const list = page.locator("#p2i-size");
+  if (await list.isVisible()) await list.selectOption({ label: { Small: "Small · 75 dpi", Medium: "Medium · 150 dpi", Large: "Large · 220 dpi", Print: "Print · 300 dpi" }[label] });
+  else await tab(page, label).click();
+};
+/** delta.jpg with an EXIF orientation written in front of it (a photo from a phone held upright is 6). */
+const turnedJpeg = async (orientation: number) => {
+  const jpg = await readFile(fx("delta.jpg"));
+  const tiff = [0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0, 0, 0, 0, 0];
+  const app1 = [0xff, 0xe1, 0, tiff.length + 8, 0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
+  return Buffer.concat([jpg.subarray(0, 2), Buffer.from(app1), jpg.subarray(2)]);
+};
 
 test.describe("PDF to image", () => {
   test("AC-700, AC-701: with no page picked every page becomes a JPG, zipped and named in page order", async ({ page }) => {
@@ -46,11 +59,11 @@ test.describe("PDF to image", () => {
   });
 
   test("AC-704: a bigger resolution gives a bigger image", async ({ page }) => {
-    const widthAt = async (label: string) => {
+    const widthAt = async (label: "Small" | "Print") => {
       await openReady(page, "pdf-to-jpg", "alpha.pdf");
       await tile(page, 1, 3).click();
       await tab(page, "PNG").click();
-      await tab(page, label).click();
+      await resolution(page, label);
       await run(page);
       const { bytes } = await downloadResult(page);
       return new DataView(bytes.buffer, bytes.byteOffset).getUint32(16);
@@ -112,7 +125,72 @@ test.describe("PDF to image", () => {
   });
 });
 
+  test("AC-708: the format and resolution choices are never under another control, at any width", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "sweeps its own widths");
+    for (const width of [1280, 1100, 1024, 900, 800, 768, 700, 640, 600]) {
+      await page.setViewportSize({ width, height: 720 });
+      await openReady(page, "pdf-to-jpg", "three-pages.pdf");
+      const covered = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>("[data-ip-dock] [role=radio], [data-ip-dock] select, [data-ip-dock] button")]
+          .filter((el) => el.offsetParent !== null)
+          .filter((el) => {
+            const b = el.getBoundingClientRect();
+            const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+            return !(top && (el === top || el.contains(top) || top.contains(el)));
+          })
+          .map((el) => el.textContent || el.getAttribute("aria-label") || el.id),
+      );
+      expect(covered, `at ${width} px`).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), `no sideways scroll at ${width} px`).toBeLessThanOrEqual(width);
+    }
+  });
+
 test.describe("Image to PDF", () => {
+  test("AC-714: a photo stored on its side comes out upright, on the tile and in the PDF", async ({ page }, info) => {
+    await page.goto("/jpg-to-pdf");
+    await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
+    const stored = await readFile(fx("delta.jpg"));
+    await page.locator('input[type="file"]').first().setInputFiles({ name: "phone.jpg", mimeType: "image/jpeg", buffer: await turnedJpeg(6) });
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+    if (info.project.name !== "desktop") await page.getByTestId("options-button").click();
+    await page.getByLabel("Page size").locator("visible=true").selectOption("fit");
+    if (info.project.name !== "desktop") await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+    await run(page);
+    const out = await downloadResult(page);
+    const doc = await PDFDocument.load(out.bytes);
+    const { width, height } = doc.getPage(0).getSize();
+    // The stored picture's sides, read from its SOF0 header.
+    const at = stored.indexOf(Buffer.from([0xff, 0xc0]));
+    const [h, w] = [stored.readUInt16BE(at + 5), stored.readUInt16BE(at + 7)];
+    expect(width / height).toBeCloseTo(h / w, 2);
+    // The file is the camera's own JPEG, not a re-encode.
+    expect(Buffer.from(out.bytes).includes(stored.subarray(stored.length - 64))).toBe(true);
+  });
+
+  test("AC-715, AC-716: a page size of your own in millimetres; a PDF for each image comes as a ZIP", async ({ page }, info) => {
+    await openReady(page, "jpg-to-pdf", "delta.jpg", "charlie.png");
+    await page.getByTestId("options-button").click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByLabel("Page size").selectOption("custom");
+    await sheet.getByLabel("Width").fill("100");
+    await sheet.getByLabel("Height").fill("200");
+    await sheet.getByRole("switch", { name: "A PDF for each image" }).click();
+    await sheet.getByRole("button", { name: "Done" }).click();
+    if (info.project.name === "desktop") await expect(page.getByTestId("i2p-row-custom")).toBeVisible();
+    await run(page);
+    await expect(page.getByTestId("result")).toContainText("2 files");
+    const out = await downloadResult(page);
+    expect(out.name).toBe("berrypdf-images.zip");
+    const entries = Object.entries(unzip(out.bytes));
+    expect(entries.map(([name]) => name)).toEqual(["delta.pdf", "charlie.pdf"]);
+    for (const [, bytes] of entries) {
+      const doc = await PDFDocument.load(bytes);
+      expect(doc.getPageCount()).toBe(1);
+      const { width, height } = doc.getPage(0).getSize();
+      expect([Math.round(width), Math.round(height)]).toEqual([283, 567]);
+    }
+  });
+
   test("AC-710, AC-711: each image is a page, in order, on A4 by default", async ({ page }) => {
     await openReady(page, "jpg-to-pdf", "delta.jpg", "charlie.png");
     await expect(primary(page)).toHaveText("Convert to PDF");
@@ -166,7 +244,9 @@ test.describe("PDF to text", () => {
   test("AC-722: a scanned PDF says it has no text and needs OCR", async ({ page }) => {
     await openReady(page, "pdf-to-text", "scanned.pdf");
     await primary(page).click();
-    await expect(page.getByText("This PDF has no text to copy out")).toBeVisible();
+    await expect(page.getByTestId("notice").getByText("This PDF has no text to copy out")).toBeVisible();
+    // Nothing to try again: the tool is at rest, with a note (key checks F12 G-8).
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
   });
 });
 
@@ -201,7 +281,8 @@ test.describe("Extract images", () => {
     await openReady(page, "extract-images", "with-images.pdf");
     await tile(page, 3, 3).click();
     await primary(page).click();
-    await expect(page.getByText("No images were found on these pages.")).toBeVisible();
+    await expect(page.getByTestId("notice").getByText("No images were found on these pages.")).toBeVisible();
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
   });
 });
 
