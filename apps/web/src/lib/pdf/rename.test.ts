@@ -27,6 +27,13 @@ describe("Rename by content (spec F10 §5)", () => {
     expect(cut.endsWith("word")).toBe(true);
     expect(nameText("Two\n lines")).toBe("Two lines");
   });
+  it("AC-1266: up to three areas, each with its own token; an empty one leaves no gap; all empty keeps the old name", () => {
+    expect(renamedName("{text} {text2}", { name: "a.pdf", text: ["Invoice 1001", "Acme Ltd"] }, 1)).toBe("Invoice 1001 Acme Ltd.pdf");
+    expect(renamedName("{text3}_{TEXT2}_{text}", { name: "a.pdf", text: ["A", "B", "C"] }, 1)).toBe("C_B_A.pdf");
+    expect(renamedName("{text} {text2}", { name: "a.pdf", text: ["Invoice 1001", ""] }, 1)).toBe("Invoice 1001.pdf");
+    expect(renamedName("{text} {text2}", { name: "a.pdf", text: ["", " "] }, 1)).toBeNull();
+    expect(renamedName("{text2}", { name: "a.pdf", text: ["Only the first"] }, 1)).toBeNull();
+  });
   it("AC-1265: unseen and direction-turning characters are dropped, and a cut never splits a character", () => {
     expect(nameText("In\u200bvoice\u202e 7\u00ad")).toBe("Invoice 7");
     const cut = nameText("😀".repeat(150));

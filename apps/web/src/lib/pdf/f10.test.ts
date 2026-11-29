@@ -33,7 +33,10 @@ const subtypes = (doc: PDFDocument, page: number) => {
 
 describe("annotations (F10 AC-1200 to AC-1206)", () => {
   it("AC-1200: kinds group the subtypes; form fields are never a kind", () => {
-    expect(kindOf("Squiggly")).toBe("underline");
+    expect(kindOf("Squiggly")).toBe("squiggly");
+    expect(kindOf("PolyLine")).toBe("line");
+    expect(kindOf("Caret")).toBe("insert");
+    expect(kindOf("Movie")).toBe("media");
     expect(kindOf("Redact")).toBe("other");
     expect(kindOf("Widget")).toBeNull();
     expect(kindOf(undefined)).toBeNull();
@@ -118,6 +121,13 @@ describe("review cases (F10 AC-1207 to AC-1209, AC-1213 to AC-1216)", () => {
   }
   const drawnForm = (ctx: PDFDocument["context"]) => ctx.register(ctx.stream("1 1 0 rg 0 0 100 20 re f", { Type: "XObject", Subtype: "Form", BBox: [0, 0, 100, 20] }));
   const flatCount = (doc: PDFDocument, page: number) => (doc.getPage(page).node.Resources()?.lookupMaybe(N("XObject"), PDFDict)?.keys() ?? []).filter((k) => k.decodeText().startsWith("Flat")).length;
+
+  it("AC-1233: strikethroughs go while highlights stay; drawings go while shapes stay", async () => {
+    const bytes = await withAnnots((ctx) => ["Highlight", "StrikeOut", "Ink", "Square", "Underline", "Squiggly"].map((Subtype) => ctx.register(ctx.obj({ Type: "Annot", Subtype, Rect: [10, 10, 60, 30] }))));
+    const r = await removeAnnotations({ bytes, pages: [0], kinds: ["strikeout", "drawing", "squiggly"] });
+    expect(r.removed).toBe(3);
+    expect(subtypes(await PDFDocument.load(r.bytes), 0)).toEqual(["Highlight", "Square", "Underline"]);
+  });
 
   it("AC-1207: an annotation two pages share is taken off one page and still works on the other", async () => {
     const bytes = await withAnnots((ctx) => [ctx.register(ctx.obj({ Type: "Annot", Subtype: "Highlight", Rect: [50, 690, 250, 730], AP: { N: drawnForm(ctx) } }))], true);

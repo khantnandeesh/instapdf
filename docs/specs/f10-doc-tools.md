@@ -1,17 +1,17 @@
 # F10: Remove annotations, Flatten, Metadata, Bookmarks, Rename
 
 Reference pages: `docs/discovery/pages/delete-pdf-annotations.md`, `flatten-pdf.md`, `edit-pdf-metadata.md`, `pdf-bookmarks.md`, `rename-pdf.md`.
-All five run in the browser; nothing is uploaded. Settings tools (F25 §4): options in the side panel from 1024 px, in the bar and the More options sheet below.
+All five run in the browser; nothing is uploaded. One layout (F25 §4): the key control in the top row (the bottom bar below 1024 px), the rest in More options or in the tool's own dialog.
 
 ## 1. Remove annotations (`/remove-pdf-annotations`, shown as "Clear annotations": the longer name wraps in the All tools menu)
 
 - The pick-pages flow: click pages to clean only those; with none picked, every page.
-- Five switches, each a group of kinds: highlights and underlines (with strikeouts and squiggles); drawings and shapes; notes and text boxes (with their pop-ups and replies); stamps and attachments (and kinds we do not know); links.
+- Fifteen chips in More options, one a kind (AC-1233): highlights, underlines, squiggly lines, strikethroughs, insert marks, drawings, shapes, lines and arrows, notes (with their pop-ups and replies), text boxes, stamps, attached files, sound and video, links, and everything else. All and None set the lot. A chip keeps its place and width when switched.
 - Links are off by default: they are how a reader moves around the file. Everything else is on, so one click cleans a marked-up file.
 - Form fields are never removed here.
-- A note takes its pop-up and its replies with it; a pop-up is never removed on its own. An annotation two pages share is taken off the cleaned page only. In a batch, a file with nothing to remove is named. Nothing found ends in a plain message, not an empty download.
+- A note takes its pop-up and its replies with it; a pop-up is never removed on its own. An annotation two pages share is taken off the cleaned page only. In a batch, a file with nothing to remove is named. Nothing found ends in a plain note and the tool is ready again: no error, nothing to try again, no empty download.
 
-Where we differ from the reference: it lists thirteen kinds one by one and removes links under "All"; it processes on its servers. We group the kinds so the panel fits the first screen and keep links unless asked. The engine works by kind, so finer switches can come later without a format change.
+Where we differ from the reference: it lists thirteen kinds and removes links under "All"; it processes on its servers. We list fifteen as compact chips, so they fit the first screen, and keep links unless asked.
 
 ## 2. Flatten (`/flatten-pdf`)
 
@@ -35,23 +35,27 @@ Where we differ from the reference: it lists thirteen kinds one by one and remov
 - A file marked PDF/A loses that mark with its XML copy; the result says so.
 - On edit the XML copy is removed as well, since readers that prefer it would show the old values. The creation date is kept and the change date is set.
 - Several files get the same details (the reference's free tier takes one file).
+- "Edit details" in the row opens the form in the shared dialog at every width (never behind an icon). With one file the button waits ("Change a detail first") until a detail differs from the file's (AC-1254).
 
 ## 4. Bookmarks (`/pdf-bookmarks`)
 
-- One file. Its bookmarks are read when it opens; the side panel (the bar below 1024 px) says how many and has "Edit bookmarks".
-- The list opens in the shared dialog, the same at every width: one row per bookmark with its name, its page and a menu (Add below, Add inside, Move up, Move down, Move in a level, Move out a level, Delete). Nesting shows as an indent. "Add bookmark" adds one at the end; a new row takes the page of the row before it and its name gets the focus.
+- One file. Its bookmarks are read when it opens; the top row (the bar below 1024 px) says how many and has "Edit bookmarks".
+- The page the bookmark in hand opens is shown beside the list from 1024 px (a wide dialog) and as a small sheet over it below; it follows the row with the focus and the page number as it is typed (AC-1303). With more than five bookmarks a search field filters the list by name.
+- The list opens in the shared dialog: one row per bookmark with its name, its page and a menu (Add below, Add inside, Move up, Move down, Move in a level, Move out a level, Delete). Nesting shows as an indent. "Add bookmark" adds one at the end; a new row takes the page of the row before it and its name gets the focus.
 - Moving a bookmark moves what is under it; deleting it deletes what is under it. After a move the keyboard stays on the moved row; after a delete it goes to the next one. Each action is announced. Up to 12 levels and 2,000 bookmarks; a file with more is not cut short: the tool says it cannot edit it. A file whose bookmarks cannot be read says so too, never an empty list.
 - The button waits, and says why, until something changed, every bookmark has a name and every page is a page of the file.
 - A bookmark the file already had keeps its colour, bold or italic style and open state, and the exact place it jumps to while its page is unchanged. A bookmark that opens no page (a web link, a heading) is listed with an empty page field and keeps what it does until it is given a page. Edits stay when you come back from the result. The old outline's objects are deleted, so a removed bookmark's name is nowhere in the file.
 - A file that gets bookmarks opens with the bookmarks panel unless it asks for another view; a file left with none has no outline.
 
-Where we differ from the reference: it uploads the file and edits through right-click menus and drag and drop on a tree beside a page preview. Ours stays on the device and every action is in a menu a keyboard or a phone can reach. Not in this version: making a bookmark by clicking text on the page, and drag and drop.
+Where we differ from the reference: it uploads the file and edits through right-click menus and drag and drop on a tree beside a page preview. Ours stays on the device, shows the page too, and every action is in a menu a keyboard or a phone can reach. Not in this version: making a bookmark by clicking text on the page, and drag and drop.
 
 ## 5. Rename by content (`/rename-pdf`)
 
-- Up to 20 files. "Choose text area" opens the shared area dialog on the first file's first page; the box starts across the top of the page, where a title usually is. The line under the page says what text the box catches.
-- Every file is named after the text its own first page has in that box. The name pattern mixes `{text}` with `{name}` (the old name) and `{n}` (the file's number); empty means `{text}`.
-- The first file's new name shows at once (side panel; beside the button below 1024 px).
+- Up to 20 files. "Choose text area" opens the shared area dialog on the first file; the box starts across the top of page 1, where a title usually is. The line under the page says what text the box catches.
+- Up to three areas (AC-1266, AC-1272), each on a page of its own: the arrows step through the pages and the area in hand goes with the page shown. `{text}` is area 1, `{text2}` and `{text3}` the others; the pattern follows the number of areas until the person writes their own. An area with no text leaves no gap; a file with no text in any area the pattern names keeps its name.
+- From 1024 px the page fills a wide dialog and scrolls in its own view, so small text reads (AC-1273); "Whole page" goes back to the fitted page. Split by text uses the same view.
+- Every file is named after the text its own pages have in those boxes. The name pattern mixes `{text}` with `{name}` (the old name) and `{n}` (the file's number); empty means `{text}`.
+- The first file's new name shows at once, beside the button.
 - Names are made safe for a file system, long text is cut at a word (100 characters), two equal names get a number. A file with no text in the box keeps its name and the result says which.
 - The files themselves are not touched: one file downloads under its new name, several in a ZIP.
 
@@ -63,9 +67,9 @@ Engine (`f10.test.ts`): AC-1200 kinds group subtypes, fields are never a kind; A
 
 Bookmarks (`bookmarks.test.ts`): AC-1280 rows from the outline; AC-1281 add below or inside; AC-1282 delete with children; AC-1283 move in and out; AC-1284 move up and down; AC-1285 names and pages checked; AC-1290 edits written, style kept; AC-1291 a new page drops the old view; AC-1292 deleted names leave the file; AC-1293 opens with the panel; AC-1294 a web link or heading bookmark is kept; AC-1295 equal names keep their own targets; AC-1296 too many or too deep is refused.
 
-Rename (`rename.test.ts`): AC-1260 text becomes a safe name; AC-1261 pattern tokens; AC-1262 no text keeps the old name; AC-1263 equal texts get different names; AC-1264 long text is cut at a word; AC-1265 unseen characters are dropped.
+Rename (`rename.test.ts`): AC-1260 text becomes a safe name; AC-1261 pattern tokens; AC-1262 no text keeps the old name; AC-1263 equal texts get different names; AC-1264 long text is cut at a word; AC-1265 unseen characters are dropped; AC-1266 three areas, three tokens.
 
-Browser (`e2e/f10/doc-tools.spec.ts`): AC-1230 to AC-1232 Remove annotations; AC-1240, AC-1241 Flatten; AC-1242, AC-1243 Flatten to pictures; AC-1250 to AC-1253 Metadata; AC-1270, AC-1271 Rename; AC-1300 to AC-1302 Bookmarks.
+Browser (`e2e/f10/doc-tools.spec.ts`): AC-1230 to AC-1233 Remove annotations; AC-1240, AC-1241 Flatten; AC-1242, AC-1243 Flatten to pictures; AC-1250 to AC-1254 Metadata; AC-1270 to AC-1273 Rename; AC-1300 to AC-1303 Bookmarks.
 
 ## Known limits
 

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLiveState } from "@/components/page-select/hooks";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
-import type { ProcessFn, ReadyFile } from "@/components/tool-flow/types";
+import type { FlowApi, ProcessFn, ReadyFile } from "@/components/tool-flow/types";
 import { Button } from "@/components/ui/Button";
 import { outlineTooBig, rowsChanged, rowsError, rowsFromOutline, toTree, type BookmarkRow } from "@/lib/pdf/bookmark-edit";
 import { runInWorker } from "@/lib/pdf/worker-client";
@@ -37,6 +37,7 @@ export function BookmarksTool() {
   const [rows, setRows, rowsLive] = useLiveState<BookmarkRow[]>([]);
   const [open, setOpen] = useState(false);
   const [editor, setEditor] = useState<EditorModule | null>(null);
+  const apiRef = useRef<FlowApi | null>(null);
 
   // Read once per file: the list is only ever replaced when the file is.
   const id = file?.id;
@@ -101,6 +102,7 @@ export function BookmarksTool() {
       <ToolFlow
         tool={tool}
         process={process}
+        apiRef={apiRef}
         canRun={canRun}
         onReset={() => setFile(undefined)}
         renderOptions={(ctx) => (
@@ -113,7 +115,7 @@ export function BookmarksTool() {
           </div>
         )}
       />
-      {editor && <editor.BookmarksDialog open={open} onClose={() => setOpen(false)} rows={rows} onChange={setRows} pageCount={pageCount} />}
+      {editor && <editor.BookmarksDialog open={open} onClose={() => setOpen(false)} rows={rows} onChange={setRows} pageCount={pageCount} file={file} api={apiRef.current} />}
     </>
   );
 }

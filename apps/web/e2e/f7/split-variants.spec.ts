@@ -186,6 +186,11 @@ test.describe("Split by text", () => {
   async function drawBox(page: Page, from: [number, number], to: [number, number]) {
     // The hover waits until the dialog has stopped moving in, so the box is measured where it stays.
     await page.getByTestId("area-select").hover();
+    // From 1024 px the page fills a wide dialog and scrolls in its own view (F10 AC-1273): bring the box's start into it.
+    await page.getByTestId("area-select").evaluate((el, y) => {
+      const view = el.closest<HTMLElement>("[data-testid=page-view]");
+      if (view) view.scrollTop = Math.max(0, el.getBoundingClientRect().height * y - 24);
+    }, Math.min(from[1], to[1]));
     const box = (await page.getByTestId("area-select").boundingBox())!;
     await page.mouse.move(box.x + box.width * from[0], box.y + box.height * from[1]);
     await page.mouse.down();

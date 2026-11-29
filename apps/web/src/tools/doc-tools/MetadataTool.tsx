@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
-import { MoreOptions } from "@/components/page-select/MoreOptions";
+import { useEffect, useRef, useState } from "react";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { ProcessFn, ReadyFile } from "@/components/tool-flow/types";
 import { Button } from "@/components/ui/Button";
+import { Dialog } from "@/components/ui/Dialog";
+import "@/components/ui/dialog.css";
 import { IconButton } from "@/components/ui/IconButton";
 import { PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { useLiveState } from "@/components/ui/live-state";
@@ -58,6 +59,17 @@ function Prefill({ file, onLoad }: { file: ReadyFile | undefined; onLoad: (field
   return null;
 }
 
+/** Remembers the details once they are read from the file, before anything is typed, and how many files there are. Renders nothing. */
+function BaseOnce({ count, onCount, loaded, base, onBase }: { count: number; onCount: (count: number) => void; loaded: boolean; base: string; onBase: () => void }) {
+  const set = useRef(onBase);
+  set.current = onBase;
+  useEffect(() => onCount(count), [count, onCount]);
+  useEffect(() => {
+    if (loaded && !base) set.current();
+  }, [loaded, base]);
+  return null;
+}
+
 /**
  * Metadata (spec F10 §3): the file's details in a form, filled in from the file. Edit and save
  * them, add fields of your own, or take every detail out. With several files, all get the same.
@@ -65,6 +77,11 @@ function Prefill({ file, onLoad }: { file: ReadyFile | undefined; onLoad: (field
 export function MetadataTool() {
   const [form, setForm, live] = useLiveState<Form>(empty);
   const [loaded, setLoaded] = useState(false);
+  const [open, setOpen] = useState(false);
+  // The details as the first file gave them: with one file, saving them back unchanged would do nothing.
+  const [base, setBase] = useState("");
+  const [fileCount, setFileCount] = useState(0);
+  const snapshot = (f: Form) => JSON.stringify([STANDARD_FIELDS.map((name) => (f.standard[name] ?? "").trim()), f.own.filter((o) => o.name.trim() || o.value.trim()).map((o) => [o.name.trim(), o.value.trim()])]);
   const patch = (p: Partial<Form>) => setForm((f) => ({ ...f, ...p }));
   const setOwn = (i: number, p: Partial<MetadataField>) => setForm((f) => ({ ...f, own: f.own.map((o, k) => (k === i ? { ...o, ...p } : o)) }));
 
@@ -113,12 +130,18 @@ export function MetadataTool() {
     <ToolFlow
       tool={tool}
       process={process}
-      canRun={() => (form.mode === "edit" ? (ownFieldsError(form.own) ?? true) : true)}
+      canRun={() => {
+        if (form.mode !== "edit") return true;
+        const error = ownFieldsError(form.own);
+        if (error) return error;
+        return loaded && fileCount === 1 && snapshot(form) === base ? c.needsChange : true;
+      }}
       onReset={() => {
         setForm(empty);
         setLoaded(false);
+        setBase("");
+        setOpen(false);
       }}
-      renderMore={(ctx) => (form.mode === "edit" ? <MoreOptions changed={0} disabled={ctx.disabled} content={{ extra: fields("more", ctx.readyFiles.length > 1) }} /> : null)}
       renderOptions={(ctx) => (
         <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
           <Prefill
@@ -128,7 +151,18 @@ export function MetadataTool() {
               setLoaded(true);
             }}
           />
+          <BaseOnce count={ctx.readyFiles.length} onCount={setFileCount} loaded={loaded} base={base} onBase={() => setBase(snapshot(form))} />
           {mode("bar")}
+          {/* The form is the tool: one plain button opens it (key checks F10 G-6), never an icon to find. It waits
+              for the file's details to be read, so nothing typed is written over by them. */}
+          {form.mode === "edit" && (
+            <Button variant="line" className="shrink-0" disabled={ctx.disabled || !loaded} data-testid="meta-edit" onClick={() => setOpen(true)}>
+              {c.editDetails}
+            </Button>
+          )}
+          <Dialog open={open && form.mode === "edit"} wide onClose={() => setOpen(false)} onCloseButton={() => setOpen(false)} title={c.dialogTitle} description={ctx.readyFiles.length > 1 ? c.many : c.dialogHelp} footer={<Button variant="primary" onClick={() => setOpen(false)}>{c.done}</Button>}>
+            {fields("more", false)}
+          </Dialog>
         </div>
       )}
     />

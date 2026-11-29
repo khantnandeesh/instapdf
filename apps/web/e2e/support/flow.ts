@@ -197,7 +197,7 @@ export async function cardAction(page: Page, file: string, action: "Remove" | "E
 
 /**
  * Gives a tool whose primary waits for a choice what it needs, for the guards that run every tool:
- * Protect a password; Split by text and Rename a text area; Bookmarks a new bookmark; Extract and Delete the first toggle tile (spec F4/F5 UI decision 12). Other
+ * Protect a password; Split by text and Rename a text area; Bookmarks a new bookmark; Metadata a new title; Extract and Delete the first toggle tile (spec F4/F5 UI decision 12). Other
  * tools run as loaded, some a moment after the file is in. Header and footer gets a line of text.
  */
 export async function makeRunnable(page: Page) {
@@ -210,7 +210,15 @@ export async function makeRunnable(page: Page) {
   const header = page.locator("#hf-top-center-bar");
   // Bookmarks: one new bookmark.
   const bookmarks = page.locator('[data-testid^="bm-edit-"]').locator("visible=true").first();
-  if (await bookmarks.isVisible()) {
+  // Metadata: with one file, a detail has to change.
+  const details = page.getByTestId("meta-edit").locator("visible=true").first();
+  if (await details.isVisible()) {
+    await expect(details).toBeEnabled();
+    await details.click();
+    const box = page.getByRole("dialog");
+    await box.getByRole("textbox", { name: "Title", exact: true }).fill("A new title");
+    await box.getByRole("button", { name: "Done", exact: true }).click();
+  } else if (await bookmarks.isVisible()) {
     await expect(bookmarks).toBeEnabled();
     await bookmarks.click();
     const box = page.getByRole("dialog");

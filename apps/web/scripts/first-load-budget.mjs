@@ -30,10 +30,13 @@ const BUDGET_KB = {
   "/alternate-mix-pdf/page": [151, 161],
   // F4 page tools (spec F4/F5 UI P-12): Rotate + the range parser, field and stepper (+ marks on Split).
   // +1 kB entry on Split and Delete (F12 Extract images): each live tool adds its flow entry to the registry every route loads.
-  "/split-pdf/page": [150, 160],
-  "/split-pdf-by-bookmarks/page": [150, 160],
+  // +1 kB entry (F10 key checks, 29 Nov): a run that finds nothing to do ends in a note and the tool at rest (shared flow).
+  "/split-pdf/page": [151, 160],
+  // +1 kB entry (F10 key checks, 29 Nov): a run that finds nothing to do ends in a note and the tool at rest (shared flow).
+  "/split-pdf-by-bookmarks/page": [151, 160],
   "/split-pdf-by-size/page": [144, 154],
-  "/split-pdf-by-text/page": [150, 160],
+  // +1 kB entry (F10 key checks, 29 Nov): a run that finds nothing to do ends in a note and the tool at rest (shared flow).
+  "/split-pdf-by-text/page": [151, 160],
   // +1 kB: the cut line on the tiles and its slider, and pages of another shape left whole (F7 key checks G-2, G-3).
   "/split-pdf-in-half/page": [146, 156],
   "/crop-pdf/page": [145, 155],
@@ -80,14 +83,17 @@ const BUDGET_KB = {
   // +1 kB: it sat at its limit and the shared flow grew by the OCR job's registry entry (F15).
   "/rename-pdf/page": [146, 156],
   "/pdf-bookmarks/page": [145, 155],
-  "/edit-pdf-metadata/page": [145, 155],
+  // +1 kB (F10 key checks G-6, 29 Nov): the details form opens from a plain button in a dialog, and saving waits for a change.
+  "/edit-pdf-metadata/page": [146, 156],
   // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
   "/pdf-to-jpg/page": [147, 157],
   "/extract-images/page": [143, 153],
   // +1 kB: the tool registry every page carries grew by Grayscale (F13).
   // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/pdf-to-text/page": [141, 150],
-  "/jpg-to-pdf/page": [152, 162],
+  // +1 kB entry (F10 key checks, 29 Nov): a run that finds nothing to do ends in a note and the tool at rest (shared flow).
+  "/pdf-to-text/page": [141, 151],
+  // +1 kB entry (F10 key checks, 29 Nov): a run that finds nothing to do ends in a note and the tool at rest (shared flow).
+  "/jpg-to-pdf/page": [153, 162],
   // The editor's landing (F16 AC-86), measured 124 / 140 on 26 Nov plus ~2 kB (the landing tool cap is 150);
   // its shell, pdf.js and engine are the editor JS budget below.
   "/edit-pdf/page": [126, 142],
@@ -140,9 +146,11 @@ const CLOUD_BUDGET_KB = {
   "/compress-pdf/page": [147, 157],
   "/grayscale-pdf/page": [145, 155],
   "/repair-pdf/page": [145, 155],
-  "/rename-pdf/page": [147, 157],
+  // +1 kB (F10 key checks G-1, 29 Nov): up to three text areas, each on a page of its own.
+  "/rename-pdf/page": [148, 158],
   "/pdf-bookmarks/page": [147, 157],
-  "/edit-pdf-metadata/page": [146, 156],
+  // +2 kB (F10 key checks G-6, 29 Nov): the details form opens from a plain button in a dialog, and saving waits for a change.
+  "/edit-pdf-metadata/page": [148, 158],
   // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
   "/pdf-to-jpg/page": [149, 159],
   // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).

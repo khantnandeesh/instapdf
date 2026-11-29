@@ -15,8 +15,8 @@ async function inOptions(page: Page, change: (where: "more") => Promise<void>) {
   await change("more");
   await page.getByRole("dialog").getByRole("button", { name: "Done", exact: true }).click();
 }
-/** A group's switch, in More options. */
-const group = (page: Page, where: "more", name: string) => page.getByRole("dialog").getByRole("switch", { name });
+/** A kind's chip, in More options. */
+const kind = (page: Page, name: string) => page.getByRole("dialog").getByRole("button", { name, exact: true });
 async function subtypes(bytes: Uint8Array, page: number) {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const a = doc.getPage(page).node.lookupMaybe(PDFName.of("Annots"), PDFArray);
@@ -36,9 +36,12 @@ test.describe("Remove annotations", () => {
 
   test("AC-1231: only the switched-on groups, only on the picked pages", async ({ page }) => {
     await open(page, "remove-pdf-annotations", "annotated.pdf");
-    await inOptions(page, async (where) => {
-      await group(page, where, "Notes and text boxes").uncheck();
-      await group(page, where, "Links").check();
+    await inOptions(page, async () => {
+      await kind(page, "Notes").click();
+      await kind(page, "Text boxes").click();
+      await kind(page, "Links").click();
+      await expect(kind(page, "Notes")).toHaveAttribute("aria-pressed", "false");
+      await expect(kind(page, "Links")).toHaveAttribute("aria-pressed", "true");
     });
     await tiles(page).first().getByRole("button", { name: /^Page 1/ }).click();
     await expect(primary(page)).toHaveText("Clean 1 page");
@@ -50,15 +53,38 @@ test.describe("Remove annotations", () => {
 
   test("AC-1232: everything switched off keeps the button waiting; a file with nothing to remove says so", async ({ page }) => {
     await open(page, "remove-pdf-annotations", "three-pages.pdf");
-    await inOptions(page, async (where) => {
-      for (const name of ["Highlights and underlines", "Drawings and shapes", "Notes and text boxes", "Stamps and attachments"]) await group(page, where, name).uncheck();
+    await inOptions(page, async () => {
+      await page.getByRole("dialog").getByRole("button", { name: "None", exact: true }).click();
     });
     await expect(primary(page)).toBeDisabled();
-    await expect(page.getByTestId("dock-status")).toHaveText("Switch on something to remove");
-    await inOptions(page, async (where) => group(page, where, "Highlights and underlines").check());
+    await expect(page.getByTestId("dock-status")).toHaveText("Choose something to remove");
+    await inOptions(page, async () => kind(page, "Highlights").click());
     await primary(page).click();
     await expect(page.getByText(/No annotations of the chosen kinds were found/)).toBeVisible();
+    // Nothing to do is a note, not a failure: the tool is ready again, with nothing to try again.
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+    await expect(page.getByTestId("process-error")).toHaveCount(0);
+    await expect(primary(page)).toBeEnabled();
   });
+});
+
+test("AC-1233: one chip a kind: highlights go while notes, links and the rest stay; a chip never moves its neighbours", async ({ page }) => {
+  await open(page, "remove-pdf-annotations", "annotated.pdf");
+  await page.getByRole("button", { name: /More options/ }).click();
+  const box = page.getByRole("dialog");
+  await expect(box.getByRole("group", { name: "Kinds of annotation" }).getByRole("button")).toHaveCount(15);
+  const still = async () => JSON.stringify(await box.locator(".mp-chip").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width)]; })));
+  // The popover or sheet rises in first: measure once it rests.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+  const before = await still();
+  await box.getByRole("button", { name: "None", exact: true }).click();
+  await kind(page, "Highlights").click();
+  expect(await still(), "chips keep their places and widths when switched").toBe(before);
+  await box.getByRole("button", { name: "Done", exact: true }).click();
+  await run(page);
+  const out = await downloadResult(page);
+  expect(await subtypes(out.bytes, 0)).toEqual(["/Widget", "/Text", "/Popup", "/Text", "/Link"]);
+  expect(await subtypes(out.bytes, 1)).toEqual(["/Ink"]);
 });
 
 test.describe("Flatten", () => {
@@ -125,7 +151,6 @@ test.describe("Rename by content", () => {
     await page.getByTestId(`rename-area-bar`).click();
     const box = page.getByRole("dialog");
     await expect(box.getByTestId("area-text")).toHaveText("Text here: Invoice 1001");
-    await expect(box.getByRole("button", { name: "Next page" })).toHaveCount(0);
     await expectNoSeriousAxeViolations(page, "Rename, text area");
     await box.getByRole("button", { name: "Done", exact: true }).click();
     await inOptions(page, async () => {
@@ -136,6 +161,52 @@ test.describe("Rename by content", () => {
     const out = await downloadResult(page);
     expect(out.name).toBe("berrypdf-rename.zip");
     expect(Object.keys(unzip(out.bytes))).toEqual(["Invoice 1001.pdf", "scanned.pdf"]);
+  });
+
+  test("AC-1272: a second area on another page joins the name; the pattern follows the areas", async ({ page }) => {
+    await open(page, "rename-pdf", "invoices.pdf");
+    await page.getByTestId("rename-area-bar").click();
+    const box = page.getByRole("dialog");
+    await expect(box.getByTestId("area-text")).toHaveText("Text here: Invoice 1001");
+    await box.getByTestId("rename-area-add").click();
+    await expect(box.getByRole("radio", { name: "Area 2" })).toBeChecked();
+    // Down to the line in the middle of the page, then on to page 2: the area goes with the page shown.
+    const area = box.getByRole("group", { name: /^Text area/ }).or(box.getByLabel(/^Text area/)).first();
+    await area.focus();
+    for (let i = 0; i < 22; i++) await page.keyboard.press("ArrowDown");
+    await expect(box.getByTestId("area-text")).toHaveText("Text here: Sheet 1");
+    await box.getByRole("button", { name: "Next page" }).click();
+    await expect(box.getByTestId("area-text")).toHaveText("Text here: Sheet 2");
+    await box.getByRole("radio", { name: "Area 1" }).click();
+    await expect(box.getByTestId("area-text")).toHaveText("Text here: Invoice 1001");
+    await box.getByRole("button", { name: "Done", exact: true }).click();
+    await inOptions(page, async (where) => {
+      await expect(page.locator(`#rename-pattern-${where}`)).toHaveValue("{text} {text2}");
+      await expect(page.getByTestId("rename-preview")).toHaveText("First file becomes Invoice 1001 Sheet 2.pdf");
+    });
+    await run(page);
+    expect((await downloadResult(page)).name).toBe("Invoice 1001 Sheet 2.pdf");
+  });
+
+  test("AC-1273: from 1024 px the page fills a wide dialog so small text reads; one button shows the whole page", async ({ page }, info) => {
+    await open(page, "rename-pdf", "invoices.pdf");
+    await page.getByTestId("rename-area-bar").click();
+    const box = page.getByRole("dialog");
+    await expect(box.getByTestId("area-text")).toHaveText("Text here: Invoice 1001");
+    const frame = box.getByTestId("page-frame");
+    if (info.project.name === "mobile") {
+      await expect(box.getByTestId("page-zoom")).toHaveCount(0);
+      return;
+    }
+    await expect.poll(async () => (await frame.boundingBox())!.width).toBeGreaterThan(700);
+    const view = (await box.getByTestId("page-view").boundingBox())!;
+    const done = (await box.getByRole("button", { name: "Done", exact: true }).boundingBox())!;
+    expect(view.y + view.height, "the page view ends above Done").toBeLessThanOrEqual(done.y);
+    expect(done.y + done.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    await box.getByTestId("page-zoom").click();
+    await expect(box.getByTestId("page-view")).toHaveCount(0);
+    await expect.poll(async () => (await frame.boundingBox())!.width).toBeLessThan(500);
+    await expect(box.getByTestId("area-text")).toHaveText("Text here: Invoice 1001");
   });
 
   test("AC-1271: the pattern shapes the name, and one file downloads under its new name, unchanged", async ({ page }) => {
@@ -223,6 +294,29 @@ test.describe("Bookmarks", () => {
     expect(got.join(" ")).not.toContain(first);
   });
 
+  test("AC-1303: the page a bookmark opens is shown, and follows the row in hand and the page typed", async ({ page }) => {
+    await open(page, "pdf-bookmarks", "three-pages.pdf");
+    const box = await editor(page);
+    await expect(box.getByTestId("bm-peek")).toHaveCount(0);
+    await box.getByTestId("bm-add").click();
+    await box.getByRole("textbox", { name: /^Name of bookmark 1/ }).fill("Start");
+    const peek = box.getByTestId("bm-peek");
+    await expect(peek).toHaveAttribute("data-page", "1");
+    await expect(peek.locator("canvas")).toBeVisible();
+    await box.getByRole("textbox", { name: "Page for Start" }).fill("3");
+    await expect(peek).toHaveAttribute("data-page", "3");
+    await expect(peek).toContainText("Page 3: where Start opens");
+    await box.getByTestId("bm-add").click();
+    await box.getByRole("textbox", { name: /^Name of bookmark 2/ }).fill("Second");
+    await box.getByRole("textbox", { name: "Page for Second" }).fill("2");
+    await expect(peek).toHaveAttribute("data-page", "2");
+    await box.getByRole("textbox", { name: /^Name of bookmark 1/ }).focus();
+    await expect(peek).toHaveAttribute("data-page", "3");
+    // The whole dialog stays on screen with the page in it.
+    const done = (await box.getByRole("button", { name: "Done", exact: true }).boundingBox())!;
+    expect(done.y + done.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  });
+
   test("AC-1302: edits stay after going back from the result; the keyboard keeps its place", async ({ page }) => {
     await open(page, "pdf-bookmarks", "three-pages.pdf");
     let box = await editor(page);
@@ -248,11 +342,17 @@ test.describe("Bookmarks", () => {
 
 test.describe("Metadata", () => {
   const field = (page: Page, name: string, where: string) => page.locator(`#meta-${name}-${where}`);
+  /** The details form: one plain button opens it at every width. */
+  async function inDetails(page: Page, change: (where: "more") => Promise<void>) {
+    await page.getByTestId("meta-edit").locator("visible=true").click();
+    await change("more");
+    await page.getByRole("dialog").getByRole("button", { name: "Done", exact: true }).click();
+  }
 
   test("AC-1250, AC-1251: the form is filled from the file; edits and a new field are saved", async ({ page }) => {
     await open(page, "edit-pdf-metadata", "annotated.pdf");
     await expectNoSeriousAxeViolations(page, "Metadata, loaded");
-    await inOptions(page, async (where) => {
+    await inDetails(page, async (where) => {
       await expect(field(page, "Title", where)).toHaveValue("Quarterly report");
       await expect(field(page, "Author", where)).toHaveValue("Asha Rao");
       await expect(page.locator(`#meta-own-name-0-${where}`)).toHaveValue("Department");
@@ -274,9 +374,19 @@ test.describe("Metadata", () => {
     expect(doc.catalog.has(PDFName.of("Metadata"))).toBe(false);
   });
 
+  test("AC-1254: with one file, saving waits until a detail changes", async ({ page }) => {
+    await open(page, "edit-pdf-metadata", "annotated.pdf");
+    await expect(page.getByTestId("dock-status")).toHaveText("Change a detail first");
+    await expect(primary(page)).toBeDisabled();
+    await inDetails(page, async (where) => field(page, "Title", where).fill("Quarterly report, final"));
+    await expect(primary(page)).toBeEnabled();
+    await inDetails(page, async (where) => field(page, "Title", where).fill("Quarterly report"));
+    await expect(primary(page)).toBeDisabled();
+  });
+
   test("AC-1252: a bad field name keeps the button waiting and says why", async ({ page }) => {
     await open(page, "edit-pdf-metadata", "three-pages.pdf");
-    await inOptions(page, async (where) => {
+    await inDetails(page, async (where) => {
       await page.getByTestId(`meta-add-${where}`).click();
       await page.locator(`#meta-own-name-0-${where}`).fill("Title");
       await page.locator(`#meta-own-value-0-${where}`).fill("x");
