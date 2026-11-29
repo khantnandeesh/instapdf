@@ -70,12 +70,21 @@ Bates (`stamp.test.ts`, `e2e/f9/stamp.spec.ts`): AC-1160 padding; AC-1161 the li
 
 Layout: the options panel fits the first screen at 1280×632 and up (`e2e/ui/viewport-fit.spec.ts`); below 1024 px the bar holds the key control and the rest is in More options.
 
+## After key checks run 2 (29 Nov)
+
+Run 2 passed Page numbers and Header and footer; Watermark still lost options (G-20).
+
+- **AC-1300** Position has "Your own spot": the mark's middle goes at a share of the page from the left and from the top (0 to 100, typed), or is dragged or moved with the arrow keys on a small page that shows the marks as the file will have them (shared `SpotPad`).
+- **AC-1301** Up to three marks in one run, each text or a picture with its own place, angle, strength and style. The plus beside the text adds one; 1, 2, 3 switch between them; More options removes the one in hand. The status names another mark that is not ready.
+- **AC-1302** Text size is any whole size from 6 to 300 pt; a picture's width is any whole share of the page from 5 to 100 %. Strength and the shares take digits only (G-19).
+
+Tests: `e2e/f9/stamp.spec.ts`, `src/lib/pdf/stamp.test.ts`. Screens: `designs/f9-watermark-marks/` in project files.
+
 ## Known limits
 
 - A file opened with a password is read twice (once to open it, once by the build); very large locked files use more memory than plain ones.
 - Characters no font here can write (emoji) print as "?"; tabs, line breaks and zero-width spaces are cleaned first.
 - Watermarks are drawn over the page content, not under it.
-- Custom colours, custom angles and dragging the watermark by hand are not in this version; the editor does free placement.
 - A see-through watermark in a shaped script is drawn in a lighter solid colour.
 
 Screenshots: `/mnt/project-files/designs/f9/`.

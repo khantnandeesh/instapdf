@@ -45,10 +45,10 @@ export function FirstNumberField({ id, value, onChange }: { id: string; value: s
 export const textStyle = (s: StyleState): TextStyle => ({ font: s.font, size: Number(s.size) || 12, color: s.colour, bold: s.bold });
 
 /** What a remembered style may hold: anything else falls back to the default. */
-export function checkStyle(s: Record<string, unknown>, sizes: readonly string[], /** Any colour, where the tool has the square that picks one; else only the named ones. */ anyColour = true): Partial<StyleState> {
+export function checkStyle(s: Record<string, unknown>, sizes: readonly string[] | ((size: string) => boolean), /** Any colour, where the tool has the square that picks one; else only the named ones. */ anyColour = true): Partial<StyleState> {
   return {
     ...(STAMP_FONTS.some((f) => f.value === s.font) ? { font: s.font as StampFont } : {}),
-    ...(typeof s.size === "string" && sizes.includes(s.size) ? { size: s.size } : {}),
+    ...(typeof s.size === "string" && (typeof sizes === "function" ? sizes(s.size) : sizes.includes(s.size)) ? { size: s.size } : {}),
     ...(typeof s.colour === "string" && (anyColour ? HEX.test(s.colour) : Object.hasOwn(c.colours, s.colour)) ? { colour: s.colour } : {}),
     ...(typeof s.bold === "boolean" ? { bold: s.bold } : {}),
   };
@@ -61,7 +61,7 @@ const FACE_OPTIONS = STAMP_FONTS.flatMap((f) => [
 ]);
 
 /** The controls of a text style, two to a row. `where` keeps the ids apart when the panel and the sheet both hold them; `beside` shares the colour's row. */
-export function StyleFields({ where, style, sizes, onChange, beside, colour = true, oneRow }: { where: string; style: StyleState; sizes: readonly string[]; onChange: (patch: Partial<StyleState>) => void; beside?: ReactNode; colour?: boolean; /** All three on one row, where the panel has no room for two (Bates numbers). */ oneRow?: boolean }) {
+export function StyleFields({ where, style, sizes, sizeField, onChange, beside, colour = true, oneRow }: { /** Stands in for the list of sizes (Watermark: a field for any size). */ sizeField?: ReactNode; where: string; style: StyleState; sizes: readonly string[]; onChange: (patch: Partial<StyleState>) => void; beside?: ReactNode; colour?: boolean; /** All three on one row, where the panel has no room for two (Bates numbers). */ oneRow?: boolean }) {
   return (
     <div className={oneRow ? "ip-style-row" : "grid grid-cols-2 gap-2.5"}>
       <Select
@@ -71,7 +71,7 @@ export function StyleFields({ where, style, sizes, onChange, beside, colour = tr
         options={FACE_OPTIONS}
         onChange={(v) => onChange({ font: v.replace(/-bold$/, "") as StampFont, bold: v.endsWith("-bold") })}
       />
-      <Select id={`stamp-size-${where}`} label={c.size} value={style.size} options={sizes.map((v) => ({ value: v, label: oneRow ? v : `${v} pt` }))} onChange={(size) => onChange({ size })} />
+      {sizeField ?? <Select id={`stamp-size-${where}`} label={c.size} value={style.size} options={sizes.map((v) => ({ value: v, label: oneRow ? v : `${v} pt` }))} onChange={(size) => onChange({ size })} />}
       {colour && oneRow && <Select id={`stamp-colour-${where}`} label={c.colour} value={style.colour} options={COLOUR_OPTIONS} onChange={(colour) => onChange({ colour })} />}
       {colour && !oneRow && (
         // A named colour from the list, or any colour from the square beside it (the list then says "Your own").
@@ -100,6 +100,9 @@ const baseName = (name: string) => name.replace(/\.pdf$/i, "");
 /** A picture for a watermark: its bytes for the file, a URL for the preview, and its size. */
 export type StampImage = { bytes: Uint8Array; mime: "image/png" | "image/jpeg"; url: string; width: number; height: number };
 
+/** asset → preview URL, for StampLayer. */
+export const urlsOf = (images: Record<string, StampImage> | undefined) => (images && Object.keys(images).length ? Object.fromEntries(Object.entries(images).map(([asset, p]) => [asset, p.url])) : undefined);
+
 /**
  * The two things every stamping tool needs: the preview on each page tile and the run. `stamps`
  * returns what to draw (from the live options) or a sentence saying what is missing.
@@ -107,20 +110,19 @@ export type StampImage = { bytes: Uint8Array; mime: "image/png" | "image/jpeg"; 
 /** What a tool that counts across files adds (Bates numbering): the run's settings, and the values a page's preview shows. */
 export type Counted = { job: () => { namePrefix?: string; bates: BatesRun; room?: { top: number; bottom: number } } | null; preview: (spot: PageSpot) => Partial<TokenValues> };
 
-export function stampFlow(tool: FlowTool, stamps: () => Stamp[] | string, first: () => number, image?: () => StampImage | null, counted?: Counted, /** A strip added to the pages for the lines (page numbers, headers and footers). */ room?: () => { top: number; bottom: number } | undefined) {
+export function stampFlow(tool: FlowTool, stamps: () => Stamp[] | string, first: () => number, /** The pictures the stamps name, by asset. */ images?: () => Record<string, StampImage>, counted?: Counted, /** A strip added to the pages for the lines (page numbers, headers and footers). */ room?: () => { top: number; bottom: number } | undefined) {
   const decorate = (applies: boolean, spot: PageSpot): Partial<PageDecoration> => {
     const list = stamps();
     const size = spot.file.pages?.[spot.index];
     if (!applies || typeof list === "string" || !size) return {};
     const page = { w: size.width, h: size.height };
     const objects = stampObjects({ id: "p", view: [0, 0, page.w, page.h], baseRotate: 0 }, list, { n: first() + spot.order, total: first() + spot.count - 1, file: baseName(spot.file.name), date: today(), ...counted?.preview(spot) });
-    const picture = image?.();
-    return { overlay: <StampLayer page={page} objects={objects} images={picture ? { mark: picture.url } : undefined} /> };
+    return { overlay: <StampLayer page={page} objects={objects} images={urlsOf(images?.())} /> };
   };
   const run = async (sources: PickedSource[], signal: AbortSignal, onProgress: (fraction: number) => void): Promise<ToolOutput> => {
     const list = stamps();
     if (typeof list === "string") throw new Error(USER_ERROR + list);
-    const picture = image?.();
+    const pictures = Object.entries(images?.() ?? {});
     const out = await runInWorker(
       {
         kind: "stamp",
@@ -128,7 +130,7 @@ export function stampFlow(tool: FlowTool, stamps: () => Stamp[] | string, first:
         stamps: list,
         first: first(),
         date: today(),
-        assets: picture ? { mark: { bytes: picture.bytes, mime: picture.mime } } : undefined,
+        assets: pictures.length ? Object.fromEntries(pictures.map(([asset, p]) => [asset, { bytes: p.bytes, mime: p.mime }])) : undefined,
         room: room?.(),
         ...counted?.job(),
         files: sources.map((s) => ({ name: s.name, source: s.source, password: s.password, pages: s.pages })),

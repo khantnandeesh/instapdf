@@ -27,8 +27,8 @@ export type TextStyle = { font: StampFont; size: number; color: string; bold: bo
 export type LineStamp = { kind: "line"; place: Place; text: string; style: TextStyle; /** Points from the page edge. */ margin: number };
 
 export const MARK_SPOTS = ["center", "top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right"] as const;
-export type WatermarkLayout = (typeof MARK_SPOTS)[number] | "tile";
-type MarkBase = { /** 0–1. */ opacity: number; /** Degrees, counter-clockwise as read. */ angle: number; layout: WatermarkLayout };
+export type WatermarkLayout = (typeof MARK_SPOTS)[number] | "tile" | "custom";
+type MarkBase = { /** 0–1. */ opacity: number; /** Degrees, counter-clockwise as read. */ angle: number; layout: WatermarkLayout; /** "custom": where the mark's middle goes, as shares of the page as shown, from its left and its top (0–1). */ at?: { x: number; y: number } };
 export type TextMark = MarkBase & { kind: "text"; text: string; style: TextStyle };
 export type ImageMark = MarkBase & { kind: "image"; asset: string; /** The picture's own size, for its shape. */ width: number; height: number; /** Its width as a share of the page's (0–1). */ scale: number };
 export type Stamp = LineStamp | TextMark | ImageMark;
@@ -144,7 +144,9 @@ export function fittedSize(text: string, size: number, room: number): number {
 }
 
 /** Centres of the copies of a mark `w` × `h` (as it lies, turned) on a page: one, or a grid that covers the page. */
-function centres(layout: WatermarkLayout, page: { w: number; h: number }, w: number, h: number): [number, number][] {
+function centres(layout: WatermarkLayout, page: { w: number; h: number }, w: number, h: number, at?: { x: number; y: number }): [number, number][] {
+  // A spot of the reader's own: the mark's middle goes exactly there, wherever that puts its ends.
+  if (layout === "custom") return [[page.w * clamp(at?.x ?? 0.5, 0, 1), page.h * clamp(at?.y ?? 0.5, 0, 1)]];
   if (layout !== "tile") {
     // One copy: in the middle, or its turned extent 36 pt in from the edges the place names (never past the middle).
     const x = layout.endsWith("left") ? Math.min(page.w / 2, 36 + w / 2) : layout.endsWith("right") ? Math.max(page.w / 2, page.w - 36 - w / 2) : page.w / 2;
@@ -206,13 +208,13 @@ export function stampObjects(page: PageShape, stamps: readonly Stamp[], values: 
       // line smaller), it is placed whole on the page, and the line starts at the box's end on the named side,
       // so the mark sits at that margin whatever its real width. In the middle and repeated, the line is laid
       // out by its rough width and centred; the box is the room, and the build keeps the real line inside it.
-      const aside = stamp.layout !== "center" && stamp.layout !== "tile";
+      const aside = stamp.layout !== "center" && stamp.layout !== "tile" && stamp.layout !== "custom";
       const w = aside ? Math.min(room, [...text].length * size) : room;
       const extent = turnedExtent(aside ? w : Math.min(room, roughWidth(text, size)), h, stamp.angle);
       // The line's start is its left end on the page while it reads rightwards (cos > 0).
       const rightwards = Math.cos((stamp.angle * Math.PI) / 180) >= 0;
       const align = stamp.layout.endsWith("left") ? (rightwards ? "left" : "right") : stamp.layout.endsWith("right") ? (rightwards ? "right" : "left") : "center";
-      centres(stamp.layout, shown, extent.w, extent.h).forEach(([cx, cy], i) =>
+      centres(stamp.layout, shown, extent.w, extent.h, stamp.at).forEach(([cx, cy], i) =>
         out.push(textObject(page, `${id}-${i}`, text, { ...stamp.style, size }, { cx, cy, w, h, rot }, align, opacity)),
       );
       return;
@@ -227,7 +229,7 @@ export function stampObjects(page: PageShape, stamps: readonly Stamp[], values: 
     w *= fit;
     h *= fit;
     const extent = turnedExtent(w, h, stamp.angle);
-    centres(stamp.layout, shown, extent.w, extent.h).forEach(([cx, cy], i) => {
+    centres(stamp.layout, shown, extent.w, extent.h, stamp.at).forEach(([cx, cy], i) => {
       const image: ImageObj = { kind: "image", id: `${id}-${i}`, page: page.id, ...toFrame(page, { cx, cy, w, h, rot }), asset: stamp.asset, opacity };
       out.push(image);
     });

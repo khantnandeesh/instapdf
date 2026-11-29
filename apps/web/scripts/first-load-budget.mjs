@@ -62,7 +62,8 @@ const BUDGET_KB = {
   "/bates-numbering/page": [152, 162],
   // +1 kB with Bates numbering: the pick-pages flow tells a page its place across files, and the stamp tokens grew.
   "/pdf-header-footer/page": [151, 161],
-  "/watermark-pdf/page": [152, 162],
+  // +2 kB: up to three marks in a run, a spot of the reader's own with the pad to drag on, any typed size (key checks run 2, G-20).
+  "/watermark-pdf/page": [154, 164],
   // +1 kB entry on Extract (F12, 27 Nov): three more tools in the registry every route loads, and the shared
   // LinkButton / IconButton variants.
   "/extract-pdf-pages/page": [146, 156],
@@ -145,7 +146,8 @@ const CLOUD_BUDGET_KB = {
   // number on every line tool, a watermark's own angle, strength and nine places.
   "/bates-numbering/page": [154, 164],
   "/pdf-header-footer/page": [154, 163],
-  "/watermark-pdf/page": [154, 164],
+  // +2 kB: up to three marks, a spot of the reader's own with the pad to drag on, any typed size (key checks run 2, G-20).
+  "/watermark-pdf/page": [156, 166],
   "/extract-pdf-pages/page": [147, 157],
   "/delete-pdf-pages/page": [147, 157],
   // +1 kB each (28 Nov): Protect (finer rights, AES-128), Bates and Watermark (result name prefix, shared stamp code) and Resize

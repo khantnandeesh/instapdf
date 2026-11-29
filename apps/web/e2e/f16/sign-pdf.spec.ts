@@ -283,5 +283,5 @@ test("AC-1299: fourteen typed styles, and a long name shows in full in every one
   for (const f of families) expect(await page.evaluate((fam) => document.fonts.check(`28px ${fam}`), f)).toBe(true);
   await faces.nth(13).click();
   await expect(faces.nth(13)).toHaveAttribute("aria-checked", "true");
-  await expectNoSeriousAxeViolations(page);
+  await expectNoSeriousAxeViolations(page, "Fill & sign, fourteen styles");
 });
