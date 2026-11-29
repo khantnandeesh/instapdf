@@ -12,6 +12,8 @@
  *   control as soon as it registers, and again whenever a new worker takes over: the visit that
  *   finds a new release is often shown by the last release's worker, which the new one replaces a
  *   moment later. The worker tells an earlier release by its webpack runtime (scripts/sw/build.mjs).
+ *   If the visitor has started by then, the page stays, and reloads only if one of its files fails
+ *   to load (the server no longer has the old release's lazy files): a fresh page beats a broken tool.
  * - Kill switch: a build with IP_SW=off unregisters any worker (and sw.js then removes itself).
  */
 import { useEffect } from "react";
@@ -49,10 +51,23 @@ export function ServiceWorker() {
     const start = () => (started = true);
     const events = ["pointerdown", "keydown", "drop", "change"] as const;
     events.forEach((t) => addEventListener(t, start, { capture: true, passive: true, once: true }));
+    let stale = false;
     const onMessage = (e: MessageEvent) => {
-      if ((e.data as { type?: string } | null)?.type === "ip:stale" && !started) reloadOnce();
+      if ((e.data as { type?: string } | null)?.type !== "ip:stale") return;
+      stale = true;
+      if (!started) reloadOnce();
     };
     sw.addEventListener("message", onMessage);
+    // Script load errors don't bubble: caught on the way down.
+    const onError = (e: Event) => {
+      const t = e.target;
+      if (stale && t instanceof HTMLScriptElement && t.src.includes("/_next/static/")) reloadOnce();
+    };
+    const onRejection = (e: PromiseRejectionEvent) => {
+      if (stale && (e.reason as { name?: string } | null)?.name === "ChunkLoadError") reloadOnce();
+    };
+    addEventListener("error", onError, true);
+    addEventListener("unhandledrejection", onRejection);
     const check = () => sw.controller?.postMessage({ type: "ip:check", url: location.href, runtime: runtime() });
     sw.addEventListener("controllerchange", check);
 
@@ -86,6 +101,8 @@ export function ServiceWorker() {
     return () => {
       sw.removeEventListener("message", onMessage);
       sw.removeEventListener("controllerchange", check);
+      removeEventListener("error", onError, true);
+      removeEventListener("unhandledrejection", onRejection);
       events.forEach((t) => removeEventListener(t, start, { capture: true }));
       removeEventListener("load", later);
       if (idle) (w.cancelIdleCallback ?? clearTimeout)(idle);

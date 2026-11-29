@@ -140,7 +140,10 @@ self.addEventListener("message", (event) => {
   // from another release (shown from an earlier worker's cache just before this worker took over, so
   // its lazy files' names are ones the server no longer has).
   if (data.type === "ip:check" && event.source) {
-    const otherRelease = typeof data.runtime === "string" && data.runtime !== RUNTIME;
+    // While a newer worker is on its way, it answers for the release (on controllerchange): this one
+    // would take a page of the new release for an old one.
+    const updating = !!(self.registration.installing || self.registration.waiting);
+    const otherRelease = !updating && typeof data.runtime === "string" && data.runtime !== RUNTIME;
     if (otherRelease || stale.has(pageKey(data.url))) event.source.postMessage({ type: "ip:stale" });
   }
   // First visit (the page loaded before this worker ran): keep what it loaded, and the page itself.

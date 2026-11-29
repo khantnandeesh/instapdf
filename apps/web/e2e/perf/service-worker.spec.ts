@@ -97,4 +97,23 @@ test.describe("service worker", () => {
     expect(await answer(own)).toBe("none");
     expect(await answer("/_next/static/chunks/webpack-0000000000000000.js")).toBe("ip:stale");
   });
+
+  test("a visitor who started on a page of another release keeps it, until one of its files fails to load", async ({ page }) => {
+    await visitAndKeep(page, "/merge-pdf");
+    await page.mouse.click(5, 300); // started: no reload on the word alone
+    await page.evaluate(() => {
+      (window as unknown as { __ipMark: boolean }).__ipMark = true;
+      navigator.serviceWorker.controller!.postMessage({ type: "ip:check", url: location.href, runtime: "/_next/static/chunks/webpack-0000000000000000.js" });
+    });
+    await page.waitForTimeout(800);
+    expect(await page.evaluate(() => (window as unknown as { __ipMark?: boolean }).__ipMark)).toBe(true);
+    // The old release's lazy file is gone from the server: the page reloads rather than break.
+    await page.evaluate(() => {
+      const s = document.createElement("script");
+      s.src = "/_next/static/chunks/0000-gone-from-the-server.js";
+      document.head.append(s);
+    });
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __ipMark?: boolean }).__ipMark ?? false), { timeout: 10_000 }).toBe(false);
+    await expect(page.getByRole("heading", { level: 1, name: "Merge PDF" })).toBeVisible();
+  });
 });
