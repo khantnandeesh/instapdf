@@ -13,7 +13,7 @@ import { legalFacts as f } from "@/components/legal/facts";
 export const metadata: Metadata = pageMetadata({
   path: "/terms",
   title: "Terms of Use | BerryPDF",
-  description: "The terms for using BerryPDF's free PDF tools, in plain language.",
+  description: "The terms for using BerryPDF's free online PDF tools, in plain language: what you may do, what happens to your files and where our liability ends.",
 });
 
 export default function TermsPage() {

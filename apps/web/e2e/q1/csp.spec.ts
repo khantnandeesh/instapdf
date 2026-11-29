@@ -10,8 +10,9 @@ import { cloudPrepaintScript } from "../../src/lib/cloud/last-used";
 import { recentPrepaintScript } from "../../src/lib/recent-tools";
 import { cloudOn, downloadResult, fx, openRotate, pickReady, rotateRight, run, tiles } from "../support/flow";
 import { isDesktop, menuSearch, openHydrated, openMenu, plannedTools, RECENT_KEY, usableTools } from "../f2/support";
+import { toolVariants } from "../../src/tools/variants";
 
-const PAGES = ["/", ...usableTools.map((t) => `/${t.slug}`), ...plannedTools.map((t) => `/${t.slug}`), "/privacy", "/terms", "/cookies", "/licenses", "/about", "/help", "/security"];
+const PAGES = ["/", ...usableTools.map((t) => `/${t.slug}`), ...toolVariants.map((v) => `/${v.slug}`), ...plannedTools.map((t) => `/${t.slug}`), "/privacy", "/terms", "/cookies", "/licenses", "/about", "/help", "/security"];
 const NOT_FOUND = ["/does-not-exist", "/rotate-pdf/x", "/merge-pdf/extra", "/_next/image?url=%2Ffile.svg&w=64&q=75", "/_next/static-x"];
 
 const directives = (policy: string) => new Map(policy.split(/;\s*/).map((d) => [d.split(" ")[0], d.split(" ").slice(1)] as const));

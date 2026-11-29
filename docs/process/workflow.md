@@ -69,13 +69,14 @@ Strategy: `docs/seo/strategy.md`; keywords: `docs/seo/keyword-plan.md`. The auto
 - [ ] Slug is the primary keyword with hyphens (registry); never renamed after launch without a 308 redirect.
 - [ ] `toolSeo` entry: keyword-first title ≤ 60 characters with the brand, description 110–160, unique, true (browser tools may say "nothing is uploaded"; server tools say files are deleted after 2 hours). *(automated)*
 - [ ] The page exports `metadata = toolMetadata(tool)` and renders `<ToolSeo tool={tool} />` after the tool, inside `.mp-toolstage` wrapping only the tool. *(automated: canonical, hreflang, OG, robots, one `h1`)*
-- [ ] `seoContent` entry: 3–5 how-to steps, 4–8 FAQ answers checked against the tool's real behaviour and limits, 3–6 related tools. *(automated: counts, structured data matches visible text)*
-- [ ] `opengraph-image.tsx` in the tool's route folder (one line with `ogImage`); the card looks right.
+- [ ] `seoContent` entry: a 45–80 word lead with the keyword, 4 features under a unique keyword heading, 3–5 how-to steps, 6–8 FAQ answers checked against the tool's real behaviour and limits, 3–6 related tools; at least 500 words. *(automated: counts, lengths, uniqueness, no stock filler, structured data matches visible text)*
+- [ ] `opengraph-image.tsx` in the tool's route folder (one line with `ogImage`); the card looks right. *(automated: the page names its own card and the file exists)*
+- [ ] Site-wide *(automated, e2e/seo)*: titles, descriptions and h1s unique across indexable pages; every internal link answers 200; no indexable page is an orphan; headings never skip a level.
 - [ ] Guide starts below the first screen on desktop and phone; nothing new above the fold. *(automated)*
 - [ ] Budgets on a phone: ≤ 170 KB JS, LCP ≤ 2.5 s, CLS ≤ 0.1 *(automated)*; Lighthouse SEO = 100 and performance ≥ 90 mobile *(evaluator)*.
 - [ ] Rich Results Test shows WebApplication and BreadcrumbList with no errors, and the Schema.org validator passes the HowTo and FAQPage markup *(evaluator, once on a public URL)*. Google retired the HowTo (Sept 2023) and FAQ (7 May 2026) rich results, so the Rich Results Test no longer reports them.
 - [ ] `seo` and `core-web-vitals` skills (`.claude/skills/`) run on the tool page; no open crawl, index, canonical, structured-data or CWV finding.
-- [ ] Variant pages from the keyword plan that this tool enables are listed in the backlog.
+- [ ] Variant pages from the keyword plan that this tool enables are built in `src/tools/variants.ts` (only when a preset changes what the tool does) or listed in the backlog.
 
 ## CI: what runs where
 

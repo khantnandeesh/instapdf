@@ -43,8 +43,10 @@ What each does well, and the gap we take:
 | Indexing | Only the canonical host is indexable. Staging and raw Cloud Run URLs get `X-Robots-Tag: noindex` and a disallow-all robots.txt. Coming-soon tools and placeholders are `noindex` and stay out of the sitemap until they work. | `src/lib/seo/site.ts`, `src/middleware.ts`, `src/app/robots.ts` |
 | Sitemap | Exactly the indexable pages, with hreflang alternates. No fake `lastmod`. | `src/app/sitemap.ts`, `src/lib/seo/routes.ts` |
 | Structured data | Home: Organization + WebSite. Tools: WebApplication (free offer), BreadcrumbList, HowTo, FAQPage, all matching visible text. *(26 Nov 2026: Google no longer shows HowTo or FAQ rich results. We keep that markup because it matches visible text and helps Google understand the page, but we only expect rich results for WebApplication and BreadcrumbList.)* **Never** AggregateRating or Review without real on-page user reviews: that breaks Google's spam policies. | `src/lib/seo/jsonld.ts`, `src/components/seo/ToolSeo.tsx` |
-| Social cards | 1200×630 PNG per tool, built once at build time, in BerryPDF style. | `src/lib/seo/og.tsx`, `src/app/**/opengraph-image.tsx` |
-| Tool-page content | Below the tool only: breadcrumb, 3–5 how-to steps, 4–8 FAQ answers folded in `<details>`, related tools. The tool fills the first screen (`.mp-toolstage`), so nothing is added above the fold. | `src/tools/seo.ts` (`seoContent`) |
+| Social cards | 1200×630 PNG per tool, built once at build time, in BerryPDF style. Tool pages name no image, so the folder's own `opengraph-image` file wins (`ownCard`; an explicit site card hid it until 28 Nov). | `src/lib/seo/og.tsx`, `src/app/**/opengraph-image.tsx` |
+| Tool-page content | Below the tool only: breadcrumb, a 45–80 word lead and 4 features under a keyword heading, 3–5 how-to steps, 6–8 FAQ answers folded in `<details>`, related tools. At least 500 words (median ~575; 28 Nov). The tool fills the first screen (`.mp-toolstage`), so nothing is added above the fold. | `src/tools/seo.ts` (`seoContent`) |
+| Variant pages | Same engine, own query, own preset (`/pdf-to-png`, `/pdf-to-tiff` open on their format). Own h1, metadata, card and guide; out of the catalogue; the parent's guide links to them and the breadcrumb runs Home › parent › variant. | `src/tools/variants.ts` |
+| Trust pages | About, Help and Security are real, indexable pages (F21); `/licenses` is noindex and out of the sitemap (3 MB of notices, no search value). | `src/app/(info)/` |
 | Languages | Scaffold now (English only, self-referencing hreflang + x-default). A locale ships only with human-reviewed translations of every indexable page; partially translated locales are not listed. | `src/lib/seo/i18n.ts` |
 | Performance budgets | Per indexable page on a phone: ≤ 170 KB JS transferred, LCP ≤ 2.5 s, CLS ≤ 0.1 (lab, enforced in e2e); Lighthouse performance ≥ 90 mobile (evaluator). Zero third-party scripts. | `e2e/seo/seo.spec.ts` |
 | Favicon and app | `logo.png` 512 px, `apple-touch-icon.png`, `manifest.webmanifest`. | `public/`, `src/app/manifest.ts` |
@@ -57,11 +59,35 @@ The owner's rule is "only the text a task needs" on tool screens. Search engines
 2. The guide sits below the tool, starts after the first screen on every device (tested), and keeps FAQ answers folded. Google indexes content in `<details>` normally.
 3. Metadata and structured data carry the rest; they are invisible on the page.
 
-**Tension to flag:** our guide is ~350 words against Sejda's 2,000+ and Smallpdf's ~1,200. For head terms like "merge pdf" we may need more depth (a short comparison table, tips). We will measure in Search Console after launch and add depth only where a page stalls on page 2, always below the fold.
+**Tension to flag:** the guide was ~300 words against Sejda's 2,000+ and Smallpdf's ~1,100–1,300 (re-measured 28 Nov for compress, merge, OCR, rotate, watermark). It is now ~575 words of guide, ~750 on the page, all below the fold. For head terms like "merge pdf" we may still need more (a comparison table, tips). We will measure in Search Console after launch and add depth where a page stalls on page 2.
 
 ## 4. Risks and owner decisions
 
 - **Domain (owner):** canonical URLs use `https://www.berrypdf.com` as a placeholder (`SITE_ORIGIN` in `src/lib/seo/site.ts`, or the `NEXT_PUBLIC_SITE_ORIGIN` build variable). Nothing is indexable until the real domain is set and live. Every week without it delays ranking.
+
+## 5. AI search (owner, 28 Nov: much traffic now arrives through AI assistants)
+
+Assistants (ChatGPT search, Claude, Perplexity, Gemini, Copilot) answer from pages they can fetch and quote. What we do:
+
+| Area | Rule | Code |
+|---|---|---|
+| Crawlers | robots.txt on prod names the AI search and assistant crawlers (GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-SearchBot, PerplexityBot, Google-Extended, Applebot-Extended and others) with the same allow as everyone. | `src/app/robots.ts` |
+| llms.txt | `/llms.txt` (site summary, quotable facts: price, privacy, limits, devices; every indexable page by category; what is *not* available yet) and `/llms-full.txt` (every tool's lead, features, steps and FAQ). Built from the page sources, so they can't disagree with the pages. | `src/lib/seo/llms.ts` |
+| Readable without JS | Every page is prerendered; the guide, FAQ answers (in `<details>`) and structured data are in the server HTML. | e2e/seo |
+| Answer-first copy | Each guide opens with a 45–80 word answer to "what does this do and when do I need it"; FAQ answers are 1–3 sentences that stand alone. | `src/tools/seo.ts` |
+| One entity | The same site description in Organization, WebSite and llms.txt (`SITE_DESCRIPTION`). | `src/lib/seo/jsonld.ts` |
+| Bing | ChatGPT search and Copilot draw on Bing's index: verify Bing Webmaster Tools at go-live and add IndexNow pings from the deploy (needs the domain). | step 4 below |
+| Agents using the tools | Tools are real buttons, inputs and labelled controls (axe runs in CI), so browser agents can operate them. A public API or MCP server is a later premium extra. | – |
+
+Next: comparison pages ("BerryPDF vs …", facts only, dated and sourced) and task guides, both quoted heavily by assistants.
+
+## 6. Going live (once the domain is bought)
+
+1. Change the one line in `src/lib/seo/site.ts` to the domain (for berrypdf.app: `https://berrypdf.app`, no `www`). Canonicals, hreflang, the sitemap, structured data and social cards follow it; on prod the other spelling (`www.` or not) 308-redirects to it (`canonicalHostRedirect`, tested).
+2. Map the domain (and its `www` twin) to the prod Cloud Run service and point DNS at it (devops; Cloudflare DNS is free).
+3. Tag a release; prod sets `SITE_INDEXABLE=1`, so robots.txt opens and `X-Robots-Tag: noindex` goes away on the canonical host only.
+4. Verify Google Search Console and Bing Webmaster Tools (DNS TXT), submit `/sitemap.xml`, add an IndexNow key and ping on each prod deploy, and run the Rich Results Test on 3 tool pages.
+5. Put the legal details in (company, contact, dates): the privacy, terms, about, help and security pages still show the owner placeholders.
 - **Cold starts:** scale-to-zero gives a 3.5 s first byte after idle. Googlebot sees that as a slow site. Fix in Q3: serve the static pages from Cloud CDN / a cached load balancer (pages are all prerendered), not min-instances (budget rule).
 - **Coming-soon pages are `noindex`.** They can't rank until the tool works. That is deliberate: 44 thin pages would drag the whole site down.
 - **No fake ratings.** Competitors show stars from their own widgets. We can add a real "Was this helpful?" rating later and mark it up only once it is real.

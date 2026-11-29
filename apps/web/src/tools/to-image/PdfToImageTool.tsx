@@ -3,11 +3,11 @@ import { useRemembered } from "@/components/page-select/hooks";
 import { MoreOptions } from "@/components/page-select/MoreOptions";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { PAGE_IMAGE_DPI, type PageImageDpi, type PageImageFormat, type PageImageOptions } from "@/lib/pdf/page-images";
-import { flowTool } from "@/tools/registry";
+import { flowTool, type FlowTool } from "@/tools/registry";
 import { toImageCopy as c } from "./copy";
 import { PickPagesFlow } from "./PickPagesFlow";
 
-const tool = flowTool("pdf-to-jpg");
+const parent = flowTool("pdf-to-jpg");
 
 type Remembered = PageImageOptions;
 const defaults: Remembered = { format: "jpg", dpi: 150, grey: false, singleTiff: false };
@@ -24,9 +24,19 @@ const check = (s: Record<string, unknown>): Partial<Remembered> => ({
   ...(typeof s.singleTiff === "boolean" ? { singleTiff: s.singleTiff } : {}),
 });
 
-/** PDF to image (spec F12 §2): the picked pages, or all of them, as JPG, PNG or TIFF. */
-export function PdfToImageTool() {
-  const [opts, setOpts, optsLive] = useRemembered("pdf-to-jpg", defaults, check);
+/** A variant page remembers everything but the format, so it always opens on its own format. */
+const checkVariant = (s: Record<string, unknown>): Partial<Remembered> => {
+  const kept = check(s);
+  delete kept.format;
+  return kept;
+};
+
+/**
+ * PDF to image (spec F12 §2): the picked pages, or all of them, as JPG, PNG or TIFF. A variant page
+ * (src/tools/variants.ts: PDF to PNG, PDF to TIFF) passes its own tool and starting format.
+ */
+export function PdfToImageTool({ tool = parent, format = "jpg" }: { tool?: FlowTool; format?: PageImageFormat } = {}) {
+  const [opts, setOpts, optsLive] = useRemembered(tool.slug, { ...defaults, format }, tool === parent ? check : checkVariant);
   const changed = (opts.grey ? 1 : 0) + (opts.format === "tiff" && opts.singleTiff ? 1 : 0);
   return (
     <PickPagesFlow

@@ -7,8 +7,9 @@ const LEGAL = [
   { path: "/privacy", h1: "Privacy" },
   { path: "/terms", h1: "Terms of use" },
   { path: "/cookies", h1: "Cookies and browser storage" },
-  { path: "/licenses", h1: "Open-source licenses" },
 ];
+/** Every prose page (legal, licences and the F21 info pages) for the axe and fit checks. */
+const PROSE = [...LEGAL.map((l) => l.path), "/licenses", "/about", "/help", "/security"];
 
 test.describe("server HTML", () => {
   test.beforeEach(({}, info) => test.skip(!isDesktop(info.project.name), "server-rendered content; once on desktop"));
@@ -23,6 +24,28 @@ test.describe("server HTML", () => {
       expect(html, path).not.toMatch(/<meta[^>]*name="robots"[^>]*noindex/);
       expect(html, path).not.toContain("We're writing this page");
       expect(res.headers()["x-nextjs-prerender"] ?? res.headers()["x-nextjs-cache"], `${path} is prerendered`).toBeTruthy();
+    }
+  });
+
+  test("/licenses is a real static page kept out of search (a legal notice, not an answer)", async ({ request }) => {
+    const res = await request.get("/licenses");
+    expect(res.status()).toBe(200);
+    const html = await res.text();
+    expect(html).toContain("Open-source licenses");
+    expect(html).toMatch(/<meta[^>]*name="robots"[^>]*noindex/);
+    expect(res.headers()["x-nextjs-prerender"] ?? res.headers()["x-nextjs-cache"]).toBeTruthy();
+  });
+
+  test("about, help and security are real, indexable pages", async ({ request }) => {
+    for (const [path, h1, line] of [
+      ["/about", "About BerryPDF", "Your browser does the work"],
+      ["/help", "Help", "My PDF won"],
+      ["/security", "Security", "A policy your browser enforces"],
+    ]) {
+      const html = await (await request.get(path)).text();
+      expect(html, path).toContain(h1);
+      expect(html, path).toContain(line);
+      expect(html, path).not.toMatch(/<meta[^>]*name="robots"[^>]*noindex/);
     }
   });
 
@@ -70,17 +93,17 @@ test("footer links to every legal page", async ({ page }) => {
   }
 });
 
-test("axe: legal pages have no serious or critical violations", async ({ page }, info) => {
+test("axe: legal and info pages have no serious or critical violations", async ({ page }, info) => {
   test.skip(!isDesktop(info.project.name), "content pages; once on desktop (layout is covered by the no-scroll check)");
-  for (const { path } of LEGAL) {
+  for (const path of PROSE) {
     await openHydrated(page, path);
     await expectNoSeriousAxeViolations(page, path);
   }
 });
 
-test("legal pages fit a 375 px screen without horizontal scrolling", async ({ page }) => {
+test("legal and info pages fit a 375 px screen without horizontal scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  for (const { path } of LEGAL) {
+  for (const path of PROSE) {
     await page.goto(path);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), path).toBe(true);
   }
