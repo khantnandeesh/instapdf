@@ -28,6 +28,12 @@ test("AC-1298: arriving at Fill & sign by a link, the camera opens, a photo is t
   await dialog.getByTestId("sign-camera").click();
   await expect(dialog.getByTestId("sign-shot")).toBeEnabled({ timeout: 15_000 });
   await expect(dialog.getByRole("alert")).toHaveCount(0);
+  // Leaving the tab ends the camera view: coming back shows the buttons, not a camera that starts by itself (eval G-13).
+  await dialog.getByRole("radio", { name: "Type" }).click();
+  await dialog.getByRole("radio", { name: "Upload" }).click();
+  await expect(dialog.getByTestId("sign-live")).toHaveCount(0);
+  await dialog.getByTestId("sign-camera").click();
+  await expect(dialog.getByTestId("sign-shot")).toBeEnabled({ timeout: 15_000 });
   await dialog.getByTestId("sign-shot").click();
   // The stand-in camera shows a test pattern, not ink on paper: either answer means the frame was taken and read.
   await expect(dialog.getByRole("img", { name: "Photographed signature" }).or(dialog.getByRole("alert"))).toBeVisible();

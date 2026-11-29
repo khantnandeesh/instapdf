@@ -89,6 +89,7 @@ By parity-evaluator, from the cached reference evidence of run 1 (no new referen
 - Fixed: G-20 (own spot by typing, dragging and arrow keys, exact in the file on four page sizes and a turned page; up to three marks in one run; any typed size, picture width 5 to 100%), G-19.
 - Options is a tie: the reference still has dragging, resizing and turning on the page itself, templates and batch texts (G-26); ours has repeated marks, six fonts and 20 files.
 - New, minor: **G-21** (1280) with a second mark the status "Type the watermark text" is cut by the run button. **G-22** an empty second mark hides every mark in the preview. **G-23** `12.5` typed as a size becomes `125` (Strength `33.3` becomes `333`). **G-24** (1280×720) with "Your own spot" the last rows of More options sit under the Done bar until scrolled. **G-25** mark tabs move 4 to 16 px between a text and a picture mark; the phone dock row moves 3 px.
+- Fixed after run 3 (not re-checked): G-21 (a one-part status wraps, never cut; shared), G-22 (the pages show the marks that are ready), G-23 (a decimal keeps its whole part).
 - G-16 after run 3: the phone's bottom bar now shows the reason in a bubble over its top edge (shared, `e2e/ui/polish-guards.spec.ts`); inside the More options sheet the reason is still under Done. G-15, G-17, G-18 are open.
 
 ## Not checked
