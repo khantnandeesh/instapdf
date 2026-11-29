@@ -1,7 +1,7 @@
 /** F1 shared flow, sections "Result" and "Errors" (AC-41 to AC-47) and improvements AC-54 to AC-57. Spec: docs/specs/f1-shared-flow.md */
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { expectNoSeriousAxeViolations } from "../support/axe";
+import { expectNoSeriousAxeViolations, settled } from "../support/axe";
 import {
   backToOptions,
   dialog,
@@ -356,6 +356,14 @@ test("the preview shows the file picked in the list, scrolls through its pages, 
   await expect(first).toHaveAttribute("aria-label", "Page 1 of three-pages.pdf");
   const rows = page.getByTestId("entry-pick");
   await expect(rows.nth(0)).toHaveAttribute("aria-current", "true");
+  // The full-screen control sits on the preview itself (in its bar), never adrift in the stage beside the page.
+  await settled(page);
+  const [on, opener] = [(await first.boundingBox())!, (await page.getByTestId("preview-open").boundingBox())!];
+  expect(opener.x, "left of the page").toBeGreaterThanOrEqual(on.x);
+  expect(opener.x + opener.width, "right of the page").toBeLessThanOrEqual(on.x + on.width);
+  // The result rises in: a click on a row that is still moving is retried with the page scrolled, which leaves
+  // the list part-way under the title bar for the checks below. Wait for it to rest.
+  await settled(page);
   // The second row: its file is on show, the row is marked, the counter follows; the arrows step back.
   await rows.nth(1).click();
   await expect(first).toHaveAttribute("aria-label", "Page 1 of sixty-pages.pdf");

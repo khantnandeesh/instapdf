@@ -548,13 +548,13 @@ The owner's ask on the OCR result (a ZIP of a text file and a PDF showed a file 
 - **What shows:** the result, or the ZIP entry picked in the list. A PDF is its pages one under the other, drawn sharp as they come near (pdf.js, at most about 10 drawn at once), starting with the first page whole; a text file is a sheet of paper (the first 300 KB); a picture is itself; anything else, or a picture the browser cannot draw, falls back to the tool's own preview or the file icon.
 - **Picking:** a row of the entry list picks its file (the row is tinted, `aria-current`); the arrows of "2 / 3 files" on the preview step through the files. The download arrow of a row still downloads that one file.
 - **From 1024px** the preview scrolls inside the stage (`data-ip-scroll="pages"`, down only: a page is never wider than the box). One floating bar holds the file switcher, zoom (from the whole first page up to the box's width) and "3 / 53".
-- **Below 1024px** the page stays the one scroller: the preview shows the start (first page whole), and a tap on it, or the corner button, opens the viewer full screen.
+- **Below 1024px** the page stays the one scroller: the preview shows the start (first page whole), and a tap on it, or the full-screen button in its bar, opens the viewer full screen.
 - **Full screen** (every width): the same viewer under a bar with the file's name and Close; Escape closes; focus returns to the button.
 - The viewer is part of the result's lazy chunk: no tool's first load grows.
 
 - **AC-663.** With a ZIP of two files, picking the second row shows that file's first page, marks the row and reads "2 / 2 files"; Previous file returns to the first (`e2e/f1/result.spec.ts`).
 - **AC-664.** At 1280 a 60-page result scrolls to "60 / 60" inside the preview, never sideways (also after Zoom in), with at most 12 canvases alive.
-- **AC-665.** At 390 the preview holds one page and nothing scrolls inside it; the corner button opens the full-screen viewer with every page; Escape closes it and focus returns to the button.
+- **AC-665.** At 390 the preview holds one page and nothing scrolls inside it; the full-screen button in the preview's bar opens the full-screen viewer with every page; Escape closes it and focus returns to the button.
 - **AC-666.** No serious axe violation on the result with a picked file or in the full-screen viewer.
 
 ## 8. States and attributes: today → new (keep the e2e hooks stable)

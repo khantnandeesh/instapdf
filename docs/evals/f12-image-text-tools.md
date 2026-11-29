@@ -1,6 +1,6 @@
 # Key checks: F12 PDF to image, Image to PDF, PDF to text, Extract images
 
-Latest: **Run 2, FAIL** (section "Run 2" at the end). Run 1 is kept below as written.
+Latest: **Run 3, FAIL** on one tool: Image to PDF, by one clipped label (G-18). PDF to text and PDF to image now pass (section "Run 3" at the end). Runs 1 and 2 are kept below as written.
 
 ## Run 1 (29 Nov 2026)
 
@@ -196,3 +196,51 @@ Closed: **G-1, G-4, G-7, G-8(a)**. Carried open without a re-test, as asked: G-5
 4. Then the open minors: G-5, G-6, G-8(b, c), G-9, G-10, G-11, G-17.
 
 A third run needs no reference task: it re-runs PDF to text (`quay.pdf`, `scramble.pdf`, `probe-order.pdf`), the Image to PDF row at 1280, 1366 and 390, and PDF to image at 768 to 800 px against the same cache.
+
+## Run 3 (29 Nov 2026, second re-check)
+
+**Verdict: FAIL, by one small thing.** PDF to text and PDF to image now pass. Every Image to PDF gap from run 2 is fixed, but the fix made the three lists 6 px narrower, and the Margin list now cuts the last letter of "Small margin" and "Large margin" at every desktop width (G-18).
+
+| Tool (route) | Run 2 | Run 3 | Still blocking |
+|---|---|---|---|
+| Extract images (`/extract-images`) | PASS | **PASS** (not re-run) | none |
+| PDF to text (`/pdf-to-text`) | FAIL | **PASS** | none; G-2 closed |
+| PDF to image (`/pdf-to-jpg`) | FAIL | **PASS** | none; G-3 closed |
+| Image to PDF (`/jpg-to-pdf`) | FAIL | **FAIL**, narrowly | G-18 (new; 1280, 1366, 1536, 1920). G-13, G-14, G-16, G-17 closed |
+
+- Run: 2026-11-29, about 13:20 to 13:33 UTC, by parity-evaluator. Candidate: staging at `f11483b082c4595fc1fb213baeedc0b8b7de2795`, read from `/api/health` at the start and at 13:33 UTC.
+- Reference: **no requests and no tasks.** Compared with the run 1 cache only.
+- Scope: only what run 2 left open, on ours. Not re-run: Lighthouse, the other outputs, Extract images.
+- Independent: no application source, no builder notes.
+- Harness: Playwright (headless Chromium); pypdfium2 and pikepdf for outputs; axe-core 4.14.1 on 8 Image to PDF states. Every run: 0 non-GET requests, 0 requests to another host, 0 console errors.
+- Evidence (not in git): `/mnt/project-files/evals-cache/f12-image-text-tools/run3/` (`scripts/`, `logs/`, `shots/`, `out/`, `micro/`). Captures for the owner, ours only: `/mnt/project-files/comparisons/f12-image-text-tools/r3-*.png` (5 images).
+
+### What was re-checked
+
+| Gap | Tool | Result | What I measured |
+|---|---|---|---|
+| G-2 reading order | PDF to text | **fixed**, 1280 and 390 | `quay.pdf`: page 1 now ends with Footnote 1, after both columns; page 2 ends with Footnote 2, after the eight table rows; page 5 ends with Footnote 5. Against the run 2 file the only change is the place of the two footnotes. `probe-order.pdf`: all five pages end with their footnote; body lines 1 to 6 are unbroken on pages 1 and 2; left column before right on pages 3 and 4; table rows 1 to 3 in order on page 5, one row per line. `scramble.pdf`: byte for byte the run 2 file (heading, lines 1 to 8, the joined line, left column, right column, footer) |
+| Ordinary files | PDF to text | no regression | Words: `quay.pdf` 755 of 755, `scramble.pdf` 106 of 106, `probe-order.pdf` 390 of 390, `long.pdf` 20,736 of 20,736, `noimg.pdf` 243 of 243. `long.txt` and `noimg.txt` are byte for byte the run 2 files. Three files with one scan: a ZIP and the "was skipped" line. Outputs at 390 equal those at 1280. 0.47 to 0.57 s; 64 pages in 1.4 to 1.6 s |
+| G-13 top row | Image to PDF | **fixed**, 1280×720 and 1366×657 | 19 states at each width: A4, Fit to image, Executive, A3, Own size, a bad own size (5), an empty field, 5080 × 5080, other margins, Landscape, after a rotate, separate files. The size list, margin list, third place, More options, Undo, Redo and Convert do not move at all (0 px) and keep their widths. Undo and Redo were already in the row when the files loaded, and stayed put. "Fit to image" needs 80.5 px and has 84; "Executive" and "Own size" fit. "mm" shows after the two fields (13 px, not covered). A bad size turns the field red, switches Convert off and puts "10 to 5,080 mm" where the page count was; nothing moves. No control overlaps another |
+| G-14 reason at 390 | Image to PDF | **fixed** | In the sheet, "Each side from 10 to 5,080 mm" sits under the two fields and turns dark red and bold for 5, an empty field and 6000. Both fields point to it for screen readers. The sheet stays 502 px high in every state. Convert is off in the sheet and in the bar |
+| G-16 name | Image to PDF | **fixed** | The count label is gone. A red dot shows on More options (on Options at 390) when anything differs from the defaults and goes when all are back. The button reads "More options" and is named "More options, 1 changed". axe on 8 states: 0 findings |
+| G-17 ZIP name | Image to PDF | **fixed** | `berrypdf-pdfs.zip`, holding `clean-exif6.pdf`, `clean-exif3.pdf`, `clean-exif8.pdf`, one upright page each |
+| G-3 covered controls | PDF to image | **fixed**, all six widths | 768, 780, 788, 799: the format and resolution tabs have their own row; More options, Add files and Convert sit on the row below. 800 and 820: one row with the list ("Small · 75 dpi" to "Print · 300 dpi"), which ends at 428 px; More options starts at 439 px (800) and 459 px (820). I tested every control at 105 points along its four edges and middle, as loaded and with TIFF, both switches on and one page picked, at 900 and 600 px height: nothing covered, nothing outside the window, no sideways scroll. Clicks 3, 8 and 20 px inside the list's right end open the list; a click 3 px inside each tab's right edge picks that tab |
+| G-15 blank Add files | shared bar | **still there** at 700 px | On PDF to image, PDF to text and Extract images the button is a 44 px white box with no plus and no label. Not re-tested further |
+
+### Micro-checks that changed
+
+| # | Tool | Run 2 | Run 3 | Why |
+|---|---|---|---|---|
+| M8 | PDF to text | lose | tie | Same order as the reference, with the columns kept apart |
+| M11 | PDF to image | lose | tie | No overlap at any of the six widths |
+| M9 | Image to PDF | tie, with G-14 | tie | The reason shows at 390 |
+| M11 | Image to PDF | lose (G-13) | **lose (G-18)** | The row is steady, but two margin names are cut |
+
+### Gaps after run 3
+
+Closed: **G-2, G-3, G-13, G-14, G-16, G-17**. Carried open without a re-test, as asked: G-5, G-6, G-8(b) and (c), G-9, G-10, G-11. G-15 is still there (above). G-12 stands.
+
+18. **G-18 (Image to PDF, M11, blocking; 1280×720, 1366×657, 1536×730, 1920×969).** The Margin list in the top row is too narrow for two of its three names. Steps: `/jpg-to-pdf` → add a picture → Margin → "Large margin" or "Small margin". The list is 140 px wide with 84 px for text; "Small margin" needs 87.7 px and "Large margin" 89.8 px, so they read "Small margir" and "Large margiı". "No margin" (69.7 px) fits. In run 2 the lists were 146 px in the A4 state and both names fitted, so this came in with the G-13 fix. Not affected: the sheet at 390 (302 px of room) and the same list inside More options. Wanted: at least 6 px more room for the text in that list (a wider list or less padding beside the arrow), with the row still steady. Capture: `r3-11-margin-label-clipped-j2p`. This is the only thing between Image to PDF and a pass; the owner may waive it in writing.
+
+A fourth run needs no reference task and only one check: the Margin list at 1280 and 1366 with each of its three names, and the row positions again.

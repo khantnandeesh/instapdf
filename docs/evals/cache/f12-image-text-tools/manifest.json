@@ -325,7 +325,7 @@
    }
   }
  },
- "latest_run": 2,
+ "latest_run": 3,
  "verdict_run1": {
   "overall": "FAIL",
   "extract_images": "PASS",
@@ -619,9 +619,87 @@
  },
  "verdict": {
   "overall": "FAIL",
-  "extract_images": "PASS",
-  "pdf_to_image": "FAIL (M11 at 768-788 px, G-3)",
-  "image_to_pdf": "FAIL (M11, G-13); M4, M6, M8 no longer lost",
-  "pdf_to_text": "FAIL (M8, G-2 half fixed)"
+  "extract_images": "PASS (not re-run)",
+  "pdf_to_image": "PASS",
+  "pdf_to_text": "PASS",
+  "image_to_pdf": "FAIL, narrowly (M11, G-18)"
+ },
+ "run3": {
+  "date": "2026-11-29",
+  "candidate_version": "f11483b082c4595fc1fb213baeedc0b8b7de2795 (read from /api/health at the start and at 13:33 UTC)",
+  "reference_tasks_used": 0,
+  "reference_page_loads": 0,
+  "reference_evidence": "run 1 cache only (tasks 3 and 5 for text order; option captures)",
+  "scope": "ours only: PDF to text G-2; Image to PDF G-13, G-14, G-16, G-17 at 1280x720, 1366x657, 390x664; PDF to image G-3 at 768, 780, 788, 799, 800, 820 px; G-15 looked at once at 700 px",
+  "raw_evidence": "/mnt/project-files/evals-cache/f12-image-text-tools/run3/ (scripts/, logs/, shots/, out/, micro/)",
+  "comparisons": "/mnt/project-files/comparisons/f12-image-text-tools/r3-*.png (5 images, ours only)",
+  "harness": "Playwright headless Chromium; pypdfium2 and pikepdf for outputs; axe-core 4.14.1 on 8 Image to PDF states. Lighthouse not re-run. 0 non-GET requests, 0 requests to another host, 0 console errors in every run.",
+  "observations": {
+   "G-2 pdf to text": "fixed. quay.pdf: page 1 ends with Footnote 1 (after both columns), page 2 with Footnote 2 (after the 8 table rows), page 5 with Footnote 5. Against run 2 the only change is the place of the two footnotes. probe-order.pdf: all five pages end with their footnote; body lines 1 to 6 unbroken on pages 1 and 2; left column before right; table rows 1 to 3 in order. scramble.pdf byte for byte as run 2 (reading order). Word counts: quay 755/755, scramble 106/106, probe-order 390/390, long 20,736/20,736, noimg 243/243; long.txt and noimg.txt byte for byte as run 2. Three files with one scan: ZIP plus the skipped line. 390 outputs equal 1280 outputs.",
+   "G-13 image to pdf row": "fixed at 1280x720 and 1366x657. 19 states each (A4, Fit to image, Executive, A3, Own size, bad 5, empty, 5080 x 5080, margins, landscape, after a rotate, separate files): size list, margin list, third place, More options, Undo, Redo and Convert never move (0 px) and keep their widths (lists 140 px). Fit to image needs 80.5 px and has 84. mm shown after the fields (13 px text, not covered). Bad size: field red, Convert off, '10 to 5,080 mm' in the place of the page count; nothing moves. No overlaps.",
+   "G-14 sheet at 390": "fixed. 'Each side from 10 to 5,080 mm' sits under the two fields (y=477), turns dark red on a bad value (5, empty, 6000), and both fields name it in aria-describedby. Sheet stays 502 px high in every state. Convert off in sheet and bar.",
+   "G-16": "fixed. Visible text 'More options', name 'More options, 1 changed'; a red dot on the button (10 px) when anything differs from the defaults, gone when back at the defaults; at 390 the dot is on the Options button. axe: 0 findings on 8 states.",
+   "G-17": "fixed. ZIP is berrypdf-pdfs.zip with clean-exif6.pdf, clean-exif3.pdf, clean-exif8.pdf, one upright page each.",
+   "G-18 new": "Margin list clips two of its three names at 1280, 1366, 1536 and 1920: 'Small margin' needs 87.7 px and 'Large margin' 89.8 px, the list has 84 px (140 wide, 14 left, 40 right). Reads 'Small margir' and 'Large margiı'. In run 2 the list was 146 px in the A4 state and both fitted.",
+   "G-3 pdf to image": "fixed. 768, 780, 788, 799: format and resolution tabs on their own row (y=785), More options, Add files and Convert on the row below (y=840). 800 and 820: one row with the list (252 to 428) and More options from 439 (800) or 459 (820). Every control tested at 105 points along its four edges and middle line, in three states and at 900 and 600 px height: nothing covered, nothing outside the window, no sideways scroll. Clicks 3, 8 and 20 px inside the list's right end open the list.",
+   "G-15": "still there at 700 px on PDF to image, PDF to text and Extract images: a 44 px white box with no plus and no label."
+  },
+  "timings_ms": {
+   "txt quay 1280": 567,
+   "txt scramble 1280": 503,
+   "txt probe-order 1280": 500,
+   "txt long 1280": 1592,
+   "j2p separate 1280": 683
+  },
+  "outputs": {
+   "txt-quay": "643baf8f6c7c754169ff0fca4f5ae109f0324525bfced1d477ea56ae963b9944 (4,002 B)",
+   "txt-scramble": "8388033d8f39a0b940fab60c0318bf8cf48db2bb49914bb2cb06ef3d1a52f1ed (513 B)",
+   "txt-probe-order": "afc312bf3a124c33f9487c88c100ffbed1ecf0b55879a7518f83d0547befaddb (1,781 B)",
+   "txt-long": "857538d6ac16d6dd38ede060286d80b6d781f0f0dcbb90f1ddaf319e9e623b86 (115,641 B)",
+   "txt-noimg": "b61ad8f078d16f3e085b68c7179a6438af0b1bd0b95c662fcc8c1efd21dd6bef (1,358 B)",
+   "j2p-separate-1280 berrypdf-pdfs.zip": "1d39c2cc50abe636e454204c3791817a42b4ff830fec210c65a747f0595961f7 (102,190 B)",
+   "j2p-separate-390 berrypdf-pdfs.zip (own size 100 x 150 mm, large margin)": "f2ad1fec56e3eddde2afed03251d5c2267efeb5fc6d97723051c48057c195336 (102,352 B)"
+  },
+  "gaps": {
+   "closed": [
+    "G-2",
+    "G-3",
+    "G-13",
+    "G-14",
+    "G-16",
+    "G-17"
+   ],
+   "new": [
+    "G-18"
+   ],
+   "carried_open_not_retested": [
+    "G-5",
+    "G-6",
+    "G-8(b)",
+    "G-8(c)",
+    "G-9",
+    "G-10",
+    "G-11"
+   ],
+   "still_seen": [
+    "G-15 at 700 px"
+   ],
+   "stands": [
+    "G-12"
+   ]
+  },
+  "verdict": {
+   "overall": "FAIL",
+   "extract_images": "PASS (not re-run)",
+   "pdf_to_image": "PASS",
+   "pdf_to_text": "PASS",
+   "image_to_pdf": "FAIL, narrowly (M11, G-18)"
+  },
+  "micro_changes": {
+   "M8 PDF to text": "lose -> tie",
+   "M11 PDF to image": "lose -> tie",
+   "M9 image to PDF": "tie (G-14 closed)",
+   "M11 image to PDF": "lose (G-13 closed, G-18 new)"
+  }
  }
 }

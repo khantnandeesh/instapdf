@@ -464,8 +464,19 @@ function ResultPreview({ output, view, wide, pick, count, onPick }: { output: To
       // Below 1024 px a tap on the page opens it full screen (the corner button does the same for keys).
       onClick={(e) => !wide && canOpen && (e.target as HTMLElement).closest("[data-testid=result-preview]") && setFull(true)}
     >
-      {viewer(wide ? "scroll" : "fit", files)}
-      {canOpen && <IconButton ref={opener} variant="raised" className="absolute top-3 right-3 z-[1]" label={previewCopy.open} icon={<EnlargeIcon size={18} />} onClick={() => setFull(true)} data-testid="preview-open" />}
+      {/* Full screen sits in the viewer's own bar, with the zoom and the page count: the bar is centred on the
+          preview, so the control is never adrift in the stage beside a narrow page (visual gate, 29 Nov). */}
+      {viewer(
+        wide ? "scroll" : "fit",
+        canOpen ? (
+          <>
+            {files}
+            <IconButton ref={opener} size="sm" label={previewCopy.open} icon={<EnlargeIcon size={16} />} onClick={() => setFull(true)} data-testid="preview-open" />
+          </>
+        ) : (
+          files
+        ),
+      )}
       {canOpen && (
         <Dialog open={full} variant="fullscreen" className="ip-result__full" title={previewCopy.title(view.name)} onClose={() => setFull(false)} returnFocusRef={opener}>
           <div className="ip-result__fullbody" data-testid="preview-full">
