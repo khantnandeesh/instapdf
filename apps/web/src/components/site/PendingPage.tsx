@@ -6,8 +6,8 @@
  * it shows at once only for a page fetched ahead, and it wraps every page in a boundary that hydrates
  * after the header, so typing into the page right after load could be lost.
  *
- * So, 80 ms after such a click (a page that lands sooner never flashes; 500 ms for a page fetched
- * ahead, whose content and code are here and only its render is left), the old page hides and the
+ * So, 80 ms after such a click (a page that lands sooner never flashes; 500 ms for a page whose
+ * content was fetched ahead and has arrived, lib/perf/fetched-ahead.ts), the old page hides and the
  * next one's skeleton takes its place: ToolSkeleton (the tool's own empty state in its busy look,
  * the same frame as the real page, so the swap does not move anything) or PageBlank. It goes in the
  * same render the address changes, as the real page arrives. The progress bar (NavProgress) runs
