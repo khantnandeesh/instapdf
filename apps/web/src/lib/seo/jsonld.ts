@@ -13,10 +13,13 @@
  */
 import type { Tool } from "@/tools/registry";
 import type { ToolSeoContent } from "@/tools/seo";
-import { toolSeo } from "@/tools/seo";
+import { seoContent, toolSeo } from "@/tools/seo";
 import { absoluteUrl, SITE_NAME, SITE_ORIGIN } from "./site";
 
 type Thing = Record<string, unknown>;
+
+/** One sentence about the site, the same wherever it is described (home schema, llms.txt): engines build one entity from it. */
+export const SITE_DESCRIPTION = "Free online PDF tools that run in your browser. Files are processed on your device and never uploaded. No sign-up, no watermark, no ads.";
 
 const ORG_ID = `${SITE_ORIGIN}/#organization`;
 const SITE_ID = `${SITE_ORIGIN}/#website`;
@@ -28,6 +31,7 @@ export function organizationLd(): Thing {
     name: SITE_NAME,
     url: absoluteUrl("/"),
     logo: absoluteUrl("/logo.png"),
+    description: SITE_DESCRIPTION,
   };
 }
 
@@ -37,6 +41,7 @@ export function websiteLd(): Thing {
     "@id": SITE_ID,
     name: SITE_NAME,
     url: absoluteUrl("/"),
+    description: SITE_DESCRIPTION,
     publisher: { "@id": ORG_ID },
     inLanguage: "en",
   };
@@ -51,6 +56,7 @@ export function breadcrumbLd(items: { name: string; path: string }[]): Thing {
 
 export function webApplicationLd(tool: Tool, title: string): Thing {
   const seo = toolSeo[tool.slug];
+  const content: ToolSeoContent | undefined = seoContent[tool.slug];
   return {
     "@type": "WebApplication",
     "@id": `${absoluteUrl(`/${tool.slug}`)}#app`,
@@ -62,6 +68,8 @@ export function webApplicationLd(tool: Tool, title: string): Thing {
     operatingSystem: "Any (web browser)",
     browserRequirements: "Requires JavaScript and a modern browser",
     isAccessibleForFree: true,
+    ...(content ? { featureList: content.features.map((f) => f.title) } : {}),
+    image: absoluteUrl(`/${tool.slug}/opengraph-image`),
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
     publisher: { "@id": ORG_ID },
     inLanguage: "en",

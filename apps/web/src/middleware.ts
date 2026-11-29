@@ -7,13 +7,14 @@
  * served as is, this only adds a header. `/_next/static` is excluded; its files
  * get the hash-free policy from next.config.ts.
  *
- * Also sends `X-Robots-Tag: noindex` on every host but the canonical one (docs/seo/strategy.md).
+ * Also sends `X-Robots-Tag: noindex` on every host but the canonical one, and on prod moves the
+ * other spelling of our domain (www or not) to the canonical host with a 308 (docs/seo/strategy.md).
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { cloudPolicy, cloudRouteOf, contentSecurityPolicy, hashesFor, type CspManifest } from "@/lib/security/csp";
-import { isIndexable } from "@/lib/seo/site";
+import { canonicalHostRedirect, isIndexable } from "@/lib/seo/site";
 
 export const config = {
   runtime: "nodejs",
@@ -37,6 +38,9 @@ function loadManifest(): CspManifest | null {
 
 export function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  // One host per page on prod: the other spelling of our domain (www or not) moves for good (src/lib/seo/site.ts).
+  const canonicalHost = canonicalHostRedirect(request.headers.get("host"));
+  if (canonicalHost) return NextResponse.redirect(`https://${canonicalHost}${path}${request.nextUrl.search}`, 308);
   // F25 AC-623: test fixtures answer only on a server started for the e2e suite.
   if (path.startsWith("/test-fixtures") && process.env.IP_TEST_FIXTURES !== "1") return new NextResponse("Not found", { status: 404 });
   // F23: a /cloud/<provider> window gets its own policy (its provider's hosts only); every other page the strict one.

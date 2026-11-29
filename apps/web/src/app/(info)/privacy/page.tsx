@@ -14,8 +14,8 @@ import { configuredProviders } from "@/lib/cloud/providers";
 
 export const metadata: Metadata = pageMetadata({
   path: "/privacy",
-  title: "Privacy | BerryPDF",
-  description: "How BerryPDF handles your files and data: browser tools process files on your device and upload nothing.",
+  title: "Privacy Policy | BerryPDF",
+  description: "How BerryPDF handles your files and data: browser tools process files on your device and upload nothing. See how to check it yourself.",
 });
 
 export default function PrivacyPage() {

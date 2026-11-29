@@ -14,8 +14,6 @@ export const siteCopy = {
   soonHeading: "Coming soon",
   soonCta: "Browse all tools",
   available: "Ready now",
-  placeholderBody: "We're writing this page. Check back soon.",
-  placeholderBack: "Back to all tools",
   notFoundTitle: "We couldn't find that page",
   notFoundBody: "The link may be old or mistyped.",
   offlineTitle: "You're offline",
@@ -29,7 +27,7 @@ export const siteCopy = {
   leaveGo: "Leave",
 };
 
-/** Footer info pages. About, Help and Security are still placeholders (F21); the legal ones are real (Q1). */
+/** Footer info pages: About, Help and Security (F21) and the legal ones (Q1). */
 export const infoPages = {
   about: "About",
   help: "Help",

@@ -20,11 +20,17 @@ export type ToolSeo = {
 };
 
 export type ToolSeoContent = {
+  /** Opening paragraph of the guide, 45–80 words: what the tool does and when it helps, with the primary keyword once. */
+  lead: string;
+  /** Heading over the lead and features (an h2, ≤ 60 characters, with the primary keyword). */
+  featuresTitle: string;
+  /** Exactly 4 real capabilities of this tool (h3 ≤ 45 characters, text 25–55 words). Also the WebApplication featureList. */
+  features: { title: string; text: string }[];
   /** Heading of the how-to, e.g. "How to rotate a PDF". */
   howTo: string;
   /** Visible how-to steps (also HowTo structured data). 3–5 short steps. */
   steps: { name: string; text: string }[];
-  /** Visible FAQ (also FAQPage structured data). 4–8 real questions people search. */
+  /** Visible FAQ (also FAQPage structured data). 6–8 real questions people search. */
   faq: { q: string; a: string }[];
   /** Related tool slugs for internal links, most related first (3–6). */
   related: string[];
@@ -36,49 +42,49 @@ const serverNote = "Files are deleted from our servers after 2 hours.";
 export const toolSeo: Record<string, ToolSeo> = {
   "merge-pdf": {
     keyword: "merge pdf",
-    title: "Merge PDF: Combine PDF Files Free",
+    title: "Merge PDF: Combine PDF Files Free, No Upload",
     description: `Merge PDF files and images into one document in seconds. Free, no sign-up, no watermark. ${privateNote}`,
     also: ["combine pdf", "join pdf", "pdf merger", "combine pdf files into one"],
   },
   "split-pdf": {
     keyword: "split pdf",
-    title: "Split PDF: Separate PDF Pages Online Free",
+    title: "Split PDF: Separate PDF Pages Free, No Upload",
     description: `Split a PDF into several files by page ranges or every page. Free, no sign-up, no watermark. ${privateNote}`,
     also: ["pdf splitter", "separate pdf pages", "split pdf into multiple files"],
   },
   "extract-pdf-pages": {
     keyword: "extract pages from pdf",
-    title: "Extract Pages from PDF Online Free",
+    title: "Extract Pages from PDF Online Free, No Upload",
     description: `Extract pages from a PDF and save them as a new file. Pick pages visually or by range. Free, no sign-up. ${privateNote}`,
     also: ["extract pdf pages", "save pages of pdf", "pdf page extractor"],
   },
   "delete-pdf-pages": {
     keyword: "delete pages from pdf",
-    title: "Delete Pages from PDF Online Free",
+    title: "Delete Pages from PDF Online Free, No Upload",
     description: `Delete pages from a PDF in a few clicks and keep the rest exactly as they were. Free, no sign-up. ${privateNote}`,
     also: ["remove pages from pdf", "delete pdf pages", "remove page from pdf"],
   },
   "rotate-pdf": {
     keyword: "rotate pdf",
-    title: "Rotate PDF: Turn Pages and Save Online Free",
+    title: "Rotate PDF: Turn Pages and Save Free, No Upload",
     description: `Rotate PDF pages and save them for good. Turn all, odd, even or single pages with no quality loss. Free. ${privateNote}`,
     also: ["rotate pdf pages", "rotate pdf and save", "turn pdf pages", "rotate pdf online"],
   },
   "organize-pdf": {
     keyword: "organize pdf",
-    title: "Organize PDF: Reorder and Sort Pages Free",
+    title: "Organize PDF: Reorder Pages Free, No Upload",
     description: `Organize PDF pages: drag to reorder, rotate, duplicate or delete them, then save. Free, no sign-up. ${privateNote}`,
     also: ["rearrange pdf pages", "reorder pdf pages", "sort pdf pages"],
   },
   "combine-reorder-pdf": {
     keyword: "combine and reorder pdf",
-    title: "Combine and Reorder PDF Pages Free",
+    title: "Combine and Reorder PDF Pages Free, No Upload",
     description: `Combine and reorder pages from several PDFs on one board, in any order you like. Free, no sign-up, no watermark. ${privateNote}`,
     also: ["visually combine pdf", "mix pdf pages", "merge pdf pages in any order"],
   },
   "alternate-mix-pdf": {
     keyword: "alternate pdf pages",
-    title: "Alternate and Mix PDF Pages Free",
+    title: "Alternate and Mix PDF Pages Free, No Upload",
     description: `Alternate pages from two or more PDFs, such as front and back scans, into one file. Free, no sign-up. ${privateNote}`,
     also: ["interleave pdf", "collate pdf", "merge odd and even pages"],
   },
@@ -90,25 +96,25 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "split-pdf-by-size": {
     keyword: "split pdf by size",
-    title: "Split PDF by File Size Online Free",
+    title: "Split PDF by File Size Online Free, No Upload",
     description: `Split a large PDF into parts no bigger than the size you set, ready to email or upload. Free. ${privateNote}`,
     also: ["split large pdf", "split pdf for email", "reduce pdf size by splitting"],
   },
   "split-pdf-by-text": {
     keyword: "split pdf by text",
-    title: "Split PDF by Text Content Free",
+    title: "Split PDF by Text Content Free, No Upload",
     description: `Split a PDF whenever chosen text changes on the page, such as an invoice number or a name. Free. ${privateNote}`,
     also: ["split pdf by keyword", "split pdf by content"],
   },
   "split-pdf-in-half": {
     keyword: "split pdf pages in half",
-    title: "Split PDF Pages in Half Online Free",
+    title: "Split PDF Pages in Half Online Free, No Upload",
     description: `Split PDF pages in half: cut double-page scans down the middle into single pages. Free, no sign-up. ${privateNote}`,
     also: ["split scanned pages", "cut pdf page in half", "split two page pdf"],
   },
   "crop-pdf": {
     keyword: "crop pdf",
-    title: "Crop PDF: Trim Margins Online Free",
+    title: "Crop PDF: Trim Margins Online Free, No Upload",
     description: `Crop PDF pages to trim white margins or select an area, on one page or all of them. Free, no sign-up. ${privateNote}`,
     also: ["trim pdf margins", "crop pdf pages", "pdf cropper"],
   },
@@ -126,13 +132,13 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "n-up-pdf": {
     keyword: "n-up pdf",
-    title: "N-up PDF: Several Pages per Sheet Free",
+    title: "N-up PDF: Several Pages per Sheet Free, No Upload",
     description: `Put 2, 4 or more PDF pages on each sheet to save paper when printing. Free, no sign-up. ${privateNote}`,
     also: ["multiple pages per sheet pdf", "2 pages per sheet pdf", "pdf imposition"],
   },
   "edit-pdf": {
     keyword: "pdf editor",
-    title: "Free PDF Editor Online: Edit PDF Text",
+    title: "Free PDF Editor Online: Edit PDF Text, No Upload",
     description: `Free online PDF editor: change existing text, add text, images, shapes and links, and sign. No watermark. ${privateNote}`,
     also: ["edit pdf", "edit pdf text", "online pdf editor", "add text to pdf", "write on pdf"],
   },
@@ -150,25 +156,25 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "watermark-pdf": {
     keyword: "watermark pdf",
-    title: "Add Watermark to PDF Online Free",
+    title: "Add Watermark to PDF Online Free, No Upload",
     description: `Add a text or image watermark to PDF pages and set its position, size and opacity. Free, no sign-up. ${privateNote}`,
     also: ["add watermark to pdf", "pdf stamp", "confidential watermark pdf"],
   },
   "add-page-numbers": {
     keyword: "add page numbers to pdf",
-    title: "Add Page Numbers to PDF Online Free",
+    title: "Add Page Numbers to PDF Online Free, No Upload",
     description: `Add page numbers to a PDF and choose position, format and starting number. Free, no sign-up, no watermark. ${privateNote}`,
     also: ["number pdf pages", "pdf page numbering", "insert page numbers pdf"],
   },
   "pdf-header-footer": {
     keyword: "add header and footer to pdf",
-    title: "Add Header and Footer to PDF Online Free",
+    title: "Add Header and Footer to PDF Free, No Upload",
     description: `Add a header and footer with text, dates or page numbers to every PDF page. Free, no sign-up. ${privateNote}`,
     also: ["pdf header", "pdf footer", "add text to top of pdf"],
   },
   "bates-numbering": {
     keyword: "bates numbering pdf",
-    title: "Bates Numbering for PDF Online Free",
+    title: "Bates Numbering for PDF Online Free, No Upload",
     description: `Bates numbering for one or many PDFs, with your prefix, start number and position. Free. ${privateNote}`,
     also: ["bates stamp pdf", "legal page numbering", "bates numbering online"],
   },
@@ -180,13 +186,13 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "pdf-bookmarks": {
     keyword: "add bookmarks to pdf",
-    title: "Add and Edit PDF Bookmarks Online Free",
+    title: "Add and Edit PDF Bookmarks Online Free, No Upload",
     description: `Add, edit and nest PDF bookmarks to build a clickable table of contents. Free, no sign-up. ${privateNote}`,
     also: ["pdf bookmarks", "edit pdf outline", "pdf table of contents"],
   },
   "rename-pdf": {
     keyword: "rename pdf by content",
-    title: "Rename PDF Files by Content Online Free",
+    title: "Rename PDF Files by Content Free, No Upload",
     description: `Rename PDF files by their content, using text found inside them such as invoice numbers. Free. ${privateNote}`,
     also: ["bulk rename pdf", "rename pdf files", "auto rename pdf"],
   },
@@ -204,31 +210,31 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "compress-pdf": {
     keyword: "compress pdf",
-    title: "Compress PDF: Reduce PDF File Size Free",
+    title: "Compress PDF: Reduce File Size Free, No Upload",
     description: `Compress PDF files to reduce their size while text stays sharp. Free, no sign-up, no watermark. ${privateNote}`,
     also: ["reduce pdf size", "shrink pdf", "pdf compressor", "compress pdf to 100kb", "make pdf smaller"],
   },
   "grayscale-pdf": {
     keyword: "grayscale pdf",
-    title: "Convert PDF to Grayscale Online Free",
+    title: "Convert PDF to Grayscale Online Free, No Upload",
     description: `Convert a color PDF to grayscale for black and white printing. Text stays sharp and selectable. Free. ${privateNote}`,
     also: ["pdf to black and white", "greyscale pdf", "remove color from pdf"],
   },
   "repair-pdf": {
     keyword: "repair pdf",
-    title: "Repair PDF: Fix Damaged PDF Files Free",
+    title: "Repair PDF: Fix Damaged PDF Files Free, No Upload",
     description: `Repair a corrupt or damaged PDF and recover as many of its pages as possible. Free. ${privateNote}`,
     also: ["fix corrupted pdf", "recover pdf", "pdf won't open"],
   },
   "protect-pdf": {
     keyword: "password protect pdf",
-    title: "Password Protect PDF: Encrypt with AES-256",
+    title: "Password Protect PDF: AES-256, No Upload",
     description: `Password protect a PDF with AES-256 encryption and choose who can print, copy or edit it. Free, no sign-up. ${privateNote}`,
     also: ["encrypt pdf", "lock pdf", "add password to pdf", "protect pdf"],
   },
   "unlock-pdf": {
     keyword: "unlock pdf",
-    title: "Unlock PDF: Remove PDF Password Online",
+    title: "Unlock PDF: Remove PDF Password Free, No Upload",
     description: `Unlock a PDF: remove the password and restrictions from a file you have the right to open. Free, no sign-up. ${privateNote}`,
     also: ["remove password from pdf", "pdf password remover", "decrypt pdf"],
   },
@@ -252,25 +258,25 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "pdf-to-jpg": {
     keyword: "pdf to jpg",
-    title: "PDF to JPG: Convert PDF Pages to Images",
+    title: "PDF to JPG: Convert PDF to Images, No Upload",
     description: `Convert PDF pages to high-quality JPG, PNG or TIFF images, or pick just the pages you need. Free. ${privateNote}`,
     also: ["pdf to image", "pdf to png", "convert pdf to jpg", "pdf to jpeg"],
   },
   "pdf-to-text": {
     keyword: "pdf to text",
-    title: "PDF to Text: Extract Text from PDF Free",
+    title: "PDF to Text: Extract PDF Text Free, No Upload",
     description: `Extract all text from a PDF into a plain TXT file you can copy, search or edit. Free, no sign-up. ${privateNote}`,
     also: ["extract text from pdf", "pdf to txt", "copy text from pdf"],
   },
   "extract-images": {
     keyword: "extract images from pdf",
-    title: "Extract Images from PDF Online Free",
+    title: "Extract Images from PDF Online Free, No Upload",
     description: `Extract images from a PDF at their original quality and download them as one ZIP. Free. ${privateNote}`,
     also: ["save images from pdf", "pdf image extractor", "get pictures from pdf"],
   },
   "jpg-to-pdf": {
     keyword: "jpg to pdf",
-    title: "JPG to PDF: Convert Images to PDF Free",
+    title: "JPG to PDF: Convert Images to PDF Free, No Upload",
     description: `Convert JPG, PNG and other images to PDF, in your order, with page size and margins you choose. Free. ${privateNote}`,
     also: ["image to pdf", "png to pdf", "photo to pdf", "convert jpg to pdf", "jpeg to pdf"],
   },
@@ -288,7 +294,7 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "ocr-pdf": {
     keyword: "ocr pdf",
-    title: "OCR PDF: Make Scanned PDFs Searchable Free",
+    title: "OCR PDF: Make Scans Searchable, No Upload",
     description: `OCR scanned PDFs to make their text searchable and copyable, in 72 languages. Free, no sign-up, no daily limit. ${privateNote}`,
     also: ["searchable pdf", "pdf ocr online", "scanned pdf to text", "image to text pdf"],
   },
@@ -304,10 +310,31 @@ export const toolSeo: Record<string, ToolSeo> = {
     description: `Chain PDF tools into a workflow, such as merge, compress and add page numbers, and run them in one go. Free. ${privateNote}`,
     also: ["batch pdf processing", "automate pdf tasks", "pdf automation"],
   },
+  // Variant pages (src/tools/variants.ts).
+  "pdf-to-png": {
+    keyword: "pdf to png",
+    title: "PDF to PNG: Convert PDF Pages to PNG Images",
+    description: "Convert PDF to PNG images with crisp text and no compression marks, one page or the whole file. Free. Runs in your browser, nothing is uploaded.",
+    also: ["convert pdf to png", "pdf to png high quality", "save pdf as png", "pdf to png converter"],
+  },
+  "pdf-to-tiff": {
+    keyword: "pdf to tiff",
+    title: "PDF to TIFF: Convert PDF to Multi-Page TIFF",
+    description: "Convert PDF to TIFF images for printing and archiving, one file per page or one multi-page TIFF. Free, no sign-up. Runs in your browser, nothing is uploaded.",
+    also: ["convert pdf to tiff", "pdf to multipage tiff", "pdf to tif", "pdf to tiff converter"],
+  },
 };
 
 export const seoContent: Record<string, ToolSeoContent> = {
   "merge-pdf": {
+    lead: "Merge PDF files when several documents have to travel as one, such as a contract with its annexes or a month of scanned receipts. Drop them in, set the order of the files or of single pages, and download one PDF named after the first file. This PDF merger also takes JPG, PNG and other images, and the joining happens in your browser, so nothing leaves your device.",
+    featuresTitle: "Merge PDF files in exactly the order you want",
+    features: [
+      { title: "Natural name order from the start", text: "Files you add together are sorted by name the way people count, so scan-2 comes before scan-10. You can sort again by name or by date at any time, or reverse the whole order in one step." },
+      { title: "Ready for double-sided printing", text: "Pad for double-sided printing adds a blank page after any file with an odd page count, so every file starts on a front side. Make all pages the same width scales each page to the first one's width and crops nothing." },
+      { title: "The source file's name on each page", text: "Switch on Add file name to the footer and every page gets the name of the file it came from, in small print at the bottom. It helps when a printed bundle is taken apart and someone asks where a page belongs." },
+      { title: "Shared fonts and pictures stored once", text: "When two files carry the very same font or picture, the merged PDF holds a single copy of it. Pages are copied, not redrawn, so text stays selectable and the result does not carry the same data twice." },
+    ],
     howTo: "How to merge PDF files",
     steps: [
       { name: "Add your files", text: "Drop PDFs and images on the page, or choose them from your device. Nothing is uploaded." },
@@ -343,10 +370,22 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "How many files can I merge at once?",
         a: "Up to 50 files at a time, up to 100 MB each, 500 MB and 1,000 pages in total. It is free, with no sign-up and no watermark.",
       },
+      {
+        q: "Can I merge PDFs on my phone?",
+        a: "Yes. The page works in the browser on phones and tablets: add PDFs or photos, press and hold a file to drag it into place, then merge. The files are joined on the phone itself.",
+      },
     ],
     related: ["split-pdf", "organize-pdf", "combine-reorder-pdf", "compress-pdf", "jpg-to-pdf", "rotate-pdf"],
   },
   "split-pdf": {
+    lead: "Use this page to split PDF files when one long document should become several, for example to send each chapter to a different person or to pull a year of statements apart. Pick a mode, such as every page or your own page ranges, and the PDF splitter shows each part on the pages before you download. Each part is saved as its own file, and nothing is uploaded.",
+    featuresTitle: "Split a PDF exactly where you want",
+    features: [
+      { title: "Spreads for books and magazines", text: "Spreads keeps page 1 on its own as the cover, then pairs the rest: 2-3, 4-5 and so on. A book or magazine PDF turns into files that each hold one open spread." },
+      { title: "Ranges may overlap or skip pages", text: "In Custom, each range you type becomes one file, in the order you typed it. Two ranges may share pages, 10- runs to the end, and pages left out of every range are not saved. The status line counts how many pages are used." },
+      { title: "Part names from a pattern", text: "Parts are named like report-1-4.pdf to begin with. Under More options the name pattern takes {name}, {pages}, {n}, {first}, {last} and {date}, and any single part can be given a name of its own." },
+      { title: "One rule for a batch of files", text: "With several PDFs loaded, the mode you choose is read against each file's own length, so Every N pages works on a 12-page file and a 300-page file alike. Words such as last and odd adapt to each file too." },
+    ],
     howTo: "How to split a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop one or more PDF files on the page, or choose them from your device. Nothing is uploaded." },
@@ -379,10 +418,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "How large a PDF can I split?",
         a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up and no watermark.",
       },
+      {
+        q: "How do I split a PDF into single pages?",
+        a: "Keep Every page and select Split. Each page becomes its own PDF, named after the file and the page number, and they download together as a ZIP.",
+      },
+      {
+        q: "How do I split a PDF into two files?",
+        a: "Choose Custom and type two ranges, such as 1-10, 11-last. You can also leave the field empty and click the scissors once between the two pages where the cut should go.",
+      },
     ],
     related: ["extract-pdf-pages", "delete-pdf-pages", "merge-pdf", "organize-pdf", "rotate-pdf", "compress-pdf"],
   },
   "pdf-to-jpg": {
+    lead: "Convert PDF to JPG when a page has to travel as a picture, for example to post a flyer online or to send a page to someone who has no PDF reader. Each page you pick becomes one image, drawn fresh from the PDF at the resolution you choose. PNG and TIFF sit on the same row, so one tool covers most PDF to image jobs.",
+    featuresTitle: "Convert PDF to JPG at the size you need",
+    features: [
+      { title: "Pixel sizes you can plan for", text: "Small, Medium, Large and Print draw pages at 75, 150, 220 and 300 dpi. An A4 page comes out at 1240 × 1754 pixels at Medium and 2480 × 3508 at Print, so you can match what a form or a printer asks for." },
+      { title: "JPG that suits photos", text: "JPG keeps files small for pages full of photos, and it opens almost anywhere. Pages are saved at high quality on a white background, like the printed page, so a brochure or a photo report looks the way it does in the PDF." },
+      { title: "Pick pages with a click", text: "Click the pages to convert, Shift+click to take a run of pages, Ctrl+A to pick them all and Escape to clear. With nothing picked every page is converted, and the button always shows how many pages that is." },
+      { title: "Big pages reduced, not refused", text: "Very large pages, such as posters or plans, are drawn at a lower resolution when they would pass 40 megapixels, instead of failing. The same happens on phones that cannot draw an image that big, and the result says how many pages were reduced." },
+    ],
     howTo: "How to convert a PDF to JPG",
     steps: [
       { name: "Add your PDF", text: "Drop one or more PDF files on the page, or choose them from your device. Nothing is uploaded." },
@@ -414,10 +469,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Is there a page or size limit?",
         a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up and no watermark.",
       },
+      {
+        q: "How do I convert a PDF to JPG on my phone?",
+        a: "Open this page in your phone's browser, choose the PDF from your files and select Convert. One page saves as a JPG and several come in one ZIP. No app is needed.",
+      },
+      {
+        q: "Can I convert a password-protected PDF to JPG?",
+        a: "Yes. Enter the password when asked. The images are ordinary pictures with no password, so anyone who gets them can see those pages.",
+      },
     ],
     related: ["jpg-to-pdf", "extract-images", "pdf-to-text", "extract-pdf-pages", "split-pdf", "compress-pdf"],
   },
   "jpg-to-pdf": {
+    lead: "Convert JPG to PDF when photos of receipts or handwritten notes have to go in as one document, or when a form accepts only PDF. Add the pictures, put them in order, and each one becomes a page. PNG, WebP, GIF, BMP and TIFF work the same way, so this is also the place for any image to PDF job.",
+    featuresTitle: "JPG to PDF with pages laid out your way",
+    features: [
+      { title: "Sort, drag and undo", text: "Sort the images by file name or by date, in either direction, then drag any one into its place. Undo and Redo step back and forward through every change, so a wrong drop is easy to put right." },
+      { title: "Pages that follow the picture", text: "With Auto orientation, a landscape photo gets a landscape page and a portrait photo a portrait page, in the same PDF. Each picture is scaled to fill the space inside the margin and is never stretched out of shape." },
+      { title: "Paste from the clipboard", text: "A screenshot or a picture you copied can be pasted with Ctrl+V, without saving it as a file first. Pasted pictures and chosen files can be mixed and sorted together in the same PDF." },
+      { title: "Room for large photos", text: "Each image can be up to 50 megapixels and 100 MB, and one task takes up to 500 MB. A picture over the limit, or a file that is not an image, is skipped with a message that names it." },
+    ],
     howTo: "How to convert JPG to PDF",
     steps: [
       { name: "Add your images", text: "Drop JPG, PNG or other images on the page, or choose them from your device. Nothing is uploaded." },
@@ -450,10 +521,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Is there a limit?",
         a: "Up to 50 images at a time, up to 100 MB each. It is free, with no sign-up and no watermark.",
       },
+      {
+        q: "How do I make a PDF from JPGs under 100 KB?",
+        a: "JPG and PNG images go into the PDF as they are, so the PDF is about as large as the pictures together. To make it smaller, run the result through Compress PDF with Low quality and 72 ppi, then check the new size.",
+      },
+      {
+        q: "Can I convert HEIC photos from an iPhone?",
+        a: "HEIC is not one of the types this tool reads yet. Export the photo as a JPG first, then add it here.",
+      },
     ],
     related: ["pdf-to-jpg", "merge-pdf", "organize-pdf", "compress-pdf", "extract-images", "rotate-pdf"],
   },
   "protect-pdf": {
+    lead: "Password protect PDF files before you email a payslip or a signed contract, or keep them in a shared folder. Anyone who opens the copy has to type the password first. You can also choose what people may do once it is open, such as printing or copying text, and encrypt PDF files in a batch with the same settings.",
+    featuresTitle: "Password protect a PDF and set what people may do",
+    features: [
+      { title: "AES-256, or AES-128 for old readers", text: "AES-256 is used unless you choose otherwise. AES-128 is there for very old PDF readers, and it takes passwords of up to 32 Western European characters. The older RC4 cipher, which is known to be weak, is not offered." },
+      { title: "Printing and changes, step by step", text: "Printing can be allowed in any quality, in draft quality only, or not at all. Changes go from anything, through comments and forms or forms only, to adding and removing pages only, or none. Screen readers keep access to the text either way." },
+      { title: "A separate password for changes", text: "Switch off anything people may do and a field appears for the password that lifts those limits. Leave it empty and a long random one is set that nobody knows, so the password that opens the file never lifts them." },
+      { title: "Re-protect a file that has a password", text: "A PDF that is already protected asks for its current password first, then is saved with the new one. Several files can be protected in one go with the same settings, and they come back together in a ZIP." },
+    ],
     howTo: "How to password protect a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop one or more PDF files on the page, or choose them from your device. Nothing is uploaded." },
@@ -485,10 +572,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Will the protected PDF open everywhere?",
         a: "Yes, in every current PDF reader, on computers, in browsers and on phones. Very old readers (from before 2008) cannot open AES-256 files.",
       },
+      {
+        q: "How do I change the password on a PDF?",
+        a: "Add the PDF and enter its current password when asked. Then type the new password and select Protect PDF: the copy you download opens only with the new one.",
+      },
+      {
+        q: "What is the difference between a password to open and a password for changes?",
+        a: "The password to open is needed to see the file at all. The password for changes only lifts the limits on printing, copying and editing; without it, the file opens but readers keep to those limits.",
+      },
     ],
     related: ["unlock-pdf", "merge-pdf", "compress-pdf", "edit-pdf", "split-pdf", "organize-pdf"],
   },
   "unlock-pdf": {
+    lead: "Unlock PDF files that you are allowed to open but are tired of typing a password for, or that block printing, copying or editing. Enter the password once and download a copy that opens straight away, with no restrictions. Use it to remove password from PDF files you own, such as bank statements or payslips that arrive locked.",
+    featuresTitle: "Unlock PDF files you have the right to open",
+    features: [
+      { title: "Your password stays on this device", text: "The password you type is checked by your own browser and used only to open the file there. It is never sent anywhere or stored, and the copy without a password is made on the device too." },
+      { title: "One password for a whole batch", text: "Add up to 20 locked PDFs, such as a year of statements. Type the password once and choose to try it on the other locked files; every file it opens is freed, and all of them come back in one ZIP." },
+      { title: "No trace of the old lock", text: "The old encryption data is taken out of the copy, not just switched off, so nothing is left to guess the old password from. The title and author stay, and other tools read the copy as an ordinary PDF." },
+      { title: "Says when there is nothing to remove", text: "If a PDF has no password and no restrictions, you are told so instead of getting back an identical copy. That way you know the file was never locked, and you do not end up with two versions of it." },
+    ],
     howTo: "How to remove a password from a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop one or more PDF files on the page, or choose them from your device. Nothing is uploaded." },
@@ -520,10 +623,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Is there a page or size limit?",
         a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up.",
       },
+      {
+        q: "How do I remove the password from a PDF on my phone?",
+        a: "Open this page in your phone's browser, add the PDF from your files and type its password when asked. The copy without a password downloads like any other file. No app is needed.",
+      },
+      {
+        q: "Is it allowed to remove a password from a PDF?",
+        a: "For files you own or have permission to change, such as your own statements, yes. Removing protection from someone else's document without permission can break the law or an agreement, so only do it with files you have the right to change.",
+      },
     ],
     related: ["protect-pdf", "merge-pdf", "edit-pdf", "pdf-to-text", "extract-images", "split-pdf"],
   },
   "extract-images": {
+    lead: "Extract images from PDF files when you need the photos or logos themselves, not a picture of the whole page. Each image stored in the file is saved on its own, at the pixel size the file holds, and several come together in one ZIP. Use it to save images from PDF catalogues or reports instead of taking screenshots and cropping them.",
+    featuresTitle: "Extract images from PDF files at full resolution",
+    features: [
+      { title: "The size stored, not the size shown", text: "A photo shrunk into a corner of the page is often stored much larger. You get the stored pixels, so the image can be far sharper than a screenshot, and the result shows each image's width and height in pixels." },
+      { title: "Print-colour photos fixed for screens", text: "A CMYK JPEG, made for printing, shows with wrong colours in many viewers. Images like that are decoded and saved as PNG instead, so they look on screen the way they look in the PDF." },
+      { title: "Dots and masks left out", text: "Images smaller than 2 pixels on a side, and the masks a PDF uses to cut out shapes, are not pictures, so they are skipped. The download holds the images you came for, not a pile of fragments." },
+      { title: "Names that point to the page", text: "Each image is named after the PDF, the page it first appears on and its order there, such as report-p3-1.jpg. An image too large to save on the device is left out, and the result says how many were." },
+    ],
     howTo: "How to extract images from a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop one or more PDF files on the page, or choose them from your device. Nothing is uploaded." },
@@ -555,10 +674,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Is there a page or size limit?",
         a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up.",
       },
+      {
+        q: "Can I extract images from a password-protected PDF?",
+        a: "Yes, if you know the password: enter it when asked. A file whose owner has switched off copying is not processed, because taking its images out is a form of copying.",
+      },
+      {
+        q: "What do I get from a scanned PDF?",
+        a: "A scanned page is usually stored as one picture, so you get each page's scan as an image at the resolution it was scanned at. To save pages at a resolution you choose, use PDF to image.",
+      },
     ],
     related: ["pdf-to-jpg", "pdf-to-text", "jpg-to-pdf", "extract-pdf-pages", "compress-pdf", "split-pdf"],
   },
   "pdf-to-text": {
+    lead: "Turn a PDF to text when you need the words without the layout, for example to paste a report into an email or to work on it in a plain text editor. The text of every page is read in order and saved as a .txt file, and you can also copy it straight from the page. It is a quick way to extract text from PDF files made on a computer.",
+    featuresTitle: "PDF to text you can copy in one click",
+    features: [
+      { title: "Preview and copy on the page", text: "When the text is ready, the start of it shows on the result with a Copy text button and a count of the words found. You can check that it reads well before you download the .txt file." },
+      { title: "Many files, one ZIP", text: "Add up to 20 PDFs and each gets its own .txt file, named after the PDF, in one ZIP. A file with no text, such as a scan, is skipped and named in the result, so the rest still come through." },
+      { title: "Reads scans that have had OCR", text: "A scan that has been through OCR carries a hidden layer of text, and that layer is read like any other text. Run OCR PDF on a scan first and bring the result here, or let OCR make a text file directly." },
+      { title: "Copy restrictions are respected", text: "If the owner of a file has switched off copying, its text is not extracted here. A file that needs a password to open asks for it first and is then read as normal, page after page." },
+    ],
     howTo: "How to extract text from a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop one or more PDF files on the page, or choose them from your device. Nothing is uploaded." },
@@ -590,10 +725,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Is there a page or size limit?",
         a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up.",
       },
+      {
+        q: "Can I extract text from only some pages?",
+        a: "The whole file is read. To get a few pages only, take them out first with Extract pages, then run the new PDF here.",
+      },
+      {
+        q: "Are tables and formatting kept?",
+        a: "No. A .txt file holds only characters, so bold type, fonts and pictures are dropped and tables come out as plain lines of text. To keep tables, use PDF to Excel; to keep the layout, use PDF to Word.",
+      },
     ],
     related: ["pdf-to-jpg", "extract-images", "ocr-pdf", "extract-pdf-pages", "split-pdf", "pdf-to-word"],
   },
   "extract-pdf-pages": {
+    lead: "Extract pages from PDF files when only part of a document matters, such as the signature page of a contract or one chapter of a long manual. Click the pages you want or type them, and you get a new, smaller PDF that holds just those pages. As a PDF page extractor it also works on several files at once, and your original file is left exactly as it was.",
+    featuresTitle: "Extract pages from PDF files into a new document",
+    features: [
+      { title: "Odd, Even or a typed list", text: "Next to the page grid, Odd and Even take every other page in one tap, and Custom reads a list such as 1-3, 5, 8-last. Clicking a page on the grid adds it to the choice or drops it." },
+      { title: "Only what the pages use comes along", text: "The new file takes just the fonts and pictures that its own pages draw with. Pulling three pages out of a heavy brochure gives a small file, not one that still carries the weight of the whole document." },
+      { title: "Names that say which pages", text: "By default the new PDF keeps the original file name. Under More options, a name pattern such as {name}-{pages} adds the page range, so report.pdf comes out as report-2-5.pdf." },
+      { title: "Links and document details follow", text: "Links between the pages you keep still work, and links to pages left behind are removed, so nothing points nowhere. The title and author stored in the original file are carried over to the new one." },
+    ],
     howTo: "How to extract pages from a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop one or more PDF files on the page, or choose them from your device. Nothing is uploaded." },
@@ -625,10 +776,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Is there a page or size limit?",
         a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up and no watermark.",
       },
+      {
+        q: "Can I extract pages in a different order?",
+        a: "Extracted pages keep the order they have in the original file. To change it, pick Organize under Keep going with this file and drag the pages into place.",
+      },
+      {
+        q: "How do I save one page of a PDF as its own file?",
+        a: "Click that page, or type its number, and select Extract. You download a one-page PDF. To save the page as a picture instead, use PDF to JPG.",
+      },
     ],
     related: ["split-pdf", "delete-pdf-pages", "organize-pdf", "merge-pdf", "rotate-pdf"],
   },
   "split-pdf-by-bookmarks": {
+    lead: "Split PDF by bookmarks when a long document, such as a manual or a thesis, already has a contents list built in. Each top-level bookmark starts a new file, which makes it easy to split a PDF by chapters without typing a single page number. Choose a deeper level for one file per section instead, and check every split on the pages before you download.",
+    featuresTitle: "Split a PDF by bookmarks, one file per chapter",
+    features: [
+      { title: "See how many bookmarks each level has", text: "The Bookmark level list shows every level the file has and how many bookmarks sit on it, for example Level 2 · 14 bookmarks. You can judge how many files you will get before choosing." },
+      { title: "File names cleaned from titles", text: "Characters that file systems refuse, such as slashes and colons, are replaced in bookmark titles, and long titles are cut at 80 characters. Two chapters with the same title get (2) after the second name, so none is overwritten." },
+      { title: "Broken bookmarks are skipped", text: "A bookmark that points to a missing page cannot mark a split, so it is ignored and the task carries on. Two bookmarks that open the same page start one file, named after the first of them." },
+      { title: "Each chapter keeps its own outline", text: "A chapter file keeps the bookmarks of its own sections, so the outline still works inside it. Under More options you can rename any file before downloading, or switch on Remove bookmarks." },
+    ],
     howTo: "How to split a PDF by bookmarks",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF that has bookmarks on the page, or choose it from your device. Nothing is uploaded." },
@@ -660,10 +827,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Is there a size limit?",
         a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up and no watermark.",
       },
+      {
+        q: "Can I split several PDFs by bookmarks at once?",
+        a: "Yes. Add up to 20 PDFs. Each one is split at its own bookmarks, and you download every chapter file in one ZIP.",
+      },
+      {
+        q: "Does it work with password-protected PDFs?",
+        a: "Yes. Enter the password when asked, and the bookmarks are read as usual. The chapter files are saved without a password.",
+      },
     ],
     related: ["split-pdf", "extract-pdf-pages", "organize-pdf", "merge-pdf", "delete-pdf-pages", "compress-pdf"],
   },
   "split-pdf-by-size": {
+    lead: "Split PDF by size when a file is too big to email or to send through a form with an upload cap. Type the largest size each part may be, in MB or KB, and the document is cut into the fewest parts that fit, with the pages kept in order. Splitting a large PDF this way leaves every page untouched, while compressing repacks its pictures.",
+    featuresTitle: "Split PDF by size to fit email and upload limits",
+    features: [
+      { title: "Sizes measured on the real files", text: "Each part is sized by actually writing it, then checked again once its bookmarks and links are added. A part that still comes out over your limit is cut again before you download anything." },
+      { title: "Small files are left whole", text: "A PDF that is already under your limit is not cut at all. It keeps its own name, and the result tells you that it stayed one file." },
+      { title: "Your limit is remembered", text: "Type any whole number from 20 KB up and pick KB or MB. The tool keeps your last limit on this device, which saves time when you always send to the same inbox or portal." },
+      { title: "Batches come back in one ZIP", text: "Add up to 20 PDFs and each is split against the same limit. Parts are named after their file and page range, such as report-1-38.pdf, and download together as one ZIP." },
+    ],
     howTo: "How to split a PDF by file size",
     steps: [
       { name: "Add your PDF", text: "Drop a large PDF on the page, or choose it from your device. Nothing is uploaded." },
@@ -695,10 +878,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Is there a size limit?",
         a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up and no watermark.",
       },
+      {
+        q: "Should I split or compress a large PDF?",
+        a: "Compressing makes pictures lighter and keeps one file, while splitting keeps every page exactly as it is and gives you several files. If the recipient needs a single file, compress first; if quality matters more, split.",
+      },
+      {
+        q: "Can I set the limit in KB?",
+        a: "Yes. Switch the unit to KB for small limits, such as 500 KB for a web form. The smallest limit is 20 KB, and 1 MB counts as 1,024 KB.",
+      },
     ],
     related: ["compress-pdf", "split-pdf", "split-pdf-by-bookmarks", "extract-pdf-pages", "merge-pdf", "delete-pdf-pages"],
   },
   "split-pdf-by-text": {
+    lead: "Split PDF by text when one file holds many separate documents, like a print run of invoices or payslips. Draw a box where the changing detail sits, such as the invoice number, and a new file starts every time the text in that box changes. Each file is named after the text it found, a simple way to split PDF by content without opening every page.",
+    featuresTitle: "Split a PDF by text into one file per document",
+    features: [
+      { title: "See what the box catches", text: "While you place the box, the line under the page shows the text it catches, and the arrows step through the file so you can check a few pages. Arrow keys move the box and Shift with an arrow key resizes it." },
+      { title: "Names taken from the page", text: "The text in the box becomes the file name, so the pages of invoice INV-0042 are saved as INV-0042.pdf. Characters a file name cannot hold are replaced, and text that comes up twice gets (2) after the second name." },
+      { title: "Read the way the page is shown", text: "The box is placed on each page as you see it, rotation included. A page that is stored on its side but shown upright is read in the same spot as the rest of the file." },
+      { title: "Batches with the same layout", text: "Add up to 20 PDFs that share a layout and the one box is read on every page of each. All the resulting files come back together in a single ZIP." },
+    ],
     howTo: "How to split a PDF by text",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, such as a batch of invoices or statements, or choose it from your device. Nothing is uploaded." },
@@ -726,10 +925,30 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Are my files uploaded?",
         a: "No. The text is read and the PDF is split in your browser, on your device. The file never leaves it.",
       },
+      {
+        q: "What if the same number comes back later in the file?",
+        a: "A new file starts whenever the text differs from the last page that had text there. So a number that returns after another one starts a new file again, named with (2) after it.",
+      },
+      {
+        q: "Can I split bank statements by account number?",
+        a: "Yes, if the account number sits in the same place on each statement. Draw the box around it, and every change of number starts a new file named after that number.",
+      },
+      {
+        q: "Is there a size limit?",
+        a: "You can add up to 20 PDFs in one go, each up to 100 MB, with 500 MB and 1,000 pages in total across them. It is free, and no sign-up is needed.",
+      },
     ],
     related: ["split-pdf", "split-pdf-by-bookmarks", "split-pdf-by-size", "extract-pdf-pages", "organize-pdf", "merge-pdf"],
   },
   "crop-pdf": {
+    lead: "Use this tool to crop PDF pages when the white border around the text is too wide, or when only part of a page matters, such as a chart or a receipt. Trim margins finds the edges for you, and Choose area lets you draw the box yourself. It is a quick way to trim PDF margins before you read a document on a small screen.",
+    featuresTitle: "Crop PDF pages by margin or by a box you draw",
+    features: [
+      { title: "Margins found from what is drawn", text: "Each page is measured from a small picture of itself, so text, photos and scanned pages are all seen the same way. Anything that is not near-white counts as content, a little room is kept around it, and a blank page stays whole." },
+      { title: "A box you can fit to the content", text: "Choose area opens the page in a dialog. Drag the box, or move it with the arrow keys and resize it with Shift and the arrows. Fit to content snaps it to what is printed, and the dialog shows the size you will get in millimetres." },
+      { title: "A preview of every page first", text: "While the margins are measured, the status counts the pages done. Each tile then dims the part that will be cut, so you can check a page with a stamp or a page number near the edge before you select Crop PDF." },
+      { title: "Turned pages and locked files", text: "A page that is stored on its side is cropped the way you see it on screen, so the box never lands on the wrong edge. A password-protected PDF opens once you enter its password, and the cropped copy is saved without one." },
+    ],
     howTo: "How to crop a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. Nothing is uploaded." },
@@ -757,10 +976,30 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Are my files uploaded?",
         a: "No. The PDF is measured and cropped in your browser, on your device. The file never leaves it.",
       },
+      {
+        q: "How do I crop a PDF on my phone?",
+        a: "Open this page in your phone's browser and add the PDF. Keep Trim margins, or tap Choose area and drag the box with your finger, then select Crop PDF and download the file.",
+      },
+      {
+        q: "Why does it say there are no white margins to trim?",
+        a: "Trim margins only cuts paper that is close to white. A scan with a grey border or a page with a coloured background has content right up to the edge, so draw the box with Choose area instead.",
+      },
+      {
+        q: "Can I crop several PDFs at once?",
+        a: "Yes, up to 20 files at a time, up to 100 MB each and 1,000 pages in total. With Trim margins each file is measured on its own, and several files download together as one ZIP.",
+      },
     ],
     related: ["resize-pdf", "split-pdf-in-half", "rotate-pdf", "delete-pdf-pages", "organize-pdf", "compress-pdf"],
   },
   "resize-pdf": {
+    lead: "Resize PDF pages when a file has to match a paper size, for example a Letter document that must be printed or handed in on A4. You can also change PDF page size by adding margins, which makes room for binding holes or a stamp without shrinking anything. Click the pages to change, or leave none picked to resize them all.",
+    featuresTitle: "Resize PDF pages to a paper size or add margins",
+    features: [
+      { title: "Six paper sizes to choose from", text: "The list holds A3, A4, A5, Letter, Legal and Tabloid. Each page is scaled to fit the paper you pick, and the links and notes on it are moved and scaled along with the content, so they stay over the words they belong to." },
+      { title: "Margins on the sides you see", text: "On a page that the file stores turned, Top means the top as it shows on screen. Leave a side empty in More options and it takes the common margin. A point or a comma both work for decimals, up to 500 mm a side." },
+      { title: "Content the page hid stays hidden", text: "Some PDFs hold more than the page shows, such as trim marks or the rest of a cropped photo. When a page gets larger, that hidden part is not revealed in the new space. It stays out of sight, as it was before." },
+      { title: "Text stays text after resizing", text: "Pages are not turned into pictures. The content is placed on the new paper through a scale, so text stays selectable and searchable, and photos keep every pixel they had." },
+    ],
     howTo: "How to resize PDF pages",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. Nothing is uploaded." },
@@ -788,10 +1027,30 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Is there a size limit?",
         a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up and no watermark.",
       },
+      {
+        q: "Can I type a custom page size?",
+        a: "Not at the moment. Pick one of the six paper sizes, or use Margins to make each page larger by an exact amount on each side.",
+      },
+      {
+        q: "Will small pages be enlarged to fill the paper?",
+        a: "Yes. With Page size, every picked page is scaled to fill the new paper as far as its shape allows: pages smaller than the paper grow, and larger ones shrink.",
+      },
+      {
+        q: "Can I resize a password-protected PDF?",
+        a: "Yes. Enter the password when asked. The resized copy is saved without a password, so keep the original if the file must stay locked.",
+      },
     ],
     related: ["crop-pdf", "n-up-pdf", "rotate-pdf", "compress-pdf", "organize-pdf", "merge-pdf"],
   },
   "flip-pdf": {
+    lead: "Flip PDF pages to get a mirror image of them, left to right or top to bottom. People mirror PDF pages for iron-on transfers and for designs that are printed on the back of clear film. You can flip every page or only the ones you click, and the pages on screen show the mirrored result before anything is saved.",
+    featuresTitle: "Flip PDF pages like a mirror, all or a few",
+    features: [
+      { title: "A live mirror on every tile", text: "As soon as you pick a direction, the page tiles on screen turn into their mirror image. Click a page to include it and click again to leave it out. Escape clears the picks and Ctrl+A picks every page." },
+      { title: "Turned pages flip the way you see them", text: "Some PDFs store a page on its side and turn it for display. Left to right always means left to right as the page appears on your screen, so a landscape page is never mirrored along the wrong axis." },
+      { title: "Links follow the mirrored content", text: "Links, notes and form fields move to their mirrored spot, so a link still sits over the words it belongs to. The drawing of a stamp or a filled-in field is moved there but is not itself reversed." },
+      { title: "Up to 20 files in one go", text: "Add up to 20 PDFs, up to 100 MB each and 1,000 pages in total. The same direction is used for all of them. One file downloads as a PDF under its own name, and several come back together in a ZIP." },
+    ],
     howTo: "How to flip a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. Nothing is uploaded." },
@@ -819,10 +1078,30 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Are my files uploaded?",
         a: "No. The PDF is flipped in your browser, on your device. The file never leaves it.",
       },
+      {
+        q: "How do I turn a PDF upside down?",
+        a: "That is a half turn, which Rotate does: the page goes round 180 degrees and the text stays readable. Top to bottom here mirrors the page instead, so the text reads upside down and backwards.",
+      },
+      {
+        q: "Can I flip a scanned PDF?",
+        a: "Yes. A scanned page is a picture inside the PDF, and it is mirrored like any other content, without being compressed again.",
+      },
+      {
+        q: "Can I undo a flip?",
+        a: "Yes. Flip the downloaded file again in the same direction and the pages are back the way they were.",
+      },
     ],
     related: ["rotate-pdf", "crop-pdf", "resize-pdf", "organize-pdf", "n-up-pdf", "merge-pdf"],
   },
   "add-page-numbers": {
+    lead: "Add page numbers to PDF files so readers can cite a page or put loose printouts back in order. Pick a spot along the top or bottom edge and a format such as Page 1 of 9, and start the count at any number you like. It is the quick way to number PDF pages after merging chapters into one file or scanning a stack of paper.",
+    featuresTitle: "Add page numbers to a PDF, on every page or some",
+    features: [
+      { title: "Totals count only numbered pages", text: "When you leave the cover out, it is not counted. Number the other nine pages of a ten-page file from 1 and Page 1 of 9 ends at Page 9 of 9, so the total matches what readers see." },
+      { title: "Upright on turned pages", text: "A landscape page that the file stores on its side still gets its number along the edge you see, reading the right way up. Each number is placed for its own page's size, so a file with mixed sizes lines up too." },
+      { title: "Font, size and colour of the numbers", text: "Numbers come in a sans, serif or mono face, plain or bold, from 8 to 24 pt. Black, grey, red, blue, green and white are on offer, and white works well on pages with a dark footer band." },
+      { title: "Each file counted on its own", text: "Add up to 20 PDFs and each one is numbered from the first number you set, then they download together as a ZIP. If the count should run on from one file to the next, use Bates numbering instead." },
+    ],
     howTo: "How to add page numbers to a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. Nothing is uploaded." },
@@ -854,10 +1133,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Is there a size limit?",
         a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up.",
       },
+      {
+        q: "How do I add page numbers to a PDF on my phone?",
+        a: "Open this page in your phone's browser and add the PDF. Position is in the bar, and the format, first number and look are under More options. Tap the Number button and download the file.",
+      },
+      {
+        q: "How do I number the front pages i, ii, iii and the rest 1, 2, 3?",
+        a: "Run the tool twice. First click the front pages and pick the small Roman format, then choose Keep going with this file, click the remaining pages and pick plain numbers from 1.",
+      },
     ],
     related: ["pdf-header-footer", "watermark-pdf", "organize-pdf", "merge-pdf", "resize-pdf", "edit-pdf"],
   },
   "bates-numbering": {
+    lead: "Bates numbering PDF files gives every page of a document set one running number, such as ACME 000001, ACME 000002 and on through the last page of the last file. Law firms use this legal page numbering so any page can be found and cited by its number alone. Add one file or up to 20, then set the text before the number and where the count begins.",
+    featuresTitle: "Bates numbering for PDF sets, file after file",
+    features: [
+      { title: "Padded numbers from 1 to 8 digits", text: "Choose 1, 3, 4, 5, 6 or 8 digits, and the number is filled with leading zeros to that length: six digits, the default, gives 000001. A number that outgrows the padding is written in full, so the count never wraps round." },
+      { title: "Exhibit lines that count the files", text: "The Exhibit styles add a file number, so the third file reads Exhibit 3 before its Bates number, and the page styles add a page count that starts again in each file. Files from sets the first exhibit number; a file with no picked pages takes none." },
+      { title: "Case details are not remembered", text: "Line style, digits, font and position are kept in this browser for your next set. The text before the number, the start numbers and the result name are cleared on each visit, so one matter's details never turn up on the next." },
+      { title: "Pick pages in any file", text: "Click pages to number only those, in any of the files. The count skips the pages you leave out and runs on through the next file, and each page tile shows the exact number it will get before you start." },
+    ],
     howTo: "How to add Bates numbers to PDF files",
     steps: [
       { name: "Add your PDFs", text: "Drop one PDF or a whole set on the page, in the order they should be numbered. Nothing is uploaded." },
@@ -893,10 +1188,22 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Is there a limit?",
         a: "Up to 20 PDFs at a time, up to 100 MB each, 500 MB and 1,000 pages in total. It is free, with no sign-up and no cap on tasks per hour.",
       },
+      {
+        q: "Can I add the case name to the downloaded file names?",
+        a: "Yes. Type it in Result name starts with, and ACME- turns report.pdf into ACME-report.pdf. Characters a file name cannot hold are dropped.",
+      },
     ],
     related: ["add-page-numbers", "pdf-header-footer", "watermark-pdf", "merge-pdf", "organize-pdf", "protect-pdf"],
   },
   "pdf-header-footer": {
+    lead: "Add header and footer to PDF pages when a document needs the same line on each page, for example a report title at the top and a confidentiality note at the bottom. Type into any of the six places along the two edges, and page numbers or the file name fill themselves in. It also covers the simple case of a PDF header with one line of text.",
+    featuresTitle: "Add a header and footer to PDF pages in six places",
+    features: [
+      { title: "Lines that share an edge never overlap", text: "A line alone on an edge may use its full width. Add a left and a right line and each takes half; add a centre line too and each gets a third. A line longer than its space is drawn smaller to fit." },
+      { title: "Roman numerals and today's date", text: "Type {roman} for i, ii, iii or {ROMAN} for I, II, III. {date} prints today's date the way your browser writes dates, and {file} prints the file's name without .pdf, so each file in a batch gets its own." },
+      { title: "Counting starts on the first chosen page", text: "When you click pages to leave a cover out, {n} counts only the pages that get the lines. The first of them shows 1, and {total} is the number of pages you picked." },
+      { title: "Your lines are kept for next time", text: "The six lines, the font and the distance from the edge are saved in this browser, so a footer you use every month is ready when you come back. Each line holds up to 120 characters." },
+    ],
     howTo: "How to add a header and footer to a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. Nothing is uploaded." },
@@ -928,10 +1235,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Is there a size limit?",
         a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up.",
       },
+      {
+        q: "Can I change the font and size of the header?",
+        a: "Yes. Choose Sans, Serif or Mono, each also in bold, and a text size between 8 and 24 pt. All six lines share that look and one of six colours.",
+      },
+      {
+        q: "What if the header covers text on my page?",
+        a: "Set From the edge to Close to move the lines nearer the edge. If the page has no free margin at all, add room first with the Margins option of Resize PDF, then add the header to the result.",
+      },
     ],
     related: ["add-page-numbers", "watermark-pdf", "edit-pdf", "resize-pdf", "merge-pdf", "organize-pdf"],
   },
   "remove-pdf-annotations": {
+    lead: "Remove annotations from PDF files when a reviewed document has to go out without the notes and highlights added along the way. Each group of markup has its own switch, so you can delete PDF comments and keep the highlights, or the other way round. Form fields and the page underneath are left as they are.",
+    featuresTitle: "Remove annotations from PDF pages by type",
+    features: [
+      { title: "Replies and pop-ups go with their note", text: "A note is removed together with its pop-up window and every reply in its thread, so nothing is left hanging. A pop-up is never removed on its own, which keeps the notes you chose to keep complete." },
+      { title: "Less common kinds included", text: "Squiggly underlines count with highlights, and carets with notes. Sound, video and 3D content sits under Stamps and attachments, together with any kind of annotation the tool does not recognise, so nothing slips through." },
+      { title: "Gone from the file, not just hidden", text: "A removed annotation is deleted from the file, text and all, so another program cannot bring a comment back. When two pages share the same annotation, it is only taken off the pages you clean." },
+      { title: "Batches report what they found", text: "Clean up to 20 PDFs in one go. A file with nothing of the chosen kinds is named in the result and comes back unchanged, and if none of the files has any, you get a message instead of an empty download." },
+    ],
     howTo: "How to remove annotations from a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. Nothing is uploaded." },
@@ -963,10 +1286,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Are my files uploaded?",
         a: "No. The file is cleaned in your browser, on your device. It never leaves it.",
       },
+      {
+        q: "Can I remove only the links?",
+        a: "Yes. Switch Links on and the other groups off. The words and pictures stay where they were; they just stop being clickable.",
+      },
+      {
+        q: "How do I remove annotations from a PDF on my phone?",
+        a: "Open this page in your phone's browser and add the PDF. The switches are under More options: turn off what you want to keep, then tap the Clean button and download the file.",
+      },
     ],
     related: ["flatten-pdf", "edit-pdf-metadata", "edit-pdf", "protect-pdf", "merge-pdf", "organize-pdf"],
   },
   "pdf-bookmarks": {
+    lead: "Add bookmarks to PDF files so readers can jump to a chapter from the panel beside the pages, much like the contents page of a printed book. You can rename existing PDF bookmarks, point them at other pages, put sections inside chapters and delete the ones you no longer need. It suits a long report or a scanned book that came with no outline at all.",
+    featuresTitle: "Add bookmarks to a PDF and nest them in chapters",
+    features: [
+      { title: "Every action in a menu", text: "Each row has a menu to add a bookmark below or inside it, move it up or down, move it in or out a level, or delete it. Moving or deleting a bookmark takes the ones under it along, and a new row starts on the page of the row above." },
+      { title: "Checks before you save", text: "The save button waits, and says why, until something has changed, every bookmark has a name and every page number is a page of the file. Mistakes are caught on screen rather than in a broken outline." },
+      { title: "Room for long, deep outlines", text: "A file can hold up to 2,000 bookmarks, nested up to twelve levels deep, with names of up to 300 characters. A file with more is not cut short: the tool tells you it cannot edit that outline." },
+      { title: "Bookmarks that open no page", text: "Some bookmarks open a web address or are only headings. They are listed with an empty page field and keep working as before, until you give one a page number of its own." },
+    ],
     howTo: "How to add or edit bookmarks in a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. Nothing is uploaded." },
@@ -998,10 +1337,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Are my files uploaded?",
         a: "No. The bookmarks are read and written in your browser, on your device. The file never leaves it.",
       },
+      {
+        q: "Can I edit PDF bookmarks on my phone?",
+        a: "Yes. The list opens the same way on a small screen, and every action is in the menu on each row, so no dragging is needed.",
+      },
+      {
+        q: "Can I add bookmarks to several PDFs at once?",
+        a: "No. This tool works on one PDF at a time, up to 100 MB. Save it, then add the next file.",
+      },
     ],
     related: ["split-pdf-by-bookmarks", "edit-pdf-metadata", "add-page-numbers", "organize-pdf", "merge-pdf", "edit-pdf"],
   },
   "rename-pdf": {
+    lead: "Rename PDF by content when a folder is full of files called scan_0042.pdf or invoice(3).pdf and the real name is printed on the first page. Draw a box around the text once, such as an invoice number or a title, and every file is named after what its own first page has there. It is a quick way to bulk rename PDF files without opening each one.",
+    featuresTitle: "Rename PDF files by content, many at a time",
+    features: [
+      { title: "The box starts where titles usually are", text: "Choose text area opens the first file's first page with a box already across the top, where a title usually sits. Drag or resize it, and the line under the page shows the text it catches as you go." },
+      { title: "Names a file system accepts", text: "Characters such as slash, colon and question mark become a dash, line breaks become spaces and hidden characters are dropped. Text longer than 100 characters is cut at a word, so a box that caught a paragraph still gives a usable name." },
+      { title: "One file direct, several in a ZIP", text: "A single file downloads under its new name. With up to 20 files, all of them come back in one ZIP, and the result names any file that kept its old name because its box held no text." },
+      { title: "Your pattern is kept for next time", text: "The name pattern you type, such as Invoice {text} ({name}), is saved in this browser and is there on your next visit. The box itself is drawn fresh for each new set of files." },
+    ],
     howTo: "How to rename PDF files by their content",
     steps: [
       { name: "Add your PDFs", text: "Drop your PDFs on the page, or choose them from your device. Up to 20 at a time. Nothing is uploaded." },
@@ -1033,10 +1388,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Are my files uploaded?",
         a: "No. The text is read in your browser, on your device. The files never leave it.",
       },
+      {
+        q: "Can I rename password-protected PDFs?",
+        a: "Yes. Enter the password so the text can be read. The file you download is the same one you added, so it still needs that password to open.",
+      },
+      {
+        q: "How many PDFs can I rename at once?",
+        a: "Up to 20 files at a time, up to 100 MB each and 500 MB in total. It is free, with no sign-up.",
+      },
     ],
     related: ["edit-pdf-metadata", "split-pdf-by-text", "merge-pdf", "organize-pdf", "extract-pdf-pages", "protect-pdf"],
   },
   "flatten-pdf": {
+    lead: "Flatten PDF online when a filled-in form or a marked-up file has to go out exactly as it looks. Form fields, highlights, notes and stamps are drawn into the page, so the next person cannot retype an answer or delete a comment. It is a common last step before you send a signed application or a contract with comments on it.",
+    featuresTitle: "Flatten PDF forms and comments for good",
+    features: [
+      { title: "Fields only, or fields and comments", text: "Form fields only locks every answer into the page and leaves highlights and notes as normal annotations, so a reviewer can still read and reply to them. Choose Form fields and annotations to draw both in. Attached files and redaction marks are left as they are." },
+      { title: "Whole pages as pictures", text: "For the firmest lock, each page becomes one picture at 75, 100, 150 or 220 dpi. Text, fields and hidden layers are gone and only what the page showed is kept, along with the document title. Pick 220 dpi if the file will be printed." },
+      { title: "Signed files are flagged", text: "If the file carries a digital signature, flattening keeps how the signature looks, but it can no longer be checked as valid. The result says so, so you can send the signed original instead when the signature has to be verified." },
+      { title: "Nothing is dropped without a word", text: "An annotation that has no drawn look in the file stays an annotation, and hidden pop-up notes and replies are removed rather than drawn. Each case is counted in the result, and a file with nothing to flatten says so." },
+    ],
     howTo: "How to flatten a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. You can add several. Nothing is uploaded." },
@@ -1068,10 +1439,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Are my files uploaded?",
         a: "No. The file is flattened in your browser, on your device. It never leaves it.",
       },
+      {
+        q: "How do I make a PDF non-editable?",
+        a: "Flatten it so fields and comments can no longer be changed, then use Protect PDF and set Changes to No changes. For the firmest result, flatten whole pages as pictures: nothing on them can be selected or edited.",
+      },
+      {
+        q: "Can I flatten a password-protected PDF?",
+        a: "Yes. Enter the password when asked. The flattened copy is saved without a password, so protect it again if it needs one.",
+      },
     ],
     related: ["remove-pdf-annotations", "protect-pdf", "edit-pdf", "create-fillable-pdf", "merge-pdf", "edit-pdf-metadata"],
   },
   "compress-pdf": {
+    lead: "Compress PDF files when they are too large to email or to upload to a job or exam portal. To reduce PDF size, the pictures inside are resized to match how big they appear on the page and saved again, while text and drawings stay exactly as they were. Scans and photo-heavy reports shrink the most; a file of plain text may barely change.",
+    featuresTitle: "Compress a PDF without touching the text",
+    features: [
+      { title: "Sharpness in pixels per inch", text: "Sharpness sets how many pixels a picture keeps for each inch it fills on the page: 72 ppi for screens, up to 300 ppi for fine print, or Keep every pixel. A photo shown 4 inches wide at 150 ppi keeps 600 pixels across." },
+      { title: "Slimmer fonts, on by default", text: "TrueType fonts the file carries in full keep only the letters it actually uses. The pages are not rewritten, so nothing changes on screen or in print. Small fonts, and fonts a form field may type with, are left whole." },
+      { title: "Remove video and sound", text: "Switch this on to take out embedded films, sound clips and the actions that play them. Attached files stay, and the result says how many clips were removed. It stays off unless you choose it." },
+      { title: "Print colours left alone", text: "Pictures in CMYK, spot colours or Lab are not packed again, so a print-ready file keeps the colours its printer expects. One-bit line art and pictures under 3 kB are skipped too, and see-through edges keep their transparency." },
+    ],
     howTo: "How to compress a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. You can add several. Nothing is uploaded." },
@@ -1099,10 +1486,30 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Which setting should I pick for email or a web form?",
         a: "Start with Regular quality at 72 ppi. If the file is still over the limit, pick Low, or turn on Pictures in grey. For printing, pick 150 ppi or more.",
       },
+      {
+        q: "How do I compress a PDF to 100 KB?",
+        a: "There is no box to type a target size into. Pick Low quality, set Sharpness to 72 ppi and turn on Pictures in grey, then check the size shown on the result. If it is still too large, the file may be mostly text and fonts, and Split PDF by size can cut it into parts that fit.",
+      },
+      {
+        q: "Why did my PDF hardly get smaller?",
+        a: "It is probably mostly text and drawings, which are already compact, or its pictures were packed tightly before. Pictures in print colours are left as they are too. Lowering quality or sharpness only helps when the file has pictures to give.",
+      },
+      {
+        q: "Can I compress several PDFs at once?",
+        a: "Yes. Add up to 20 PDFs, up to 100 MB each and 500 MB in total. They come back in one ZIP, and the result lists each file's size before and after.",
+      },
     ],
     related: ["grayscale-pdf", "merge-pdf", "split-pdf", "pdf-to-jpg", "repair-pdf", "protect-pdf"],
   },
   "grayscale-pdf": {
+    lead: "Make a grayscale PDF from a colour file when it will be printed in black and white or a form asks for no colour. Every colour in the document, in text, lines and photos alike, becomes a shade of grey inside the file. Text is not turned into a picture, so it stays sharp and searchable. It is how to turn a PDF to black and white and keep the shades in photos.",
+    featuresTitle: "Grayscale PDF files that stay sharp in print",
+    features: [
+      { title: "Choose what loses its colour", text: "Convert everything, only text and drawings, or only pictures. With Pictures only, photos and scans turn grey while red headings and coloured charts drawn in the file keep their colour. Text and drawings only does the opposite." },
+      { title: "Make text black", text: "This extra switch writes dark text in pure black instead of dark grey, which prints crisper on office printers. Light text on a dark background keeps its grey so it stays readable, and drawings are never blackened." },
+      { title: "Smaller photos", text: "Turn on Smaller photos to pack the grey photos harder for a lighter file, useful when the converted PDF has to go by email. Text and drawings are not affected, and the switch is off unless you choose it." },
+      { title: "Every kind of colour converted", text: "Screen colours, print colours (CMYK), spot inks and gradients all become grey, and so do the colours of comments, form text and bookmarks. Anything that keeps its colour, such as a very large picture, is counted in the result." },
+    ],
     howTo: "How to convert a PDF to grayscale",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. You can add several. Nothing is uploaded." },
@@ -1134,10 +1541,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Are my files uploaded?",
         a: "No. The file is converted in your browser, on your device. It never leaves it.",
       },
+      {
+        q: "Can I convert a scanned PDF to grayscale?",
+        a: "Yes. A scan is stored as a picture of each page, and every picture is rewritten as a grey one. Choose Everything or Pictures only; both convert scans.",
+      },
+      {
+        q: "Can I convert several PDFs to grayscale at once?",
+        a: "Yes. Add up to 20 PDFs, up to 100 MB each and 1,000 pages in total. They are converted with the same settings and come back together in one ZIP.",
+      },
     ],
     related: ["compress-pdf", "flatten-pdf", "pdf-to-jpg", "protect-pdf", "merge-pdf", "edit-pdf"],
   },
   "deskew-pdf": {
+    lead: "Deskew PDF scans when pages came out of the scanner or the phone at a slant. Crooked pages are harder to read and give worse OCR results. Each page is measured and shown straightened before you download, then turned by the angle it needs, so you can straighten PDF scans without redrawing them.",
+    featuresTitle: "Deskew PDF pages with a preview before you save",
+    features: [
+      { title: "Found from text, rules and tables", text: "The tilt is read from lines of text and from ruled lines and table edges, up to 15° either way. Blank pages and photos give no clear direction, so they are left alone instead of being turned by a guess." },
+      { title: "Straightened view before the run", text: "Every tilted page shows straightened in the grid with its turn as a badge, such as −3.0°, while the rest of the file is still being checked. You see the result before anything is saved." },
+      { title: "Keep the fix to some pages", text: "Type pages such as 2-4, 9, odd or last in Only these pages to limit the automatic fix to those pages. A page you set by hand is turned wherever it is, and pages left untouched stay byte for byte as they were." },
+      { title: "Links and fields move with the page", text: "Links and form fields turn with the content, and the page keeps its size. Corners that swing outside the page are trimmed rather than the page being made bigger, so the paper size stays the same." },
+    ],
     howTo: "How to deskew a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop the scanned PDF on the page, or choose it from your device. Nothing is uploaded." },
@@ -1169,10 +1592,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Are my scans uploaded?",
         a: "No. Pages are measured and straightened in your browser, on your device. They never leave it.",
       },
+      {
+        q: "Why was a page not straightened?",
+        a: "Either it had no clear lines to go by, such as a photo or a blank page, or it was tilted by less than 0.2°. Click the page to set its turn by hand, up to 15° either way.",
+      },
+      {
+        q: "Should I deskew a scan before OCR?",
+        a: "Yes. Text that sits level is read more accurately, so straighten the pages here first and then run OCR PDF on the result.",
+      },
     ],
     related: ["rotate-pdf", "crop-pdf", "ocr-pdf", "split-pdf-in-half", "grayscale-pdf", "compress-pdf"],
   },
   "ocr-pdf": {
+    lead: "OCR PDF scans when you need to search their words or copy them out. A scanner or phone camera saves each page as a picture, so the text in it cannot be found or quoted. Recognition reads the words and lays them over the page, invisible, which turns the file into a searchable PDF that looks just as before. You can also get the text as a plain file.",
+    featuresTitle: "OCR PDF scans and keep every page as it was",
+    features: [
+      { title: "Language data fetched once", text: "Each language is a download of under 4 MB, fetched the first time you use it and then kept by your browser, so later runs start sooner. A first visit starts on your browser's language when it is one of the 72." },
+      { title: "Searchable PDF, text file or both", text: "Choose a searchable PDF, a plain text file with every page in order, or both together in a ZIP. The text file includes the pages that already had text, so it holds the whole document." },
+      { title: "Pages on their side handled", text: "A page saved on its side gets its text layer turned with it, so a selection lines up with the words as you see them. Pages are read at 300 dpi, up to three at a time, or fewer on a small device." },
+      { title: "A clear count at the end", text: "The result says how many pages were read and how many already had their own text. If no text could be found at all, the file is handed back unchanged and you are told why." },
+    ],
     howTo: "How to OCR a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop the scanned PDF on the page, or choose it from your device. Nothing is uploaded." },
@@ -1208,10 +1647,22 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Are my scans uploaded?",
         a: "No. The recogniser and its language data are downloaded to your browser once, and the pages are read there. They never leave your device.",
       },
+      {
+        q: "Can OCR read handwriting?",
+        a: "No. It reads printed and typed text. Handwritten words are not recognised, so check any handwritten parts of a scan by eye.",
+      },
     ],
     related: ["deskew-pdf", "pdf-to-text", "rotate-pdf", "grayscale-pdf", "compress-pdf", "extract-images"],
   },
   "repair-pdf": {
+    lead: "Repair PDF files when a PDF won't open, shows an error or has fewer pages than it should. This usually happens after a download or copy stopped early, or when an email program added text to the file. The tool reads what is still in the file piece by piece and writes it out as a sound PDF, so you can get the pages back instead of asking for the file again.",
+    featuresTitle: "Repair PDF files other apps refuse to open",
+    features: [
+      { title: "Takes files nothing else will open", text: "A file that cannot be read at all is still accepted. It shows as one placeholder page marked Damaged, and the repair works from the raw contents of the file instead of the broken parts that stop readers." },
+      { title: "Lost page lists rebuilt", text: "When the list of pages is broken or gone, every page still in the file is found and put back in file order. Each page gets back the size and resources it inherited, and pages a damaged list skipped are added after the others." },
+      { title: "Healthy files pass straight through", text: "A file that is not damaged comes back sound with nothing to report, so you can add several files without checking each one first. Up to 20 PDFs can be repaired in one go and come back in one ZIP." },
+      { title: "No dead links left behind", text: "Bookmarks, links and form fields that pointed to a page that could not be saved are dropped with it, so the repaired file has nothing that leads nowhere. A damaged font or picture inside a page is kept as it is." },
+    ],
     howTo: "How to repair a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop the damaged PDF on the page, or choose it from your device. A file that will not open anywhere is taken too. Nothing is uploaded." },
@@ -1243,10 +1694,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Are my files uploaded?",
         a: "No. The file is repaired in your browser, on your device. It never leaves it.",
       },
+      {
+        q: "Why won't my PDF open?",
+        a: "Most often the file was cut short by a download or copy that stopped early, or something was added to it on the way. Sometimes it is not a PDF at all, only named like one. Add it here: if PDF content is left in it, the repair recovers what it can.",
+      },
+      {
+        q: "How large a PDF can I repair?",
+        a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up.",
+      },
     ],
     related: ["compress-pdf", "unlock-pdf", "merge-pdf", "extract-pdf-pages", "pdf-to-jpg", "flatten-pdf"],
   },
   "edit-pdf-metadata": {
+    lead: "Edit PDF metadata to set the title, author, subject and keywords stored inside a file, the details a reader shows under Properties. Use it to change a PDF title that still says Untitled or the name of an old template, or to remove PDF metadata such as the author and the program that made the file before you send it outside your team.",
+    featuresTitle: "Edit PDF metadata fields or clear them all",
+    features: [
+      { title: "Filled in from the file", text: "As soon as the PDF opens, the form shows what it already holds, including Made with and PDF made by, the two fields that name the programs behind it. Change one field and the others stay exactly as the file wrote them." },
+      { title: "Remove all goes past the basics", text: "Besides the main details, Remove all clears the XML details stored on single pages and pictures, the private notes some programs leave behind and the file's identifier. Data written inside a photo's own file, such as camera details, is not touched." },
+      { title: "Room for 20 fields of your own", text: "The form holds up to 20 custom fields next to the standard ones. A name can be up to 120 characters. It cannot repeat another field or use a name kept for the dates, and the form tells you before you save." },
+      { title: "PDF/A files are flagged", text: "Some archives require the PDF/A standard, which keeps its mark in the XML copy of the details. That copy has to go when the details change, so the result tells you when a file loses its PDF/A claim." },
+    ],
     howTo: "How to edit PDF metadata",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. Its details are filled in for you. Nothing is uploaded." },
@@ -1278,10 +1745,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Are my files uploaded?",
         a: "No. The details are read and written in your browser, on your device. The file never leaves it.",
       },
+      {
+        q: "Can I change the creation date of a PDF?",
+        a: "No, dates cannot be typed in. Saving keeps the creation date and sets the modified date to the moment you save, and Remove all takes both out.",
+      },
+      {
+        q: "Can I edit the metadata of a password-protected PDF?",
+        a: "Yes. Enter the password when the file opens and its details are filled in as usual. The copy you download has no password.",
+      },
     ],
     related: ["remove-pdf-annotations", "flatten-pdf", "protect-pdf", "merge-pdf", "edit-pdf", "organize-pdf"],
   },
   "watermark-pdf": {
+    lead: "Watermark PDF pages with a word such as DRAFT or CONFIDENTIAL, or with your logo, so anyone who opens or prints the file sees its status. It works like a PDF stamp you can place once in the middle, along the top or bottom edge, or repeated across the page. Every page on screen shows the mark at its real size and strength before you download.",
+    featuresTitle: "Watermark PDF files with text or your logo",
+    features: [
+      { title: "Angles and positions to choose from", text: "Lay the mark level, rising, falling or upright, and put it in the centre, at the top, at the bottom or repeated in rows. Strength goes from 10 to 100 percent. Out of the box you get a red, bold DRAFT at 30 percent, on a rising angle." },
+      { title: "Text that never runs off the page", text: "Pick a sans, serif or mono face, plain or bold, from 24 to 144 pt in one of six colours. If the words are too long for the page at the size you chose, they are made smaller so the whole watermark stays on the paper." },
+      { title: "Pictures keep their shape", text: "A PNG or JPG goes into the file as it is, and other pictures your browser can open, such as WebP, are turned into PNG first. Choose Small, Medium or Large: the logo keeps its proportions and stays inside the page, even when turned." },
+      { title: "Joined and right-to-left scripts", text: "Watermark text is written with open fonts and shaped by the same engine as our editor, so Hindi, Arabic and other joined or right-to-left writing prints correctly. In those scripts a see-through mark is drawn in the lighter colour it would show on white paper." },
+    ],
     howTo: "How to add a watermark to a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. Nothing is uploaded." },
@@ -1313,10 +1796,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Is there a size limit?",
         a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up.",
       },
+      {
+        q: "Does the watermark go over or under the text?",
+        a: "Over it. The mark is drawn on top of each page, so a low Strength is what keeps the page underneath easy to read.",
+      },
+      {
+        q: "How do I add a CONFIDENTIAL watermark to a PDF?",
+        a: "Type CONFIDENTIAL as the text, keep it red and bold, and choose Centre or Repeated as the position. Select the Watermark button and every page you picked carries the word.",
+      },
     ],
     related: ["add-page-numbers", "pdf-header-footer", "protect-pdf", "edit-pdf", "compress-pdf", "merge-pdf"],
   },
   "n-up-pdf": {
+    lead: "N-up PDF printing puts several pages on one sheet: 2, 4, 8 or 16 of them. It saves paper when you print slides or long drafts, and gives you a review copy that shows many pages at a glance. This tool builds the new sheets as a PDF you can print anywhere or share, so you do not depend on a printer setting for multiple pages per sheet.",
+    featuresTitle: "N-up PDF layouts with 2, 4, 8 or 16 pages a sheet",
+    features: [
+      { title: "The grid follows the page shape", text: "Upright pages sit side by side and wide pages stack, so the sheet stays close to the shape of a page. For upright pages, two make a 2 by 1 grid, four a 2 by 2, eight a 4 by 2 and sixteen a 4 by 4." },
+      { title: "Sheet count before you run it", text: "The status line shows how many pages you added and how many sheets they will make, for example 37 pages and 10 sheets at 4 per sheet. A last sheet that is not full is fine." },
+      { title: "Turned and mixed-size pages", text: "A page that was turned in the original is placed the way you saw it. Every page is scaled to fit its own cell and centred there, so a file that mixes sizes still lines up. The sheet size comes from the first page." },
+      { title: "A lean file that keeps its details", text: "Fonts and pictures that the pages share are stored once in the new file, not once per page. The title, author and subject of the original are carried over to the arranged PDF." },
+    ],
     howTo: "How to put several PDF pages on one sheet",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. Nothing is uploaded." },
@@ -1348,10 +1847,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Is there a size limit?",
         a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up and no watermark.",
       },
+      {
+        q: "How do I put 4 pages on one page in a PDF?",
+        a: "Add the PDF, pick 4 and select Arrange pages. Each sheet holds four pages in two rows, read across and then down.",
+      },
+      {
+        q: "Can I arrange only some of the pages?",
+        a: "Not in this tool: it places every page of the file. Take the pages you need out first with Extract pages, then arrange that file.",
+      },
     ],
     related: ["resize-pdf", "merge-pdf", "organize-pdf", "split-pdf-in-half", "compress-pdf", "rotate-pdf"],
   },
   "split-pdf-in-half": {
+    lead: "Split PDF pages in half when a scanner or copier caught two pages on every sheet, as happens when an open book or an A3 sheet goes on the glass. Each sheet is cut into two pages in reading order, so the file ends up with one page per page, easier to read on a phone or to print on A4. You can also cut a PDF page in half across, top from bottom.",
+    featuresTitle: "Split PDF pages in half down the middle or across",
+    features: [
+      { title: "Auto reads each page as shown", text: "Auto judges every page by how it appears on screen, not how it is stored. A sheet saved with a rotation setting is still cut into left and right when it looks wide, and into top and bottom when it looks tall." },
+      { title: "The file does not double in size", text: "Both halves point at the same page content and the same pictures, which are stored once. Cutting a 40-sheet scan gives 80 pages without making the file twice as heavy." },
+      { title: "Bookmarks, links and fields follow", text: "Bookmarks keep working and open the first half of their old sheet. A link, note or form field moves to the half where its middle sits, so it stays on the page where you expect it." },
+      { title: "Choose the cut yourself", text: "When Auto is not what you want, for example on a square sheet, pick Left / right or Top / bottom. That choice and the switches in More options are still set the next time you open the tool in this browser." },
+    ],
     howTo: "How to split PDF pages in half",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF with two pages on each sheet, such as a scanned book. Nothing is uploaded." },
@@ -1383,10 +1898,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Are my files uploaded?",
         a: "No. The pages are cut in your browser, so your scans stay on your device.",
       },
+      {
+        q: "Will the two halves be the same size?",
+        a: "Yes. Every sheet is cut exactly through its middle, so each half is half the sheet. If a scan sits off centre, trim it first with Crop PDF.",
+      },
+      {
+        q: "Is the other half of the page deleted?",
+        a: "No. Each new page frames one half of the sheet, and the other half stays in the file, hidden from view. Do not rely on it to remove private content.",
+      },
     ],
     related: ["split-pdf", "crop-pdf", "organize-pdf", "rotate-pdf", "extract-pdf-pages", "split-pdf-by-size"],
   },
   "delete-pdf-pages": {
+    lead: "Delete pages from PDF files when a scan has picked up blank backs, or a document holds pages that should not be sent on. Mark them on the page grid or type their numbers, then download the same PDF without them, under its original name. You can remove pages from a PDF this way without printing it again or rebuilding it in another program.",
+    featuresTitle: "Delete pages from a PDF and keep the rest untouched",
+    features: [
+      { title: "Mark pages from the keyboard", text: "Space marks the focused page and Shift+Space marks the whole run up to it. Delete or Backspace marks a page too, and Escape clears every mark, so a long file can be cleaned without reaching for the mouse." },
+      { title: "At least one page always stays", text: "If every page of a file is marked, the field asks you to keep at least one, naming the file when several are loaded, and the Delete button waits. You never download an empty PDF by accident." },
+      { title: "The result counts what was removed", text: "When the run is done, the result line gives the new page count and file size, then how many pages were deleted. With several files, each comes back under its own name inside one ZIP." },
+      { title: "Lighter files, optional bookmarks", text: "Pictures and fonts used only by the deleted pages are left out of the new file, so it usually gets lighter. Turn on Remove bookmarks in More options for a copy with no outline at all." },
+    ],
     howTo: "How to delete pages from a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop one or more PDF files on the page, or choose them from your device. Nothing is uploaded." },
@@ -1418,10 +1949,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "Is there a size limit?",
         a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up and no watermark.",
       },
+      {
+        q: "How do I delete a blank page from a scanned PDF?",
+        a: "Add the PDF, find the blank page among the thumbnails and click it so it is marked, then select Delete. The other pages are copied as they are.",
+      },
+      {
+        q: "Can I delete pages from a password-protected PDF?",
+        a: "Yes, if you know the password. Type it when the file asks for it; the copy you download opens without one.",
+      },
     ],
     related: ["extract-pdf-pages", "split-pdf", "organize-pdf", "rotate-pdf", "merge-pdf", "compress-pdf"],
   },
   "rotate-pdf": {
+    lead: "Rotate PDF pages that open sideways or upside down, which is common with scans and with phone photos saved as PDF. You can turn every page, only the odd or even ones, or a single page, and the new angle is written into the file. To rotate PDF and save it for good is the point: anyone you send it to sees the pages the right way up.",
+    featuresTitle: "Rotate PDF pages and keep everything else as it was",
+    features: [
+      { title: "Odd and even counted per file", text: "Odd and Even count from the first page of each file. In a batch of double-sided scans, every back page can be turned in one go, even when the files have different lengths." },
+      { title: "Bookmarks, links and forms untouched", text: "The file is edited in place rather than rebuilt, so bookmarks, links, form fields and the stored title stay as they were. A page that already had a turn saved simply gets your turn added to it." },
+      { title: "Keyboard keys on every page", text: "Focus a page and press ] to turn it right or [ to turn it left. Each page also has its own pair of rotate buttons, and Reset puts every page back the way it opened." },
+      { title: "Thumbnails turn as you click", text: "Every change shows on the page thumbnails straight away, so you can check the whole file before saving. Until a page has been turned, the tool says No changes yet." },
+    ],
     howTo: "How to rotate a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop one or more PDF files on the page, or choose them from your device. Nothing is uploaded." },
@@ -1453,10 +2000,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "How many files can I rotate at once?",
         a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up and no watermark.",
       },
+      {
+        q: "Why does my PDF open sideways?",
+        a: "Scanners and phone cameras sometimes store a page with the wrong turn, or a landscape page was scanned upright. Rotating it here fixes the saved angle, so it opens the right way up everywhere.",
+      },
+      {
+        q: "What if a scan is only a little crooked?",
+        a: "Rotate turns pages in quarter turns only. For a slight tilt, use Deskew PDF, which straightens pages by a few degrees.",
+      },
     ],
     related: ["organize-pdf", "delete-pdf-pages", "merge-pdf", "split-pdf", "crop-pdf", "compress-pdf"],
   },
   "organize-pdf": {
+    lead: "Organize PDF pages when a document is nearly right but its pages are out of order or a few of them do not belong. Every page shows as a thumbnail you can drag, turn, duplicate or remove, and you can bring in pages from other PDFs and images. Rearrange PDF pages until the order reads well, then save the whole thing as one new file.",
+    featuresTitle: "Organize PDF pages by dragging them into place",
+    features: [
+      { title: "Select pages by their position", text: "The Select menu picks every page in an odd or an even position, inverts the current choice, or takes them all. The chosen pages can then be moved, turned or removed together." },
+      { title: "Keep only the pages of one file", text: "With several files loaded, the Remove menu offers Keep only for each of them, which clears every page that came from the others in one step. Remove all empties the board when you want to start again." },
+      { title: "Blank pages that match their neighbour", text: "A blank page you insert takes the size of the page in front of it, so a notes page in a landscape deck comes out landscape too. Duplicate puts a copy of a page right after the original." },
+      { title: "Full control from the keyboard", text: "Arrow keys move between pages and Alt with an arrow key moves the page itself. Move to position sends a page, or a whole selection, to a numbered place, which helps in files of several hundred pages." },
+    ],
     howTo: "How to organize PDF pages",
     steps: [
       { name: "Add your files", text: "Drop one or more PDFs or images on the page, or choose them from your device. Nothing is uploaded." },
@@ -1492,10 +2055,22 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "How many pages can I organize?",
         a: "Up to 50 files at a time, up to 100 MB each, 500 MB and 1,000 pages in total. It is free, with no sign-up and no watermark.",
       },
+      {
+        q: "Can I add pages from another PDF?",
+        a: "Yes. Choose Add, then Pages from a file, and pick only the pages you need. Pages of a file you already loaded can be added again from the same menu.",
+      },
     ],
     related: ["merge-pdf", "combine-reorder-pdf", "delete-pdf-pages", "rotate-pdf", "alternate-mix-pdf", "split-pdf"],
   },
   "combine-reorder-pdf": {
+    lead: "Combine and reorder PDF pages when the finished document has to mix pages from several files, for example slides from one deck with appendix pages from another. Every page of every file sits on one board, so you can place them in any sequence before saving a single PDF. It suits anyone who wants to merge PDF pages in any order instead of file after file.",
+    featuresTitle: "Combine and reorder PDF pages on a single board",
+    features: [
+      { title: "Every page labelled by its file", text: "Each file gets a letter, and each page shows that letter with its page number, such as A3 or B12. After plenty of dragging you can still tell at a glance where every page came from." },
+      { title: "Dragging that works on touch screens", text: "On a phone or tablet, press and hold a page for a moment and it lifts, so ordinary swipes still scroll the board. Near the top or bottom edge, the board scrolls by itself while you drag." },
+      { title: "All the merge settings included", text: "The options panel holds the same settings as Merge PDF: a clickable contents page, how bookmarks and form fields are handled, file names in the footer, equal page widths and padding for double-sided printing. Your choices are remembered on this device." },
+      { title: "Pages copied as they are", text: "The result is saved under the first file's name with _merged added, and every page is copied rather than redrawn. Text stays selectable and pictures keep their resolution, however much you move them around." },
+    ],
     howTo: "How to combine and reorder PDF pages",
     steps: [
       { name: "Add your files", text: "Drop PDFs and images on the page, or choose them from your device. Nothing is uploaded." },
@@ -1527,10 +2102,26 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "How many files can I combine?",
         a: "Up to 50 files at a time, up to 100 MB each, 500 MB and 1,000 pages in total. It is free, with no sign-up and no watermark.",
       },
+      {
+        q: "What is the difference between Merge and Combine & reorder?",
+        a: "They do the same job. Merge PDF opens on the list of files, which suits joining whole documents; Combine & reorder opens on every page, which suits mixing pages from different files.",
+      },
+      {
+        q: "Can I use the same page twice?",
+        a: "Yes. Choose Duplicate in the page's menu. The copy appears right after it and can be dragged anywhere in the document.",
+      },
     ],
     related: ["merge-pdf", "organize-pdf", "alternate-mix-pdf", "split-pdf", "jpg-to-pdf", "rotate-pdf"],
   },
   "alternate-mix-pdf": {
+    lead: "Alternate PDF pages when one document arrives as two files, most often a stack scanned fronts first and backs second on a single-sided scanner. Add both, set the backs to reverse if needed, and the pages are put back into reading order. The same tool can collate PDF files such as questions and answers, or interleave a translation with its original, page by page.",
+    featuresTitle: "Alternate PDF pages from two files into one",
+    features: [
+      { title: "Three or more files take turns", text: "Mixing is not limited to two files. Files take their turns in the order they are listed, round after round, and one that runs out early drops out while the others carry on." },
+      { title: "Check the order before saving", text: "Switch to the Pages view to see the mixed order exactly as it will be saved. Pages there are read only, and Enter shows any page larger so you can check a scan." },
+      { title: "A hint for single-file scans", text: "If you add only one PDF, the page offers to open it in Organize PDF. Its Two-sided scan order fixes a single file that holds all the fronts followed by all the backs in reverse." },
+      { title: "Bookmarks left out on purpose", text: "Once pages from different files are woven together, their old bookmarks would point in a jumbled order, so the mixed file has none. Form fields are kept, and fields with repeated names get a number." },
+    ],
     howTo: "How to alternate pages from two PDFs",
     steps: [
       { name: "Add two or more files", text: "Drop the PDFs or images on the page, or choose them from your device. Nothing is uploaded." },
@@ -1562,8 +2153,120 @@ export const seoContent: Record<string, ToolSeoContent> = {
         q: "How many files can I mix?",
         a: "Up to 50 files at a time, up to 100 MB each, 500 MB and 1,000 pages in total. It is free, with no sign-up and no watermark.",
       },
+      {
+        q: "How do I scan double-sided pages with a single-sided scanner?",
+        a: "Scan the stack for the fronts, turn it over and scan the backs, then add both files here. Set the backs file to Reverse, since those pages come out last first, and select Mix PDFs.",
+      },
+      {
+        q: "Can I add images as well as PDFs?",
+        a: "Yes. JPG, PNG, GIF, BMP, WebP and TIFF files can go in the mix, and each picture becomes a page of the result. A TIFF with several pages gives several.",
+      },
     ],
     related: ["merge-pdf", "organize-pdf", "combine-reorder-pdf", "split-pdf", "rotate-pdf"],
+  },
+  // Variant pages (src/tools/variants.ts).
+  "pdf-to-png": {
+    lead: "Convert PDF to PNG when a page has to stay sharp as a picture, such as a chart for a slide or a page of a manual for a help article. PNG is lossless, so text and thin lines keep clean edges with no compression marks. Each page you pick becomes one PNG, drawn straight from the PDF at the resolution you choose.",
+    featuresTitle: "PDF to PNG with sharp text and clean lines",
+    features: [
+      { title: "Clean edges on text and lines", text: "PNG stores every pixel exactly as it was drawn, so small type, thin table lines and chart labels keep clean edges. It is the format to use when a page goes into a slide, a wiki or a bug report." },
+      { title: "Sharper than a screenshot", text: "A screenshot is limited to the size of your screen. Here each page is drawn from the PDF itself at up to 300 dpi, so an A4 page comes out at 2480 × 3508 pixels, with no window edges to crop away." },
+      { title: "Grey PNGs for documents", text: "Turn on Black and white under More options and every page is saved in shades of grey. Text documents and scanned letters then carry no colour cast from the paper or the scanner." },
+      { title: "Several PDFs in one go", text: "Add up to 20 PDFs at once. Every page becomes its own PNG, named after its file and page number, such as report-01.png, and all of them arrive together in one ZIP." },
+    ],
+    howTo: "How to convert a PDF to PNG",
+    steps: [
+      { name: "Add your PDF", text: "Drop one or more PDF files on the page, or choose them from your device. Nothing is uploaded." },
+      { name: "Keep PNG and pick a resolution", text: "PNG is already selected. Choose Medium (150 dpi) for screens or Print (300 dpi) for fine detail, and click pages to convert only those." },
+      { name: "Download", text: "Select Convert. One page saves as a PNG, several come in one ZIP with an image per page." },
+    ],
+    faq: [
+      {
+        q: "How do I convert a PDF to PNG?",
+        a: "Add the PDF, keep PNG selected and select Convert. Every page becomes a PNG image, or only the pages you clicked.",
+      },
+      {
+        q: "Is PNG or JPG better for PDF pages?",
+        a: "PNG is better for pages of text, charts and line drawings: it is lossless, so edges stay clean with no blur or speckles. JPG gives much smaller files for pages that are mostly photos.",
+      },
+      {
+        q: "Will the PNG have a transparent background?",
+        a: "No. Pages are drawn on white, the way they print, so the background is solid. To get a picture from inside the PDF with its transparency, use Extract images, which saves such images as PNG.",
+      },
+      {
+        q: "What resolution should I pick for slides or a document?",
+        a: "Medium (150 dpi) is sharp on most screens: a widescreen slide page of 13.33 × 7.5 inches comes out at 2000 × 1125 pixels. Pick Large (220 dpi) if people will zoom in, or Print (300 dpi) for printing.",
+      },
+      {
+        q: "Why are PNG files bigger than JPG?",
+        a: "PNG keeps every pixel exactly, while JPG drops detail the eye barely notices. Pages full of photos make large PNGs, so use JPG for those or pick a lower resolution.",
+      },
+      {
+        q: "Can I convert just one page to PNG?",
+        a: "Yes. Click that page before you select Convert, and it downloads as a single PNG instead of a ZIP.",
+      },
+      {
+        q: "Are my files uploaded?",
+        a: "No. The pages are drawn as PNGs in your browser, so your files stay on your device.",
+      },
+      {
+        q: "Is there a page or size limit?",
+        a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up and no watermark.",
+      },
+    ],
+    related: ["pdf-to-jpg", "extract-images", "jpg-to-pdf", "pdf-to-text", "extract-pdf-pages", "compress-pdf"],
+  },
+  "pdf-to-tiff": {
+    lead: "Convert PDF to TIFF when a print shop or a records system asks for TIFF images rather than a PDF. Each page is drawn from the PDF at up to 300 dpi and saved without loss. You can get one TIFF per page, or a single multi-page TIFF for each document, holding its pages in order.",
+    featuresTitle: "PDF to TIFF files ready for print and archive",
+    features: [
+      { title: "One multi-page TIFF per PDF", text: "Switch on One TIFF file with all pages and each PDF becomes a single TIFF, named after it, with its pages in order. Only the pages you clicked go in, so you can leave out a cover or blank backs." },
+      { title: "Lossless compression", text: "Pages are packed with Deflate, a lossless method that common image viewers and editors read. Nothing is blurred or speckled, so a page kept for the record shows exactly what the PDF showed at that resolution." },
+      { title: "Resolution saved in the file", text: "Each TIFF records its dots per inch, so a page made at 300 dpi prints at its real paper size in programs that read the setting. A very large page reduced to fit the limits records the resolution it really has." },
+      { title: "Grey pages, smaller files", text: "Black and white under More options saves pages as 8-bit grey, with one value per pixel instead of three, so the files get smaller. It suits text documents and scanned letters that have no colour worth keeping." },
+    ],
+    howTo: "How to convert a PDF to TIFF",
+    steps: [
+      { name: "Add your PDF", text: "Drop one or more PDF files on the page, or choose them from your device. Nothing is uploaded." },
+      { name: "Choose the resolution", text: "TIFF is already selected. Pick Print (300 dpi) for printing and archives, or Medium (150 dpi) for smaller files. Click pages to convert only those." },
+      { name: "Choose one file or one per page", text: "Under More options, turn on One TIFF file with all pages to get a single multi-page TIFF for each PDF." },
+      { name: "Download", text: "Select Convert and download the TIFF, or a ZIP when there are several files." },
+    ],
+    faq: [
+      {
+        q: "How do I convert a PDF to TIFF?",
+        a: "Add the PDF, keep TIFF selected and select Convert. Each page becomes a TIFF image; click pages first to convert only those.",
+      },
+      {
+        q: "Can I convert several PDFs to TIFF at once?",
+        a: "Yes. Add up to 20 PDFs. Each page becomes its own TIFF, or each PDF one multi-page TIFF, and everything downloads together in one ZIP.",
+      },
+      {
+        q: "Which resolution should I use for printing or archiving?",
+        a: "Print (300 dpi) is the usual choice for both: an A4 page comes out at 2480 × 3508 pixels. Medium (150 dpi) is enough for reading on screen and has a quarter of the pixels.",
+      },
+      {
+        q: "Can I use the TIFF to send a fax?",
+        a: "Turn on Black and white for grey pages. The files are 8-bit grey with Deflate compression, not 1-bit Group 4 fax files, so a fax service that asks for that exact format will need them converted.",
+      },
+      {
+        q: "Why is the TIFF file so large?",
+        a: "TIFF keeps every pixel, so a colour page at 300 dpi can run to several megabytes even after compression. Turn on Black and white, or pick a lower resolution, for smaller files.",
+      },
+      {
+        q: "Can I turn the TIFF back into a PDF?",
+        a: "Yes. Image to PDF reads multi-page TIFF files and makes one PDF page from each page of the TIFF.",
+      },
+      {
+        q: "Are my files uploaded?",
+        a: "No. The pages are drawn and saved as TIFF in your browser, so your files stay on your device.",
+      },
+      {
+        q: "Is there a page or size limit?",
+        a: "Up to 20 PDFs at a time, up to 100 MB each and 1,000 pages in total. It is free, with no sign-up and no watermark.",
+      },
+    ],
+    related: ["pdf-to-jpg", "jpg-to-pdf", "grayscale-pdf", "extract-pdf-pages", "ocr-pdf", "merge-pdf"],
   },
 };
 
