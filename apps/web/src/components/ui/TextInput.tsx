@@ -17,6 +17,7 @@ export function TextInput({
   className,
   inputMode,
   invalid,
+  describedBy,
 }: {
   id: string;
   label: string;
@@ -32,6 +33,8 @@ export function TextInput({
   inputMode?: "text" | "numeric" | "decimal";
   /** What is typed is not usable (the reason is said beside the field). */
   invalid?: boolean;
+  /** The id of the text that says what the field takes. */
+  describedBy?: string;
 }) {
   return (
     <div className={cx("flex min-w-0 flex-col gap-1.5", className)}>
@@ -47,6 +50,7 @@ export function TextInput({
         maxLength={maxLength}
         inputMode={inputMode}
         aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         spellCheck={false}
         autoComplete="off"
         onChange={(e) => onChange(e.target.value)}

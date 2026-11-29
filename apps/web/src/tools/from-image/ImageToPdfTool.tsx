@@ -72,7 +72,7 @@ export function ImageToPdfTool() {
   const changed = (["size", "orientation", "margin", "separate"] as const).filter((k) => opts[k] !== defaults[k] && !(k === "orientation" && fixedShape)).length;
   const customOk = opts.size !== "custom" || (mm(opts.customW) !== null && mm(opts.customH) !== null);
   const side = (id: string, key: "customW" | "customH", compact: boolean) => (
-    <TextInput id={`${id}-${key}`} label={compact ? (key === "customW" ? c.customWidth : c.customHeight) : key === "customW" ? c.width : c.height} hideLabel={compact} value={opts[key]} maxLength={7} inputMode="decimal" invalid={mm(opts[key]) === null} onChange={(v) => typedMm(v) !== null && setOpts({ [key]: v } as Partial<Remembered>)} className={cx("min-w-0 flex-1", compact && "[&_input]:px-2 [&_input]:text-center")} />
+    <TextInput id={`${id}-${key}`} label={compact ? (key === "customW" ? c.customWidth : c.customHeight) : key === "customW" ? c.width : c.height} hideLabel={compact} value={opts[key]} maxLength={7} inputMode="decimal" invalid={mm(opts[key]) === null} describedBy={`${id}-range`} onChange={(v) => typedMm(v) !== null && setOpts({ [key]: v } as Partial<Remembered>)} className={cx("min-w-0 flex-1", compact && "[&_input]:px-1.5 [&_input]:text-center [&_input]:text-[14px]")} />
   );
   // The same three fields twice: one compact row from 1280 px, labelled and stacked behind Options below it.
   const selects = (id: string, compact: boolean) => (
@@ -81,17 +81,28 @@ export function ImageToPdfTool() {
       <Select id={`${id}-margin`} label={c.margin} hideLabel={compact} value={opts.margin} options={MARGINS} onChange={(margin) => setOpts({ margin })} />
       {/* The third slot: the orientation, or the two sides of a page of the maker's own. A page that fits its
           image has neither; the slot stays so nothing shifts. */}
-      {opts.size === "custom" ? (
-        <div className="flex items-end gap-1" data-testid={`${id}-custom`} title={compact ? c.customUnitTitle : undefined}>
-          {side(id, "customW", compact)}
-          <span className="pb-2.5 text-muted" aria-hidden="true">×</span>
-          {side(id, "customH", compact)}
-        </div>
-      ) : (
-        <div className={cx(opts.size === "fit" && "invisible")} aria-hidden={opts.size === "fit" || undefined} inert={opts.size === "fit"}>
-          <Select id={`${id}-orientation`} label={c.orientation} hideLabel={compact} value={opts.orientation} options={ORIENTATIONS} onChange={(orientation) => setOpts({ orientation })} />
-        </div>
-      )}
+      {/* In the sheet a line under the slot says what a side may be, in red when it is not; the line keeps
+          its place for every size, so the sheet never changes height. */}
+      <div>
+        {opts.size === "custom" ? (
+          <div className="flex items-end gap-1" data-testid={`${id}-custom`} title={compact ? c.customUnitTitle : undefined}>
+            {side(id, "customW", compact)}
+            <span className="pb-2.5 text-muted" aria-hidden="true">×</span>
+            {side(id, "customH", compact)}
+            {compact && <span className="pb-3 text-[13px] text-muted" aria-hidden="true">{c.customUnit}</span>}
+            {compact && <span id={`${id}-range`} className="sr-only">{c.customRange}</span>}
+          </div>
+        ) : (
+          <div className={cx(opts.size === "fit" && "invisible")} aria-hidden={opts.size === "fit" || undefined} inert={opts.size === "fit"}>
+            <Select id={`${id}-orientation`} label={c.orientation} hideLabel={compact} value={opts.orientation} options={ORIENTATIONS} onChange={(orientation) => setOpts({ orientation })} />
+          </div>
+        )}
+        {!compact && (
+          <p id={opts.size === "custom" ? `${id}-range` : undefined} data-testid="i2p-range" className={cx("mt-1.5 min-h-5 text-[13px]", customOk ? "text-muted" : "font-semibold text-danger")}>
+            {opts.size === "custom" ? c.customRange : ""}
+          </p>
+        )}
+      </div>
     </>
   );
 
@@ -139,7 +150,7 @@ export function ImageToPdfTool() {
         toolbarEnd={(w) => <AddMenus ws={ws} w={w} loaded={[]} />}
         dockStart={ws.renderHistory}
         optionsBadge={changed ? mergeCopy.changed(changed) : undefined}
-        rowOptions={() => <div className="flex items-center gap-2 [&>div]:w-[150px]">{selects("i2p-row", true)}</div>}
+        rowOptions={() => <div className="flex items-center gap-2 [&>div]:w-[140px]">{selects("i2p-row", true)}</div>}
         renderOptions={() => (
           <div className="flex flex-col gap-3.5">
             {selects("i2p", false)}

@@ -117,7 +117,7 @@ export function ControlDock({
       // Beside Undo│Redo on a phone (390-639 px) the trigger is a 44 px icon, so options, Undo│Redo and the
       // primary share one row and the pages get the height (screen fit, eval G-9).
       className={
-        (bar ? (start ? "relative min-w-0 flex-1 min-[390px]:max-sm:w-11 min-[390px]:max-sm:flex-none min-[390px]:max-sm:px-0" : "sm:flex-1") : "ip-more-trigger ip-dimmable h-11 shrink-0") +
+        (bar ? (start ? "relative min-w-0 flex-1 min-[390px]:max-sm:w-11 min-[390px]:max-sm:flex-none min-[390px]:max-sm:px-0" : "sm:flex-1") : "ip-more-trigger ip-dimmable relative h-11 shrink-0") +
         ghostCls
       }
       aria-haspopup="dialog"
@@ -144,11 +144,9 @@ export function ControlDock({
       ) : null}
       {/* Icon only: a dot says some options changed (the count is in the button's name). */}
       {bar && start && sheet?.badge && <span aria-hidden="true" className="absolute top-1.5 right-1.5 hidden size-2.5 rounded-full bg-brand ring-2 ring-surface min-[390px]:max-sm:block" />}
-      {!bar && sheet?.badge && (
-        <span className="mp-tag mp-tag--sm max-xl:hidden" aria-hidden="true">
-          {sheet.badge}
-        </span>
-      )}
+      {/* The row: the same dot, at every width. A tag with the count would push every control after it
+          each time an option changed (key checks F12 G-13); the count is in the button's name. */}
+      {!bar && sheet?.badge && <span aria-hidden="true" data-testid="options-dot" className="absolute top-1.5 right-1.5 size-2.5 rounded-full bg-brand ring-2 ring-surface" />}
     </Button>
   );
   const fieldset = (cls: string) => (
@@ -229,9 +227,9 @@ export function ControlDock({
         <div
           className={[
             "flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4",
-            // With a More options trigger the inline options keep a row of their own up to 768 px: beside the
+            // With a More options trigger the inline options keep a row of their own up to 800 px: beside the
             // trigger, the picker and the primary there is no room for them before that (key checks F12 G-3).
-            gMore ? "max-md:flex-row max-md:flex-wrap max-md:items-center max-md:[&>[data-testid=dock-options]]:basis-full" : gStart ? "max-sm:flex-row max-sm:flex-wrap max-sm:items-center" : "",
+            gMore ? "max-[800px]:flex-row max-[800px]:flex-wrap max-[800px]:items-center max-[800px]:[&>[data-testid=dock-options]]:basis-full" : gStart ? "max-sm:flex-row max-sm:flex-wrap max-sm:items-center" : "",
           ].join(" ")}
         >
           {inline && fieldset(["min-w-0 ip-dimmable", showStart ? "flex-1" : "sm:flex-1"].join(" "))}
@@ -255,7 +253,7 @@ export function ControlDock({
               // the row from a zero basis, so the wider progress pill never wraps it to a new row (AC-632), and the
               // pill tightens to fit (layout.css, .ip-slot--beside).
               gMore
-                ? "max-md:min-w-0 max-md:flex-1"
+                ? "max-[800px]:min-w-0 max-[800px]:flex-1"
                 : gStart && !gSheet && !(ghost ? false : inline)
                   ? "max-sm:min-w-0 max-sm:flex-1"
                 : gStart

@@ -64,4 +64,14 @@ describe("countWords", () => {
     ]);
     expect(text.replace(/\s+/g, " ").trim()).toBe("Heading left left body one left body two Right heading right body one right body two");
   });
+  it("puts a footnote drawn before the rest of the page where it sits (key checks F12 run 2, G-2)", () => {
+    const at = (str: string, x: number, y: number) => ({ str, transform: [10, 0, 0, 10, x, y], height: 10, width: str.length * 5, hasEOL: true });
+    const flat = (pieces: ReturnType<typeof at>[]) => pageText(pieces).replace(/\s+/g, " ").trim();
+    // Three lines, the footnote at the foot of the page, then three more lines under the first three.
+    expect(flat([at("one", 72, 700), at("two", 72, 688), at("three", 72, 676), at("Footnote", 72, 60), at("four", 72, 664), at("five", 72, 652), at("six", 72, 640)])).toBe("one two three four five six Footnote");
+    // The footnote, then two columns: left, right, footnote.
+    expect(flat([at("Intro", 72, 700), at("Footnote", 72, 60), at("L1", 72, 600), at("L2", 72, 588), at("R1", 320, 600), at("R2", 320, 588)])).toBe("Intro L1 L2 R1 R2 Footnote");
+    // Drawn in order, paragraphs with wide gaps stay as they are.
+    expect(flat([at("one", 72, 700), at("two", 72, 600), at("three", 72, 500), at("Footnote", 72, 60)])).toBe("one two three Footnote");
+  });
 });

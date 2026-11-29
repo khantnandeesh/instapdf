@@ -36,7 +36,7 @@ const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
 const turned = (t: readonly number[] | undefined) => !!t && !(t[0] > 0 && Math.abs(t[1]) <= 0.2 * t[0] && Math.abs(t[2]) <= 0.2 * Math.abs(t[3] || t[0]));
 
 /** A run of pieces the file draws in reading order (along a line, then down the page), and the box it covers. */
-type Block = { pieces: TextPiece[]; left: number; top: number; bottom: number; firstY: number; lastY: number; h: number };
+type Block = { pieces: TextPiece[]; left: number; top: number; bottom: number; firstY: number; lastY: number; h: number; /** Starts after a wide gap down from the run before it. */ soft?: boolean };
 
 /**
  * Splits the pieces where the drawing order stops being the reading order: a piece that sits higher on the
@@ -57,14 +57,17 @@ function blocksOf(pieces: readonly TextPiece[]): Block[] {
       continue;
     }
     const h: number = p.height || cur?.h || 0;
-    const slack = 0.5 * Math.max(h, cur?.h ?? 0, 1);
+    const slack: number = 0.5 * Math.max(h, cur?.h ?? 0, 1);
     // A smaller piece raised or lowered by less than a line, right after the piece before it (a superscript, a
     // footnote mark), is part of its line. Smaller text under a heading is not: it starts back at the left.
-    const script = cur !== null && h > 0 && h < cur.h && Math.abs(y - cur.lastY) <= cur.h && x >= lastX - slack && x <= lineRight + 2 * cur.h;
-    const sameLine = cur !== null && (script || Math.abs(y - cur.lastY) <= slack);
+    const script: boolean = cur !== null && h > 0 && h < cur.h && Math.abs(y - cur.lastY) <= cur.h && x >= lastX - slack && x <= lineRight + 2 * cur.h;
+    const sameLine: boolean = cur !== null && (script || Math.abs(y - cur.lastY) <= slack);
     // Down the page, a new line starts no further right than the last one reached (a jump right is another column).
-    const follows = cur !== null && (Number.isNaN(cur.lastY) || (sameLine ? x >= lastX - slack : y < cur.lastY && x <= lineRight + slack));
-    if (!cur || !follows) blocks.push((cur = { pieces: [], left: x, top: y + h, bottom: y, firstY: y, lastY: y, h }));
+    const follows: boolean = cur !== null && (Number.isNaN(cur.lastY) || (sameLine ? x >= lastX - slack : y < cur.lastY && x <= lineRight + slack));
+    // A wide step down (more than two lines) may be a paragraph, or a footnote drawn before the text above it
+    // was finished: it starts a run of its own, joined back below unless the drawing then goes back up past it.
+    const gap: boolean = follows && !sameLine && !Number.isNaN(cur!.lastY) && cur!.lastY - y > 2.2 * Math.max(h, cur!.h, 1);
+    if (!cur || !follows || gap) blocks.push((cur = { pieces: [], left: x, top: y + h, bottom: y, firstY: y, lastY: y, h, soft: gap || undefined }));
     cur.pieces.push(p);
     if (Number.isNaN(cur.firstY)) cur.firstY = y;
     cur.left = Math.min(cur.left, x);
@@ -78,7 +81,23 @@ function blocksOf(pieces: readonly TextPiece[]): Block[] {
     lineRight = sameLine && follows ? Math.max(lineRight, right) : right;
     lastX = x;
   }
-  return blocks.filter((b) => !Number.isNaN(b.firstY) || b.pieces.some((p) => p.str));
+  // Join each run that started at a wide gap back to the run it followed, unless the next run sits above it:
+  // then it was drawn out of turn (a footnote before the rest of the page) and is placed by where it sits.
+  const joined: Block[] = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    const prev = joined[joined.length - 1];
+    const next = blocks.slice(i + 1).find((n) => !Number.isNaN(n.firstY));
+    if (b.soft && prev && !Number.isNaN(prev.firstY) && !(next && !next.soft && next.firstY > b.firstY)) {
+      prev.pieces.push(...b.pieces);
+      prev.left = Math.min(prev.left, b.left);
+      prev.top = Math.max(prev.top, b.top);
+      prev.bottom = Math.min(prev.bottom, b.bottom);
+      prev.lastY = b.lastY;
+      prev.h = b.h || prev.h;
+    } else joined.push(b);
+  }
+  return joined.filter((b) => !Number.isNaN(b.firstY) || b.pieces.some((p) => p.str));
 }
 
 /**
