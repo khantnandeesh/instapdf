@@ -230,19 +230,27 @@ mod shaping {
             let l = line(&after, text);
             assert!(((l.angle - angle).rem_euclid(360.0)).min((angle - l.angle).rem_euclid(360.0)) < 0.01, "{text}: {}", l.angle);
         }
+        // Long lines at every whole angle: the far end of the line is where a coarse matrix shows.
+        for text in ["गोपनीय दस्तावेज़ वितरण न करें", "سري للغاية - لا تنشر هذه الوثيقة"]
+        {
+            for angle in -180..=180 {
+                let mut e = engine(page(""), true);
+                e.add_text(0, text, &sans(), 24.0, 306.0, 396.0, angle as f64, BLACK)
+                    .unwrap_or_else(|err| panic!("{text} at {angle}: {err:?}"));
+            }
+        }
         for text in ["Draft مسودة", "नमस्ते مرحبا", "Page 3 صفحة", "A مسودة"] {
             let mut e = engine(page("BT /F1 12 Tf 72 700 Td (Header) Tj ET"), true);
             e.add_text(0, text, &sans(), 12.0, 72.0, 600.0, 0.0, BLACK).unwrap_or_else(|err| panic!("{text}: {err:?}"));
-            // Every character of the line is in the file, each one once.
+            // Every word typed reads whole on one line of the file, letters in order.
             let after = reopen(&mut e);
-            let mut want: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
-            want.sort_unstable();
-            let found = after.lines.iter().any(|l| {
-                let mut got: Vec<char> = l.text.chars().filter(|c| !c.is_whitespace()).collect();
-                got.sort_unstable();
-                got == want
-            });
-            assert!(found, "{text}: {:?}", after.lines.iter().map(|l| &l.text).collect::<Vec<_>>());
+            for word in text.split_whitespace() {
+                assert!(
+                    after.lines.iter().any(|l| l.text.contains(word)),
+                    "{text}: {word} in {:?}",
+                    after.lines.iter().map(|l| &l.text).collect::<Vec<_>>()
+                );
+            }
         }
     }
 

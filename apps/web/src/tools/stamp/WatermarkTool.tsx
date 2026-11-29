@@ -23,10 +23,10 @@ const check = (s: Record<string, unknown>): Partial<Remembered> => ({
   ...checkStyle(s, MARK_SIZES),
   ...(s.kind === "text" || s.kind === "image" ? { kind: s.kind } : {}),
   ...(typeof s.text === "string" && s.text.length <= MAX ? { text: s.text } : {}),
-  ...(typeof s.layout === "string" && s.layout in c.layouts ? { layout: s.layout as WatermarkLayout } : {}),
+  ...(typeof s.layout === "string" && Object.hasOwn(c.layouts, s.layout) ? { layout: s.layout as WatermarkLayout } : {}),
   ...(typeof s.angle === "string" && angleOf(s.angle) !== null ? { angle: s.angle } : {}),
   ...(typeof s.opacity === "string" && strengthOf(s.opacity) !== null ? { opacity: s.opacity } : {}),
-  ...(typeof s.imageSize === "string" && s.imageSize in c.imageSizes ? { imageSize: s.imageSize } : {}),
+  ...(typeof s.imageSize === "string" && Object.hasOwn(c.imageSizes, s.imageSize) ? { imageSize: s.imageSize } : {}),
 });
 /** The angle as typed: whole degrees from -180 to 180, or null. */
 export const angleOf = (text: string): number | null => (/^-?\d{1,3}$/.test(text.trim()) && Math.abs(Number(text)) <= 180 ? Number(text) : null);
@@ -41,7 +41,11 @@ const LAYOUTS = options(c.layouts);
 // Object keys that look like numbers come back sorted as numbers: the order is set here.
 const ANGLES = ["0", "45", "-45", "90"].map((value) => ({ value, label: c.angles[value] }));
 /** The named angles, and "Your own" while the degrees typed are none of them. */
-const anglesFor = (angle: string) => (angle.trim() in c.angles ? ANGLES : [...ANGLES, { value: angle, label: c.ownAngle }]);
+const named = (angle: string) => {
+  const n = angleOf(angle);
+  return n !== null && Object.hasOwn(c.angles, String(n)) ? String(n) : null;
+};
+const anglesFor = (angle: string) => (named(angle) ? ANGLES : [...ANGLES, { value: angle, label: c.ownAngle }]);
 const IMAGE_SIZES = ["0.25", "0.5", "0.8"].map((value) => ({ value, label: c.imageSizes[value] }));
 
 /** Reads a picked picture: PNG and JPG go in as they are, anything else the browser can draw becomes a PNG. */
@@ -111,7 +115,7 @@ export function WatermarkTool() {
     <Group title={sc.stepLook}>
       <div className="grid grid-cols-2 gap-2.5">
         <Select id={`mark-layout-${where}`} label={c.layout} value={opts.layout} options={LAYOUTS} onChange={(layout) => setOpts({ layout })} />
-        <Select id={`mark-angle-${where}`} label={c.angle} value={opts.angle.trim() in c.angles ? opts.angle.trim() : opts.angle} options={anglesFor(opts.angle)} onChange={(angle) => setOpts({ angle })} />
+        <Select id={`mark-angle-${where}`} label={c.angle} value={named(opts.angle) ?? opts.angle} options={anglesFor(opts.angle)} onChange={(angle) => setOpts({ angle })} />
         {degrees(where)}
         {strength(where)}
         {opts.kind === "image" && <Select id={`mark-image-size-${where}`} label={c.imageSize} value={opts.imageSize} options={IMAGE_SIZES} onChange={(imageSize) => setOpts({ imageSize })} />}

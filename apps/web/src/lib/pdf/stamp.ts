@@ -202,11 +202,18 @@ export function stampObjects(page: PageShape, stamps: readonly Stamp[], values: 
       const room = stamp.layout === "tile" ? Math.min(shown.w, shown.h) * 0.4 : span * 0.9;
       const size = fittedSize(text, stamp.style.size, room);
       const h = size * LINE_HEIGHT;
-      // Laid out by the rough width; the box is the room, and the build keeps the real line inside it.
-      const extent = turnedExtent(Math.min(room, roughWidth(text, size)), h, stamp.angle);
-      const w = room;
+      // At a side or corner the box is the most the line can take (an em a character; the build draws a wider
+      // line smaller), it is placed whole on the page, and the line starts at the box's end on the named side,
+      // so the mark sits at that margin whatever its real width. In the middle and repeated, the line is laid
+      // out by its rough width and centred; the box is the room, and the build keeps the real line inside it.
+      const aside = stamp.layout !== "center" && stamp.layout !== "tile";
+      const w = aside ? Math.min(room, [...text].length * size) : room;
+      const extent = turnedExtent(aside ? w : Math.min(room, roughWidth(text, size)), h, stamp.angle);
+      // The line's start is its left end on the page while it reads rightwards (cos > 0).
+      const rightwards = Math.cos((stamp.angle * Math.PI) / 180) >= 0;
+      const align = stamp.layout.endsWith("left") ? (rightwards ? "left" : "right") : stamp.layout.endsWith("right") ? (rightwards ? "right" : "left") : "center";
       centres(stamp.layout, shown, extent.w, extent.h).forEach(([cx, cy], i) =>
-        out.push(textObject(page, `${id}-${i}`, text, { ...stamp.style, size }, { cx, cy, w, h, rot }, "center", opacity)),
+        out.push(textObject(page, `${id}-${i}`, text, { ...stamp.style, size }, { cx, cy, w, h, rot }, align, opacity)),
       );
       return;
     }

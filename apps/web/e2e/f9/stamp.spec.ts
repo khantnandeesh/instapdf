@@ -236,13 +236,24 @@ test.describe("Key checks run 1 (F9 stamps)", () => {
     });
     await run(page);
     expect(letters((await textsOf((await downloadResult(page)).bytes))[0])).toContain(letters("مسودة"));
-    // Latin text: the strength typed is the one written.
+    // Latin text: the strength typed is the one written, and the mark is in the top left, falling at 30°.
     await page.getByRole("button", { name: "Back to editing" }).click();
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
     await text.fill("SAMPLE");
     await run(page);
-    const doc = await PDFDocument.load((await downloadResult(page)).bytes);
+    const bytes = (await downloadResult(page)).bytes;
+    const doc = await PDFDocument.load(bytes);
     const states = doc.getPage(0).node.Resources()!.lookup(PDFName.of("ExtGState"), PDFDict);
     expect(states.values().map((v) => String(doc.context.lookup(v))).join(" ")).toContain("/ca 0.42");
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const task = getDocument({ data: bytes.slice(), verbosity: 0 });
+    const first = await (await task.promise).getPage(1);
+    const mark = ((await first.getTextContent()).items as { str: string; transform: number[] }[]).find((t) => t.str === "SAMPLE")!;
+    const [w, h] = [first.view[2], first.view[3]];
+    await task.destroy();
+    expect((Math.atan2(mark.transform[1], mark.transform[0]) * 180) / Math.PI).toBeCloseTo(-30, 0);
+    expect(mark.transform[4]).toBeLessThan(w / 2);
+    expect(mark.transform[5]).toBeGreaterThan(h / 2);
   });
 });
 

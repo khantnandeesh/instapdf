@@ -16,7 +16,7 @@ const defaults: Remembered = { name: "", place: "bottom-right", margin: "normal"
 /** Text sizes in points: small print for a crowded margin up to a number read across a room. */
 const SIZES = ["6", "7", "8", "9", "10", "11", "12", "14", "16", "18", "20", "24", "28", "36", "48", "60"];
 const check = (s: Record<string, unknown>): Partial<Remembered> => ({
-  ...checkStyle(s, SIZES),
+  ...checkStyle(s, SIZES, false),
   ...(PLACES.includes(s.place as Place) ? { place: s.place as Place } : {}),
   ...(typeof s.margin === "string" && isEdge(s.margin) ? { margin: s.margin } : {}),
   ...(BATES_STYLES.some((b) => b.value === s.style) ? { style: s.style as BatesStyle } : {}),

@@ -3,17 +3,17 @@
   "rust": "1.100.0",
   "wasmBindgen": "0.2.130",
   "files": {
-    "berry_engine_bg.wasm": "02c49c32968277a8380acb37eca7e988376c09d0fad68f65e4c4bf2c94b343b2",
+    "berry_engine_bg.wasm": "1fe53d058570750d38089586cf0bc215dcdb1bf88eca821f9cab97b486bff09b",
     "berry_engine.js": "2a791b6ac37d102253e80cb7b82cec73a12b78cbc8666b9815a746642d13159f",
-    "berry_engine_shaping_bg.wasm": "a55635e98e2c395ec0e9f492b3cfb743b634a0bbcdc8747f196cc97f6c08dcfb",
+    "berry_engine_shaping_bg.wasm": "50e294f5a2a40a5687eb6ac051d339dbea4c7246f22912137ff12687cac0c2a2",
     "berry_engine_shaping.js": "468299e63ae4d31b76c61fc8f1191c7ab3a115949210ecfb24893b4364a73f8c",
     "berry_fontmatch_bg.wasm": "7186962e4d02f3faff21bae56adcb83ec47a82fd8d1bac90457d0ab3fd89bb04",
     "berry_fontmatch.js": "d7dd14e493fd2cf1e8b71c14714e212db1e7aac70a3cd2d390a1f408f4818948"
   },
-  "wasmGzipBytes": 793250,
-  "wasmBytes": 2239081,
-  "shapingWasmGzipBytes": 977357,
-  "shapingWasmBytes": 2720550,
+  "wasmGzipBytes": 793189,
+  "wasmBytes": 2238993,
+  "shapingWasmGzipBytes": 977701,
+  "shapingWasmBytes": 2720673,
   "fontmatchWasmGzipBytes": 77412,
   "fontmatchWasmBytes": 187252
 }

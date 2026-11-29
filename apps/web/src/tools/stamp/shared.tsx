@@ -24,7 +24,7 @@ export const MARGIN_OPTIONS = (Object.keys(MARGINS) as Margin[]).map((value) => 
 /** From the edge, or on a strip of its own: the page grows at that edge, and what is on it is not covered. */
 export type Edge = Margin | "room";
 export const EDGE_OPTIONS = [...MARGIN_OPTIONS, { value: "room" as const, label: c.room }];
-export const isEdge = (v: unknown): v is Edge => typeof v === "string" && (v in MARGINS || v === "room");
+export const isEdge = (v: unknown): v is Edge => typeof v === "string" && (Object.hasOwn(MARGINS, v) || v === "room");
 export const edgePoints = (edge: Edge) => MARGINS[edge === "room" ? "normal" : edge];
 /** The room lines need when the page grows for them: the line, and its distance from the edge once more. */
 export function roomFor(edge: Edge, size: string, at: { top: boolean; bottom: boolean }): { top: number; bottom: number } | undefined {
@@ -45,11 +45,11 @@ export function FirstNumberField({ id, value, onChange }: { id: string; value: s
 export const textStyle = (s: StyleState): TextStyle => ({ font: s.font, size: Number(s.size) || 12, color: s.colour, bold: s.bold });
 
 /** What a remembered style may hold: anything else falls back to the default. */
-export function checkStyle(s: Record<string, unknown>, sizes: readonly string[]): Partial<StyleState> {
+export function checkStyle(s: Record<string, unknown>, sizes: readonly string[], /** Any colour, where the tool has the square that picks one; else only the named ones. */ anyColour = true): Partial<StyleState> {
   return {
     ...(STAMP_FONTS.some((f) => f.value === s.font) ? { font: s.font as StampFont } : {}),
     ...(typeof s.size === "string" && sizes.includes(s.size) ? { size: s.size } : {}),
-    ...(typeof s.colour === "string" && HEX.test(s.colour) ? { colour: s.colour } : {}),
+    ...(typeof s.colour === "string" && (anyColour ? HEX.test(s.colour) : Object.hasOwn(c.colours, s.colour)) ? { colour: s.colour } : {}),
     ...(typeof s.bold === "boolean" ? { bold: s.bold } : {}),
   };
 }
@@ -82,7 +82,7 @@ export function StyleFields({ where, style, sizes, onChange, beside, colour = tr
               id={`stamp-colour-${where}`}
               label={c.colour}
               value={style.colour}
-              options={style.colour in c.colours ? COLOUR_OPTIONS : [...COLOUR_OPTIONS, { value: style.colour, label: c.ownColour }]}
+              options={Object.hasOwn(c.colours, style.colour) ? COLOUR_OPTIONS : [...COLOUR_OPTIONS, { value: style.colour, label: c.ownColour }]}
               onChange={(colour) => onChange({ colour })}
             />
           </div>

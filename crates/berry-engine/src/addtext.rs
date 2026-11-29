@@ -156,12 +156,16 @@ fn simple_shape(data: &[u8], text: &str) -> Option<Vec<Shaped>> {
 /// Collapses whitespace runs to one space, for comparing what a line reads.
 /// A line that mixes right-to-left and left-to-right words can read back with its words in
 /// another order: the reader guesses the line's direction from what is drawn, and a line that
-/// starts left to right and ends in a right-to-left word is a guess it gets wrong. The new
-/// glyphs are already known to sit where they were laid out; this checks that together they
-/// carry exactly the characters typed.
+/// starts left to right and ends in a right-to-left word is a guess it gets wrong. The order
+/// inside each word is still checked: every word typed must read whole in the line, and the
+/// new glyphs together must carry exactly the characters typed (each is already known to sit
+/// where it was laid out).
 #[cfg(feature = "shaping")]
-fn same_characters(added: &[crate::interp::Glyph], expected: &str) -> bool {
+fn same_words(added: &[crate::interp::Glyph], reads: &[String], expected: &str) -> bool {
     if !(expected.chars().any(script::is_rtl) && expected.chars().any(script::is_ltr)) {
+        return false;
+    }
+    if !expected.split_whitespace().all(|word| reads.iter().any(|r| r.contains(word))) {
         return false;
     }
     let sorted = |s: &str| {
@@ -173,7 +177,7 @@ fn same_characters(added: &[crate::interp::Glyph], expected: &str) -> bool {
     sorted(&script::canonical_marks(&script::fold_presentation(&drawn))) == sorted(expected)
 }
 #[cfg(not(feature = "shaping"))]
-fn same_characters(_added: &[crate::interp::Glyph], _expected: &str) -> bool {
+fn same_words(_added: &[crate::interp::Glyph], _reads: &[String], _expected: &str) -> bool {
     false
 }
 
@@ -597,17 +601,16 @@ impl Engine {
         }
 
         // q r g b rg BT rotation Tm … ET Q, after the page's own content wrapped in q … Q.
+        // The turn is written fine: at four decimals a long line at 17° would end a point from
+        // where it was laid out, and its letters a hair larger or smaller than asked.
         let (sin, cos) = place.angle.to_radians().sin_cos();
         let f = crate::content::fmt_num;
         let mut body = format!(
-            "q {} {} {} rg BT {} {} {} {} {} {} Tm ",
+            "q {} {} {} rg BT {cos:.9} {sin:.9} {:.9} {cos:.9} {} {} Tm ",
             f(place.color[0] as f64 / 255.0),
             f(place.color[1] as f64 / 255.0),
             f(place.color[2] as f64 / 255.0),
-            f(cos),
-            f(sin),
-            f(-sin),
-            f(cos),
+            -sin,
             f(place.origin.0),
             f(place.origin.1)
         )
@@ -684,8 +687,8 @@ fn check_added(before: &PageContent, after: &PageContent, text: &str, expect: &[
         if !(off <= 0.01 + place.size * 1e-4) {
             return fail("position-drift", format!("new glyph {:?} is {off:.3} pt from where it was laid out", g.text));
         }
-        // A turned line's size is read back from a matrix written to a few decimals.
-        if !((g.size - place.size).abs() <= 1e-6 + place.size * 2e-4) || g.color != place.color {
+        // A turned line's size is read back from its matrix, written to nine decimals.
+        if !((g.size - place.size).abs() <= 1e-6 + place.size * 1e-7) || g.color != place.color {
             return fail("glyph-mismatch", format!("new glyph {:?} has the wrong size or colour", g.text));
         }
     }
@@ -697,7 +700,7 @@ fn check_added(before: &PageContent, after: &PageContent, text: &str, expect: &[
         .filter(|l| l.glyphs.iter().any(|&g| g >= first))
         .map(|l| squash(&script::canonical_marks(&script::fold_presentation(&l.text))))
         .collect();
-    if !reads.iter().any(|r| r.contains(&expected)) && !same_characters(&after.glyphs[first..], &expected) {
+    if !reads.iter().any(|r| r.contains(&expected)) && !same_words(&after.glyphs[first..], &reads, &expected) {
         return fail("text-mismatch", format!("the new text reads {:?}, expected {expected:?}", reads.join(" | ")));
     }
     Ok(())

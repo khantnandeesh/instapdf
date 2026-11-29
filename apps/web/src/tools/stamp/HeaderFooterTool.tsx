@@ -26,7 +26,9 @@ const check = (s: Record<string, unknown>): Partial<Remembered> => ({
 const stampsOf = (o: Remembered): Stamp[] | string => {
   const lines = PLACES.filter((p) => o[p].trim()).map((place): Stamp => ({ kind: "line", place, text: o[place], style: textStyle(o), margin: edgePoints(o.margin) }));
   if (!lines.length) return c.needs;
-  return firstNumber(o.first) === null ? sc.needsFirst : lines;
+  // The first number matters only to a line that counts pages.
+  const counts = PLACES.some((p) => /\{(n|total|roman|ROMAN)\}/.test(o[p]));
+  return counts && firstNumber(o.first) === null ? sc.needsFirst : lines;
 };
 type Side = "left" | "center" | "right";
 
