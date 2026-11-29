@@ -14,13 +14,17 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
-/** Route → the most its critical path may weigh, in kB (1000 B). Measured 28 Nov: home 81.5, tools 81-86 (fonts 20.4). */
+/**
+ * Route → the most its critical path may weigh, in kB (1000 B), about 2 kB over what it weighs now.
+ * Measured 29 Nov, after the SEO pass (#105) added about 2 kB of guide HTML to each tool page:
+ * home 81.5, Merge 85.5, Rotate 85.1, Compress 87.1, OCR 86.9, Edit 80.6 (fonts 20.4 of each).
+ */
 export const CRITICAL_KB = {
   "/": 84,
-  "/merge-pdf": 86,
-  "/rotate-pdf": 86,
-  "/compress-pdf": 87,
-  "/ocr-pdf": 88,
+  "/merge-pdf": 88,
+  "/rotate-pdf": 88,
+  "/compress-pdf": 89,
+  "/ocr-pdf": 89,
   "/edit-pdf": 83,
 };
 
