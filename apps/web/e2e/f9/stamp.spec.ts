@@ -212,8 +212,9 @@ test.describe("Key checks run 1 (F9 stamps)", () => {
   test("AC-1183: a Hindi or Arabic watermark at any angle, strength and place", async ({ page }) => {
     await open(page, "watermark-pdf", "three-pages.pdf");
     const text = page.getByLabel("Watermark text").locator("visible=true");
-    // Rising is the angle the tool opens with: the one that failed.
-    await text.fill("गोपनीय");
+    // Rising is the angle the tool opens with: the one that failed. A line this long is drawn smaller to fit,
+    // at a size that is not a whole number.
+    await text.fill("गोपनीय दस्तावेज़ वितरण न करें");
     await run(page);
     expect(letters((await textsOf((await downloadResult(page)).bytes))[0])).toContain(letters("गोपनीय"));
     await page.getByRole("button", { name: "Back to editing" }).click();

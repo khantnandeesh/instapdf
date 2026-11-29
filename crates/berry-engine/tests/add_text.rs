@@ -235,16 +235,41 @@ mod shaping {
         {
             for angle in -180..=180 {
                 let mut e = engine(page(""), true);
-                e.add_text(0, text, &sans(), 24.0, 306.0, 396.0, angle as f64, BLACK)
+                // A fitted line's size is rarely whole.
+                let size = if angle % 2 == 0 { 24.0 } else { 30.63417 };
+                e.add_text(0, text, &sans(), size, 306.0, 396.0, angle as f64, BLACK)
                     .unwrap_or_else(|err| panic!("{text} at {angle}: {err:?}"));
             }
         }
-        for text in ["Draft مسودة", "नमस्ते مرحبا", "Page 3 صفحة", "A مسودة"] {
+        // Fractional sizes, level too, and in Latin through the same path.
+        for (text, size) in [("गोपनीय", 30.63417), ("गोपनीय", 33.333), ("गोपनीय", 71.99996), ("Draft", 30.63417)]
+        {
+            let mut e = engine(page(""), true);
+            e.add_text(0, text, &sans(), size, 72.0, 600.0, 0.0, BLACK).unwrap_or_else(|err| panic!("{text} at {size}: {err:?}"));
+        }
+        for text in [
+            "Draft مسودة",
+            "नमस्ते مرحبا",
+            "Page 3 صفحة",
+            "A مسودة",
+            "Draft مسودة.",
+            "Draft مسودة!",
+            "Page 3: صفحة",
+            "Draft-مسودة",
+            "سري! Secret",
+            "नमस्ते, مرحبا!",
+            "Draft — مسودة!",
+            "(Draft) مسودة",
+            "Company Ltd. شركة",
+            "Total 5 ريال.",
+        ] {
             let mut e = engine(page("BT /F1 12 Tf 72 700 Td (Header) Tj ET"), true);
             e.add_text(0, text, &sans(), 12.0, 72.0, 600.0, 0.0, BLACK).unwrap_or_else(|err| panic!("{text}: {err:?}"));
             // Every word typed reads whole on one line of the file, letters in order.
             let after = reopen(&mut e);
-            for word in text.split_whitespace() {
+            for word in
+                text.split(|c: char| !c.is_alphanumeric() && !('\u{0900}'..='\u{097f}').contains(&c)).filter(|w| !w.is_empty())
+            {
                 assert!(
                     after.lines.iter().any(|l| l.text.contains(word)),
                     "{text}: {word} in {:?}",

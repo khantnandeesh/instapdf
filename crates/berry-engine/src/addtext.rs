@@ -153,7 +153,6 @@ fn simple_shape(data: &[u8], text: &str) -> Option<Vec<Shaped>> {
     Some(out)
 }
 
-/// Collapses whitespace runs to one space, for comparing what a line reads.
 /// A line that mixes right-to-left and left-to-right words can read back with its words in
 /// another order: the reader guesses the line's direction from what is drawn, and a line that
 /// starts left to right and ends in a right-to-left word is a guess it gets wrong. The order
@@ -165,7 +164,15 @@ fn same_words(added: &[crate::interp::Glyph], reads: &[String], expected: &str) 
     if !(expected.chars().any(script::is_rtl) && expected.chars().any(script::is_ltr)) {
         return false;
     }
-    if !expected.split_whitespace().all(|word| reads.iter().any(|r| r.contains(word))) {
+    // Words are runs between spaces and punctuation: the reader's guess also moves a full
+    // stop or a colon to the other side of its word.
+    let apart = |c: char| {
+        c.is_whitespace()
+            || c.is_ascii_punctuation()
+            || ('\u{2000}'..='\u{206f}').contains(&c)
+            || matches!(c, '،' | '؛' | '؟' | '।' | '॥')
+    };
+    if !expected.split(apart).all(|word| reads.iter().any(|r| r.contains(word))) {
         return false;
     }
     let sorted = |s: &str| {
@@ -181,6 +188,7 @@ fn same_words(_added: &[crate::interp::Glyph], _reads: &[String], _expected: &st
     false
 }
 
+/// Collapses whitespace runs to one space, for comparing what a line reads.
 fn squash(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -450,6 +458,9 @@ impl Engine {
             let page_text = self.page_text(page)?;
             return Ok(EditResult { page: page_text, changed: Vec::new(), substitutions: Vec::new(), shift: 0.0 });
         }
+        // The size as the file will hold it (four decimals): a fitted line asks for 30.63417 pt,
+        // and the read-back compares with what was written.
+        let size = (size * 1e4).round() / 1e4;
         let (_, pieces) = self.lay_out(text, req)?;
         let before = interp::interpret_page(&self.doc, &mut self.cache, page_id).map_err(limit)?;
         if before.incomplete {
