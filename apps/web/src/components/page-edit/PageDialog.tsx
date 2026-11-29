@@ -95,7 +95,11 @@ export function PageDialog({
       }
     >
       <div className="flex flex-col items-center gap-3">
-        {frame(<span ref={host} aria-hidden="true" className="block" style={{ aspectRatio: `${size.width} / ${size.height}`, width, minWidth: width }} />, index)}
+        {/* The width is the wrapper's, so the tool's frame is exactly as wide as the page picture: a box drawn in
+            the frame is a box on the page (a narrower picture inside a wider frame read every box wrong; eval run 2). */}
+        <div className="max-w-full" style={{ width }} data-testid="page-frame">
+          {frame(<span ref={host} aria-hidden="true" className="block w-full" style={{ aspectRatio: `${size.width} / ${size.height}` }} />, index)}
+        </div>
         <div className="flex w-full items-center gap-2">
           <p className="min-w-0 flex-1 truncate text-sm text-ink" aria-live="polite" data-testid="area-text">
             {status(index)}

@@ -1,5 +1,47 @@
 # Key checks: F7 Split by bookmarks, by size, by text, in half
 
+## Run 2 (2026-11-28): re-check of the lost checks
+
+**Verdict: FAIL.** Split by bookmarks, Split in half and Split by size pass. Split by text has its "Text starts with" filter, but a box drawn by hand in its text-area dialog reads the wrong part of the page at 1280×632, 1366×657 and 390×664 (G-13).
+
+| Tool | Run 2 verdict | Lost |
+|---|---|---|
+| Split by bookmarks | **PASS** | none |
+| Split by size | **PASS** | none |
+| Split in half | **PASS** | none |
+| Split by text | **FAIL** | G-13: a hand-drawn text box is misread (G-4's option itself is in) |
+
+- Run: 2026-11-28, 22:50–23:14 UTC, by parity-evaluator. Lean re-check (workflow step 5): only the run 1 gaps, plus one look that each page works end to end.
+- Candidate: staging, `/api/health` reported `b2736849ce65f12a5696207c318cb1335ed3146d` at the start and at the end.
+- Reference: **no request sent, 0 tasks**. Compared against the run 1 cache (`ref/`, captured 20:03–20:04 UTC).
+- Independent: read the spec, `workflow.md`, `mission.md` and the run 1 note. No source code, no builder notes.
+- Harness: Playwright (headless Chromium, scale 1), 1280×632 and 390×664; the text dialog also at 1366×657 and 1280×900. Outputs checked with pikepdf and pypdfium2. 13 runs with an output, all with 0 non-GET requests, 0 page errors, 0 console errors.
+- Evidence (not in git): `/mnt/project-files/evals-cache/f7-split-variants/run2/` (captures, outputs, `scripts/`).
+
+| Gap | Result | Evidence |
+|---|---|---|
+| G-1 Bookmarks: next page at the end of each file | **closed** | More options, "Overlap one page between files", `outline.pdf` level 2: 7 files holding source pages 1–2, 2–4, 4–6, 6–8, 8–10, 10–11, 11–12 (last file unchanged); level 1 at 390: 1–2, 2–6, 6–10, 10–12. Off: 1, 2–3, 4–5, 6–7, 8–9, 10, 11–12 as in run 1. Syntax clean |
+| G-11 Bookmarks: files numbered | **closed** | `01 outline-1-2.pdf`, `02 Apples red.pdf` … `07 Plums pale.pdf` |
+| G-2 In half: a cut line that moves | **closed** | More options, "Cut line" slider, 20–80. `half.pdf` at 30%: every tile shows the dashed line at 30.0% of its width and the output pages are 357 and 833 pt wide (30 / 70 of 1190.6), the turned spread included. 65% at 390: 774 / 417. Top / bottom at 70% on `outline.pdf`: 589 / 253 pt high. The line is not dragged on the page itself (the spec says so); the slider and the live line on every tile do the job |
+| G-3 In half: single pages stay whole | **closed** | `mixed.pdf`, nothing picked: status "2 of 3 pages", button "Split 2 pages in half", no line on the cover, output 5 pages with the cover whole. "Leave single pages whole" off: "All 3 pages", 6 pages. Cover picked: "Split 1 page in half", only it is cut. Top / bottom at 40%: only the cover is cut (337 / 505 pt), the spreads stay whole |
+| G-4 By text: "Text starts with" | **closed** | `text.pdf`, offered box on the heading: `Grower` gives 4 files as before; `grower: p` gives 2 files (1–6, 7–10 "Grower Pine Yard"); `Grower: Oak` gives 1–3 and 4–10; `GROWER: PINE` at 390 (field in More options) gives 1–6 and 7–10; `zzz` or `Oak`: "No text there starts with that", button waits |
+| G-7 Size: 10 KB wording | **closed at 1280** | 10 KB typed: status "At least 20 KB", button waits. At 390 the button waits but no words are on screen (G-14) |
+| G-5, G-6 (no decimals in size), G-9, G-10 | still open, not re-tested | |
+| G-8 `og:image`, G-12 coverage | still open, not re-tested | |
+
+New in run 2:
+
+- **G-13 (By text, blocks; same fault as F8 G-13).** In the "Where does the text change?" dialog the page picture is narrower than its frame when the window is short (232 of 332 px at 1280×632, 242 at 1366×657, 244 of 302 at 390×664), but a drawn box is read against the frame. Steps: 1280×632, open `/split-pdf-by-text`, add `text.pdf`, Choose text area, drag a box around "Sheet 1 of 10" where it is seen at the top right of the page, starting from its right. The line under the page says "No text in the box on this page"; Done gives "No text in that area" and the button waits. The same drag at 1280×900, where the picture fills the frame, reads "Sheet 1 of 10" and gives 10 files. The offered box still works because it is placed the same wrong way it is read. The run 1 capture `shots/tx-edge-6-mouse-sheet.png` shows a box on empty space reading "Sheet 1 of 10"; I missed it then. Fix once in the shared dialog, then re-run this at 1280×632, 1366×657 and 390×664.
+- **G-14 (Size and By text, phone wording, minor).** At 390 the status line is not on screen (1 px, for screen readers only), so "At least 20 KB" and "No text there starts with that" are never seen; the button just stays faded. Show the reason on the bottom bar when the button waits.
+- **G-15 (Bookmarks, minor).** With Overlap on, the page tiles still label a shared page with one part only ("2 · Part 2"); the files list in More options does show "1-2" and "2-4".
+- Layout and result screen: all four pages have their options in the top row and More options, no side panel, no sideways scroll at 1280 or 390, and the result screen's preview shows the output (first file, with a file stepper for zips).
+
+To pass: fix G-13.
+
+---
+
+## Run 1 (2026-11-28)
+
 **Verdict: FAIL.** Split by size passes. Split by bookmarks, Split in half and Split by text each lose one check, the same one: (1) options. The reference offers free options we do not have (bookmarks: include the next page at the end of each file; in half: a cut line the user can drag, and automatic detection of pages to leave whole; by text: a "text starts with" filter). The spec lists the cut line and the text filter under "Not yet" and no owner waiver is on record. Everything else is won or tied. Our output matched the reference page for page on size and in half, and was better on bookmarks, where the reference dropped the page before the first bookmark.
 
 | Tool | Verdict | Checks | Lost |
