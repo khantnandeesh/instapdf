@@ -87,14 +87,29 @@ test("AC-635: Cancel mid-run (progress under way) stops the worker, the job neve
   await expect(pill, "the pill takes focus when the run starts").toBeFocused();
   await expect.poll(async () => (await workers(page)).live["instapdf-processing"] ?? 0).toBe(1);
   // Cancel the moment the bar first moves (from the page, so no test round trip lets the job finish first).
+  // The page also times click to rest itself: test round trips on a loaded runner would add hundreds of ms.
   await page.evaluate(() => {
-    const w = window as unknown as { __cancelAt?: number };
+    const w = window as unknown as { __cancelAt?: number; __cancelT?: number; __restT?: number };
+    const atRest = () => {
+      const primary = document.querySelector<HTMLElement>("[data-testid=primary-action]");
+      const box = primary?.getBoundingClientRect();
+      return document.querySelector("[data-testid=tool-flow]")?.getAttribute("data-state") === "ready" && !!box && box.width > 0 && box.height > 0;
+    };
+    const rest = new MutationObserver(() => {
+      if (atRest()) {
+        rest.disconnect();
+        w.__restT = performance.now();
+      }
+    });
     const mo = new MutationObserver(() => {
       const now = Number(document.querySelector("[data-testid=pill-bar]")?.getAttribute("aria-valuenow") ?? 0);
       if (now > 0) {
         mo.disconnect();
         w.__cancelAt = now;
+        w.__cancelT = performance.now();
+        rest.observe(document.body, { subtree: true, attributes: true, childList: true });
         document.querySelector<HTMLButtonElement>("[data-testid=processing] [data-testid=cancel]")?.click();
+        if (atRest()) w.__restT = performance.now();
       }
     });
     mo.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["aria-valuenow"] });
@@ -103,10 +118,14 @@ test("AC-635: Cancel mid-run (progress under way) stops the worker, the job neve
   await expect.poll(() => page.evaluate(() => (window as unknown as { __cancelAt?: number }).__cancelAt ?? 0), { timeout: 60_000 }).toBeGreaterThan(0);
   const at = await page.evaluate(() => (window as unknown as { __cancelAt: number }).__cancelAt);
   expect(at, "cancelled while the work was under way").toBeLessThan(100);
-  const t0 = Date.now();
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
   await expect(primary(page)).toBeVisible();
-  expect(Date.now() - t0, "the slot is back at rest within 300ms").toBeLessThan(300 + 200); // + Playwright's polling slack
+  const { clickT, restT } = await page.evaluate(() => {
+    const w = window as unknown as { __cancelT: number; __restT?: number };
+    return { clickT: w.__cancelT, restT: w.__restT };
+  });
+  expect(restT, "the page saw the slot come back to rest").toBeDefined();
+  expect(restT! - clickT, "the slot is back at rest within 300ms of the Cancel click").toBeLessThan(300);
   // The click came from a script, so the pill still held focus: it returns to the primary.
   await expect(primary(page), "focus returns to the primary").toBeFocused();
   const w = await workers(page);
