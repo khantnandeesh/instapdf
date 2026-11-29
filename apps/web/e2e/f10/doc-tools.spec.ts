@@ -471,6 +471,11 @@ test("AC-1306: Read the page opens the bookmark's page in the page viewer, and c
   for (let i = 0; i < 7; i++) await box.getByTestId("bm-add").click();
   await box.getByRole("textbox", { name: /^Page/ }).last().fill("2");
   await expect(box.getByTestId("bm-peek")).toHaveAttribute("data-page", "2");
+  // A long name shortens in the caption: the list keeps its width (key checks G-18).
+  const nameBox = box.getByRole("textbox", { name: /^Name of bookmark 1/ });
+  const before = (await nameBox.boundingBox())!.width;
+  await box.getByRole("textbox", { name: /^Name of bookmark/ }).last().fill("A very long section name that goes on and on, well past anything a caption could hold in one line");
+  expect((await nameBox.boundingBox())!.width, "the list keeps its width").toBe(before);
   // A long list scrolls in its own box: the dialog's content never scrolls around it (one scroller).
   expect(await box.getByTestId("dialog-body").evaluate((b) => b.scrollHeight - b.clientHeight), "the dialog fits its content").toBeLessThanOrEqual(1);
   await box.getByTestId("bm-read").click();

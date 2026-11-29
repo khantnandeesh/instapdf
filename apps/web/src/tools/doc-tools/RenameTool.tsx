@@ -240,7 +240,7 @@ export function RenameTool() {
                   <SegmentedControl look="tabs" label={c.areas} value={String(at)} options={spots.map((_, i) => ({ value: String(i), label: c.areaName(i + 1), node: <><span className="sr-only">{c.area} </span>{i + 1}</> }))} onChange={(v) => setActive(Number(v))} />
                 </>
               )}
-              <span className="flex-1" />
+              {/* Delete sits by the tabs, never where Add was a moment ago: a second press there cannot take the new area away (G-15). */}
               {spots.length > 1 && (
                 <IconButton
                   label={c.removeArea(at + 1)}
@@ -255,6 +255,7 @@ export function RenameTool() {
                   }}
                 />
               )}
+              <span className="flex-1" />
               {/* With tabs in the row the button is its icon (a phone's row has no room for the words). */}
               {spots.length > 1 ? (
                 <IconButton label={c.addArea} size="sm" tooltip={false} icon={<PlusIcon size={16} />} disabled={spots.length >= MAX_AREAS} data-testid="rename-area-add" onClick={addSpot} />

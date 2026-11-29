@@ -383,5 +383,99 @@
    "rn-1280/berrypdf-rename.zip": "5d7653f361c5a14703b8e5b1f0d41a5feff4af971d701fabf0b5647f047f5cd3",
    "rn-390/berrypdf-rename.zip": "5d7653f361c5a14703b8e5b1f0d41a5feff4af971d701fabf0b5647f047f5cd3"
   }
+ },
+ "run3": {
+  "date": "2026-11-29",
+  "time_utc": "05:50-06:10",
+  "scope": "re-check of run 2 gaps G-13, G-2, G-17, G-4 (390), G-14, G-15, G-16 on the candidate only; Flatten not re-checked",
+  "candidate_version": {
+   "at_start": "27f6d14dc0a5220ecaf39af0a64f0715a280318a",
+   "at_end_06:07Z": "27f6d14dc0a5220ecaf39af0a64f0715a280318a"
+  },
+  "reference_tasks_used": 0,
+  "reference_page_loads": 0,
+  "reference_evidence": "cached run 1 (captured 2026-11-29, expires 2026-12-29)",
+  "raw_evidence": "/mnt/project-files/evals-cache/f10-doc-tools/run3/ (shots/, out/, logs/, scripts/, longdoc.pdf)",
+  "harness": "Playwright headless Chromium, 1280x720 and 390x664 (touch, scale 2); axe-core 4.14.1 on 14 states, 0 findings; pikepdf for outputs; 0 non-GET requests; 0 console errors",
+  "inputs": {
+   "longdoc.pdf": {
+    "bytes": 67336,
+    "sha256": "422a39c6a6ada1a9f9291bf5b895dea7e5a041b2b2bcf37c38e14d148c613ec1",
+    "note": "60 pages, 11 pt text, 8 pt footnotes, headings on pages 1, 7, 18, 33, 47, no bookmarks"
+   },
+   "harbour8.pdf": {
+    "sha256": "af0287cd51aa94c78937d8eef49bde4cd31363d953d2fe81a024a1a50c5e36d5"
+   },
+   "harbour-own4.pdf": {
+    "sha256": "729cfdf7583ac3852af308910f84e734effc396fc69f3a88a334094a01cbf922"
+   }
+  },
+  "verdict": {
+   "overall": "FAIL",
+   "metadata": "PASS",
+   "bookmarks": "FAIL (M11; G-18). M5 now a tie",
+   "rename": "PASS (G-4 at 390x664, G-14, G-15 open, minor)",
+   "annotations": "PASS",
+   "flatten": "PASS (carried from run 1, not re-checked)"
+  },
+  "gaps": {
+   "closed": [
+    "G-13",
+    "G-2 as a blocker (leftovers in G-20)",
+    "G-16",
+    "G-17 focus after Add a field"
+   ],
+   "open": [
+    "G-4 at 390x664 (page 215x304; run 2 165x234; run 1 244x345)",
+    "G-14 partly (only the area in hand drawn; areas 2 and 3 start 103 px tall)",
+    "G-15 partly (text button turns into an icon; a second press at the same place hits Remove and removes the new area, both widths)",
+    "G-17 partly (wait reason not visible at 390; own-field name box 101 px)"
+   ],
+   "new": [
+    "G-18 Bookmarks 1280: caption does not shorten; name box 296 px up to 40 characters, 274 at 50, 152 at 70, 41 at 90; picture and Read the page slide left (blocking, M11)",
+    "G-19 shared dialog: grows around its middle so heading and pressed button move; focus glow cut at the scroll area's lower edge; Bookmarks dialog 568 px tall at 390 (minor)",
+    "G-20 page viewer: no hand-back of the page, no zoom, no search or page box, focus falls to body at the ends, thumbnail not clickable, bookmark from text and drag not built (minor)"
+   ],
+   "not_rechecked": [
+    "G-7",
+    "G-10",
+    "G-11",
+    "G-12"
+   ]
+  },
+  "observations": {
+   "metadata": "Dialog 16-648 at 390 and 16-704 at 1280 once full; heading fixed at y=36; form scrolls (390: area 140-582; 1280: 96-638); Done 590-628 / 646-684 in every state with up to 8 added fields and with 4 own fields on opening; focus lands in the new name box. Edit output 15,043 B at both widths, three new fields written, syntax clean.",
+   "bookmarks": "Dialog 880x650 at 1280 (list 436 px + picture 285x403 + caption + Read the page), 350x568 at 390 (caption line + Read the page, no picture). Viewer: full screen, page 461x652 at 1280, 374x528 at 390; opens in 58-79 ms; step 33-90 ms; arrows by key; ends off; Escape returns focus to Read the page; rows unchanged by stepping. Job on longdoc.pdf (3 sections, pages 7, 18, 33): 32 presses, 67,852 B, same bytes at both widths. Row menu not clipped by the scrolling list. Search filters by name.",
+   "rename": "390: page 215x304, dialog 16-648 fixed, third area on one line. 1280: view scrolls to the new box. Add an area 116 px text then 34 px icon; second press at the same point removes the area (2 tabs then none).",
+   "annotations": "second.pdf: info note and read-out say the same sentence; no stale progress text; no console error; ready again."
+  },
+  "timings_ms": {
+   "viewer_open": [
+    58,
+    79
+   ],
+   "viewer_step": [
+    33,
+    87
+   ],
+   "bookmarks_click_to_download": [
+    591,
+    599,
+    558,
+    559
+   ],
+   "metadata_click_to_download": [
+    562,
+    559
+   ]
+  },
+  "outputs_sha256": {
+   "bm8-1280/harbour.pdf": "5b071d0d2bec7baa6b784849ef432eeb13b3c7826b44bd3882182507d42c6bd6",
+   "bm8-390/harbour8.pdf": "8275d0f3939b75f077bd898d7a65e8b4ad3b19b59f14bfd998a02ec0627e0639",
+   "job-1280/longdoc.pdf": "0a0e14c8d7494d15ef2ecd0742b62a617b5992bf721be88f9449a15c9b2f0400",
+   "job-390/longdoc.pdf": "0a0e14c8d7494d15ef2ecd0742b62a617b5992bf721be88f9449a15c9b2f0400",
+   "md-edit-1280/harbour.pdf": "e34666570b658303a81eeb49756382bf2a1481ecd6a73e5d9d6cdd154b102dea",
+   "md-edit-390/harbour.pdf": "5825284c6de4344ef2786f0f234dccf717fbb0256a4ed54d7d35e65afeb56d11"
+  }
  }
 }
