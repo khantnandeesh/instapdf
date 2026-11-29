@@ -57,10 +57,12 @@ const BUDGET_KB = {
   "/n-up-pdf/page": [145, 155],
   // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
   "/add-page-numbers/page": [151, 161],
-  "/bates-numbering/page": [151, 161],
+  // +1 kB on each (F9 key checks run 1, 29 Nov): any colour (the shared swatch), the added strip and first number on
+  // every line tool, and a watermark's own angle, strength and nine places.
+  "/bates-numbering/page": [152, 162],
   // +1 kB with Bates numbering: the pick-pages flow tells a page its place across files, and the stamp tokens grew.
-  "/pdf-header-footer/page": [150, 160],
-  "/watermark-pdf/page": [151, 161],
+  "/pdf-header-footer/page": [151, 161],
+  "/watermark-pdf/page": [152, 162],
   // +1 kB entry on Extract (F12, 27 Nov): three more tools in the registry every route loads, and the shared
   // LinkButton / IconButton variants.
   "/extract-pdf-pages/page": [146, 156],
@@ -139,9 +141,11 @@ const CLOUD_BUDGET_KB = {
   // differ from local ones by a few bytes) after the stamp tools gained the result name prefix.
   // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
   "/add-page-numbers/page": [154, 163],
-  "/bates-numbering/page": [153, 163],
-  "/pdf-header-footer/page": [153, 162],
-  "/watermark-pdf/page": [153, 163],
+  // +1 kB on these three (F9 key checks run 1, 29 Nov), as on the normal build: any colour, the added strip and first
+  // number on every line tool, a watermark's own angle, strength and nine places.
+  "/bates-numbering/page": [154, 164],
+  "/pdf-header-footer/page": [154, 163],
+  "/watermark-pdf/page": [154, 164],
   "/extract-pdf-pages/page": [147, 157],
   "/delete-pdf-pages/page": [147, 157],
   // +1 kB each (28 Nov): Protect (finer rights, AES-128), Bates and Watermark (result name prefix, shared stamp code) and Resize

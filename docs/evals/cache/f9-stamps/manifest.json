@@ -1,0 +1,60 @@
+{
+  "feature": "f9-stamps",
+  "tools": ["add-page-numbers", "pdf-header-footer", "watermark-pdf"],
+  "captured": "2026-11-29T15:00:04Z/15:04:20Z",
+  "expires": "2026-12-29",
+  "raw_evidence": "/mnt/project-files/evals-cache/f9-stamps/run1/ (ref/ reference outputs, captures and request logs; out/ our outputs, Lighthouse JSON and logs; shots/; scripts/). Side-by-side captures: /mnt/project-files/comparisons/f9-stamps/. Not in git.",
+  "reference_tasks_used": 3,
+  "reference_page_loads": 3,
+  "booked_slot": "15:00-15:59 UTC",
+  "harness": "Playwright headless Chromium, 1280x720 and 390x844. Click to Download read by polling for a visible Download control on both sides.",
+  "input": { "three-pages.pdf": "1,886 B, 3 pages A4 portrait" },
+  "reference": {
+    "page_numbers": {
+      "page_load_at": "2026-11-29T15:00:04Z",
+      "landing_load_ms": 1285,
+      "options": "3 styles (page n, page roman, page n of total) whose label words can be retyped; 6 positions; 3 fonts; 15 sizes 6-28 (6-14, 18, 20, 22, 24, 26, 28); a colour picker; margins left alone or increased; under a more-options link: a typed page range and a start number. Default is the page-n style at the top centre, serif 10, black.",
+      "task": "page n of total, bottom centre, sans 12, black, margins unchanged, all pages",
+      "task_at": "2026-11-29T15:02:29Z",
+      "timing_ms": { "click_to_task_post": 24, "click_to_result_frame": 1125, "click_to_download_visible": 2057 },
+      "output_bytes": 2380,
+      "output_sha256": "6430e132d5b2e2e972e41c6ba5ce7b62f5569852d7c72c637cd6e0b0a69496f8",
+      "output": "Page 1 of 3 .. Page 3 of 3, real text in a standard sans font (not embedded), centred (gaps 266.5 / 268 pt), 17.5 pt above the bottom edge; page otherwise unchanged; +494 B.",
+      "phone_390": "No sideways scroll. Run button at y=744 of 844 with the short form; with more options open the page is 1,017 px tall and the button is below the fold. Result: Download at y=244."
+    },
+    "header_footer": {
+      "page_load_at": "2026-11-29T15:02:47Z",
+      "landing_load_ms": 779,
+      "options": "One line per task. 5 styles: the three page-number styles, the file name, a free text label; label words can be retyped. 6 positions, 3 fonts, 15 sizes 6-28, a colour picker, margins left alone or increased, a typed page range, a start number.",
+      "task": "page n of total with the first label retyped to 'Quarterly report, page', top right, sans 12, black",
+      "task_at": "2026-11-29T15:03:19Z",
+      "timing_ms": { "click_to_task_post": 30, "click_to_result_frame": 1296, "click_to_download_visible": 2257 },
+      "output_bytes": 2444,
+      "output_sha256": "dd0fd92e2dc4ef9adfea41177c37da11e3e2bdb33e6f1081bac16e173a5d4da5",
+      "output": "Quarterly report, page 1 of 3 .. 3 of 3, real text, standard sans, 21 pt from the right edge and 17 pt from the top; +558 B.",
+      "phone_390": "Landing is 600 px wide (sideways scroll). With a file in and more options open: 400 px wide, 1,099 px tall, run button below the fold. Result: Download at y=244."
+    },
+    "watermark": {
+      "page_load_at": "2026-11-29T15:03:28Z",
+      "landing_load_ms": 451,
+      "options": "Text and picture marks, several in one task; the mark is dragged, resized and turned on a page preview; position centred or custom; opacity 0-100 by slider or typed; rotation 0-360 by slider or typed; several texts, one per line, for several versions; 3 fonts; a typed font size; any colour by hex or picker; a preview page number; a typed page range; saved templates and saved settings (not exercised). Default: 30% opacity, 315 degrees, sans 60, red.",
+      "task": "DRAFT, centred, 315 degrees (rising), sans 60, black (typed as hex), 30%, all pages",
+      "task_at": "2026-11-29T15:04:15Z",
+      "timing_ms": { "click_to_task_post": 49, "click_to_result_frame": 1119, "click_to_download_visible": 1835 },
+      "output_bytes": 5583,
+      "output_sha256": "9fb003ea0a44052c7fc9b3cb687ff576a4a5a3355241fa00327cd0d9e5f6000a",
+      "output": "The mark is a form drawn once per page, not text a reader can select or search; grey 180 on white; centred within 6 pt; page text intact; +3,697 B.",
+      "phone_390": "With a file in the page is 575 px wide and 2,123 px tall; the settings column starts off the left edge (fields at x=-70) and the mark's toolbar wraps into a column over the settings. Result: Download at y=244."
+    },
+    "uploads": "Each file is sent on choosing it (an upload check, then the upload), then a POST starts the task.",
+    "not_captured": "Increased margins, a typed page range, a start number, the colour picker, a second mark, a picture mark, templates, non-Latin text, error states, files over the free limits."
+  },
+  "ours_2026-11-29_e633dd8": {
+    "pn_a_1280": { "bytes": 4655, "sha256": "8da837ddda8a5a7a5e307d0fb98e89a05ecbbb462865e8e7b20ef70bc6270e40", "click_to_download_ms": [1845, 1852, 1842] },
+    "hf_a_1280": { "bytes": 5268, "sha256": "987d121b6b396d11b5e8f3a317559883558ec02c90ebd918775dc9b79d60ccb0", "click_to_download_ms": [1842, 1853, 1851] },
+    "wm_a_1280": { "bytes": 4259, "sha256": "db321e68de15da64859a0bdaeb73f37ea199642f3d3ee36330730e8da4b5dbf3", "click_to_download_ms": [1850, 1847, 1835] },
+    "pn_b_1280": { "bytes": 4110, "sha256": "51c0fcedbc728ad23bd5e3dde9993ecdb69d2f150738e8214b07ed139925a008" },
+    "hf_b_1280": { "bytes": 8998, "sha256": "5e4ec149d99fa6066a98f8dcb8214df4ee1303bfbc76d0b6698b88ed183a0de0" },
+    "wm_b_1280": { "bytes": 6713, "sha256": "98d6f1336094dd8a935fa100f3215fcabeb2c5aee927307be23376d7cdcc7b23" }
+  }
+}

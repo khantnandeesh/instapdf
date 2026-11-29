@@ -3,22 +3,22 @@ import { useRemembered } from "@/components/page-select/hooks";
 import { MoreOptions } from "@/components/page-select/MoreOptions";
 import { Select } from "@/components/ui/Select";
 import { TextInput } from "@/components/ui/TextInput";
-import { BATES_DIGITS, BATES_LIMITS, BATES_STYLES, batesNumber, batesTemplate, cleanNamePrefix, PLACES, STAMP_LINE_HEIGHT, type BatesRun, type BatesStyle, type Place, type Stamp } from "@/lib/pdf/stamp";
+import { BATES_DIGITS, BATES_LIMITS, BATES_STYLES, batesNumber, batesTemplate, cleanNamePrefix, PLACES, type BatesRun, type BatesStyle, type Place, type Stamp } from "@/lib/pdf/stamp";
 import { flowTool } from "@/tools/registry";
 import { PickPagesFlow } from "@/tools/to-image/PickPagesFlow";
 import { batesCopy as c, stampCopy as sc } from "./copy";
-import { checkStyle, Group, MARGIN_OPTIONS, MARGINS, stampFlow, StyleFields, textStyle, type StyleState } from "./shared";
+import { checkStyle, EDGE_OPTIONS, edgePoints, Group, isEdge, roomFor, stampFlow, StyleFields, textStyle, type Edge, type StyleState } from "./shared";
 
 const tool = flowTool("bates-numbering");
 
-type Remembered = StyleState & { place: Place; margin: keyof typeof MARGINS | "room"; style: BatesStyle; digits: string; prefix: string; custom: string; start: string; doc: string; name: string };
+type Remembered = StyleState & { place: Place; margin: Edge; style: BatesStyle; digits: string; prefix: string; custom: string; start: string; doc: string; name: string };
 const defaults: Remembered = { name: "", place: "bottom-right", margin: "normal", style: "number", digits: "6", prefix: "", custom: "{bates}", start: "1", doc: "1", font: "arimo", size: "10", colour: "#000000", bold: false };
 /** Text sizes in points: small print for a crowded margin up to a number read across a room. */
 const SIZES = ["6", "7", "8", "9", "10", "11", "12", "14", "16", "18", "20", "24", "28", "36", "48", "60"];
 const check = (s: Record<string, unknown>): Partial<Remembered> => ({
-  ...checkStyle(s, SIZES),
+  ...checkStyle(s, SIZES, false),
   ...(PLACES.includes(s.place as Place) ? { place: s.place as Place } : {}),
-  ...(typeof s.margin === "string" && (s.margin in MARGINS || s.margin === "room") ? { margin: s.margin as Remembered["margin"] } : {}),
+  ...(typeof s.margin === "string" && isEdge(s.margin) ? { margin: s.margin } : {}),
   ...(BATES_STYLES.some((b) => b.value === s.style) ? { style: s.style as BatesStyle } : {}),
   ...(BATES_DIGITS.some((d) => String(d) === s.digits) ? { digits: s.digits as string } : {}),
   ...(typeof s.custom === "string" && s.custom.length <= 120 ? { custom: s.custom } : {}),
@@ -27,9 +27,7 @@ const check = (s: Record<string, unknown>): Partial<Remembered> => ({
 
 const PLACE_OPTIONS = PLACES.map((value) => ({ value, label: sc.place[value] }));
 const STYLE_OPTIONS = BATES_STYLES.map((b) => ({ value: b.value, label: c.styles[b.value] }));
-// The last choice gives the line a strip of its own: the page grows at that edge, and what is on it is not covered.
-const EDGE_OPTIONS = [...MARGIN_OPTIONS, { value: "room" as const, label: c.room }];
-const edge = (o: Remembered) => MARGINS[o.margin === "room" ? "normal" : o.margin];
+const edge = (o: Remembered) => edgePoints(o.margin);
 // Beside a line of the reader's own the box is narrow: the count alone.
 const DIGIT_COUNTS = BATES_DIGITS.map((d) => ({ value: String(d), label: String(d) }));
 const DIGIT_OPTIONS = BATES_DIGITS.map((d) => ({ value: String(d), label: batesNumber(1, d) }));
@@ -53,11 +51,7 @@ function missing(o: Remembered): string | null {
 
 const stampsOf = (o: Remembered): Stamp[] => [{ kind: "line", place: o.place, text: batesTemplate(o.style, o.prefix, o.custom), style: textStyle(o), margin: edge(o) }];
 
-/** The room a line needs when the page grows for it: the line, and its distance from the edge once more. */
-const roomFor = (o: Remembered) => {
-  const points = Math.round((Number(o.size) || 10) * STAMP_LINE_HEIGHT + edge(o));
-  return o.place.startsWith("top") ? { top: points, bottom: 0 } : { top: 0, bottom: points };
-};
+const roomOf = (o: Remembered) => roomFor(o.margin, o.size, { top: o.place.startsWith("top"), bottom: o.place.startsWith("bottom") });
 
 /** Where the count starts, from the options; null while a number is missing. */
 function runOf(o: Remembered): BatesRun | null {
@@ -82,7 +76,7 @@ export function BatesTool() {
     {
       job: () => {
         const run = runOf(optsLive.current);
-        return run && { namePrefix: cleanNamePrefix(optsLive.current.name) || undefined, bates: run, room: optsLive.current.margin === "room" ? roomFor(optsLive.current) : undefined };
+        return run && { namePrefix: cleanNamePrefix(optsLive.current.name) || undefined, bates: run, room: roomOf(optsLive.current) };
       },
       preview: (spot) => {
         const run = runOf(optsLive.current);

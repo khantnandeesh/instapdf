@@ -216,6 +216,69 @@ mod shaping {
         assert!((l.origin.0 - 72.0).abs() < 0.01);
     }
 
+    /// A watermark is drawn at any angle, and a header may end in a right-to-left word (key
+    /// checks F9, G-4 and G-5): both failed the read-back, the first on a size read to six
+    /// decimals from a turned matrix, the second on the reader's guess of the line's direction.
+    #[test]
+    fn turned_lines_and_lines_ending_right_to_left_are_added() {
+        for (text, angle) in [("गोपनीय", 45.0), ("مسودة", 45.0), ("मसौदा", -45.0), ("مسودة", 30.0), ("गोपनीय", 17.5)]
+        {
+            let mut e = engine(page(""), true);
+            e.add_text(0, text, &sans(), 72.0, 150.0, 300.0, angle, BLACK)
+                .unwrap_or_else(|err| panic!("{text} at {angle}: {err:?}"));
+            let after = reopen(&mut e);
+            let l = line(&after, text);
+            assert!(((l.angle - angle).rem_euclid(360.0)).min((angle - l.angle).rem_euclid(360.0)) < 0.01, "{text}: {}", l.angle);
+        }
+        // Long lines at every whole angle: the far end of the line is where a coarse matrix shows.
+        for text in ["गोपनीय दस्तावेज़ वितरण न करें", "سري للغاية - لا تنشر هذه الوثيقة"]
+        {
+            for angle in -180..=180 {
+                let mut e = engine(page(""), true);
+                // A fitted line's size is rarely whole.
+                let size = if angle % 2 == 0 { 24.0 } else { 30.63417 };
+                e.add_text(0, text, &sans(), size, 306.0, 396.0, angle as f64, BLACK)
+                    .unwrap_or_else(|err| panic!("{text} at {angle}: {err:?}"));
+            }
+        }
+        // Fractional sizes, level too, and in Latin through the same path.
+        for (text, size) in [("गोपनीय", 30.63417), ("गोपनीय", 33.333), ("गोपनीय", 71.99996), ("Draft", 30.63417)]
+        {
+            let mut e = engine(page(""), true);
+            e.add_text(0, text, &sans(), size, 72.0, 600.0, 0.0, BLACK).unwrap_or_else(|err| panic!("{text} at {size}: {err:?}"));
+        }
+        for text in [
+            "Draft مسودة",
+            "नमस्ते مرحبا",
+            "Page 3 صفحة",
+            "A مسودة",
+            "Draft مسودة.",
+            "Draft مسودة!",
+            "Page 3: صفحة",
+            "Draft-مسودة",
+            "سري! Secret",
+            "नमस्ते, مرحبا!",
+            "Draft — مسودة!",
+            "(Draft) مسودة",
+            "Company Ltd. شركة",
+            "Total 5 ريال.",
+        ] {
+            let mut e = engine(page("BT /F1 12 Tf 72 700 Td (Header) Tj ET"), true);
+            e.add_text(0, text, &sans(), 12.0, 72.0, 600.0, 0.0, BLACK).unwrap_or_else(|err| panic!("{text}: {err:?}"));
+            // Every word typed reads whole on one line of the file, letters in order.
+            let after = reopen(&mut e);
+            for word in
+                text.split(|c: char| !c.is_alphanumeric() && !('\u{0900}'..='\u{097f}').contains(&c)).filter(|w| !w.is_empty())
+            {
+                assert!(
+                    after.lines.iter().any(|l| l.text.contains(word)),
+                    "{text}: {word} in {:?}",
+                    after.lines.iter().map(|l| &l.text).collect::<Vec<_>>()
+                );
+            }
+        }
+    }
+
     #[test]
     fn arabic_line_is_shaped_right_to_left_and_reads_back() {
         let mut e = engine(page(""), true);

@@ -152,6 +152,112 @@ test.describe("Watermark", () => {
   });
 });
 
+test.describe("Key checks run 1 (F9 stamps)", () => {
+  const sizeOf = async (bytes: Uint8Array) => (await PDFDocument.load(bytes)).getPage(0).getSize();
+  const letters = (text: string) => text.normalize("NFC").replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+
+  test("AC-1181: page numbers take sizes from 6 to 28 pt, any colour, and a strip of their own", async ({ page }) => {
+    await open(page, "add-page-numbers", "three-pages.pdf");
+    const before = await sizeOf(await (await import("node:fs/promises")).readFile(fx("three-pages.pdf")));
+    await inOptions(page, async (where) => {
+      const sizes = await page.locator(`#stamp-size-${where} option`).allTextContents();
+      expect([sizes[0], sizes.at(-1)]).toEqual(["6 pt", "28 pt"]);
+      for (const size of ["7 pt", "13 pt", "20 pt", "22 pt", "26 pt"]) expect(sizes).toContain(size);
+      // Any colour: the square beside the list; the list then says so.
+      await page.locator(`#stamp-swatch-${where}`).fill("#7a1fa2");
+      await expect(page.locator(`#stamp-colour-${where} option:checked`)).toHaveText("Your own");
+      await page.locator(`#numbers-margin-${where}`).selectOption("room");
+    });
+    await run(page);
+    const out = (await downloadResult(page)).bytes;
+    const after = await sizeOf(out);
+    expect(after.width).toBeCloseTo(before.width, 1);
+    expect(after.height).toBeGreaterThan(before.height + 30);
+    expect((await textsOf(out)).map((t) => t.slice(-1))).toEqual(["1", "2", "3"]);
+    // The colour is in the file: 7a1fa2 as numbers from 0 to 1.
+    const doc = await PDFDocument.load(out);
+    const streams = doc.context.enumerateIndirectObjects().flatMap(([, o]) => (o instanceof PDFRawStream ? [new TextDecoder("latin1").decode(decodePDFRawStream(o).decode())] : []));
+    expect(streams.some((text) => /0\.478\d* 0\.12\d* 0\.635\d* rg/.test(text))).toBe(true);
+  });
+
+  test("AC-1182: a header counts from the number asked for, takes a strip at each edge it uses, and may end in an Arabic word", async ({ page }) => {
+    await open(page, "pdf-header-footer", "three-pages.pdf");
+    const before = await sizeOf(await (await import("node:fs/promises")).readFile(fx("three-pages.pdf")));
+    await inOptions(page, async (where) => {
+      await page.locator(`#hf-top-left-${where}`).fill("Draft مسودة");
+      await page.locator(`#hf-top-right-${where}`).fill("नमस्ते مرحبا");
+      await page.locator(`#hf-bottom-center-${where}`).fill("Sheet {n} of {total}");
+      await page.locator(`#hf-first-${where}`).fill("x");
+    });
+    await expect(primary(page)).toBeDisabled();
+    await expect(page.getByTestId("dock-status")).toHaveText("Enter the first number");
+    await inOptions(page, async (where) => {
+      await expect(page.locator(`#hf-first-${where}`)).toHaveAttribute("aria-invalid", "true");
+      await page.locator(`#hf-first-${where}`).fill("5");
+      await page.locator(`#hf-margin-${where}`).selectOption("room");
+    });
+    await run(page);
+    const out = (await downloadResult(page)).bytes;
+    const texts = await textsOf(out);
+    expect(texts[0]).toContain("Sheet 5 of 7");
+    expect(texts[2]).toContain("Sheet 7 of 7");
+    const read = letters(texts[1]);
+    for (const word of ["Draft", "مسودة", "नमस्ते", "مرحبا"]) expect(read, word).toContain(letters(word));
+    // A strip at the top and one at the bottom.
+    const after = await sizeOf(out);
+    expect(after.height).toBeGreaterThan(before.height + 60);
+    expect(after.height).toBeLessThan(before.height + 120);
+  });
+
+  test("AC-1183: a Hindi or Arabic watermark at any angle, strength and place", async ({ page }) => {
+    await open(page, "watermark-pdf", "three-pages.pdf");
+    const text = page.getByLabel("Watermark text").locator("visible=true");
+    // Rising is the angle the tool opens with: the one that failed. A line this long is drawn smaller to fit,
+    // at a size that is not a whole number.
+    await text.fill("गोपनीय दस्तावेज़ वितरण न करें");
+    await run(page);
+    expect(letters((await textsOf((await downloadResult(page)).bytes))[0])).toContain(letters("गोपनीय"));
+    await page.getByRole("button", { name: "Back to editing" }).click();
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+    await text.fill("مسودة");
+    await inOptions(page, async (where) => {
+      const places = await page.locator(`#mark-layout-${where} option`).allTextContents();
+      for (const place of ["Top left", "Top right", "Bottom left", "Bottom right", "Left", "Right"]) expect(places).toContain(place);
+      await page.locator(`#mark-layout-${where}`).selectOption("top-left");
+      await page.locator(`#mark-degrees-${where}`).fill("200");
+    });
+    await expect(primary(page)).toBeDisabled();
+    await expect(page.getByTestId("dock-status")).toHaveText("Enter an angle from -180 to 180");
+    await inOptions(page, async (where) => {
+      await page.locator(`#mark-degrees-${where}`).fill("-30");
+      await expect(page.locator(`#mark-angle-${where} option:checked`)).toHaveText("Your own");
+      await page.locator(`#mark-opacity-${where}`).fill("42");
+      const sizes = await page.locator(`#stamp-size-${where} option`).allTextContents();
+      expect(sizes[0]).toBe("12 pt");
+    });
+    await run(page);
+    expect(letters((await textsOf((await downloadResult(page)).bytes))[0])).toContain(letters("مسودة"));
+    // Latin text: the strength typed is the one written, and the mark is in the top left, falling at 30°.
+    await page.getByRole("button", { name: "Back to editing" }).click();
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+    await text.fill("SAMPLE");
+    await run(page);
+    const bytes = (await downloadResult(page)).bytes;
+    const doc = await PDFDocument.load(bytes);
+    const states = doc.getPage(0).node.Resources()!.lookup(PDFName.of("ExtGState"), PDFDict);
+    expect(states.values().map((v) => String(doc.context.lookup(v))).join(" ")).toContain("/ca 0.42");
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const task = getDocument({ data: bytes.slice(), verbosity: 0 });
+    const first = await (await task.promise).getPage(1);
+    const mark = ((await first.getTextContent()).items as { str: string; transform: number[] }[]).find((t) => t.str === "SAMPLE")!;
+    const [w, h] = [first.view[2], first.view[3]];
+    await task.destroy();
+    expect((Math.atan2(mark.transform[1], mark.transform[0]) * 180) / Math.PI).toBeCloseTo(-30, 0);
+    expect(mark.transform[4]).toBeLessThan(w / 2);
+    expect(mark.transform[5]).toBeGreaterThan(h / 2);
+  });
+});
+
 test.describe("Bates numbering", () => {
   test("AC-1170, AC-1171: numbers count on from file to file, shown on the pages first, and each file comes back numbered", async ({ page }) => {
     await open(page, "bates-numbering", "three-pages.pdf", "twelve.pdf");

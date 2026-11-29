@@ -2,7 +2,7 @@
 /* Header and footer: the three places along an edge, side by side. */
 .ip-stamp-three {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr) minmax(0, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.5rem;
 }
 .ip-stamp-hint {

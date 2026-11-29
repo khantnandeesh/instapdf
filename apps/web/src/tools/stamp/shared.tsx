@@ -3,8 +3,10 @@ import "./stamp.css";
 import type { ReactNode } from "react";
 import { StampLayer } from "@/components/page-edit/StampLayer";
 import type { PageDecoration, ToolOutput } from "@/components/tool-flow/types";
+import { ColourSwatch } from "@/components/ui/ColourSwatch";
 import { Select } from "@/components/ui/Select";
-import { STAMP_FONTS, stampObjects, type BatesRun, type Stamp, type StampFont, type TextStyle, type TokenValues } from "@/lib/pdf/stamp";
+import { TextInput } from "@/components/ui/TextInput";
+import { STAMP_FONTS, STAMP_LINE_HEIGHT, stampObjects, type BatesRun, type Stamp, type StampFont, type TextStyle, type TokenValues } from "@/lib/pdf/stamp";
 import { USER_ERROR } from "@/lib/pdf/user-error";
 import { runInWorker } from "@/lib/pdf/worker-client";
 import type { FlowTool } from "@/tools/registry";
@@ -14,21 +16,40 @@ import { stampCopy as c } from "./copy";
 /** The look of stamped text, as the options keep it (sizes are the Select's text). */
 export type StyleState = { font: StampFont; size: string; colour: string; bold: boolean };
 
-export const LINE_SIZES = ["8", "9", "10", "11", "12", "14", "16", "18", "24"];
-export const MARK_SIZES = ["24", "36", "48", "60", "72", "96", "144"];
+export const LINE_SIZES = ["6", "7", "8", "9", "10", "11", "12", "13", "14", "16", "18", "20", "22", "24", "26", "28"];
+export const MARK_SIZES = ["12", "18", "24", "36", "48", "60", "72", "96", "144"];
 export const MARGINS = { narrow: 18, normal: 30, wide: 48 } as const;
 export type Margin = keyof typeof MARGINS;
 export const MARGIN_OPTIONS = (Object.keys(MARGINS) as Margin[]).map((value) => ({ value, label: c.margins[value] }));
+/** From the edge, or on a strip of its own: the page grows at that edge, and what is on it is not covered. */
+export type Edge = Margin | "room";
+export const EDGE_OPTIONS = [...MARGIN_OPTIONS, { value: "room" as const, label: c.room }];
+export const isEdge = (v: unknown): v is Edge => typeof v === "string" && (Object.hasOwn(MARGINS, v) || v === "room");
+export const edgePoints = (edge: Edge) => MARGINS[edge === "room" ? "normal" : edge];
+/** The room lines need when the page grows for them: the line, and its distance from the edge once more. */
+export function roomFor(edge: Edge, size: string, at: { top: boolean; bottom: boolean }): { top: number; bottom: number } | undefined {
+  if (edge !== "room") return undefined;
+  const points = Math.round((Number(size) || 10) * STAMP_LINE_HEIGHT + edgePoints(edge));
+  return { top: at.top ? points : 0, bottom: at.bottom ? points : 0 };
+}
 const COLOUR_OPTIONS = Object.entries(c.colours).map(([value, label]) => ({ value, label }));
+const HEX = /^#[0-9a-f]{6}$/;
+
+/** The first number as typed: a whole number from 0 to 99999, or null. */
+export const firstNumber = (text: string): number | null => (/^\d{1,5}$/.test(text.trim()) ? Number(text.trim()) : null);
+/** Where the count starts. Marked when it cannot be read; the waiting button says why. */
+export function FirstNumberField({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+  return <TextInput id={id} label={c.first} value={value} maxLength={5} inputMode="numeric" invalid={firstNumber(value) === null} onChange={onChange} />;
+}
 
 export const textStyle = (s: StyleState): TextStyle => ({ font: s.font, size: Number(s.size) || 12, color: s.colour, bold: s.bold });
 
 /** What a remembered style may hold: anything else falls back to the default. */
-export function checkStyle(s: Record<string, unknown>, sizes: readonly string[]): Partial<StyleState> {
+export function checkStyle(s: Record<string, unknown>, sizes: readonly string[], /** Any colour, where the tool has the square that picks one; else only the named ones. */ anyColour = true): Partial<StyleState> {
   return {
     ...(STAMP_FONTS.some((f) => f.value === s.font) ? { font: s.font as StampFont } : {}),
     ...(typeof s.size === "string" && sizes.includes(s.size) ? { size: s.size } : {}),
-    ...(typeof s.colour === "string" && s.colour in c.colours ? { colour: s.colour } : {}),
+    ...(typeof s.colour === "string" && (anyColour ? HEX.test(s.colour) : Object.hasOwn(c.colours, s.colour)) ? { colour: s.colour } : {}),
     ...(typeof s.bold === "boolean" ? { bold: s.bold } : {}),
   };
 }
@@ -51,7 +72,23 @@ export function StyleFields({ where, style, sizes, onChange, beside, colour = tr
         onChange={(v) => onChange({ font: v.replace(/-bold$/, "") as StampFont, bold: v.endsWith("-bold") })}
       />
       <Select id={`stamp-size-${where}`} label={c.size} value={style.size} options={sizes.map((v) => ({ value: v, label: oneRow ? v : `${v} pt` }))} onChange={(size) => onChange({ size })} />
-      {colour && <Select id={`stamp-colour-${where}`} label={c.colour} value={style.colour} options={COLOUR_OPTIONS} onChange={(colour) => onChange({ colour })} />}
+      {colour && oneRow && <Select id={`stamp-colour-${where}`} label={c.colour} value={style.colour} options={COLOUR_OPTIONS} onChange={(colour) => onChange({ colour })} />}
+      {colour && !oneRow && (
+        // A named colour from the list, or any colour from the square beside it (the list then says "Your own").
+        // The pair takes the whole row, so every name is read whole.
+        <div className="col-span-2 flex min-w-0 items-end gap-2">
+          <div className="min-w-0 flex-1">
+            <Select
+              id={`stamp-colour-${where}`}
+              label={c.colour}
+              value={style.colour}
+              options={Object.hasOwn(c.colours, style.colour) ? COLOUR_OPTIONS : [...COLOUR_OPTIONS, { value: style.colour, label: c.ownColour }]}
+              onChange={(colour) => onChange({ colour })}
+            />
+          </div>
+          <ColourSwatch id={`stamp-swatch-${where}`} label={c.pickColour} value={style.colour} onChange={(colour) => onChange({ colour })} />
+        </div>
+      )}
       {beside}
     </div>
   );
@@ -70,7 +107,7 @@ export type StampImage = { bytes: Uint8Array; mime: "image/png" | "image/jpeg"; 
 /** What a tool that counts across files adds (Bates numbering): the run's settings, and the values a page's preview shows. */
 export type Counted = { job: () => { namePrefix?: string; bates: BatesRun; room?: { top: number; bottom: number } } | null; preview: (spot: PageSpot) => Partial<TokenValues> };
 
-export function stampFlow(tool: FlowTool, stamps: () => Stamp[] | string, first: () => number, image?: () => StampImage | null, counted?: Counted) {
+export function stampFlow(tool: FlowTool, stamps: () => Stamp[] | string, first: () => number, image?: () => StampImage | null, counted?: Counted, /** A strip added to the pages for the lines (page numbers, headers and footers). */ room?: () => { top: number; bottom: number } | undefined) {
   const decorate = (applies: boolean, spot: PageSpot): Partial<PageDecoration> => {
     const list = stamps();
     const size = spot.file.pages?.[spot.index];
@@ -92,6 +129,7 @@ export function stampFlow(tool: FlowTool, stamps: () => Stamp[] | string, first:
         first: first(),
         date: today(),
         assets: picture ? { mark: { bytes: picture.bytes, mime: picture.mime } } : undefined,
+        room: room?.(),
         ...counted?.job(),
         files: sources.map((s) => ({ name: s.name, source: s.source, password: s.password, pages: s.pages })),
       },

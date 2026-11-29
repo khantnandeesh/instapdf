@@ -26,7 +26,8 @@ export type TextStyle = { font: StampFont; size: number; color: string; bold: bo
 /** One line in the page margin: a page number, a header or a footer. `text` may hold tokens (see `fillTokens`). */
 export type LineStamp = { kind: "line"; place: Place; text: string; style: TextStyle; /** Points from the page edge. */ margin: number };
 
-export type WatermarkLayout = "center" | "top" | "bottom" | "tile";
+export const MARK_SPOTS = ["center", "top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right"] as const;
+export type WatermarkLayout = (typeof MARK_SPOTS)[number] | "tile";
 type MarkBase = { /** 0–1. */ opacity: number; /** Degrees, counter-clockwise as read. */ angle: number; layout: WatermarkLayout };
 export type TextMark = MarkBase & { kind: "text"; text: string; style: TextStyle };
 export type ImageMark = MarkBase & { kind: "image"; asset: string; /** The picture's own size, for its shape. */ width: number; height: number; /** Its width as a share of the page's (0–1). */ scale: number };
@@ -144,9 +145,12 @@ export function fittedSize(text: string, size: number, room: number): number {
 
 /** Centres of the copies of a mark `w` × `h` (as it lies, turned) on a page: one, or a grid that covers the page. */
 function centres(layout: WatermarkLayout, page: { w: number; h: number }, w: number, h: number): [number, number][] {
-  if (layout === "center") return [[page.w / 2, page.h / 2]];
-  if (layout === "top") return [[page.w / 2, Math.min(page.h / 2, 36 + h / 2)]];
-  if (layout === "bottom") return [[page.w / 2, Math.max(page.h / 2, page.h - 36 - h / 2)]];
+  if (layout !== "tile") {
+    // One copy: in the middle, or its turned extent 36 pt in from the edges the place names (never past the middle).
+    const x = layout.endsWith("left") ? Math.min(page.w / 2, 36 + w / 2) : layout.endsWith("right") ? Math.max(page.w / 2, page.w - 36 - w / 2) : page.w / 2;
+    const y = layout.startsWith("top") ? Math.min(page.h / 2, 36 + h / 2) : layout.startsWith("bottom") ? Math.max(page.h / 2, page.h - 36 - h / 2) : page.h / 2;
+    return [[x, y]];
+  }
   const stepX = w + Math.max(36, w * 0.35);
   const stepY = h + Math.max(48, h * 0.6);
   const cols = Math.max(1, Math.min(8, Math.round(page.w / stepX)));
@@ -198,11 +202,18 @@ export function stampObjects(page: PageShape, stamps: readonly Stamp[], values: 
       const room = stamp.layout === "tile" ? Math.min(shown.w, shown.h) * 0.4 : span * 0.9;
       const size = fittedSize(text, stamp.style.size, room);
       const h = size * LINE_HEIGHT;
-      // Laid out by the rough width; the box is the room, and the build keeps the real line inside it.
-      const extent = turnedExtent(Math.min(room, roughWidth(text, size)), h, stamp.angle);
-      const w = room;
+      // At a side or corner the box is the most the line can take (an em a character; the build draws a wider
+      // line smaller), it is placed whole on the page, and the line starts at the box's end on the named side,
+      // so the mark sits at that margin whatever its real width. In the middle and repeated, the line is laid
+      // out by its rough width and centred; the box is the room, and the build keeps the real line inside it.
+      const aside = stamp.layout !== "center" && stamp.layout !== "tile";
+      const w = aside ? Math.min(room, [...text].length * size) : room;
+      const extent = turnedExtent(aside ? w : Math.min(room, roughWidth(text, size)), h, stamp.angle);
+      // The line's start is its left end on the page while it reads rightwards (cos > 0).
+      const rightwards = Math.cos((stamp.angle * Math.PI) / 180) >= 0;
+      const align = stamp.layout.endsWith("left") ? (rightwards ? "left" : "right") : stamp.layout.endsWith("right") ? (rightwards ? "right" : "left") : "center";
       centres(stamp.layout, shown, extent.w, extent.h).forEach(([cx, cy], i) =>
-        out.push(textObject(page, `${id}-${i}`, text, { ...stamp.style, size }, { cx, cy, w, h, rot }, "center", opacity)),
+        out.push(textObject(page, `${id}-${i}`, text, { ...stamp.style, size }, { cx, cy, w, h, rot }, align, opacity)),
       );
       return;
     }

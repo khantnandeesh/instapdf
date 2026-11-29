@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { buildPdf } from "@/lib/editor/build";
 import { nodeFonts } from "@/lib/editor/node-fonts";
 import { LINE_HEIGHT, type ImageObj, type TextObj } from "@/lib/editor/model";
-import { batesNumber, batesTemplate, fillTokens, fittedSize, numbering, roman, stampObjects, STAMP_LINE_HEIGHT, type LineStamp, type PageShape, type TextMark } from "./stamp";
+import { batesNumber, batesTemplate, fillTokens, fittedSize, MARK_SPOTS, numbering, roman, stampObjects, STAMP_LINE_HEIGHT, type LineStamp, type PageShape, type TextMark } from "./stamp";
 import { stampPdf, type StampBuild } from "./stamp-run";
 
 const style = { font: "arimo", size: 12, color: "#000000", bold: false } as const;
@@ -160,6 +160,45 @@ describe("stamped files (F9 AC-1120 to AC-1123)", () => {
       expect(t.x + t.w).toBeLessThanOrEqual(571);
     }
   });
+  it("AC-1180: a single watermark sits at the side or corner asked for, whole on the page, whatever its letters and turn", async () => {
+    const make = await build();
+    const bytes = await source();
+    for (const [text, size, angle] of [["WWWWWW", 72, 0], ["iiiiii", 72, 0], ["mmmmmmmm", 72, 30], ["WWWWWW", 72, 90], ["DRAFT", 144, 0], ["WWWW", 60, -45], ["MMMMMM", 48, 135]] as const) {
+      for (const layout of MARK_SPOTS) {
+        const mark: TextMark = { kind: "text", text, style: { ...style, size, bold: true }, opacity: 1, angle, layout };
+        const r = await stampPdf({ bytes, pages: [0], stamps: [mark], first: 1, file: "f", date: "" }, make);
+        const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+        const task = getDocument({ data: r.bytes.slice(), verbosity: 0 });
+        const content = await (await (await task.promise).getPage(1)).getTextContent();
+        const it = (content.items as { str: string; width: number; height: number; transform: number[] }[]).find((t) => t.str === text)!;
+        await task.destroy();
+        // The baseline's two ends, in PDF space (y up).
+        const [a, b, , , x0, y0] = it.transform;
+        const k = it.width / Math.hypot(a, b);
+        const [x1, y1] = [x0 + a * k, y0 + b * k];
+        const where = `${text} ${angle}° ${layout}`;
+        for (const x of [x0, x1]) {
+          expect(x, where).toBeGreaterThanOrEqual(-0.5);
+          expect(x, where).toBeLessThanOrEqual(600.5);
+        }
+        for (const y of [y0, y1]) {
+          expect(y, where).toBeGreaterThanOrEqual(-0.5);
+          expect(y, where).toBeLessThanOrEqual(800.5);
+        }
+        // Left of, right of or at the middle, as the name says; the same for top and bottom.
+        const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
+        if (layout.endsWith("left")) expect(mx, where).toBeLessThan(300);
+        if (layout.endsWith("right")) expect(mx, where).toBeGreaterThan(300);
+        if (layout.startsWith("top")) expect(my, where).toBeGreaterThan(400);
+        if (layout.startsWith("bottom")) expect(my, where).toBeLessThan(400);
+        // A level mark at the left or right starts or ends at the margin itself.
+        // (36 pt in; a mark too large for that keeps the 5% the page's width leaves it.)
+        const edge = [...text].length * size <= 528 ? 36 : 30;
+        if (angle === 0 && layout.endsWith("left")) expect(Math.min(x0, x1), where).toBeCloseTo(edge, 0);
+        if (angle === 0 && layout.endsWith("right")) expect(Math.max(x0, x1), where).toBeCloseTo(600 - edge, 0);
+      }
+    }
+  }, 60_000);
   it("AC-1125: a tiled see-through watermark adds one graphics state, not one per copy", async () => {
     const mark: TextMark = { kind: "text", text: "DRAFT", style: { ...style, size: 30 }, opacity: 0.25, angle: 45, layout: "tile" };
     const r = await stampPdf({ bytes: await source(), pages: [0, 1], stamps: [mark], first: 1, file: "f", date: "" }, await build());

@@ -1,0 +1,57 @@
+{
+  "feature": "f17-fill-sign",
+  "run": 1,
+  "captured": "2026-11-29",
+  "evaluator": "parity-evaluator",
+  "candidate": {
+    "url": "https://web-staging-qzq5fa2g7q-uc.a.run.app/sign-pdf",
+    "health_version": "3fea17dba88ca16b76ed0829a00e900253b8bda6"
+  },
+  "reference": {
+    "tasks_used": 1,
+    "page_load_utc": "2026-11-29T16:00:17Z",
+    "file_upload_utc": "2026-11-29T16:00:37Z",
+    "signature_image_upload_utc": "2026-11-29T16:02:18Z",
+    "task_utc": "2026-11-29T16:03:09Z",
+    "result_fetch_utc": "2026-11-29T16:04:41Z",
+    "requests": "88 from the page (one load, its own subresources, two uploads, one task, the result frame) plus 1 fetch of the result file",
+    "non_get": 5,
+    "sign_in_or_payment": false,
+    "phone_note": "390 captures are the 1280 session resized, not a fresh phone load"
+  },
+  "fixture": "forms/form-basic.pdf (1 page, 15,769 B); alpha.pdf for the plain-page run on ours only",
+  "task": "name field = Ada Evaluator; tick agree; typed text 'Ada Evaluator 2026-11-29' above the form; typed signature 'Ada Evaluator' right of the checkbox; download",
+  "outputs_sha256": {
+    "ref/dl/ref-form-basic.pdf": "ce69eb9704e149fd9f0d3cdec3bd88e647c02dc93ebfb442c6d07835fdd2c491",
+    "out/a/ours-a.pdf": "40c5210e8b30cf3de06b82f62e3449240dcfc63bbc3af654ef724ee0d86ce42d",
+    "out/b/ours-b.pdf": "2936ea51458a334cdfd7601395912ef7d21fece224ea92011f445981e330902f",
+    "out/c/ours-c.pdf": "d26a23f43acfafd2754a6424ca8cd0e9b033b27fb3c8f7e598a75de7503bdcc3",
+    "out/d/ours-d.pdf": "1d76dd6a44a80352ea8762c19a700b8878d9e19654c1f39d0602b4fcb56f6a4c",
+    "out/m/ours-390.pdf": "931d9d7ff402dc3e9439c13d77aca12b9595e1d9747ac692f2a9308be7375076",
+    "out/alpha/ours-alpha.pdf": "260e23799df2c570141f8016788e5dc2b6eb9125e9032f5216375d1066835a62",
+    "out/sigbox/ours-sigbox.pdf": "d4bcaaa58676cb3bbb545d5dad5bd09d78432756d296aa72aff77617ed836f07"
+  },
+  "observations": {
+    "reference_output": "19,499 B (+3,730); field value and checkbox kept, the form's own tick drawing kept; typed text is real text, Helvetica 10 pt at 163,803; signature is a 342x51 px picture with a soft mask drawn 149.3x22.3 pt at 273,600 (about 165 px per inch); no pixel changed outside the three edits and the tick",
+    "ours_output": "24,488 B (+8,719); field value and checkbox kept, tick and field box redrawn by us; typed text is real text, Arimo 12 pt at 162.5,799.8; signature is real text in an embedded handwriting font, 34.4 pt at 265.4,603.2; no pixel changed outside the edits, the tick and the filled field's box",
+    "timings_ms": {
+      "ours_click_to_download_1280": [738, 786, 807, 765],
+      "ours_click_to_download_390": [921],
+      "ours_file_chosen_to_first_field": [2051, 1912, 1960, 1970],
+      "reference_click_to_result_page_requested": 826,
+      "reference_click_to_last_result_request": 1501,
+      "reference_result_file_fetch": 612,
+      "reference_file_chosen_to_page_container": 567
+    },
+    "checks": {
+      "options": "tie",
+      "output": "tie",
+      "speed": "win",
+      "steps": "win",
+      "privacy": "win",
+      "phone_390": "win (reference side from a resized session)"
+    }
+  },
+  "evidence_dir": "/mnt/project-files/evals-cache/f17-fill-sign/run1/",
+  "comparisons_dir": "/mnt/project-files/comparisons/f17-fill-sign/"
+}
