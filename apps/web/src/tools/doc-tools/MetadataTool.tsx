@@ -3,8 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { ProcessFn, ReadyFile } from "@/components/tool-flow/types";
 import { Button } from "@/components/ui/Button";
-import { Dialog } from "@/components/ui/Dialog";
-import "@/components/ui/dialog.css";
 import { IconButton } from "@/components/ui/IconButton";
 import { PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { useLiveState } from "@/components/ui/live-state";
@@ -17,6 +15,9 @@ import { metadataCopy as c } from "./copy";
 import "./doc-tools.css";
 
 const tool = flowTool("edit-pdf-metadata");
+// The details dialog is loaded when first opened (it is no part of the first load).
+const loadDialog = () => import("./MetadataDialog");
+type DialogModule = Awaited<ReturnType<typeof loadDialog>>;
 
 type Mode = "edit" | "remove";
 const MODES: { value: Mode; label: string }[] = [
@@ -41,15 +42,15 @@ export function ownFieldsError(own: readonly MetadataField[]): string | null {
 }
 
 /** Reads the first file's details into the form once it is ready (and again when another file takes its place). */
-function Prefill({ file, onLoad }: { file: ReadyFile | undefined; onLoad: (fields: MetadataField[]) => void }) {
+function Prefill({ file, onLoad }: { file: ReadyFile | undefined; onLoad: (fields: MetadataField[], key: string) => void }) {
   const key = file ? `${file.id}:${file.password ?? ""}` : "";
   useEffect(() => {
     if (!file) return;
     let live = true;
     void import("@/lib/pdf/metadata-read")
       .then((m) => m.readDocFields(file.source, file.password))
-      .then((fields) => live && onLoad(fields))
-      .catch(() => live && onLoad([]));
+      .then((fields) => live && onLoad(fields, key))
+      .catch(() => live && onLoad([], key));
     return () => {
       live = false;
     };
@@ -59,16 +60,14 @@ function Prefill({ file, onLoad }: { file: ReadyFile | undefined; onLoad: (field
   return null;
 }
 
-/** Remembers the details once they are read from the file, before anything is typed, and how many files there are. Renders nothing. */
-function BaseOnce({ count, onCount, loaded, base, onBase }: { count: number; onCount: (count: number) => void; loaded: boolean; base: string; onBase: () => void }) {
-  const set = useRef(onBase);
-  set.current = onBase;
+/** Tells the tool how many files are loaded. Renders nothing. */
+function TellCount({ count, onCount }: { count: number; onCount: (count: number) => void }) {
   useEffect(() => onCount(count), [count, onCount]);
-  useEffect(() => {
-    if (loaded && !base) set.current();
-  }, [loaded, base]);
   return null;
 }
+
+/** What the form would write, as one string: two forms that save the same details compare equal. */
+const snapshot = (f: Pick<Form, "standard" | "own">) => JSON.stringify([STANDARD_FIELDS.map((name) => (f.standard[name] ?? "").trim()), f.own.filter((o) => o.name.trim() || o.value.trim()).map((o) => [o.name.trim(), o.value.trim()])]);
 
 /**
  * Metadata (spec F10 §3): the file's details in a form, filled in from the file. Edit and save
@@ -78,10 +77,12 @@ export function MetadataTool() {
   const [form, setForm, live] = useLiveState<Form>(empty);
   const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState(false);
+  const [editor, setEditor] = useState<DialogModule | null>(null);
   // The details as the first file gave them: with one file, saving them back unchanged would do nothing.
   const [base, setBase] = useState("");
+  // The options are drawn in more than one place, so the same file can report twice: the second must not undo edits.
+  const filled = useRef("");
   const [fileCount, setFileCount] = useState(0);
-  const snapshot = (f: Form) => JSON.stringify([STANDARD_FIELDS.map((name) => (f.standard[name] ?? "").trim()), f.own.filter((o) => o.name.trim() || o.value.trim()).map((o) => [o.name.trim(), o.value.trim()])]);
   const patch = (p: Partial<Form>) => setForm((f) => ({ ...f, ...p }));
   const setOwn = (i: number, p: Partial<MetadataField>) => setForm((f) => ({ ...f, own: f.own.map((o, k) => (k === i ? { ...o, ...p } : o)) }));
 
@@ -134,35 +135,44 @@ export function MetadataTool() {
         if (form.mode !== "edit") return true;
         const error = ownFieldsError(form.own);
         if (error) return error;
-        return loaded && fileCount === 1 && snapshot(form) === base ? c.needsChange : true;
+        // One file: something has to change, and until its details are read nothing can have.
+        return fileCount <= 1 && (!loaded || snapshot(form) === base) ? c.needsChange : true;
       }}
       onReset={() => {
         setForm(empty);
         setLoaded(false);
         setBase("");
+        filled.current = "";
         setOpen(false);
       }}
       renderOptions={(ctx) => (
         <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
           <Prefill
             file={ctx.readyFiles[0]}
-            onLoad={(found) => {
-              setForm((f) => ({ mode: f.mode, standard: Object.fromEntries(found.filter((x) => isStandard(x.name)).map((x) => [x.name, x.value])), own: found.filter((x) => !isStandard(x.name)).slice(0, FIELD_LIMITS.custom), loaded: found.filter((x) => !isStandard(x.name)).slice(0, FIELD_LIMITS.custom).map((x) => x.name) }));
+            onLoad={(found, key) => {
+              if (filled.current === key) return;
+              filled.current = key;
+              const next = { standard: Object.fromEntries(found.filter((x) => isStandard(x.name)).map((x) => [x.name, x.value])), own: found.filter((x) => !isStandard(x.name)).slice(0, FIELD_LIMITS.custom) };
+              setForm((f) => ({ mode: f.mode, ...next, loaded: next.own.map((x) => x.name) }));
+              // What "changed" is measured against: the details of the file the form was just filled from.
+              setBase(snapshot(next));
               setLoaded(true);
             }}
           />
-          <BaseOnce count={ctx.readyFiles.length} onCount={setFileCount} loaded={loaded} base={base} onBase={() => setBase(snapshot(form))} />
+          <TellCount count={ctx.readyFiles.length} onCount={setFileCount} />
           {mode("bar")}
           {/* The form is the tool: one plain button opens it (key checks F10 G-6), never an icon to find. It waits
               for the file's details to be read, so nothing typed is written over by them. */}
           {form.mode === "edit" && (
-            <Button variant="line" className="shrink-0" disabled={ctx.disabled || !loaded} data-testid="meta-edit" onClick={() => setOpen(true)}>
+            <Button variant="line" className="shrink-0" disabled={ctx.disabled || !loaded} data-testid="meta-edit" onPointerEnter={() => void loadDialog().catch(() => {})} onFocus={() => void loadDialog().catch(() => {})} onClick={() => { setOpen(true); if (!editor) void loadDialog().then(setEditor); }}>
               {c.editDetails}
             </Button>
           )}
-          <Dialog open={open && form.mode === "edit"} wide onClose={() => setOpen(false)} onCloseButton={() => setOpen(false)} title={c.dialogTitle} description={ctx.readyFiles.length > 1 ? c.many : c.dialogHelp} footer={<Button variant="primary" onClick={() => setOpen(false)}>{c.done}</Button>}>
-            {fields("more", false)}
-          </Dialog>
+          {editor && (
+            <editor.MetadataDialog open={open && form.mode === "edit"} onClose={() => setOpen(false)} many={ctx.readyFiles.length > 1}>
+              {fields("more", false)}
+            </editor.MetadataDialog>
+          )}
         </div>
       )}
     />

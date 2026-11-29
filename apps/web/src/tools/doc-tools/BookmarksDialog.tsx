@@ -93,8 +93,13 @@ export function BookmarksDialog({ open, onClose, rows, onChange, pageCount, file
   // The bookmark being worked on (the row with the focus): its page is the one shown.
   const [at, setAt] = useState<string | null>(null);
   const [find, setFind] = useState("");
+  // A filter never outlives the dialog's visit: closed, it is cleared.
+  useEffect(() => {
+    if (!open) setFind("");
+  }, [open]);
   const needle = find.trim().toLocaleLowerCase();
-  const shown = needle ? rows.filter((r) => r.title.toLocaleLowerCase().includes(needle)) : rows;
+  // The row in hand and rows with no name yet stay in a filtered list: a name being typed, or a row just added, never drops out from under the keyboard.
+  const shown = needle ? rows.filter((r) => r.key === at || !r.title.trim() || r.title.toLocaleLowerCase().includes(needle)) : rows;
   const current = shown.find((r) => r.key === at) ?? shown[0];
   const typed = current ? Number(current.page) : NaN;
   const peek = Number.isInteger(typed) && typed >= 1 && typed <= pageCount ? typed - 1 : null;
@@ -135,7 +140,7 @@ export function BookmarksDialog({ open, onClose, rows, onChange, pageCount, file
         <div className="ip-bm">
           {rows.length ? (
             <>
-              {rows.length > 5 && <SearchField id="bm-find" label={c.find} hideLabel placeholder={c.find} value={find} onChange={setFind} />}
+              {(rows.length > 5 || find !== "") && <SearchField id="bm-find" label={c.find} hideLabel placeholder={c.find} value={find} onChange={setFind} />}
               <div className="ip-bm-head" aria-hidden="true">
                 <span>{c.name}</span>
                 <span>{c.page}</span>

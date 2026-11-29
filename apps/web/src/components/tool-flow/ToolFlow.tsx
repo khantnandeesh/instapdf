@@ -839,11 +839,9 @@ export function ToolFlow({
       const shown = message.startsWith(USER_ERROR) ? message.slice(USER_ERROR.length) : null;
       // Nothing to do is not a failure (key checks F10 G-5): the tool is ready again, with a note that says why.
       if (shown?.startsWith(NOTHING_TO_DO)) {
-        const note = shown.slice(NOTHING_TO_DO.length);
         toRest();
         setPagesDim(false);
-        pushNotice({ tone: "info", title: note });
-        return;
+        return void pushNotice({ tone: "info", title: shown.slice(NOTHING_TO_DO.length), timeoutMs: 1e4 });
       }
       setProcessMessage(shown);
       setPagesDim(false);

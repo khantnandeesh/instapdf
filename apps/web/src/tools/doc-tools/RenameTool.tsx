@@ -35,10 +35,10 @@ const defaults: Remembered = { pattern: RENAME_PATTERN };
 const check = (s: Record<string, unknown>): Partial<Remembered> => (typeof s.pattern === "string" && s.pattern.length <= 200 ? { pattern: s.pattern } : {});
 
 /**
- * Every ready file's text, page by page up to the last page an area is on, read once per file
- * (`asked` lives in the tool, so coming back from the result reads nothing again; an area moved to
- * a later page reads the files again that far). A file that could not be read is forgotten, so the
- * run tries it once more. Renders nothing.
+ * The first file's text, page by page up to the last page an area is on: what the dialog and the
+ * preview show. Read once, and again (after the page has settled, so stepping through pages reads
+ * once) when an area moves to a later page. The other files are read by the run. A file that could
+ * not be read is forgotten, so it is tried once more. Renders nothing.
  */
 function ReadTexts({ files, need, asked, onFirst, onRead }: { files: ReadyFile[]; need: number; asked: Map<string, number>; onFirst: (first: ReadyFile | undefined) => void; onRead: (id: string, pages: TextPoint[][], tx: TextModule) => void }) {
   const report = useRef(onRead);
@@ -48,20 +48,25 @@ function ReadTexts({ files, need, asked, onFirst, onRead }: { files: ReadyFile[]
   tellFirst.current = onFirst;
   useEffect(() => tellFirst.current(first), [first]);
   useEffect(() => {
-    for (const f of files) {
-      const had = asked.get(f.id);
-      if ((had ?? 0) >= need) continue;
-      asked.set(f.id, need);
-      void loadText()
-        .then(async (tx) => {
-          const pages = await tx.readPagePoints(f.source, f.password, need);
-          // No pages at all means the file could not be opened here, not that it has no text.
-          if (pages.length) report.current(f.id, pages, tx);
-          else asked.delete(f.id);
-        })
-        .catch(() => (had === undefined ? asked.delete(f.id) : asked.set(f.id, had)));
-    }
-  }, [files, need, asked]);
+    if (!first) return;
+    const had = asked.get(first.id);
+    if ((had ?? 0) >= Math.min(need, first.pageCount)) return;
+    const timer = setTimeout(
+      () => {
+        asked.set(first.id, need);
+        void loadText()
+          .then(async (tx) => {
+            const pages = await tx.readPagePoints(first.source, first.password, need);
+            // No pages at all means the file could not be opened here, not that it has no text.
+            if (pages.length) report.current(first.id, pages, tx);
+            else asked.delete(first.id);
+          })
+          .catch(() => (had === undefined ? asked.delete(first.id) : asked.set(first.id, had)));
+      },
+      had === undefined ? 0 : 300,
+    );
+    return () => clearTimeout(timer);
+  }, [first, need, asked]);
   return null;
 }
 
@@ -184,7 +189,8 @@ export function RenameTool() {
               }}
               onRead={(id, pages, mod) => {
                 setTx(mod);
-                setPoints((all) => ({ ...all, [id]: pages }));
+                // A shorter read that lands after a longer one never takes its place.
+                setPoints((all) => ((all[id]?.length ?? 0) > pages.length ? all : { ...all, [id]: pages }));
               }}
             />
             <div className="ip-doc-two ip-doc-next min-w-0 dock-bar:flex-1">

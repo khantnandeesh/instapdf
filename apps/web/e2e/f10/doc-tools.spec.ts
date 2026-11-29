@@ -317,6 +317,31 @@ test.describe("Bookmarks", () => {
     expect(done.y + done.height).toBeLessThanOrEqual(page.viewportSize()!.height);
   });
 
+  test("AC-1304: a filter keeps the row in hand, is cleared with the dialog, and never strands the list", async ({ page }) => {
+    await open(page, "pdf-bookmarks", "three-pages.pdf");
+    const box = await editor(page);
+    for (const name of ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"]) {
+      await box.getByTestId("bm-add").click();
+      await box.getByRole("textbox", { name: /^Name of bookmark/ }).last().fill(name);
+    }
+    const names = box.getByRole("textbox", { name: /^Name of bookmark/ });
+    const find = box.getByRole("searchbox", { name: "Find a bookmark" });
+    await find.fill("eta");
+    await expect(names).toHaveCount(2); // Beta and Zeta
+    // Typing a name that stops matching keeps the row under the keyboard.
+    const beta = box.getByRole("textbox", { name: "Name of bookmark 2" });
+    await beta.fill("Second");
+    await expect(beta).toBeFocused();
+    await expect(beta).toHaveValue("Second");
+    // Fewer than six rows left: the field stays while it still filters.
+    await box.getByTestId("bm-more").first().click();
+    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+    await expect(find).toBeVisible();
+    await box.getByRole("button", { name: "Done", exact: true }).click();
+    await page.getByTestId("bm-edit-bar").click();
+    await expect(names).toHaveCount(5);
+  });
+
   test("AC-1302: edits stay after going back from the result; the keyboard keeps its place", async ({ page }) => {
     await open(page, "pdf-bookmarks", "three-pages.pdf");
     let box = await editor(page);

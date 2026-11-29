@@ -127,7 +127,7 @@ export function PageDialog({
             {status(index)}
           </p>
           {large !== undefined && roomy && (
-            <Button variant="plain" size="sm" className="shrink-0" aria-pressed={zoomed} onClick={() => setZoomed((z) => !z)} data-testid="page-zoom">
+            <Button variant="plain" size="sm" className="shrink-0" onClick={() => setZoomed((z) => !z)} data-testid="page-zoom">
               {zoomed ? pageDialogCopy.zoomOut : pageDialogCopy.zoomIn}
             </Button>
           )}
