@@ -81,14 +81,23 @@ function blocksOf(pieces: readonly TextPiece[]): Block[] {
     lineRight = sameLine && follows ? Math.max(lineRight, right) : right;
     lastX = x;
   }
-  // Join each run that started at a wide gap back to the run it followed, unless the next run sits above it:
-  // then it was drawn out of turn (a footnote before the rest of the page) and is placed by where it sits.
+  // Join each run that started at a wide gap back to the run it followed, unless the drawing soon goes back up
+  // into the space between the two: then it was drawn out of turn (a footnote before the rest of the page) and
+  // is placed by where it sits. A run that starts above both (the next column) changes nothing.
   const joined: Block[] = [];
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
     const prev = joined[joined.length - 1];
-    const next = blocks.slice(i + 1).find((n) => !Number.isNaN(n.firstY));
-    if (b.soft && prev && !Number.isNaN(prev.firstY) && !(next && !next.soft && next.firstY > b.firstY)) {
+    let early = false;
+    if (b.soft && prev && !Number.isNaN(prev.lastY)) {
+      for (let j = i + 1; j < blocks.length && j <= i + 16; j++) {
+        const y = blocks[j].firstY;
+        if (Number.isNaN(y) || y <= b.firstY) continue; // more text below it (a second footnote, a page number)
+        early = y < prev.lastY;
+        break;
+      }
+    }
+    if (b.soft && prev && !Number.isNaN(prev.firstY) && !early) {
       prev.pieces.push(...b.pieces);
       prev.left = Math.min(prev.left, b.left);
       prev.top = Math.max(prev.top, b.top);
