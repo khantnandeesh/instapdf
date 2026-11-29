@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { cspViolationsInHtml, inlineScriptHashes, routeForHtmlFile, scriptHash } from "../../../scripts/csp-lib.mjs";
 import { recentPrepaintScript } from "../recent-tools";
-import { CLOUD_ALLOW, CLOUD_COOP, CLOUD_REFERRER, cloudPolicy, cloudRouteOf, contentSecurityPolicy, hashesFor, routeKey, securityHeaders } from "./csp";
+import { CLOUD_ALLOW, CLOUD_PERMISSIONS, CLOUD_COOP, CLOUD_REFERRER, cloudPolicy, cloudRouteOf, contentSecurityPolicy, hashesFor, routeKey, securityHeaders } from "./csp";
 
 const directives = (policy: string) => new Map(policy.split("; ").map((d) => [d.split(" ")[0], d.split(" ").slice(1)] as const));
 
@@ -53,6 +53,9 @@ describe("securityHeaders", () => {
     expect(h["Cross-Origin-Opener-Policy"]).toBe("same-origin");
     // The camera is for this site only (F17: photograph a signature); the rest stay off.
     for (const feature of ["camera=(self)", "microphone=()", "geolocation=()"]) expect(h["Permissions-Policy"]).toContain(feature);
+  });
+  it("keeps the camera off in the cloud windows, which run a provider's script", () => {
+    expect(CLOUD_PERMISSIONS).toBe("camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()");
   });
   it("keeps Web Share and clipboard available", () => {
     expect(h["Permissions-Policy"]).not.toMatch(/web-share|clipboard/);

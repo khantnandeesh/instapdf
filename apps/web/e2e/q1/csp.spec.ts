@@ -308,6 +308,8 @@ test.describe("F23 cloud windows", () => {
     const h = res.headers();
     expect(h["cross-origin-opener-policy"]).toBe("same-origin-allow-popups");
     expect(h["referrer-policy"]).toBe("no-referrer"); // like /cloud/google: its URL carries the request
+    // A provider's script runs in this window: it may not ask for the camera in our name (F17).
+    expect(h["permissions-policy"]).toContain("camera=()");
     const csp = h["content-security-policy"];
     const d = directives(csp);
     expect(d.get("connect-src")).toEqual(["'self'"]);

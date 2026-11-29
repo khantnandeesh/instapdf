@@ -149,6 +149,12 @@ export const baseSecurityHeaders: { key: string; value: string }[] = [
   { key: "X-Frame-Options", value: "DENY" },
 ];
 
+/**
+ * The cloud windows (/cloud/*) run a provider's script in a document of ours, so there the camera stays off:
+ * that script must not be able to ask for it in our name. They open as fresh documents, so this holds.
+ */
+export const CLOUD_PERMISSIONS = baseSecurityHeaders[2].value.replace("camera=(self)", "camera=()");
+
 /** Everything a non-cloud page gets: the base headers plus COOP `same-origin` (same set and values as before F23). */
 export const securityHeaders: { key: string; value: string }[] = [...baseSecurityHeaders.slice(0, 3), { key: "Cross-Origin-Opener-Policy", value: TOOL_PAGE_COOP }, baseSecurityHeaders[3]];
 
