@@ -46,6 +46,10 @@ None blocks. All are minor unless the owner rules otherwise on G-1.
 11. **G-11 (weight).** 412 KB of script on the wire for the landing page before any file is chosen.
 12. **G-12 (coverage).** See below.
 
+## After run 1 (29 Nov, not yet re-checked)
+
+Built to turn the options tie into a win and to close G-2 and G-6: a camera route for signatures, fourteen typed styles with long names shown in full, and near-miss taps that go to the nearest tick box only (spec AC-1297 to AC-1299). Re-check of options and G-2 on staging, from the cached reference evidence, is next.
+
 ## Not checked
 
 - Lighthouse and axe (not installed here).

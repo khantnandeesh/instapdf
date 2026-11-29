@@ -20,6 +20,7 @@ import type { Controller } from "@/tools/editor/controller";
 import { useCtl, useEditorMode } from "@/tools/editor/context";
 import { shallowArray, useStore, type FormsUi } from "@/tools/editor/store";
 import { FieldLayer } from "./FieldLayer";
+import { useNearTaps } from "./useNearTaps";
 import { FieldProps } from "./FieldProps";
 import { FieldsChip, FormToolOptions } from "./FormToolOptions";
 import { ReviewPill } from "./ReviewPill";
@@ -60,6 +61,8 @@ export const PageFields = memo(function PageFields({ entry, scale }: { entry: Pa
     for (const p of pageList) for (const id of pageOrder(form, p.id)) m.set(id, ++n);
     return m;
   }, [tabOrder, order, pageList, store]);
+
+  useNearTaps(!edit && fields.length > 0);
 
   if (!fields.length && !proposals.length && !edit) return null;
 

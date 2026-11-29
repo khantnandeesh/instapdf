@@ -1,6 +1,6 @@
 # F17 Fill & sign (`/sign-pdf`)
 
-Status: built (beta), 28 Nov 2026. One-page spec (lean process). ACs AC-660 to AC-662.
+Status: built (beta), 28 Nov 2026. One-page spec (lean process). ACs AC-660 to AC-662, AC-1297 to AC-1299.
 
 ## What it is
 
@@ -30,7 +30,15 @@ The reference uploads the file, limits free use by the hour, and its "request ot
 - **AC-662** After a download the card offers Edit PDF in place of Fill & sign, and the downloaded file opens there.
 - **AC-661** Filling a field, signing by typing and downloading gives a file with the field's value and the signature; no request other than GET leaves the page.
 
-Tests: `e2e/f16/sign-pdf.spec.ts`. Screens: `designs/f17-sign/` in project files.
+### After key checks run 1 (29 Nov)
+
+Run 1 passed with options scored a tie. To win it:
+
+- **AC-1297** On a touch screen, a tap that lands on the page up to 12 px outside a tick box or radio button goes to the nearest one, to nothing when two are as near, and never to another field (G-2). The enlarged, overlapping hit areas are gone.
+- **AC-1298** Upload has "Use camera". A phone opens its own camera (a file input with `capture`); a computer shows its camera in the dialog with "Take photo". The photo is cleaned on the device (each pixel is compared with the paper around it, so grey or shadowed paper goes; the result is cut down to the ink) and no request leaves the page. The camera stops when the photo is taken, on Back and when the dialog closes; a blocked camera says so. `Permissions-Policy` allows the camera on `/sign-pdf` and `/edit-pdf` only (`camera=(self)`); the CSP is unchanged.
+- **AC-1299** Fourteen typed styles (six added: Mrs Saint Delafield, Herr Von Muellerhoff, Pinyon Script, Marck Script, La Belle Aurore, Cedarville Cursive, all SIL OFL 1.1, licence text shipped beside each). A long name shows in full in every style: over 14 letters the styles take one column, and the name is made smaller only as far as needed (G-6).
+
+Tests: `e2e/f16/sign-pdf.spec.ts`, `src/lib/forms/near-tap.test.ts`, `src/lib/editor/ink.test.ts`. Screens: `designs/f17-sign/` in project files.
 
 ## Open
 

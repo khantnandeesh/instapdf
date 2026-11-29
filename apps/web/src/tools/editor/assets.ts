@@ -7,6 +7,7 @@
 import type { Asset } from "@/lib/editor/build";
 import { newId } from "@/lib/editor/model";
 import { fitSide, imageSize, MAX_DECODE_PIXELS, MAX_SIDE, tooManyPixels } from "@/lib/editor/image-header";
+import { inkFromPhoto } from "@/lib/editor/ink";
 import { removeBackground } from "@/lib/editor/markup";
 import type { Runtime, RuntimeAsset } from "./controller";
 
@@ -55,10 +56,11 @@ export async function addAsset(rt: Runtime, asset: Asset, id = newId("img")): Pr
 
 /**
  * Turns any supported image file into an asset. `clean` makes a near-white background
- * transparent. PNG and JPEG declaring too many pixels are refused before decoding ("too-large");
+ * transparent; "photo" is for a camera photo of ink on paper (uneven grey paper goes, the result
+ * is cut down to the ink; "no-ink" when there is none). PNG and JPEG declaring too many pixels are refused before decoding ("too-large");
  * anything with a side over MAX_SIDE is redrawn smaller.
  */
-export async function imageFromFile(rt: Runtime, file: File, clean = false): Promise<string> {
+export async function imageFromFile(rt: Runtime, file: File, clean: boolean | "photo" = false): Promise<string> {
   if (file.size > MAX_IMAGE_BYTES) throw new Error("too-big");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const mime = sniffMime(bytes);
@@ -81,7 +83,14 @@ export async function imageFromFile(rt: Runtime, file: File, clean = false): Pro
     c.height = h;
     const ctx = c.getContext("2d")!;
     ctx.drawImage(img, 0, 0, w, h);
-    if (clean) {
+    if (clean === "photo") {
+      const data = ctx.getImageData(0, 0, w, h);
+      const box = inkFromPhoto(data.data, w, h);
+      if (!box) throw new Error("no-ink");
+      c.width = box.w;
+      c.height = box.h;
+      c.getContext("2d")!.putImageData(data, -box.x, -box.y);
+    } else if (clean) {
       const data = ctx.getImageData(0, 0, w, h);
       removeBackground(data.data);
       ctx.putImageData(data, 0, 0);
@@ -98,6 +107,7 @@ export function imageError(e: unknown, short = false): string {
   const m = (e as Error)?.message;
   if (m === "too-big") return short ? "Images up to 25 MB" : "Images up to 25 MB, please.";
   if (m === "too-large") return short ? "That image is too large (over 40 megapixels)" : "That image is too large: up to 40 megapixels, please.";
+  if (m === "no-ink") return "No signature found in that photo. Try dark ink on plain paper.";
   return "That image couldn’t be read.";
 }
 

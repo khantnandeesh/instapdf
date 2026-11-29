@@ -145,6 +145,13 @@ export const baseSecurityHeaders: { key: string; value: string }[] = [
   { key: "X-Frame-Options", value: "DENY" },
 ];
 
+/**
+ * The two editor pages may ask for the camera (F17: photograph a signature; the picture is
+ * cleaned on this device and never sent, and the CSP is unchanged). Everywhere else it stays off.
+ */
+export const CAMERA_PAGES = ["sign-pdf", "edit-pdf"] as const;
+export const CAMERA_PERMISSIONS = baseSecurityHeaders[2].value.replace("camera=()", "camera=(self)");
+
 /** Everything a non-cloud page gets: the base headers plus COOP `same-origin` (same set and values as before F23). */
 export const securityHeaders: { key: string; value: string }[] = [...baseSecurityHeaders.slice(0, 3), { key: "Cross-Origin-Opener-Policy", value: TOOL_PAGE_COOP }, baseSecurityHeaders[3]];
 

@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 import engine from "./public/engine/manifest.json";
 import { ACCEPTS_BR, ACCEPTS_GZIP } from "./src/lib/editor/accept-encoding";
 import { cloudSourcesOn, configuredProviders, providerList } from "./src/lib/cloud/providers";
-import { baseSecurityHeaders, CLOUD_COOP, CLOUD_REFERRER, contentSecurityPolicy, TOOL_PAGE_COOP } from "./src/lib/security/csp";
+import { baseSecurityHeaders, CAMERA_PAGES, CAMERA_PERMISSIONS, CLOUD_COOP, CLOUD_REFERRER, contentSecurityPolicy, TOOL_PAGE_COOP } from "./src/lib/security/csp";
 import { FONT_LIBRARY_PATHS, fontsOrigin } from "./scripts/font-library/origin.mjs";
 
 /**
@@ -108,6 +108,8 @@ const nextConfig: NextConfig = {
         { source, has: [GZIP], missing: [BR], headers: [{ key: "Content-Encoding", value: "gzip" }] },
       ]),
       { source: "/:path*", headers: baseSecurityHeaders },
+      // After the base headers, so it wins: the camera is allowed on the editor pages only (F17).
+      { source: `/:page(${CAMERA_PAGES.join("|")})`, headers: [{ key: "Permissions-Policy", value: CAMERA_PERMISSIONS }] },
       // COOP same-origin on every page except the F23 cloud windows (spec D-3): tool pages keep it byte for byte.
       { source: "/:path((?!cloud/).*)", headers: [{ key: "Cross-Origin-Opener-Policy", value: TOOL_PAGE_COOP }] },
       // Each cloud window sets its own COOP (src/lib/security/csp.ts CLOUD_COOP); its CSP comes from the middleware.

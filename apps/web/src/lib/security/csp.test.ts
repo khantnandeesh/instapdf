@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { cspViolationsInHtml, inlineScriptHashes, routeForHtmlFile, scriptHash } from "../../../scripts/csp-lib.mjs";
 import { recentPrepaintScript } from "../recent-tools";
-import { CLOUD_ALLOW, CLOUD_COOP, CLOUD_REFERRER, cloudPolicy, cloudRouteOf, contentSecurityPolicy, hashesFor, routeKey, securityHeaders } from "./csp";
+import { CAMERA_PAGES, CAMERA_PERMISSIONS, CLOUD_ALLOW, CLOUD_COOP, CLOUD_REFERRER, cloudPolicy, cloudRouteOf, contentSecurityPolicy, hashesFor, routeKey, securityHeaders } from "./csp";
 
 const directives = (policy: string) => new Map(policy.split("; ").map((d) => [d.split(" ")[0], d.split(" ").slice(1)] as const));
 
@@ -52,6 +52,10 @@ describe("securityHeaders", () => {
     expect(h["X-Content-Type-Options"]).toBe("nosniff");
     expect(h["Cross-Origin-Opener-Policy"]).toBe("same-origin");
     for (const feature of ["camera=()", "microphone=()", "geolocation=()"]) expect(h["Permissions-Policy"]).toContain(feature);
+  });
+  it("lets only the editor pages ask for the camera, and nothing else changes for them", () => {
+    expect(CAMERA_PAGES).toEqual(["sign-pdf", "edit-pdf"]);
+    expect(CAMERA_PERMISSIONS).toBe("camera=(self), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()");
   });
   it("keeps Web Share and clipboard available", () => {
     expect(h["Permissions-Policy"]).not.toMatch(/web-share|clipboard/);

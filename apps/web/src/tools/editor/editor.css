@@ -1905,6 +1905,13 @@ html[data-ed-box] .ed-wide {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
+/* A long name gets the full width, so it stays large enough to judge the handwriting. */
+.ed-faces[data-long] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ed-faces[data-long] .ed-face {
+  height: 52px;
+}
 .ed-face {
   height: 60px;
   overflow: hidden;
@@ -1917,6 +1924,16 @@ html[data-ed-box] .ed-wide {
   text-overflow: ellipsis;
   white-space: nowrap;
   transition: border-color var(--motion-micro) var(--ease-out);
+}
+.ed-face__ink {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
+  /* Handwriting swings past its own width: room for the last stroke. */
+  padding: 0 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
 }
 .ed-face:hover {
   border-color: var(--color-border-strong);
@@ -2035,6 +2052,14 @@ html[data-ed-box] .ed-wide {
   max-height: 120px;
   border-radius: 10px;
   background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 16px 16px;
+}
+.ed-sigcam {
+  width: 100%;
+  max-width: 420px;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  background: var(--ink-black, #111);
+  object-fit: cover;
 }
 
 /* ---- opening (motion.md E1): the layout with paper-tinted placeholders, no spinner ---------- */
