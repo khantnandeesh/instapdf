@@ -31,6 +31,10 @@ function runText(pieces: readonly TextPiece[]): string {
   return out;
 }
 
+const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
+/** The text matrix does not run left to right along the page's x axis. */
+const turned = (t: readonly number[] | undefined) => !!t && !(t[0] > 0 && Math.abs(t[1]) <= 0.2 * t[0] && Math.abs(t[2]) <= 0.2 * Math.abs(t[3] || t[0]));
+
 /** A run of pieces the file draws in reading order (along a line, then down the page), and the box it covers. */
 type Block = { pieces: TextPiece[]; left: number; top: number; bottom: number; firstY: number; lastY: number; h: number };
 
@@ -54,7 +58,9 @@ function blocksOf(pieces: readonly TextPiece[]): Block[] {
     }
     const h: number = p.height || cur?.h || 0;
     const slack = 0.5 * Math.max(h, cur?.h ?? 0, 1);
-    const sameLine = cur !== null && Math.abs(y - cur.lastY) <= slack;
+    // A smaller piece raised or lowered by less than a line (a superscript, a footnote mark) is part of its line.
+    const script = cur !== null && h > 0 && h < cur.h && Math.abs(y - cur.lastY) <= cur.h;
+    const sameLine = cur !== null && (script || Math.abs(y - cur.lastY) <= slack);
     // Down the page, a new line starts no further right than the last one reached (a jump right is another column).
     const follows = cur !== null && (Number.isNaN(cur.lastY) || (sameLine ? x >= lastX - slack : y < cur.lastY && x <= lineRight + slack));
     if (!cur || !follows) blocks.push((cur = { pieces: [], left: x, top: y + h, bottom: y, firstY: y, lastY: y, h }));
@@ -63,8 +69,10 @@ function blocksOf(pieces: readonly TextPiece[]): Block[] {
     cur.left = Math.min(cur.left, x);
     cur.top = Math.max(cur.top, y + h);
     cur.bottom = Math.min(cur.bottom, y);
-    cur.lastY = y;
-    cur.h = h || cur.h;
+    if (!script || !follows) {
+      cur.lastY = y;
+      cur.h = h || cur.h;
+    }
     const right = x + (p.width ?? p.str.length * (h || 10) * 0.5);
     lineRight = sameLine && follows ? Math.max(lineRight, right) : right;
     lastX = x;
@@ -79,6 +87,9 @@ function blocksOf(pieces: readonly TextPiece[]): Block[] {
  * (columns, pieces of one line) left to right.
  */
 export function pageText(pieces: readonly TextPiece[]): string {
+  // Where a piece sits says its place only for upright, left-to-right text. A turned page (its text runs up,
+  // down or upside down in page space) and right-to-left scripts keep the order the file draws them in.
+  if (pieces.some((p) => p.str.trim() && (turned(p.transform) || RTL.test(p.str)))) return runText(pieces);
   const blocks = blocksOf(pieces);
   const placed = blocks.filter((b) => !Number.isNaN(b.firstY)).sort((a, b) => b.top - a.top);
   // Bands: runs that share most of their height sit side by side and read left to right.

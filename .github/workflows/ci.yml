@@ -115,7 +115,9 @@ jobs:
     name: e2e (${{ matrix.name }})
     needs: plan
     if: needs.plan.outputs.e2e == 'run'
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest began to hand out 26.04 runners (29 Nov), where this Playwright's
+    # `install --with-deps` finds no font packages and the job dies before any test. Move with a Playwright upgrade.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       # Empty outside the cloud rows: the build is then main's, without cloud sources.

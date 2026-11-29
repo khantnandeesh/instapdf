@@ -203,8 +203,8 @@ function layoutPage(width: number, height: number, layout: ImageLayout): PageSiz
     return { width: width * k + 2 * layout.margin, height: height * k + 2 * layout.margin };
   }
   if (layout.size === "custom") {
-    const side = (mm: number | undefined) => Math.min(CUSTOM_PAGE_MM.max, Math.max(CUSTOM_PAGE_MM.min, mm || 210)) * MM;
-    return { width: side(layout.custom?.width), height: side(layout.custom?.height ?? 297) };
+    const side = (mm: number | undefined, or: number) => Math.min(CUSTOM_PAGE_MM.max, Math.max(CUSTOM_PAGE_MM.min, mm || or)) * MM;
+    return { width: side(layout.custom?.width, 210), height: side(layout.custom?.height, 297) };
   }
   const p = IMAGE_PAGE_SIZES[layout.size];
   const landscape = layout.orientation === "landscape" || (layout.orientation === "auto" && width > height);
@@ -226,7 +226,8 @@ export function imagePlacement(width: number, height: number, layout: ImageLayou
   const page = imagePageSize(width, height, layout);
   const margin = layout ? layout.margin : IMAGE_MARGIN;
   // On a very small page of the maker's own the margin gives way, so the picture always has room.
-  const fit = Math.max(Math.min((page.width - 2 * margin) / width, (page.height - 2 * margin) / height), Math.min(page.width / width, page.height / height) / 2);
+  const inside = Math.min((page.width - 2 * margin) / width, (page.height - 2 * margin) / height);
+  const fit = layout?.size === "custom" ? Math.max(inside, Math.min(page.width / width, page.height / height) / 2) : inside;
   const scale = layout ? fit : Math.min(1, fit);
   const w = width * scale;
   const h = height * scale;

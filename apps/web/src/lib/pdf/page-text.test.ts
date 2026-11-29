@@ -45,4 +45,15 @@ describe("countWords", () => {
     expect(countWords("one two\nthree\n\n  four ")).toBe(4);
     expect(countWords("")).toBe(0);
   });
+  it("keeps the drawing order of a turned page and of right-to-left text (review of #115)", () => {
+    const up = (str: string, x: number, y: number, eol = false) => ({ str, transform: [0, 12, -12, 0, x, y], height: 12, hasEOL: eol });
+    // A page drawn a quarter turn: lines step along x, words along y.
+    expect(pageText([up("Alpha ", 100, 100), up("Beta", 100, 150, true), up("Gamma ", 120, 100), up("Delta", 120, 150, true)])).toBe("Alpha Beta\n\nGamma Delta\n"); // drawing order, as before reading order came in
+    const at = (str: string, x: number, y: number, eol = false) => ({ str, transform: [12, 0, 0, 12, x, y], height: 12, hasEOL: eol });
+    expect(pageText([at("שלום ", 400, 700), at("עולם", 300, 700, true)])).toBe("שלום עולם\n");
+  });
+  it("keeps a raised figure on its line", () => {
+    const at = (str: string, x: number, y: number, h = 12, eol = false) => ({ str, transform: [h, 0, 0, h, x, y], height: h, width: str.length * h * 0.5, hasEOL: eol });
+    expect(pageText([at("E = mc", 100, 500), at("2", 136, 507, 8), at(" is famous", 141, 500, 12, true)]).trim()).toBe("E = mc2 is famous");
+  });
 });
