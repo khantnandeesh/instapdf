@@ -56,4 +56,12 @@ describe("countWords", () => {
     const at = (str: string, x: number, y: number, h = 12, eol = false) => ({ str, transform: [h, 0, 0, h, x, y], height: h, width: str.length * h * 0.5, hasEOL: eol });
     expect(pageText([at("E = mc", 100, 500), at("2", 136, 507, 8), at(" is famous", 141, 500, 12, true)]).trim()).toBe("E = mc2 is famous");
   });
+  it("keeps smaller body text under a larger heading in its own column", () => {
+    const at = (str: string, x: number, y: number, h: number, eol = false) => ({ str, transform: [h, 0, 0, h, x, y], height: h, width: str.length * h * 0.5, hasEOL: eol });
+    const text = pageText([
+      at("Heading ", 72, 700, 14), at("left", 130, 700, 14, true), at("left body one", 72, 687, 10, true), at("left body two", 72, 675, 10, true),
+      at("Right ", 320, 700, 14), at("heading", 365, 700, 14, true), at("right body one", 320, 687, 10, true), at("right body two", 320, 675, 10, true),
+    ]);
+    expect(text.replace(/\s+/g, " ").trim()).toBe("Heading left left body one left body two Right heading right body one right body two");
+  });
 });

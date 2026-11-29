@@ -58,8 +58,9 @@ function blocksOf(pieces: readonly TextPiece[]): Block[] {
     }
     const h: number = p.height || cur?.h || 0;
     const slack = 0.5 * Math.max(h, cur?.h ?? 0, 1);
-    // A smaller piece raised or lowered by less than a line (a superscript, a footnote mark) is part of its line.
-    const script = cur !== null && h > 0 && h < cur.h && Math.abs(y - cur.lastY) <= cur.h;
+    // A smaller piece raised or lowered by less than a line, right after the piece before it (a superscript, a
+    // footnote mark), is part of its line. Smaller text under a heading is not: it starts back at the left.
+    const script = cur !== null && h > 0 && h < cur.h && Math.abs(y - cur.lastY) <= cur.h && x >= lastX - slack && x <= lineRight + 2 * cur.h;
     const sameLine = cur !== null && (script || Math.abs(y - cur.lastY) <= slack);
     // Down the page, a new line starts no further right than the last one reached (a jump right is another column).
     const follows = cur !== null && (Number.isNaN(cur.lastY) || (sameLine ? x >= lastX - slack : y < cur.lastY && x <= lineRight + slack));
