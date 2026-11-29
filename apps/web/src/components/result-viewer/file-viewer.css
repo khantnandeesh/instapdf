@@ -75,6 +75,11 @@
     overflow-wrap: anywhere;
     text-align: start;
   }
+  /* Scrolling, a short text still fills the box like a sheet of paper, so the bar sits on the sheet and not
+     in the empty stage under it. */
+  .ip-viewer__scroll > .ip-viewer__text {
+    flex: 1 0 auto;
+  }
   .ip-viewer__text[data-cut] {
     width: min(100%, 420px);
     height: 100%;

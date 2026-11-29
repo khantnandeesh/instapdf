@@ -167,6 +167,18 @@ test.describe("Image to PDF", () => {
       // The picked size's whole name is readable.
       expect(await size.evaluate((el: HTMLSelectElement) => el.scrollWidth <= el.clientWidth), value).toBe(true);
     }
+    // Every choice of every list in the row is readable whole (a list cuts a long name without a sign of it).
+    const cut = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLSelectElement>("[id^=i2p-row-]")].flatMap((el) => {
+        if (el.tagName !== "SELECT") return [];
+        const cs = getComputedStyle(el);
+        const pen = document.createElement("canvas").getContext("2d")!;
+        pen.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        return [...el.options].filter((o) => pen.measureText(o.text).width > room).map((o) => `${el.id}: ${o.text}`);
+      }),
+    );
+    expect(cut, "names cut short").toEqual([]);
     await page.locator("#i2p-row-customW").fill("5");
     await expect(primary(page)).toBeDisabled();
     expect(await spots(), "a bad size").toEqual(before);
