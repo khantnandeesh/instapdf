@@ -61,13 +61,13 @@ export function PdfToImageTool({ tool = parent, format = "jpg" }: { tool?: FlowT
         />
       )}
       renderOptions={() => (
-        <div className="flex min-w-0 items-center gap-3 max-md:flex-1 max-md:flex-wrap">
+        <div className="flex min-w-0 items-center gap-3 max-[800px]:flex-1 max-[800px]:flex-wrap">
           <SegmentedControl look="tabs" label={c.format} value={opts.format} options={FORMATS} onChange={(format) => setOpts({ format })} className="shrink-0" />
-          {/* Four tabs need a row of their own, which the bar gives below 768 px. Beside the other controls
-              (the bar from 768 px, the top row) the same choice is a list, so nothing is ever drawn over it
+          {/* Four tabs need a row of their own, which the bar gives below 800 px. Beside the other controls
+              (the bar from 800 px, the top row) the same choice is a list, so nothing is ever drawn over it
               (key checks F12 G-3, G-7). */}
-          <SegmentedControl look="tabs" label={c.size} value={String(opts.dpi)} options={SIZES} onChange={(v) => setOpts({ dpi: Number(v) as PageImageDpi })} className="shrink-0 md:hidden" />
-          <div className="w-[176px] shrink-0 max-md:hidden">
+          <SegmentedControl look="tabs" label={c.size} value={String(opts.dpi)} options={SIZES} onChange={(v) => setOpts({ dpi: Number(v) as PageImageDpi })} className="shrink-0 min-[800px]:hidden" />
+          <div className="w-[176px] shrink-0 max-[800px]:hidden">
             <Select id="p2i-size" label={c.size} hideLabel value={String(opts.dpi)} options={SIZE_LIST} onChange={(v) => setOpts({ dpi: Number(v) as PageImageDpi })} />
           </div>
         </div>

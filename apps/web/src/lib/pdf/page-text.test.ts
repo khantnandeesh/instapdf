@@ -64,4 +64,25 @@ describe("countWords", () => {
     ]);
     expect(text.replace(/\s+/g, " ").trim()).toBe("Heading left left body one left body two Right heading right body one right body two");
   });
+  it("puts a footnote drawn before the rest of the page where it sits (key checks F12 run 2, G-2)", () => {
+    const at = (str: string, x: number, y: number) => ({ str, transform: [10, 0, 0, 10, x, y], height: 10, width: str.length * 5, hasEOL: true });
+    const flat = (pieces: ReturnType<typeof at>[]) => pageText(pieces).replace(/\s+/g, " ").trim();
+    // Three lines, the footnote at the foot of the page, then three more lines under the first three.
+    expect(flat([at("one", 72, 700), at("two", 72, 688), at("three", 72, 676), at("Footnote", 72, 60), at("four", 72, 664), at("five", 72, 652), at("six", 72, 640)])).toBe("one two three four five six Footnote");
+    // The footnote, then two columns: left, right, footnote.
+    expect(flat([at("Intro", 72, 700), at("Footnote", 72, 60), at("L1", 72, 600), at("L2", 72, 588), at("R1", 320, 600), at("R2", 320, 588)])).toBe("Intro L1 L2 R1 R2 Footnote");
+    // More text below the footnote (a page number, a second footnote) before the body goes on.
+    expect(flat([at("one", 72, 700), at("two", 72, 688), at("three", 72, 676), at("Footnote", 72, 80), at("PageNo", 300, 40), at("four", 72, 664), at("five", 72, 652)])).toBe("one two three four five Footnote PageNo");
+    expect(flat([at("one", 72, 700), at("two", 72, 688), at("Fn1", 72, 120), at("Fn2", 72, 80), at("three", 72, 676), at("four", 72, 664)])).toBe("one two three four Fn1 Fn2");
+    // A column whose text starts after a wide gap and further left stays in its place: the next column starts above both.
+    const right = [700, 688, 676, 664, 652, 640].map((y, i) => at(`R${i + 1}`, 320, y));
+    expect(flat([at("Abstract", 150, 700), at("l1", 72, 660), at("l2", 72, 648), at("l3", 72, 636), ...right])).toBe("Abstract l1 l2 l3 R1 R2 R3 R4 R5 R6");
+    expect(flat([at("body1", 72, 700), at("body2", 72, 688), at("quote a", 100, 650), at("quote b", 100, 638), ...right])).toBe("body1 body2 quote a quote b R1 R2 R3 R4 R5 R6");
+    // A short right-hand block beside a gap in the left column does not split the column.
+    const leftCol = [700, 688, 620, 608, 596].map((y, i) => at(`a${i + 1}`, 72, y));
+    const beside = [670, 658, 646].map((y, i) => at(`r${i + 1}`, 320, y));
+    expect(flat([...leftCol, ...beside])).toBe("a1 a2 a3 a4 a5 r1 r2 r3");
+    // Drawn in order, paragraphs with wide gaps stay as they are.
+    expect(flat([at("one", 72, 700), at("two", 72, 600), at("three", 72, 500), at("Footnote", 72, 60)])).toBe("one two three Footnote");
+  });
 });

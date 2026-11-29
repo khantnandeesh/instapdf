@@ -325,14 +325,15 @@
    }
   }
  },
- "verdict": {
+ "latest_run": 2,
+ "verdict_run1": {
   "overall": "FAIL",
   "extract_images": "PASS",
   "pdf_to_image": "FAIL (M11, G-3)",
   "image_to_pdf": "FAIL (M4, M6, M8; G-1, G-4)",
   "pdf_to_text": "FAIL (M8, G-2)"
  },
- "micro": {
+ "micro_run1": {
   "M1": "tie",
   "M2": "tie",
   "M3": "win",
@@ -345,5 +346,282 @@
   "M10": "win",
   "M11": "lose on PDF to image; tie elsewhere",
   "M12": "win"
+ },
+ "run2": {
+  "date": "2026-11-29",
+  "window_utc": "about 11:05-11:42",
+  "candidate_version": {
+   "at_start": "fb10f38cdf20169c549c45cb53d99e4e54748855",
+   "at_end_11:41Z": "fb10f38cdf20169c549c45cb53d99e4e54748855"
+  },
+  "reference_tasks_used": 0,
+  "reference_page_loads": 0,
+  "reference_evidence": "run 1 cache only (tasks 2, 3, 5, 6 and option captures), captured 2026-11-29",
+  "scope": "re-check of G-1, G-2, G-3, G-4, G-7, G-8(a) and G-6 naming on ours; 1280x720 and 390x664; PDF to image also at 1100,1080,1040,1024,900,840,800,768,720,680,640,600 (and 761-796 to bound the 768 overlap); Image to PDF row also at 1366x657, 1536x730, 1920x969",
+  "raw_evidence": "/mnt/project-files/evals-cache/f12-image-text-tools/run2/ (scripts/, logs/, shots/, out/, lh/, micro/, files/)",
+  "comparisons": "/mnt/project-files/comparisons/f12-image-text-tools/r2-*.png (13 images)",
+  "harness": "Playwright headless Chromium; Pillow + pikepdf + pypdfium2; Lighthouse 12.8.2 mobile x3 on three routes; axe-core 4.14.1 on 14 states",
+  "notes": [
+   "Image inputs were uploaded from the pristine local copies (hashes as in inputs); the copies on the mount carry its provenance block.",
+   "Outputs were hashed on local disk and are stored unchanged inside out/our-outputs-run2.tgz.",
+   "Outputs at 390 are byte-identical to those at 1280 (13 pairs).",
+   "Every run: 0 non-GET requests, 0 requests to another host, 0 console errors."
+  ],
+  "inputs_added": {
+   "probe-order.pdf": {
+    "bytes": 4427,
+    "sha256": "768e05c7539abd05f06f241c8d64780ad2f1c573253f192a59309687d8003483",
+    "what": "5 pages; a footnote placed at the foot but drawn early, followed by plain text (p1 8 pt, p2 11 pt), columns drawn before the footnote (p3, control), columns after (p4), a table after (p5)"
+   }
+  },
+  "observations": {
+   "G-1": "fixed at 1280 and 390. clean-exif6/3/8 tiles upright, 160x213 / 160x120 / 160x213 (390: 140x187 / 140x105 / 140x187). A4: 595x842, 842x595, 595x842, pictures upright. Fit: 900x1200, 1200x900, 900x1200. JPEG bytes in the PDF equal the inputs. Rotate right on tile 1 adds a quarter turn in tile and PDF (page Rotate 90). Run 1 six-file set: 7 pages, 6,244,461 B, exif6.jpg upright.",
+   "G-4": "fixed. Sizes: Fit to image, A4, A3, A5, A2, A1, Letter, Legal, Tabloid, Executive, Own size. A2 1191x1684, A1 1684x2384, Tabloid 792x1224, Executive 522x756 pt. Own 100x150 mm -> 283.46x425.20 pt; 215.9x279.4 -> 612x792; 100,5 read as 100.5; allowed 10 to 5,080 mm. A PDF for each image -> berrypdf-images.zip with 3 one-page PDFs. No Ledger entry (Tabloid + Landscape gives it).",
+   "own_size_ui": "1280: fields take the Orientation place (460-587 px), no unit visible. 390: in the options sheet with Width (mm) / Height (mm) labels, sheet height constant (476 px). Bad value 5: field red, aria-invalid, Convert disabled; 1280 shows the sentence \"Give the page a width and height from 10 to 5,080 mm\" beside Convert; 390 shows no sentence.",
+   "G-13": "1280 and 1366: leaving A4 adds a \"1 changed\" label; lists 146 -> 128 px, Margin -18 px, Orientation -36 px, More options -54 px; \"Fit to image\" needs 80 px of 73 (clipped); label 2 px under Undo. Bad own size: lists 112 px (\"Own siz\", \"No marg\"), fields -32 px, label 24 px under Undo. 1536 and 1920: no clipping, Undo/Redo move +82 px.",
+   "G-2": "half fixed. scramble.pdf in reading order (513 B). quay.pdf byte-identical to run 1 (4002 B): Footnote 1 (796 pt from top) written before the columns (325-494 pt), Footnote 2 before the table (234-360 pt). probe-order.pdf: every early-drawn footnote is written where it was drawn, including between lines of one paragraph. Word counts complete: quay 755, long 20,736, noimg 243, scramble 106.",
+   "G-3": "no overlap or covered control at 1280, 1100, 1080, 1040, 1024, 900, 840, 800, 720, 680, 640, 600, 390 in three states each. 768: More options (407-451 px) over the resolution list (252-428 px) by 21 px; a click 8 px inside the list end opens More options. Overlap 20 px at 769, 9 px at 780, 1 px at 788, none at 792. List from 768 px, tabs at 767 and below.",
+   "G-7": "fixed at 1280: list ends 603 px, More options starts 619 px.",
+   "p2j_outputs": "JPG 75/150/220/300 dpi: 620x877, 1240x1754, 1819x2572, 2480x3508; PNG 220 and TIFF 75 right; 768 (list) and 390 (tabs) right; Greyscale gives equal channels. JPG and PNG still without a dpi tag (G-5).",
+   "G-8a": "fixed at 1280 and 390: info note with a close button on PDF to text (scan.pdf) and Extract images (noimg.pdf); top row unchanged, no \"That didn't work.\" or \"Try again\".",
+   "G-6": "switch now reads Greyscale; list shows dpi; tabs below 768 px show no dpi; no 1-bit TIFF, no name pattern.",
+   "G-15": "Add files button blank (plus hidden, no label) from 640 to 1023 px on PDF to image, PDF to text, Extract images; also visible in run 1 captures.",
+   "G-16": "axe label-content-name-mismatch (serious) on More options when the \"1 changed\" label shows: name \"More options, 1 change\".",
+   "G-17": "ZIP of separate PDFs is named berrypdf-images.zip."
+  },
+  "timings_ms": {
+   "image_to_pdf_3_exif_a4": 444,
+   "image_to_pdf_six_files_a4": 1782,
+   "image_to_pdf_separate_zip": 824,
+   "pdf_to_text_quay": 458,
+   "pdf_to_text_scramble": 443,
+   "pdf_to_text_long_64_pages": 873,
+   "pdf_to_image_jpg_75": 947,
+   "pdf_to_image_jpg_150": 1087,
+   "pdf_to_image_jpg_220": 1138,
+   "pdf_to_image_jpg_300": 1456,
+   "note": "single runs at 1280x720"
+  },
+  "lighthouse_mobile_performance": {
+   "pdf-to-jpg": [
+    94,
+    97,
+    96
+   ],
+   "jpg-to-pdf": [
+    96,
+    91,
+    95
+   ],
+   "pdf-to-text": [
+    96,
+    98,
+    99
+   ]
+  },
+  "axe": {
+   "states": 14,
+   "critical": 0,
+   "serious": "label-content-name-mismatch on 3 Image to PDF states (G-16)"
+  },
+  "outputs_archive": {
+   "file": "out/our-outputs-run2.tgz",
+   "bytes": 29639516,
+   "sha256": "a9e98e997074e4bcf157473e66eadf8f476077ee053bea9052ed7b9941fae39f"
+  },
+  "outputs": {
+   "j2p-exif-a4-1280/clean-exif6.pdf": {
+    "bytes": 83509,
+    "sha256": "3ad497e6d7d8cef5f1f786fafad7fc60cbb613292e165d1f6d67679aee6e6d25"
+   },
+   "j2p-exif-fit-1280/clean-exif6.pdf": {
+    "bytes": 83476,
+    "sha256": "51b210aaa4cf39cf76059b8e460eac634ff924c94a597f5887bde947af70f9df"
+   },
+   "j2p-exif-rotA1-a4-1280/clean-exif6.pdf": {
+    "bytes": 83517,
+    "sha256": "22858471a789b8aa65e5eb8f281519a20a88477edc42a703d709a8821d40002c"
+   },
+   "j2p-mixed-a4-1280/photo1.pdf": {
+    "bytes": 6244461,
+    "sha256": "d3862b29d2ff4de434d32b45a2db8119d58705e7949ff7cc5442b07cbf592b4b"
+   },
+   "j2p-own-100c5x50-1280/clean-exif6.pdf": {
+    "bytes": 83605,
+    "sha256": "78f18df00d13ffbdcd6967c30e69bc7e0c51ddb69f5369b1b55b0ca0c7ba3990"
+   },
+   "j2p-own-100x150-1280/clean-exif6.pdf": {
+    "bytes": 83602,
+    "sha256": "3ccb47978e951f00062af258fa26abaa4af9f5adf74c7fe3112e8e4135671625"
+   },
+   "j2p-own-100x150-smallmargin-1280/clean-exif6.pdf": {
+    "bytes": 83606,
+    "sha256": "099882716279f6a70fdde798ee0f1d7b0613ed546fa12caf834616523d73c518"
+   },
+   "j2p-own-215.9x279.4-1280/clean-exif6.pdf": {
+    "bytes": 83499,
+    "sha256": "64ac85febebfa2d9c27bd2980b5e7365a6a59e5b0f4295b54f1169afa4325e7b"
+   },
+   "j2p-own-5080x10-1280/clean-exif6.pdf": {
+    "bytes": 83600,
+    "sha256": "cc441d55d3b80b34935a72053ce924b013a7d64383d13af5ff65bd2aab166d38"
+   },
+   "j2p-separate-a4-1280/berrypdf-images.zip": {
+    "bytes": 84869,
+    "sha256": "8006ab178d38ce20d02da09376fc3aa45d429e4aa2b2f3963962f0b11fc37ca4"
+   },
+   "j2p-size-A1-1280/clean-exif6.pdf": {
+    "bytes": 83524,
+    "sha256": "8308be1b7e14d7432124c0fdfa4f29074b1bc34f2e5627f65dd85a60a11634dd"
+   },
+   "j2p-size-A2-1280/clean-exif6.pdf": {
+    "bytes": 83496,
+    "sha256": "ffa01eb98fbddbcd9f45902135011d2f7bbf36bd786ff0233986dbf0d1694f45"
+   },
+   "j2p-size-A3-1280/clean-exif6.pdf": {
+    "bytes": 83523,
+    "sha256": "815d0cc1057544e8d6add1c7a6dab51a006e2ea66cf36258e1fd1357b3d9a602"
+   },
+   "j2p-size-A5-1280/clean-exif6.pdf": {
+    "bytes": 83490,
+    "sha256": "19d91dec51fb669692a194e03827b0f945c9fb21f56b4d152ed12fda579e6a92"
+   },
+   "j2p-size-Executive-1280/clean-exif6.pdf": {
+    "bytes": 83486,
+    "sha256": "05bd3857b79020f1b4571dd9662ce0097782bf729d93f34db789b61af23179ad"
+   },
+   "j2p-size-Legal-1280/clean-exif6.pdf": {
+    "bytes": 83503,
+    "sha256": "ebf1a3a977a7e811ab713c1b99f07b21b0b1262c065aea0e20f017ef4c2b0d06"
+   },
+   "j2p-size-Letter-1280/clean-exif6.pdf": {
+    "bytes": 83486,
+    "sha256": "c0d5ad8314f43223076287fcfd57f611abace9d52fc3e3b8f85eb0a30fdd47a3"
+   },
+   "j2p-size-Tabloid-1280/clean-exif6.pdf": {
+    "bytes": 83492,
+    "sha256": "2bdd47f8285c8c9c3ac1df4ab63e6d489b5c1bd41239329ec28c160805d609c8"
+   },
+   "p2j-jpg-150-1280/quay-images.zip": {
+    "bytes": 981817,
+    "sha256": "782f068b1c4380d6f0ec2f353486eb4ca9662cf04b83a0e182ef9ce70346bb4f"
+   },
+   "p2j-jpg-150-grey-1280/quay-images.zip": {
+    "bytes": 940025,
+    "sha256": "c045e3e5f563f6681518d0082a9af35dea1ffbb5ad6d8525c434513b6dc40549"
+   },
+   "p2j-jpg-220-1280/quay-images.zip": {
+    "bytes": 1777376,
+    "sha256": "40899290c309f351f00c31d40f40199a065d4d791d2a13066ee4c9bebee3b5eb"
+   },
+   "p2j-jpg-220-768/quay-images.zip": {
+    "bytes": 1777376,
+    "sha256": "40899290c309f351f00c31d40f40199a065d4d791d2a13066ee4c9bebee3b5eb"
+   },
+   "p2j-jpg-300-1280/quay-images.zip": {
+    "bytes": 2815819,
+    "sha256": "71ac03275eda7c79858fd3d2612a5d991d8d455a10fb1ca401b91b8491d775de"
+   },
+   "p2j-jpg-75-1280/quay-images.zip": {
+    "bytes": 310767,
+    "sha256": "f175d266fd4963e5b29e121437265adfb71200b6192ad5568adf4878f111a9a3"
+   },
+   "p2j-jpg-print-390/quay-images.zip": {
+    "bytes": 2815819,
+    "sha256": "71ac03275eda7c79858fd3d2612a5d991d8d455a10fb1ca401b91b8491d775de"
+   },
+   "p2j-png-220-1280/quay-images.zip": {
+    "bytes": 5886099,
+    "sha256": "181c0822c0066a0cb9764dd01722cd806a67715f59a5c5c735d0f0a354939735"
+   },
+   "p2j-png-small-390/quay-images.zip": {
+    "bytes": 829332,
+    "sha256": "1395386da011da0ebf80d4c60e949c11e363fe6ccf7100170b1b6b75b6d80a64"
+   },
+   "p2j-tiff-75-1280/quay-images.zip": {
+    "bytes": 779048,
+    "sha256": "5e3f7b8e05a69bd270611579d2c9e2876f51d37818efac3da5da5514482a4bcc"
+   },
+   "txt-long-1280/long.txt": {
+    "bytes": 115641,
+    "sha256": "857538d6ac16d6dd38ede060286d80b6d781f0f0dcbb90f1ddaf319e9e623b86"
+   },
+   "txt-noimg-1280/noimg.txt": {
+    "bytes": 1358,
+    "sha256": "b61ad8f078d16f3e085b68c7179a6438af0b1bd0b95c662fcc8c1efd21dd6bef"
+   },
+   "txt-probe-1280/probe-order.txt": {
+    "bytes": 1783,
+    "sha256": "2cf8afe3bfe0a9729f40ac175b0ae1c2881b4f900efbb404b350dc983a908159"
+   },
+   "txt-quay-1280/quay.txt": {
+    "bytes": 4002,
+    "sha256": "821191f83ee3aef5b82c8ca266d2e13065894ec631c8592d3be9b6a35ea48460"
+   },
+   "txt-scramble-1280/scramble.txt": {
+    "bytes": 513,
+    "sha256": "8388033d8f39a0b940fab60c0318bf8cf48db2bb49914bb2cb06ef3d1a52f1ed"
+   },
+   "txt-three-1280/berrypdf-text.zip": {
+    "bytes": 4761,
+    "sha256": "b79b3927b6526ddf9995ca23d5e06084bf80268ef6cb1a6ed720efa98ff6739b"
+   }
+  },
+  "gaps": {
+   "closed": [
+    "G-1",
+    "G-4",
+    "G-7",
+    "G-8(a)"
+   ],
+   "still_blocking": [
+    "G-2 (PDF to text)",
+    "G-3 at 768-788 px (PDF to image)",
+    "G-13 (Image to PDF, new)"
+   ],
+   "new": [
+    "G-13",
+    "G-14",
+    "G-15",
+    "G-16",
+    "G-17"
+   ],
+   "carried_open_not_retested": [
+    "G-5",
+    "G-9",
+    "G-10",
+    "G-11",
+    "G-8(b)",
+    "G-8(c)"
+   ],
+   "partly_open": [
+    "G-6"
+   ],
+   "stands": [
+    "G-12"
+   ]
+  },
+  "verdict": {
+   "overall": "FAIL",
+   "extract_images": "PASS",
+   "pdf_to_image": "FAIL (M11 at 768-788 px, G-3)",
+   "image_to_pdf": "FAIL (M11, G-13); M4, M6, M8 no longer lost",
+   "pdf_to_text": "FAIL (M8, G-2 half fixed)"
+  },
+  "micro_changes": {
+   "M4 image to PDF": "lose -> tie",
+   "M6 image to PDF": "lose -> tie",
+   "M8 image to PDF": "lose -> tie",
+   "M11 image to PDF": "tie -> lose",
+   "M8 PDF to text": "lose (unchanged)",
+   "M11 PDF to image": "lose, now only at 768-788 px"
+  }
+ },
+ "verdict": {
+  "overall": "FAIL",
+  "extract_images": "PASS",
+  "pdf_to_image": "FAIL (M11 at 768-788 px, G-3)",
+  "image_to_pdf": "FAIL (M11, G-13); M4, M6, M8 no longer lost",
+  "pdf_to_text": "FAIL (M8, G-2 half fixed)"
  }
 }

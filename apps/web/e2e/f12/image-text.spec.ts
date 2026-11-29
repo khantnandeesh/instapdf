@@ -127,7 +127,8 @@ test.describe("PDF to image", () => {
 
   test("AC-708: the format and resolution choices are never under another control, at any width", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "sweeps its own widths");
-    for (const width of [1280, 1100, 1024, 900, 800, 768, 700, 640, 600]) {
+    // Each control is tried at its middle and just inside its two ends (an overlap may cover only an edge).
+    for (const width of [1280, 1100, 1024, 900, 820, 800, 799, 788, 768, 700, 640, 600]) {
       await page.setViewportSize({ width, height: 720 });
       await openReady(page, "pdf-to-jpg", "three-pages.pdf");
       const covered = await page.evaluate(() =>
@@ -135,8 +136,10 @@ test.describe("PDF to image", () => {
           .filter((el) => el.offsetParent !== null)
           .filter((el) => {
             const b = el.getBoundingClientRect();
-            const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
-            return !(top && (el === top || el.contains(top) || top.contains(el)));
+            return [b.x + 4, b.x + b.width / 2, b.right - 4].some((x) => {
+              const top = document.elementFromPoint(x, b.y + b.height / 2);
+              return !(top && (el === top || el.contains(top) || top.contains(el)));
+            });
           })
           .map((el) => el.textContent || el.getAttribute("aria-label") || el.id),
       );
@@ -146,6 +149,29 @@ test.describe("PDF to image", () => {
   });
 
 test.describe("Image to PDF", () => {
+  test("AC-717: the top row holds still for every page size and for a size no page can have", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "the row is the desktop layout");
+    await openReady(page, "jpg-to-pdf", "delta.jpg");
+    const spots = () =>
+      page.evaluate(() =>
+        ["#i2p-row-size", "#i2p-row-margin", "[data-testid=options-button]", "[data-testid=primary-action]"].map((q) => {
+          const b = document.querySelector(q)?.getBoundingClientRect();
+          return b ? [Math.round(b.x), Math.round(b.width)] : null;
+        }),
+      );
+    const size = page.locator("#i2p-row-size");
+    const before = await spots();
+    for (const value of ["fit", "a3", "custom"]) {
+      await size.selectOption(value);
+      expect(await spots(), value).toEqual(before);
+      // The picked size's whole name is readable.
+      expect(await size.evaluate((el: HTMLSelectElement) => el.scrollWidth <= el.clientWidth), value).toBe(true);
+    }
+    await page.locator("#i2p-row-customW").fill("5");
+    await expect(primary(page)).toBeDisabled();
+    expect(await spots(), "a bad size").toEqual(before);
+  });
+
   test("AC-714: a photo stored on its side comes out upright, on the tile and in the PDF", async ({ page }, info) => {
     await page.goto("/jpg-to-pdf");
     await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
@@ -177,10 +203,17 @@ test.describe("Image to PDF", () => {
     await sheet.getByRole("switch", { name: "A PDF for each image" }).click();
     await sheet.getByRole("button", { name: "Done" }).click();
     if (info.project.name === "desktop") await expect(page.getByTestId("i2p-row-custom")).toBeVisible();
+    // A side no page can have: the reason shows under the fields, and the button waits.
+    await page.getByTestId("options-button").click();
+    await sheet.getByLabel("Width").fill("5");
+    await expect(sheet.getByTestId("i2p-range")).toHaveText("Each side from 10 to 5,080 mm");
+    await expect(sheet.getByLabel("Width")).toHaveAttribute("aria-invalid", "true");
+    await sheet.getByLabel("Width").fill("100");
+    await sheet.getByRole("button", { name: "Done" }).click();
     await run(page);
     await expect(page.getByTestId("result")).toContainText("2 files");
     const out = await downloadResult(page);
-    expect(out.name).toBe("berrypdf-images.zip");
+    expect(out.name).toBe("berrypdf-pdfs.zip");
     const entries = Object.entries(unzip(out.bytes));
     expect(entries.map(([name]) => name)).toEqual(["delta.pdf", "charlie.pdf"]);
     for (const [, bytes] of entries) {

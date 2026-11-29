@@ -1,5 +1,7 @@
 # Key checks: F12 PDF to image, Image to PDF, PDF to text, Extract images
 
+Latest: **Run 2, FAIL** (section "Run 2" at the end). Run 1 is kept below as written.
+
 ## Run 1 (29 Nov 2026)
 
 **Verdict: FAIL.** Three of the four tools lose a micro-check and no owner waiver is on record. Extract images passes and clearly beats the reference. All four tools do their job end to end on staging at 1280×720 and 390×664; what fails is one wrong output each on Image to PDF and PDF to text, a missing set of options on Image to PDF, and a broken top row on PDF to image at tablet widths.
@@ -120,3 +122,77 @@ Blocking means the tool cannot pass without a fix or a written owner waiver.
 5. G-8 notices, then G-5 and G-6 (dpi tag, greyscale naming), G-9, G-7, G-10, G-11.
 
 A re-check runs only Image to PDF, PDF to text and PDF to image on ours against the cached reference evidence.
+
+## Run 2 (29 Nov 2026, re-check)
+
+**Verdict: FAIL.** The fixes for wrong outputs and missing options on Image to PDF hold, the scan and no-pictures notes are right, and PDF to image is clean at 13 of the 14 widths. Three things still stop a pass: PDF to text still puts a line that was drawn early in the wrong place (`quay.pdf` comes out byte for byte as in run 1), the new Image to PDF top row clips and shifts at 1280 and 1366, and at 768 the More options button sits on the end of the resolution list.
+
+| Tool (route) | Run 1 | Run 2 | Still blocking |
+|---|---|---|---|
+| Extract images (`/extract-images`) | PASS | **PASS** (only G-8(a) re-checked: fixed) | none |
+| PDF to image (`/pdf-to-jpg`) | FAIL | **FAIL**, narrowly | G-3 at 768 to 788 px only |
+| Image to PDF (`/jpg-to-pdf`) | FAIL | **FAIL** | G-13 (new, 1280 and 1366); G-1 and G-4 are closed |
+| PDF to text (`/pdf-to-text`) | FAIL | **FAIL** | G-2, half fixed |
+
+- Run: 2026-11-29, about 11:05 to 11:42 UTC, by parity-evaluator. Candidate: staging at `fb10f38cdf20169c549c45cb53d99e4e54748855`, read from `/api/health` at the start and at 11:41 UTC.
+- Reference: **no requests and no tasks.** Everything is compared with the run 1 cache (tasks 2, 3, 5 and 6 and the option captures).
+- Scope: only what failed in run 1, on ours, at 1280×720 and 390×664 (phone: touch, scale 2), plus the 14 widths named for PDF to image. I also looked at 1366×657, 1536×730 and 1920×969 for the new Image to PDF row, because the first two are mission viewports.
+- Independent: no application source, no builder notes.
+- Harness: Playwright (headless Chromium); Pillow, pikepdf and pypdfium2 for outputs; Lighthouse 12.8.2 mobile, 3 runs on the three re-checked routes; axe-core 4.14.1 on 14 states. Every run: 0 non-GET requests, 0 requests to another host, 0 console errors. Outputs at 390 are byte for byte the outputs at 1280 (13 pairs).
+- One test file added: `probe-order.pdf` (5 pages; a footnote placed at the foot of the page but drawn early, with plain text, two columns or a table after it). Used on ours only.
+- Evidence (not in git): `/mnt/project-files/evals-cache/f12-image-text-tools/run2/` (`scripts/`, `logs/`, `shots/`, `out/`, `lh/`, `micro/`, `files/`). Side by side, reference left where the cache has it: `/mnt/project-files/comparisons/f12-image-text-tools/r2-*.png` (13 images).
+
+### What was re-checked
+
+| Gap | Tool | Result | What I measured |
+|---|---|---|---|
+| G-1 EXIF | Image to PDF | **fixed**, 1280 and 390 | `clean-exif6/3/8.jpg`: tiles are upright and in the right shape (160×213, 160×120, 160×213; they match the correctly turned picture with a mean difference of 1 to 4 of 255, the next best turn is 66 or more). PDF at A4: pages 595×842, 842×595, 595×842, each picture upright. Fit to image: 900×1200, 1200×900, 900×1200, as the reference. The JPEG bytes in the PDF are the input bytes (27,329, 27,327 and 27,332 B); the reference re-compresses. One "Rotate right" on the first tile turns the tile and the page a quarter turn from upright, so tile and PDF agree. The run 1 six-file set gives the same 7 pages (6,244,461 B) with `exif6.jpg` now upright |
+| G-4 options | Image to PDF | **fixed**, 1280 and 390 | Size list: Fit to image, A4, A3, A5, A2, A1, Letter, Legal, Tabloid, Executive, Own size. Pages measured: A2 1191×1684 pt, A1 1684×2384, Tabloid 792×1224, Executive 522×756, A3 842×1191, A5 420×595, Letter 612×792, Legal 612×1008. Own size 100 × 150 mm gives 283.46×425.20 pt (exact); 215.9 × 279.4 gives 612×792; `100,5` is read as 100.5; limits are 10 and 5,080 mm (9.9 and 5,081 are refused). "A PDF for each image" gives a ZIP with `clean-exif6.pdf`, `clean-exif3.pdf`, `clean-exif8.pdf`, one upright page each. No Ledger entry: it is the Tabloid sheet on its side, which Tabloid with Landscape gives, so I do not count it |
+| Own-size fields | Image to PDF | works; **new G-13, G-14** | 1280: width and height take the Orientation place in the top row (460 to 587 px). 390: they take the Orientation place in the options sheet, with "Width (mm)" and "Height (mm)" labels; the sheet keeps its height (476 px) for A4, Fit, Own size and a bad value. A bad size (5) turns the field red and switches Convert off at both widths. What is wrong is in G-13 and G-14 |
+| G-2 reading order | PDF to text | **half fixed** | `scramble.pdf`: now heading, lines 1 to 8, `First piece, second piece, third piece.`, left column, right column, footer. Same order as the reference, with the columns kept apart, which is better. `quay.pdf`: the output is byte for byte the run 1 file (sha `821191f8…`). Footnote 1 sits at 796 pt from the top of the page, yet it is written before the columns (325 to 494 pt); Footnote 2 before the table (234 to 360 pt). The reference writes both last. Table rows are in order, one row per line, cells left to right. See G-2 below for the smallest case |
+| Ordinary files | PDF to text | no regression | `quay.pdf` 755 of 755 words, `long.pdf` 20,736 of 20,736 (64 pages, 0.87 s), `noimg.pdf` 243 of 243, `scramble.pdf` 106 of 106. Three files with one scan: ZIP with two text files and the "was skipped" line |
+| G-3 covered controls | PDF to image | **fixed at 13 of 14 widths** | At each width, in three states (as loaded; TIFF with both More options switches on; one page picked) I tested every control in the row at five points. 1280, 1100, 1080, 1040, 1024, 900, 840, 800, 720, 680, 640, 600, 390: no overlap, nothing covered, no sideways scroll. **768: the More options button (407 to 451 px) lies over the last 21 px of the resolution list (252 to 428 px).** A click 8 px inside the list's right end opens More options. The overlap shrinks from 21 px at 768 to 1 px at 788 and is gone at 792 |
+| List and tabs | PDF to image | as described | A list ("Small · 75 dpi" to "Print · 300 dpi") from 768 px up; four tabs at 767 px and below |
+| G-7 | PDF to image | **fixed** at 1280 | List ends at 603 px, More options starts at 619 px |
+| Outputs | PDF to image | match | JPG at 75, 150, 220, 300 dpi: 620×877, 1240×1754, 1819×2572, 2480×3508 (landscape page 825×638 to 3300×2550; rotated page turned). PNG 220 and TIFF 75 also right. Chosen from the list at 1280 and 768 and from the tabs at 390; the 150 dpi ZIP is the same size as in run 1 (981,817 B) |
+| G-8(a) notes | PDF to text, Extract images | **fixed**, 1280 and 390 | `scan.pdf` and `noimg.pdf` now end in a blue note with a close button ("This PDF has no text to copy out. Scanned pages are pictures of text and need OCR first." and "No images were found on these pages. …"). The top row stays as it was: the button keeps its label and colour, no "That didn't work.", no "Try again" |
+| G-6 naming | PDF to image | reads right | The switch says "Greyscale" and gives 256 greys, so the name now matches the result. The list shows the dpi. Still open from G-6: no true black and white for TIFF, no file-name pattern, and the tabs below 768 px show no dpi |
+
+### Micro-checks that changed
+
+| # | Tool | Run 1 | Run 2 | Why |
+|---|---|---|---|---|
+| M4 | Image to PDF | lose | tie | EXIF tiles upright and in shape |
+| M6 | Image to PDF | lose | tie | Sizes, own size and separate files are there |
+| M8 | Image to PDF | lose | tie | EXIF pages upright, JPEG kept exact; G-10 still open |
+| M11 | Image to PDF | tie | **lose (G-13)** | The new top row clips a label and shifts at 1280 and 1366 |
+| M9 | Image to PDF | tie | tie, with G-14 | The cache holds no reference behaviour for a bad size |
+| M8 | PDF to text | lose | **lose (G-2)** | `quay.pdf` unchanged |
+| M9 | PDF to text, Extract images | tie (G-8) | tie | G-8(a) fixed; (b) and (c) open |
+| M11 | PDF to image | lose | **lose, at 768 to 788 px only (G-3)** | One overlap left; outside the mission's widths, so the owner may waive it |
+
+### Lighthouse and axe, run 2
+
+- Lighthouse mobile performance, 3 runs: PDF to image 94, 97, 96; Image to PDF 96, 91, 95; PDF to text 96, 98, 99. LCP 1.4 to 2.2 s, TBT 110 to 350 ms, CLS 0. Accessibility 100 and best practices 100. SEO 66 for the same reason as in run 1 (staging is `noindex`).
+- axe, 14 states (the own-size row, a bad size, the 390 sheet, the resolution list at 1280 and 768, the tabs at 390, the four notes): 0 critical. One serious rule on three Image to PDF states (G-16).
+
+### Gaps after run 2
+
+Closed: **G-1, G-4, G-7, G-8(a)**. Carried open without a re-test, as asked: G-5, G-9, G-10, G-11, G-8(b) and (c). G-6 is open for the parts named above. G-12 stands.
+
+2. **G-2 (PDF to text, M8, blocking; all widths). Half fixed.** A page drawn fully backwards is now right, but a single line drawn out of turn is still written where it was drawn. Smallest case, `probe-order.pdf` page 1: three body lines, then a footnote placed at the foot of the page, then three more body lines straight under the first three. Ours writes lines 1 to 3, the footnote, lines 4 to 6, so the footnote splits the paragraph. Pages 4 and 5 show the same with columns and with a table after the footnote; page 3, where the footnote is drawn last, is right. Wanted: order the blocks of a page by where they sit (top to bottom), whatever order they were drawn in, and keep the column handling. Check: `quay.pdf` must end each of pages 1 and 2 with its footnote, as the reference does. Captures: `r2-08-output-text-quay`, `r2-08-output-text-scramble`.
+3. **G-3 (PDF to image, M11, blocking; 768 to 788 px).** One overlap is left. With `quay.pdf` loaded at 768×900 the More options button starts at 407 px and the resolution list ends at 428 px, so the last 21 px of the list, beside its arrow, open More options instead. Wanted: keep the list and the button apart at these widths as they are from 792 px (move the switch to tabs up to about 800 px, or let the list shrink). Outside the mission's widths; 768 is the upright tablet width. Captures: `r2-11-rows-p2j-14-widths`, `r2-11-list-edge-p2j-768`.
+13. **G-13 (Image to PDF, M11, blocking; 1280×720 and 1366×657).** The top row has no room for its new parts, so it clips and moves. Measured at 1280: (a) picking any size other than A4 shows a "1 changed" label beside More options; the three lists shrink from 146 to 128 px, Margin moves 18 px left, Orientation 36 px, More options 54 px. (b) With "Fit to image" picked the list shows "Fit to imag" (the text needs 80 px, 73 px are left) while the Orientation place beside it is empty. (c) The "1 changed" label ends 2 px under the Undo button. (d) With a bad own size the row squeezes again to make room for the message: the lists drop to 112 px and read "Own siz" and "No marg", the fields move 32 px left, and the label is 24 px under Undo ("1 chang"). (e) The two fields show "210 × 297" with no unit in sight; "mm" is only in the screen-reader label and inside More options. At 1536 and 1920 nothing clips, but Undo and Redo jump 82 px right when the label appears. Changing between sizes other than A4 moves nothing, and the own-size fields sit exactly where Orientation was, which is right. Wanted: a row that holds the same positions for every size and for the error state, with the full name of the picked size readable and "mm" visible. Capture: `r2-11-row-states-j2p-1280`.
+14. **G-14 (Image to PDF, M9, not blocking alone; 390×664).** A bad own size switches Convert off without saying why. In the sheet the field turns red and both Convert buttons grey out; no text appears. After "Done" the bar shows a greyed Convert and nothing else. The sentence used at 1280 ("Give the page a width and height from 10 to 5,080 mm") is in the page but not visible at 390. Wanted: show that sentence under the two fields in the sheet, and tie it to the fields for screen readers (the fields carry no `aria-describedby` at either width). Captures: `r2-06-options-j2p-390`, `r2-09-notes-390`.
+15. **G-15 (shared bar: PDF to image, PDF to text, Extract images; not blocking; 640 to 1023 px).** The "Add files" button is an empty white box: its plus sign is hidden from 640 px and its label does not show until 1024 px. At 639 px and below the plus shows; from 1024 px the full button shows. It still works when pressed. Run 1 captures show the same box, so this is not new in this build; I missed it then. Outside the mission's widths and not part of the three verdicts above. Image to PDF is not affected. Capture: `r2-11-blank-add-files-640-1023`.
+16. **G-16 (Image to PDF, axe serious, minor; 1280).** When the "1 changed" label shows, the More options button is named "More options, 1 change" for screen readers while the text on it reads "More options 1 changed" (axe `label-content-name-mismatch`, 1 element, 3 states). Wanted: the same words in both.
+17. **G-17 (Image to PDF, wording, minor).** The ZIP from "A PDF for each image" is called `berrypdf-images.zip`, though it holds PDFs.
+
+### Fix order, run 2
+
+1. G-2: order blocks by position, so `quay.pdf` and `probe-order.pdf` come out right.
+2. G-13 with G-14 and G-16: one pass over the Image to PDF top row and sheet.
+3. G-3 at 768 to 788 px, with G-15 in the same bar.
+4. Then the open minors: G-5, G-6, G-8(b, c), G-9, G-10, G-11, G-17.
+
+A third run needs no reference task: it re-runs PDF to text (`quay.pdf`, `scramble.pdf`, `probe-order.pdf`), the Image to PDF row at 1280, 1366 and 390, and PDF to image at 768 to 800 px against the same cache.

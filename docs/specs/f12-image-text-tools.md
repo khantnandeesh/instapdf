@@ -36,7 +36,7 @@ with all pages). Engine `lib/pdf/page-images.ts`: pdf.js draws one page at a tim
 - AC-705 TIFF pages are valid TIFF files; "One TIFF file" gives one multi-page file per PDF.
 - AC-706 Picking a page never moves the row; Escape clears the picks (back to all pages).
 - AC-707 A result can go on to the tools that accept it.
-- AC-708 The format and resolution choices are never under another control, at any width: tabs on their own row below 768 px, the resolution as a list (with its dpi) from there.
+- AC-708 The format and resolution choices are never under another control, at any width: tabs on their own row below 800 px, the resolution as a list (with its dpi) from there.
 
 ## 3. Image to PDF (`/jpg-to-pdf`)
 
@@ -52,7 +52,8 @@ with `imageLayout`.
 - AC-713 A file that is not an image is skipped with a plain message.
 - AC-714 A JPEG stored on its side (EXIF orientation 2 to 8) is upright on the tile and in the PDF; the file's own JPEG bytes are kept and turned by the page, never re-encoded.
 - AC-715 Page sizes: fit, A1 to A5, Letter, Legal, Tabloid, Executive, and a size of your own in millimetres (10 to 5,080); an unusable size makes the button wait and says why.
-- AC-716 "A PDF for each image" (More options) gives one PDF per image in `berrypdf-images.zip`.
+- AC-716 "A PDF for each image" (More options) gives one PDF per image in `berrypdf-pdfs.zip`.
+- AC-717 The top row holds the same positions for every page size and for a size no page can have; changed options show as a dot on More options (the count is in its name), never as a label that pushes the row. In the sheet a line under the own-size fields says what a side may be.
 
 ## 4. PDF to text (`/pdf-to-text`)
 
@@ -60,7 +61,7 @@ Bare flow: pick, "Extract text", result. Engine `lib/pdf/page-text.ts`: pdf.js t
 lines rebuilt from positions, pages separated by a blank line; one PDF gives a `.txt`, several a ZIP.
 Needs the copy permission (owner password asked when a file forbids copying).
 
-- AC-720 The .txt holds the pages' text in page order and, within a page, in reading order whatever order it was drawn in: top to bottom, columns left then right, table rows kept on one line; the result says the word count.
+- AC-720 The .txt holds the pages' text in page order and, within a page, in reading order whatever order it was drawn in: top to bottom, columns left then right, table rows kept on one line, a footnote drawn before the text above it placed at the foot; the result says the word count.
 - AC-721 The result shows a preview and a Copy text button.
 - AC-722 A PDF with no text (a scan) says so in a note and names OCR; nothing downloads and the tool is at rest (no "Try again").
 
