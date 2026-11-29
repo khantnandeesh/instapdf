@@ -1,0 +1,31 @@
+/* SpotPad: a small page to point at (Watermark "Your own spot"). */
+.ip-spot {
+  position: relative;
+  /* As tall as fits the options without a second scroller; the width follows the page's shape. */
+  height: 200px;
+  max-width: 100%;
+  margin-inline: auto;
+  overflow: hidden;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 6px;
+  background: #fff;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.ip-spot:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.ip-spot__dot {
+  position: absolute;
+  z-index: 2;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--color-brand);
+  box-shadow: 0 0 0 1.5px var(--color-brand);
+  pointer-events: none;
+}

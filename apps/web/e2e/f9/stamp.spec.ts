@@ -232,8 +232,8 @@ test.describe("Key checks run 1 (F9 stamps)", () => {
       await page.locator(`#mark-degrees-${where}`).fill("-30");
       await expect(page.locator(`#mark-angle-${where} option:checked`)).toHaveText("Your own");
       await page.locator(`#mark-opacity-${where}`).fill("42");
-      const sizes = await page.locator(`#stamp-size-${where} option`).allTextContents();
-      expect(sizes[0]).toBe("12 pt");
+      // Any whole size (AC-1302), so 12 pt and under 12 pt are both there to type.
+      await expect(page.locator(`#stamp-size-${where}`)).toHaveValue("72");
     });
     await run(page);
     expect(letters((await textsOf((await downloadResult(page)).bytes))[0])).toContain(letters("مسودة"));
@@ -255,6 +255,104 @@ test.describe("Key checks run 1 (F9 stamps)", () => {
     expect((Math.atan2(mark.transform[1], mark.transform[0]) * 180) / Math.PI).toBeCloseTo(-30, 0);
     expect(mark.transform[4]).toBeLessThan(w / 2);
     expect(mark.transform[5]).toBeGreaterThan(h / 2);
+  });
+
+  /** Where each run of text sits on page 1 of a result, in points from the left and from the top, with its size. */
+  async function placed(bytes: Uint8Array) {
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const task = getDocument({ data: bytes.slice(), verbosity: 0 });
+    const first = await (await task.promise).getPage(1);
+    const [w, h] = [first.view[2], first.view[3]];
+    const items = ((await first.getTextContent()).items as { str: string; transform: number[]; width: number }[]).map((t) => ({ str: t.str, x: t.transform[4] + t.width / 2, y: h - t.transform[5], size: Math.hypot(t.transform[0], t.transform[1]) }));
+    await task.destroy();
+    return { w, h, items };
+  }
+
+  test("AC-1300, AC-1302: a spot of your own, dragged or typed, and any text size", async ({ page }) => {
+    await open(page, "watermark-pdf", "three-pages.pdf");
+    await page.getByLabel("Watermark text").locator("visible=true").fill("SPOT");
+    await page.getByRole("button", { name: /More options/ }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.locator("#mark-layout-more").selectOption("custom");
+    await dialog.locator("#mark-degrees-more").fill("0");
+    // A size no list offered, and a wrong one says why.
+    await dialog.locator("#stamp-size-more").fill("5");
+    await expect(dialog.locator("#stamp-size-more")).toHaveAttribute("aria-invalid", "true");
+    await dialog.locator("#stamp-size-more").fill("31");
+    const pad = dialog.getByTestId("spot-pad");
+    await pad.scrollIntoViewIfNeeded();
+    await expect(pad.getByTestId("stamp-text")).toHaveText("SPOT");
+    // Drag from the middle to a quarter across and four fifths down.
+    const b = (await pad.boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width * 0.4, b.y + b.height * 0.6, { steps: 4 });
+    await page.mouse.move(b.x + b.width * 0.25, b.y + b.height * 0.8, { steps: 4 });
+    await page.mouse.up();
+    await expect(dialog.locator("#mark-x-more")).toHaveValue("25");
+    await expect(dialog.locator("#mark-y-more")).toHaveValue("80");
+    // The keys move it a step at a time, and the fields take any whole share.
+    await pad.press("ArrowRight");
+    await expect(dialog.locator("#mark-x-more")).toHaveValue("26");
+    await expect(pad).toHaveAttribute("aria-valuetext", "26% from the left, 80% from the top");
+    await dialog.locator("#mark-x-more").fill("70");
+    await dialog.locator("#mark-y-more").fill("20");
+    await expectNoSeriousAxeViolations(page, "Watermark, your own spot");
+    await dialog.getByRole("button", { name: "Done", exact: true }).click();
+    await run(page);
+    const { w, h, items } = await placed((await downloadResult(page)).bytes);
+    const mark = items.find((t) => t.str === "SPOT")!;
+    expect(mark.size).toBeCloseTo(31, 1);
+    expect(mark.x / w).toBeCloseTo(0.7, 1);
+    expect(mark.y / h).toBeGreaterThan(0.17);
+    expect(mark.y / h).toBeLessThan(0.23);
+  });
+
+  test("AC-1301: three marks in one run: a word, a picture and a line, each with its own place", async ({ page }) => {
+    await open(page, "watermark-pdf", "three-pages.pdf");
+    const text = () => page.getByLabel("Watermark text").locator("visible=true");
+    await text().fill("ONE");
+    await page.getByTestId("mark-add").locator("visible=true").click();
+    // The new mark is the one in hand; with no text yet the button waits and says which mark.
+    await expect(text()).toHaveValue("");
+    await expect(primary(page)).toBeDisabled();
+    await expect(page.getByTestId("dock-status")).toHaveText("Type the watermark text");
+    // Another mark's gap is named, in a few words.
+    await page.getByRole("radiogroup", { name: "Mark", exact: true }).locator("visible=true").getByRole("radio", { name: "1" }).click();
+    await expect(page.getByTestId("dock-status")).toHaveText("Mark 2 is not ready");
+    await page.getByRole("radiogroup", { name: "Mark", exact: true }).locator("visible=true").getByRole("radio", { name: "2" }).click();
+    await page.getByRole("radio", { name: "Picture" }).locator("visible=true").click();
+    await page.getByTestId("mark-image-input").setInputFiles(fx("delta.jpg"));
+    await page.getByTestId("mark-add").locator("visible=true").click();
+    await text().fill("THREE");
+    await expect(page.getByTestId("mark-add")).toHaveCount(0);
+    await inOptions(page, (where) => page.locator(`#mark-layout-${where}`).selectOption("top-left").then(() => {}));
+    // Each page shows all three.
+    const layer = page.getByTestId("stamp-layer").first();
+    await expect(layer.getByTestId("stamp-text")).toHaveText(["ONE", "THREE"]);
+    await expect(layer.locator("img")).toBeVisible();
+    // Going back to the first mark shows its own text; removing the picture leaves two.
+    await page.getByRole("radiogroup", { name: "Mark", exact: true }).locator("visible=true").getByRole("radio", { name: "1" }).click();
+    await expect(text()).toHaveValue("ONE");
+    await run(page);
+    const bytes = (await downloadResult(page)).bytes;
+    const { w, h, items } = await placed(bytes);
+    const [one, three] = [items.find((t) => t.str === "ONE")!, items.find((t) => t.str === "THREE")!];
+    expect(Math.abs(one.x / w - 0.5)).toBeLessThan(0.2);
+    expect(three.x).toBeLessThan(w / 2);
+    expect(three.y).toBeLessThan(h / 2);
+    const doc = await PDFDocument.load(bytes);
+    expect(String(doc.getPage(0).node.Resources()!.lookup(PDFName.of("XObject")))).toMatch(/\d+ 0 R/);
+
+    await page.getByRole("button", { name: "Back to editing" }).click();
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+    await page.getByRole("radiogroup", { name: "Mark", exact: true }).locator("visible=true").getByRole("radio", { name: "2" }).click();
+    await page.getByRole("button", { name: /More options/ }).click();
+    await page.getByRole("dialog").getByTestId("mark-remove").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Done", exact: true }).click();
+    await expect(layer.getByTestId("stamp-text")).toHaveText(["ONE", "THREE"]);
+    await expect(layer.locator("img")).toHaveCount(0);
+    await expect(page.getByRole("radiogroup", { name: "Mark", exact: true }).locator("visible=true").getByRole("radio")).toHaveCount(2);
   });
 });
 

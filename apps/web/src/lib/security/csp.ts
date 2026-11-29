@@ -141,9 +141,19 @@ export const baseSecurityHeaders: { key: string; value: string }[] = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   // web-share and clipboard stay allowed (Share and paste are features).
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()" },
+  // camera=(self): Fill & sign and Edit PDF photograph a signature (F17); the photo is cleaned on the device and the
+  // CSP sends nothing out. It is allowed on every page, not only those two, because this policy is fixed when a
+  // document loads and most visitors reach the editor by a link inside the site, not by a fresh load. Only our own
+  // origin may ask (no frames, no other origin), and the browser still asks the visitor each time.
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()" },
   { key: "X-Frame-Options", value: "DENY" },
 ];
+
+/**
+ * The cloud windows (/cloud/*) run a provider's script in a document of ours, so there the camera stays off:
+ * that script must not be able to ask for it in our name. They open as fresh documents, so this holds.
+ */
+export const CLOUD_PERMISSIONS = baseSecurityHeaders[2].value.replace("camera=(self)", "camera=()");
 
 /** Everything a non-cloud page gets: the base headers plus COOP `same-origin` (same set and values as before F23). */
 export const securityHeaders: { key: string; value: string }[] = [...baseSecurityHeaders.slice(0, 3), { key: "Cross-Origin-Opener-Policy", value: TOOL_PAGE_COOP }, baseSecurityHeaders[3]];

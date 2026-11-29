@@ -15,6 +15,12 @@
     { "id": "sacramento", "label": "Sacramento" },
     { "id": "allura", "label": "Allura" },
     { "id": "alex-brush", "label": "Alex Brush" },
-    { "id": "parisienne", "label": "Parisienne" }
+    { "id": "parisienne", "label": "Parisienne" },
+    { "id": "mrs-saint-delafield", "label": "Mrs Saint Delafield" },
+    { "id": "herr-von-muellerhoff", "label": "Herr Von Muellerhoff" },
+    { "id": "pinyon-script", "label": "Pinyon Script" },
+    { "id": "marck-script", "label": "Marck Script" },
+    { "id": "la-belle-aurore", "label": "La Belle Aurore" },
+    { "id": "cedarville-cursive", "label": "Cedarville Cursive" }
   ]
 }

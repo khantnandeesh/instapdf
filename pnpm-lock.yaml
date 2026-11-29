@@ -22,6 +22,24 @@ importers:
       '@fontsource-variable/fredoka':
         specifier: 5.3.0
         version: 5.3.0
+      '@fontsource/cedarville-cursive':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@fontsource/herr-von-muellerhoff':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@fontsource/la-belle-aurore':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@fontsource/marck-script':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@fontsource/mrs-saint-delafield':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@fontsource/pinyon-script':
+        specifier: 5.3.0
+        version: 5.3.0
       fflate:
         specifier: 0.8.2
         version: 0.8.2
@@ -567,6 +585,9 @@ packages:
   '@fontsource/caveat@5.3.0':
     resolution: {integrity: sha512-eHTfzQxFSW9ABERRLNruHoNJmKed2J7pqTUc5lp4a4POMgXGKpxmWj3d9Hz10kmAg6iuTTLe6UagbA4bnsmfQw==}
 
+  '@fontsource/cedarville-cursive@5.3.0':
+    resolution: {integrity: sha512-wHP/LV0JvHoZRpfNAnDa9p9dAjIqB0gaG44MLs4+MsuQhL3i6+zGDTmxvxMx4bRe6r/HkChxIaMxjWOfjfSdGg==}
+
   '@fontsource/comic-neue@5.3.0':
     resolution: {integrity: sha512-uZsyUTExw8tCySNhL65dN6rEUhASMPGintSS5Kw/ZkrQTK1vcAgramzOLT/mZKtZ+EXr03MHj0s5osVVJITCow==}
 
@@ -597,6 +618,9 @@ packages:
   '@fontsource/great-vibes@5.3.0':
     resolution: {integrity: sha512-1w60cXzXnC9V4y943po8044O1mqRQBiTTK75h7OpZE+1VQtx+KlAAzoIyEE5KNzu05gUpxaCQg7cbL7ITSwegQ==}
 
+  '@fontsource/herr-von-muellerhoff@5.3.0':
+    resolution: {integrity: sha512-VOE/9IbMILLfTJwei5l73IFNHMI0t551/QvI+3/cxKOGj8EKjCBO48NlbAVOuRDGbZd/EGn7Dkl8Yv+Jh06IJA==}
+
   '@fontsource/ibm-plex-mono@5.3.0':
     resolution: {integrity: sha512-eTgnZjZEGk1QtD3ZstF+Vclo2HLAni8YMy34/DxllwZvyz1lR/1RF/xTiAquOBO7MvqBx8D2Ig2WCPMVfdZu7Q==}
 
@@ -612,6 +636,9 @@ packages:
   '@fontsource/kalam@5.3.0':
     resolution: {integrity: sha512-FDkVoDfPDCSN/eO81FOYtUI67eMgpVBJmjBtAqSL0PmEhJyeFY2biC+CR+yEttksgXR9+swpFdYmQTyjwBq80Q==}
 
+  '@fontsource/la-belle-aurore@5.3.0':
+    resolution: {integrity: sha512-EEzeg3+Ym/9ESBw98/8OckEDxlkMMrR0wlwctGNX9oN1X2DyQHHLppB/ErwfwkptiWtkZYRNyNfZPkUcaFn/Ag==}
+
   '@fontsource/lato@5.3.0':
     resolution: {integrity: sha512-0WhF/4rhrw+ErIyneKvhHn2YAl+xf8GDtllgOgOzDmeaSlLQtjpChXaQOpWhG2BchQW0WJy2zLV12Hdg0ndOMw==}
 
@@ -624,11 +651,17 @@ packages:
   '@fontsource/lora@5.3.0':
     resolution: {integrity: sha512-OK1g1z01rHVPqO5aw/FOIoDqc46KKYZdgL3NOLkxLWDk6QhDHhdr/h2BV1cke6gTvR1tzpDfdKyUkGsC+sQLeQ==}
 
+  '@fontsource/marck-script@5.3.0':
+    resolution: {integrity: sha512-PLm3zCeXB7osgon3TC0bjBFPua3d5syocLWFpK5eZZGoaSsOw6bpHLdMoGB8PkAErf4RiRUEiszs+Y7JhDnB/w==}
+
   '@fontsource/merriweather@5.3.0':
     resolution: {integrity: sha512-9LpPsNTYzRALj468Uj1K9Usl5eXk991L/kKmcpdWbTF1na9NfMyAXMgUABlMReViU1MYBz9kJ8jEzEOtX9qGDg==}
 
   '@fontsource/montserrat@5.3.0':
     resolution: {integrity: sha512-iQPDtZOnmM5ih4JBGaMSXisRap0ixb9bAUw2hDtY7EjVfaqiiNlKtVuJl9XclxUwtwMMHNcWXfQR6zI9x05+Tg==}
+
+  '@fontsource/mrs-saint-delafield@5.3.0':
+    resolution: {integrity: sha512-OH6pmSgyh8CqpiFmAxthdrlhreJj2jt49kk+NpEZ4UMRrSOcF7qxF1AT0QNxuVVCQWy4h5TOIvep7Hglenrtig==}
 
   '@fontsource/noto-naskh-arabic@5.3.0':
     resolution: {integrity: sha512-S/GDgQ6mh/PKo4mz5+eXNYbEarvpI7yh6eCdOz8tTVbeM7+OUiacIEscaYEibr/+egDtGbO2ZB00sjy1bJC1kQ==}
@@ -665,6 +698,9 @@ packages:
 
   '@fontsource/parisienne@5.3.0':
     resolution: {integrity: sha512-YbfjZDYy7FMTVE0HRgejkGX3T5iFfgagOYtAAAymq9GklviFAZ1GqIdlyviNe23TiR20f2K7zxsL4AECtWnkEQ==}
+
+  '@fontsource/pinyon-script@5.3.0':
+    resolution: {integrity: sha512-ilhy4l5apzyDkfuKb7PZBUT5Sf6nfxucdXT5TQ0wQDyWtDPlouLy1lQq3lMEPk1lPsHHVrd11EkPnEG8FqDgUA==}
 
   '@fontsource/playfair-display@5.3.0':
     resolution: {integrity: sha512-uJSABalvdWc10fEPppQjQocamT21LEyRfzzWfRfqbkPz+sRv+kKpYDKyluBUskvJREkJTos9epj1WjQROGu99Q==}
@@ -3081,6 +3117,8 @@ snapshots:
 
   '@fontsource/caveat@5.3.0': {}
 
+  '@fontsource/cedarville-cursive@5.3.0': {}
+
   '@fontsource/comic-neue@5.3.0': {}
 
   '@fontsource/courier-prime@5.3.0': {}
@@ -3101,6 +3139,8 @@ snapshots:
 
   '@fontsource/great-vibes@5.3.0': {}
 
+  '@fontsource/herr-von-muellerhoff@5.3.0': {}
+
   '@fontsource/ibm-plex-mono@5.3.0': {}
 
   '@fontsource/ibm-plex-sans@5.3.0': {}
@@ -3111,6 +3151,8 @@ snapshots:
 
   '@fontsource/kalam@5.3.0': {}
 
+  '@fontsource/la-belle-aurore@5.3.0': {}
+
   '@fontsource/lato@5.3.0': {}
 
   '@fontsource/libre-baskerville@5.3.0': {}
@@ -3119,9 +3161,13 @@ snapshots:
 
   '@fontsource/lora@5.3.0': {}
 
+  '@fontsource/marck-script@5.3.0': {}
+
   '@fontsource/merriweather@5.3.0': {}
 
   '@fontsource/montserrat@5.3.0': {}
+
+  '@fontsource/mrs-saint-delafield@5.3.0': {}
 
   '@fontsource/noto-naskh-arabic@5.3.0': {}
 
@@ -3146,6 +3192,8 @@ snapshots:
   '@fontsource/oswald@5.3.0': {}
 
   '@fontsource/parisienne@5.3.0': {}
+
+  '@fontsource/pinyon-script@5.3.0': {}
 
   '@fontsource/playfair-display@5.3.0': {}
 

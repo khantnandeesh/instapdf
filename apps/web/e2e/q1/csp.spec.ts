@@ -60,7 +60,8 @@ test.describe("headers", () => {
       expect(h["referrer-policy"], path).toBe("strict-origin-when-cross-origin");
       expect(h["x-content-type-options"], path).toBe("nosniff");
       expect(h["cross-origin-opener-policy"], path).toBe("same-origin");
-      for (const f of ["camera=()", "microphone=()", "geolocation=()"]) expect(h["permissions-policy"], path).toContain(f);
+      // The camera is for this site's own pages only (F17: photograph a signature); the others are off.
+      for (const f of ["camera=(self)", "microphone=()", "geolocation=()"]) expect(h["permissions-policy"], path).toContain(f);
       // One policy only: two CSP headers would both apply and could block each other's hashes.
       expect(res.headersArray().filter((x) => x.name.toLowerCase() === "content-security-policy"), path).toHaveLength(1);
     }
@@ -307,6 +308,8 @@ test.describe("F23 cloud windows", () => {
     const h = res.headers();
     expect(h["cross-origin-opener-policy"]).toBe("same-origin-allow-popups");
     expect(h["referrer-policy"]).toBe("no-referrer"); // like /cloud/google: its URL carries the request
+    // A provider's script runs in this window: it may not ask for the camera in our name (F17).
+    expect(h["permissions-policy"]).toContain("camera=()");
     const csp = h["content-security-policy"];
     const d = directives(csp);
     expect(d.get("connect-src")).toEqual(["'self'"]);

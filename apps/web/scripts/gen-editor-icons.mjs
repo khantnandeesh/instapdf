@@ -75,6 +75,7 @@ const ICONS = {
   PagesBold: "squares-four",
   CheckBold: "check",
   UploadBold: "upload-simple",
+  CameraBold: "camera",
   PenBold: "pen-nib",
   MarkerBold: "marker-circle",
   LockBold: "lock-simple",

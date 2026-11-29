@@ -185,7 +185,7 @@ function Control({ f, w, fontPx, widthPx, onValue, onSign, mode }: { f: FormFiel
         />
       );
     case "checkbox":
-      // The label fills the box (and reaches past it on touch screens), so small boxes are easy to hit.
+      // The label fills the box; a touch just beside it still counts (useNearTaps), so small boxes are easy to hit.
       return (
         <label className="bf-hit">
           <input type="checkbox" className="bf-check" checked={!!f.value} disabled={f.readOnly} aria-label={label} onChange={(e) => onValue?.(f.id, e.target.checked ? (w.on ?? "Yes") : "")} />

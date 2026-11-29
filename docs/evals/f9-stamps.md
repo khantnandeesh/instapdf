@@ -53,6 +53,28 @@ Also seen on ours, all three: 60 pages load with the run button fixed in view wh
 13. **G-13 (spec, minor; watermark).** A repeated see-through mark writes one graphics state per copy (six on a page) where the spec says one shared; and Repeated at 36 pt is drawn at 32 pt with no note that it was made smaller.
 14. **G-14 (speed, note).** Click to Download is 1.84–1.89 s whatever the job (3 pages or 60), which reads as a fixed wait and not work. It ties or beats the reference today; it could be well under a second.
 
+## Run 2 (29 Nov, 17:05–17:30 UTC, staging abde9ce, ours only)
+
+By parity-evaluator, from the cached reference evidence of run 1 (no new reference requests). Evidence: `evals-cache/f9-stamps/run2/`, side by sides `comparisons/f9-stamps/run2/` in project files.
+
+| Check | Page numbers | Header and footer | Watermark |
+|---|---|---|---|
+| Output | PASS | PASS | PASS |
+| Options | PASS | PASS | **FAIL** |
+| Speed | PASS | PASS | PASS |
+| Steps | PASS | PASS | PASS |
+| Privacy | PASS | PASS | PASS |
+| Phone (390) | PASS | PASS | PASS |
+
+**Page numbers PASS. Header and footer PASS. Watermark FAIL (options only).**
+
+- Fixed: G-1 (sizes), G-2 (added strip; body pixel-identical), G-3 (first number), G-4 (turned Hindi and Arabic marks), G-5 (mixed-direction lines), G-8 (any colour). G-10 not reproduced. G-11 fixed at 1280.
+- G-6 narrowed: any whole angle, strength, nine places. Still only on the reference: a free spot, several marks in one task, any typed size (G-20).
+- Stand: G-7, G-9, G-12, G-13, G-14.
+- New: **G-15** (medium) the preview ignores "Added strip" (the output is right). **G-16** (medium, 390) a wrong value disables the run button with no reason in view (the shared bottom bar hides the status). **G-17** (minor) "Enlarge page" shows the page without the stamp. **G-18** (minor, 1280×720) Header and footer's More options opens with its last row under the Done bar. **G-19** (minor) Strength cuts `33.3` to `33.`. **G-20** (medium) the rest of G-6.
+
+After run 2 (not yet re-checked): G-20 and G-19 built (spec AC-1300 to AC-1302). G-15 to G-18 are open.
+
 ## Not checked
 
 - Reference: increased margins, a typed page range, a start number, the colour picker, a second mark, a picture mark, templates, any non-Latin text, its error states and its limits. Its side of checks 1 and 6 comes from the live pages; only one task per tool was run.

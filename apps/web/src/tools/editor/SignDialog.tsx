@@ -1,16 +1,18 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- blob: and data: images made on this device; next/image can't load them */
 /**
- * Sign (U-E5): signatures and initials (AC-87), typed in one of 8 handwriting faces, drawn, or
- * uploaded with the background removed (AC-31). Saved ones live on this device only (IndexedDB)
+ * Sign (U-E5): signatures and initials (AC-87), typed in one of the handwriting faces, drawn,
+ * uploaded with the background removed (AC-31), or photographed from paper (F17, AC-1298: the
+ * phone's own camera, or this computer's; the photo is cleaned here and goes nowhere). Saved ones live on this device only (IndexedDB)
  * and the last 5 of each are offered for one-click reuse (AC-32, AC-66). Choosing one arms the
  * placement ghost (AC-67).
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { cx } from "@/components/ui/cx";
+import { useMedia } from "@/components/ui/useMedia";
 import { SIGN_FACES, cssFamily } from "@/lib/editor/fonts";
 import { cssFont, ensureFace, measurer } from "@/lib/editor/fonts-browser";
 import { newId, type Pt, type SigSource } from "@/lib/editor/model";
@@ -19,7 +21,7 @@ import { drawnPreview, safeHex } from "@/lib/editor/sign-preview";
 import { deleteSignature, listSignatures, saveSignature, type SavedSignature } from "@/lib/editor/persist";
 import { IMAGE_ACCEPT, addAsset, imageError, imageFromFile, plainAssets, releaseAsset } from "./assets";
 import { useCtl } from "./context";
-import { CloseBold, PenBold, TextBold, UploadBold } from "./icons";
+import { CameraBold, CloseBold, PenBold, TextBold, UploadBold } from "./icons";
 import { INK } from "./Properties";
 import type { Placement } from "./store";
 
@@ -55,7 +57,13 @@ export function SignDialog({ open, role: initialRole, onClose, onPlace }: { open
   const [strokes, setStrokes] = useState<Pt[][]>([]);
   const [upload, setUpload] = useState<{ id: string; url: string; aspect: number } | null>(null);
   const [clean, setClean] = useState(true);
-  const [file, setFile] = useState<File | null>(null);
+  // `photo`: taken with a camera, so cleaning means lifting ink off uneven paper, not dropping white.
+  const [file, setFile] = useState<{ file: File; photo: boolean } | null>(null);
+  const [live, setLive] = useState(false);
+  const [canLive, setCanLive] = useState(false);
+  const touch = useMedia("(pointer: coarse)");
+  const shot = useRef<HTMLInputElement>(null);
+  const stopCamera = useRef<(() => void) | null>(null);
   const [keep, setKeep] = useState(true);
   const [saved, setSaved] = useState<SavedSignature[]>([]);
   const [busy, setBusy] = useState(false);
@@ -65,13 +73,19 @@ export function SignDialog({ open, role: initialRole, onClose, onPlace }: { open
   const aspect = role === "initials" ? 1.6 : 3.2;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      // The camera goes off the moment the dialog starts to close, not when it has faded out.
+      stopCamera.current?.();
+      setLive(false);
+      return;
+    }
+    setCanLive(typeof navigator.mediaDevices?.getUserMedia === "function");
     setRole(initialRole);
     setError(null);
     void listSignatures().then(setSaved);
   }, [open, initialRole]);
 
-  // All 8 faces load on open (each is a small latin file), so the grid shows real handwriting.
+  // All the faces load on open (each is a small latin file), so the grid shows real handwriting.
   useEffect(() => {
     if (!open) return;
     let alive = true;
@@ -104,7 +118,7 @@ export function SignDialog({ open, role: initialRole, onClose, onPlace }: { open
     if (!file) return;
     let alive = true;
     setBusy(true);
-    imageFromFile(ctl.rt, file, clean)
+    imageFromFile(ctl.rt, file.file, clean && (file.photo ? "photo" : true))
       .then((id) => {
         if (!alive) return releaseAsset(ctl.rt, id);
         const prev = uploadId.current;
@@ -253,28 +267,24 @@ export function SignDialog({ open, role: initialRole, onClose, onPlace }: { open
               data-autofocus
               data-testid="sign-text"
             />
-            <div role="radiogroup" aria-label="Style" className="ed-faces" data-ready={facesReady || undefined}>
+            <div role="radiogroup" aria-label="Style" className="ed-faces" data-ready={facesReady || undefined} data-long={text.trim().length > 14 || undefined}>
               {SIGN_FACES.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={face === f.id}
-                  aria-label={f.label}
-                  className={cx("ed-face", face === f.id && "ed-face--on")}
-                  style={{ fontFamily: `"${cssFamily(f.id)}", cursive`, color }}
-                  onClick={() => setFace(f.id)}
-                >
-                  {text.trim() || (role === "initials" ? "AB" : "Your name")}
-                </button>
+                <FaceTile key={f.id} id={f.id} label={f.label} on={face === f.id} color={color} ready={facesReady} text={text.trim() || (role === "initials" ? "AB" : "Your name")} onPick={() => setFace(f.id)} />
               ))}
             </div>
           </div>
         )}
         {mode === "draw" && <DrawPad strokes={strokes} onChange={setStrokes} aspect={aspect} color={color} />}
-        {mode === "upload" && (
+        {mode === "upload" && live && (
+          <CameraView
+            onStream={(stop) => (stopCamera.current = stop)}
+            onShot={(f) => (setLive(false), setFile({ file: f, photo: true }))}
+            onBack={(why) => (setLive(false), why && setError(why))}
+          />
+        )}
+        {mode === "upload" && !live && (
           <div className="flex flex-col items-center gap-3">
-            {upload ? <img src={upload.url} alt="Uploaded signature" className="ed-sigupload" /> : null}
+            {upload ? <img src={upload.url} alt={file?.photo ? "Photographed signature" : "Uploaded signature"} className="ed-sigupload" /> : null}
             <input
               ref={input}
               type="file"
@@ -284,12 +294,35 @@ export function SignDialog({ open, role: initialRole, onClose, onPlace }: { open
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 e.target.value = "";
-                if (f) setFile(f);
+                if (f) setFile({ file: f, photo: false });
               }}
             />
-            <Button variant="soft" iconStart={<UploadBold size={16} />} onClick={() => input.current?.click()}>
-              {upload ? "Choose another" : "Choose image"}
-            </Button>
+            {/* Phones: the system camera, through a file input. The photo comes back as a file. */}
+            <input
+              ref={shot}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+              data-testid="sign-camera-input"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) setFile({ file: f, photo: true });
+              }}
+            />
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="soft" iconStart={<UploadBold size={16} />} onClick={() => input.current?.click()}>
+                {upload ? "Choose another" : "Choose image"}
+              </Button>
+              {(touch || canLive) && (
+                <Button variant="soft" iconStart={<CameraBold size={16} />} data-testid="sign-camera" onClick={() => (setError(null), touch ? shot.current?.click() : setLive(true))}>
+                  Use camera
+                </Button>
+              )}
+            </div>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} />
               Remove background
@@ -310,6 +343,113 @@ export function SignDialog({ open, role: initialRole, onClose, onPlace }: { open
         )}
       </div>
     </Dialog>
+  );
+}
+
+/** One handwriting style. The name is made smaller until all of it shows (key checks G-6). */
+function FaceTile({ id, label, on, color, text, ready, onPick }: { id: string; label: string; on: boolean; color: string; text: string; ready: number; onPick: () => void }) {
+  const el = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const b = el.current;
+    if (!b) return;
+    const fit = () => {
+      b.style.fontSize = "";
+      const room = b.clientWidth - 24;
+      const ink = b.firstElementChild as HTMLElement | null;
+      if (!ink || room <= 0) return;
+      // The tile's own padding is 12 px a side, of which the ink's 5 px a side is part of `w`.
+      const w = ink.scrollWidth;
+      if (w > room) b.style.fontSize = `${Math.max(10, Math.floor((28 * (room - 10)) / (w - 10)))}px`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(b);
+    return () => ro.disconnect();
+  }, [text, ready]);
+  return (
+    <button ref={el} type="button" role="radio" aria-checked={on} aria-label={label} className={cx("ed-face", on && "ed-face--on")} style={{ fontFamily: `"${cssFamily(id)}", cursive`, color }} onClick={onPick}>
+      <span className="ed-face__ink">{text}</span>
+    </button>
+  );
+}
+
+/** False when this document was loaded under a policy that keeps the camera off (a page kept from before the camera was allowed): the browser's own setting can't change that, only a fresh load. */
+function pageAllowsCamera(): boolean {
+  const policy = (document as Document & { featurePolicy?: { allowsFeature?: (name: string) => boolean } }).featurePolicy;
+  return policy?.allowsFeature?.("camera") !== false;
+}
+
+/**
+ * This computer's camera, live, with one button to take the picture. The stream is stopped when
+ * the picture is taken, on Back, and when the dialog closes; no frame leaves this device.
+ */
+function CameraView({ onShot, onBack, onStream }: { onShot: (f: File) => void; onBack: (why?: string) => void; onStream: (stop: (() => void) | null) => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [on, setOn] = useState(false);
+  const back = useRef(onBack);
+  const stream = useRef(onStream);
+  const halt = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    back.current = onBack;
+    stream.current = onStream;
+  });
+  useEffect(() => {
+    let alive = true;
+    let media: MediaStream | null = null;
+    const stop = () => {
+      media?.getTracks().forEach((t) => t.stop());
+      media = null;
+    };
+    halt.current = stop;
+    stream.current(stop);
+    navigator.mediaDevices
+      .getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+      .then((m) => {
+        media = m;
+        if (!alive) return stop();
+        const v = video.current;
+        if (!v) return stop();
+        v.srcObject = m;
+        void v.play().then(() => alive && setOn(true)).catch(() => undefined);
+      })
+      .catch((e: Error) => {
+        if (!alive) return;
+        back.current(e?.name === "NotAllowedError" || e?.name === "SecurityError" ? (pageAllowsCamera() ? "The camera is blocked for this page. Allow it in your browser, or choose an image." : "The camera can’t be used until this page is loaded afresh. Reload the page, or choose an image.") : e?.name === "NotFoundError" || e?.name === "OverconstrainedError" ? "No camera found on this device." : "The camera couldn’t be started.");
+      });
+    return () => {
+      alive = false;
+      stop();
+      stream.current(null);
+    };
+  }, []);
+  function take() {
+    const v = video.current;
+    if (!v || !v.videoWidth) return;
+    const c = document.createElement("canvas");
+    c.width = v.videoWidth;
+    c.height = v.videoHeight;
+    c.getContext("2d")!.drawImage(v, 0, 0);
+    // The frame is in hand: the camera goes off now, before the picture is even encoded.
+    halt.current();
+    c.toBlob((b) => {
+      c.width = c.height = 0;
+      if (b) onShot(new File([b], "signature-photo.png", { type: "image/png" }));
+      else onBack("That didn’t work. Please try again.");
+    }, "image/png");
+  }
+  return (
+    <div className="flex flex-col items-center gap-3" data-testid="sign-live">
+      <video ref={video} className="ed-sigcam" playsInline muted aria-label="Camera" />
+      <p className="text-center text-sm text-muted">Hold your signature up to the camera. The photo stays on this device.</p>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button variant="plain" onClick={() => onBack()}>
+          Back
+        </Button>
+        <Button variant="soft" iconStart={<CameraBold size={16} />} disabled={!on} onClick={take} data-testid="sign-shot" data-autofocus>
+          Take photo
+        </Button>
+      </div>
+    </div>
   );
 }
 

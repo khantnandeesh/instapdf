@@ -299,3 +299,24 @@ describe("result name prefix (F9 Bates, key check G-2)", () => {
     expect(out.entries?.map((e) => e.name)).toEqual(["ACME-a.pdf", "ACME-b.pdf"]);
   });
 });
+
+describe("a mark at a spot of the reader's own (F9 AC-1300)", () => {
+  it("puts the mark's middle at the shares given, text or picture, level or turned, and holds a wild value to the page", () => {
+    const text = (at: { x: number; y: number } | undefined, angle = 0): TextMark => ({ kind: "text", text: "SPOT", style: { ...style, size: 24 }, opacity: 0.5, angle, layout: "custom", at });
+    const mid = (o: { x: number; y: number; w: number; h: number }) => [o.x + o.w / 2, o.y + o.h / 2];
+    for (const angle of [0, 45, -120]) {
+      const [o] = stampObjects(upright, [text({ x: 0.25, y: 0.8 }, angle)], values) as TextObj[];
+      expect(mid(o)[0]).toBeCloseTo(150, 6);
+      expect(mid(o)[1]).toBeCloseTo(640, 6);
+      expect(o.align).toBe("center");
+    }
+    const [none] = stampObjects(upright, [text(undefined)], values) as TextObj[];
+    expect(mid(none)).toEqual([300, 400]);
+    const [far] = stampObjects(upright, [text({ x: 7, y: -3 })], values) as TextObj[];
+    expect(mid(far)).toEqual([600, 0]);
+    const [img] = stampObjects(upright, [{ kind: "image", asset: "mark-2", width: 200, height: 100, scale: 0.2, opacity: 1, angle: 0, layout: "custom", at: { x: 0.9, y: 0.1 } }], values) as ImageObj[];
+    expect(mid(img)[0]).toBeCloseTo(540, 6);
+    expect(mid(img)[1]).toBeCloseTo(80, 6);
+    expect(img.asset).toBe("mark-2");
+  });
+});
