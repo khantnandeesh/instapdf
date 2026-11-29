@@ -57,10 +57,12 @@ const BUDGET_KB = {
   "/n-up-pdf/page": [145, 155],
   // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
   "/add-page-numbers/page": [151, 161],
-  "/bates-numbering/page": [151, 161],
+  // +1 kB on each (F9 key checks run 1, 29 Nov): any colour (the shared swatch), the added strip and first number on
+  // every line tool, and a watermark's own angle, strength and nine places.
+  "/bates-numbering/page": [152, 162],
   // +1 kB with Bates numbering: the pick-pages flow tells a page its place across files, and the stamp tokens grew.
-  "/pdf-header-footer/page": [150, 160],
-  "/watermark-pdf/page": [151, 161],
+  "/pdf-header-footer/page": [151, 161],
+  "/watermark-pdf/page": [152, 162],
   // +1 kB entry on Extract (F12, 27 Nov): three more tools in the registry every route loads, and the shared
   // LinkButton / IconButton variants.
   "/extract-pdf-pages/page": [146, 156],

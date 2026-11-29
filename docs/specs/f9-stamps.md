@@ -23,6 +23,19 @@ All four run in the browser; nothing is uploaded. They are settings tools (F25 Â
 | Limits | 50 pages / 3 tasks an hour free | None |
 | Scripts | Three Latin fonts | Open fonts with fallback; Hindi and Arabic shaped |
 
+## After key checks run 1 (29 Nov)
+
+`docs/evals/f9-stamps.md` found the three tools ahead on output, speed, steps, privacy and the phone layout, and behind on options, with two runs that failed outright. What changed:
+
+- **Sizes.** Lines take 6 to 28 pt; a watermark's text starts at 12 pt.
+- **Room for the line.** "From the edge" gains "Added strip" on Page numbers and Header and footer (it was Bates-only): the page grows at each edge that holds a line, and nothing on it is covered or shrunk. Shared: `tools/stamp/shared.tsx` `EDGE_OPTIONS`, `roomFor`.
+- **First number** on Header and footer: `{n}` and `{total}` count on from it. Shared field `FirstNumberField`, marked when it cannot be read.
+- **Any colour** on Page numbers, Header and footer and Watermark (Bates keeps its six named colours, its three style fields share one row): the square beside the colour list opens the device's picker (`components/ui/ColourSwatch`); the list then says "Your own".
+- **Watermark.** Any whole angle from -180 to 180 (the list keeps the four named ones, the Degrees field takes the rest), any strength from 5 to 100%, and a single mark at the centre, a side or a corner (`MARK_SPOTS`), or repeated.
+- **Hindi and Arabic.** A turned line (every watermark that is not level) and a line that starts left to right and ends in a right-to-left word failed the engine's read-back, so the run ended in an error. Both are fixed in the engine (`crates/berry-engine/src/addtext.rs`): the size of a turned glyph is compared with the tolerance its matrix is written to, and a mixed-direction line whose words read back in another order passes when its new glyphs carry exactly the characters typed (each is already checked to sit where it was laid out).
+
+Not in this version: dragging a watermark to a free position, several marks in one run, changing the word "Page" in the number formats.
+
 ## Bates numbering (`/bates-numbering`)
 
 One running number on every page of every file, counted on from file to file in the order shown; click pages to number only those. Built on the same engine: the job gets where the count starts, the digits and the first file's number (`BatesRun`), and each file starts after the pages of the files before it. Tokens `{bates}` (padded number) and `{doc}` (file number) join the others; they are filled only in this tool.
@@ -49,6 +62,8 @@ Not in this version: a different line per file.
 Engine (`stamp.test.ts`): AC-1100 tokens; AC-1101 roman numerals; AC-1102 numbering counts stamped pages from the first number; AC-1103 watermark text never outgrows its room; AC-1110 a line sits in the margin, aligned by its place; AC-1111 on a turned page the line reads upright along the edge the reader sees; AC-1112 an empty line draws nothing; AC-1113 watermark centred, turned, see-through, or tiled; AC-1114 a picture keeps its shape and stays on the page; AC-1120 numbers land in the footer of picked pages; AC-1121 opacity is written, the page's own text stays; AC-1122 nothing to stamp gives the file back unchanged; AC-1123 a password-opened file is saved without it. Review cases: AC-1115 quarter turn the other way with a visible box off the origin; AC-1116 lines on one edge share its width (alone: all of it; left and right: half each; with a centre line: a third each) and never overlap; AC-1124 a line wider than its box is drawn smaller, measured with its real font, so wide letters stay on the page (the preview does the same); AC-1125 a tiled see-through watermark adds one shared graphics state; a password-opened file leaves no `/Encrypt` pointer behind (fixed for every tool that opens locked files).
 
 Browser (`e2e/f9/stamp.spec.ts`, desktop and phone): AC-1130/1131 numbers on every page, previewed first; AC-1132 format, first number, picked pages; AC-1133 a bad first number keeps the button waiting; AC-1134 position moves the number; AC-1140/1141 header and footer lines with tokens, button waits for text; AC-1142 Hindi and Arabic lines read back as typed; AC-1150/1151 watermark text, picked pages, opacity; AC-1152 repeated across the page; AC-1153 picture watermark; AC-1154 several files come back as a ZIP.
+
+Key checks run 1: AC-1180 (`stamp.test.ts`) a single watermark sits at the side or corner asked for, whole on the page; AC-1181 page numbers take 6 to 28 pt, any colour and a strip of their own; AC-1182 a header counts from the first number, takes a strip at each edge it uses, and may end in an Arabic word; AC-1183 a Hindi or Arabic watermark at any angle, strength and place, and a bad angle keeps the button waiting. Engine: `turned_lines_and_lines_ending_right_to_left_are_added` (`crates/berry-engine/tests/add_text.rs`).
 
 Bates (`stamp.test.ts`, `e2e/f9/stamp.spec.ts`): AC-1160 padding; AC-1161 the line from style and text before, tokens filled only where the run gives them; AC-1162 a file counts on from where its run starts and carries its file number; AC-1163 an added strip grows the stamped pages at that edge; AC-1170/1171 numbers count on from file to file, previewed first, each file comes back numbered; AC-1172 line, digits, text before, start and file number; AC-1173 your own line with tokens, a bad start keeps the button waiting; AC-1174 the added strip in the browser; AC-1164 the strip on a locked file and a turned page; AC-1175 pages picked in the second file only; AC-1176 an empty file number does not hold up a line that does not use it. AC-1177 the number takes a colour and sizes from 6 to 60 pt, and a line of your own still ends above the fold.
 

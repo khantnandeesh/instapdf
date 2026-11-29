@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { buildPdf } from "@/lib/editor/build";
 import { nodeFonts } from "@/lib/editor/node-fonts";
 import { LINE_HEIGHT, type ImageObj, type TextObj } from "@/lib/editor/model";
-import { batesNumber, batesTemplate, fillTokens, fittedSize, numbering, roman, stampObjects, STAMP_LINE_HEIGHT, type LineStamp, type PageShape, type TextMark } from "./stamp";
+import { batesNumber, batesTemplate, fillTokens, fittedSize, MARK_SPOTS, numbering, roman, stampObjects, STAMP_LINE_HEIGHT, type LineStamp, type PageShape, type TextMark, type WatermarkLayout } from "./stamp";
 import { stampPdf, type StampBuild } from "./stamp-run";
 
 const style = { font: "arimo", size: 12, color: "#000000", bold: false } as const;
@@ -87,6 +87,23 @@ describe("stamp layout (F9 AC-1110 to AC-1114)", () => {
     for (const t of tiles) {
       expect(t.x + t.w / 2).toBeGreaterThan(0);
       expect(t.x + t.w / 2).toBeLessThan(600);
+    }
+  });
+  it("AC-1180: a single watermark sits at the side or corner asked for, whole on the page", () => {
+    const at = (layout: WatermarkLayout) => {
+      const [o] = stampObjects(upright, [{ ...mark, layout, angle: 0, text: "DRAFT", style: { ...mark.style, size: 24 } }], values) as TextObj[];
+      return [o.x + o.w / 2, o.y + o.h / 2];
+    };
+    const [cx, cy] = at("center");
+    for (const spot of MARK_SPOTS) {
+      const [x, y] = at(spot);
+      // Left of, right of or at the middle, as the name says; the same for top and bottom.
+      expect(Math.sign(Math.round(x - cx)), spot).toBe(spot.endsWith("left") ? -1 : spot.endsWith("right") ? 1 : 0);
+      expect(Math.sign(Math.round(y - cy)), spot).toBe(spot.startsWith("top") ? -1 : spot.startsWith("bottom") ? 1 : 0);
+      expect(x).toBeGreaterThan(36);
+      expect(x).toBeLessThan(600 - 36);
+      expect(y).toBeGreaterThan(36);
+      expect(y).toBeLessThan(800 - 36);
     }
   });
   it("AC-1114: a picture keeps its shape and stays on the page", () => {

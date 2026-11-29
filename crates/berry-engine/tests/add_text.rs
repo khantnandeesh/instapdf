@@ -216,6 +216,36 @@ mod shaping {
         assert!((l.origin.0 - 72.0).abs() < 0.01);
     }
 
+    /// A watermark is drawn at any angle, and a header may end in a right-to-left word (key
+    /// checks F9, G-4 and G-5): both failed the read-back, the first on a size read to six
+    /// decimals from a turned matrix, the second on the reader's guess of the line's direction.
+    #[test]
+    fn turned_lines_and_lines_ending_right_to_left_are_added() {
+        for (text, angle) in [("गोपनीय", 45.0), ("مسودة", 45.0), ("मसौदा", -45.0), ("مسودة", 30.0), ("गोपनीय", 17.5)]
+        {
+            let mut e = engine(page(""), true);
+            e.add_text(0, text, &sans(), 72.0, 150.0, 300.0, angle, BLACK)
+                .unwrap_or_else(|err| panic!("{text} at {angle}: {err:?}"));
+            let after = reopen(&mut e);
+            let l = line(&after, text);
+            assert!(((l.angle - angle).rem_euclid(360.0)).min((angle - l.angle).rem_euclid(360.0)) < 0.01, "{text}: {}", l.angle);
+        }
+        for text in ["Draft مسودة", "नमस्ते مرحبا", "Page 3 صفحة", "A مسودة"] {
+            let mut e = engine(page("BT /F1 12 Tf 72 700 Td (Header) Tj ET"), true);
+            e.add_text(0, text, &sans(), 12.0, 72.0, 600.0, 0.0, BLACK).unwrap_or_else(|err| panic!("{text}: {err:?}"));
+            // Every character of the line is in the file, each one once.
+            let after = reopen(&mut e);
+            let mut want: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
+            want.sort_unstable();
+            let found = after.lines.iter().any(|l| {
+                let mut got: Vec<char> = l.text.chars().filter(|c| !c.is_whitespace()).collect();
+                got.sort_unstable();
+                got == want
+            });
+            assert!(found, "{text}: {:?}", after.lines.iter().map(|l| &l.text).collect::<Vec<_>>());
+        }
+    }
+
     #[test]
     fn arabic_line_is_shaped_right_to_left_and_reads_back() {
         let mut e = engine(page(""), true);

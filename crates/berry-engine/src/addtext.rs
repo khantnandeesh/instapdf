@@ -154,6 +154,29 @@ fn simple_shape(data: &[u8], text: &str) -> Option<Vec<Shaped>> {
 }
 
 /// Collapses whitespace runs to one space, for comparing what a line reads.
+/// A line that mixes right-to-left and left-to-right words can read back with its words in
+/// another order: the reader guesses the line's direction from what is drawn, and a line that
+/// starts left to right and ends in a right-to-left word is a guess it gets wrong. The new
+/// glyphs are already known to sit where they were laid out; this checks that together they
+/// carry exactly the characters typed.
+#[cfg(feature = "shaping")]
+fn same_characters(added: &[crate::interp::Glyph], expected: &str) -> bool {
+    if !(expected.chars().any(script::is_rtl) && expected.chars().any(script::is_ltr)) {
+        return false;
+    }
+    let sorted = |s: &str| {
+        let mut v: Vec<char> = s.chars().filter(|c| !c.is_whitespace()).collect();
+        v.sort_unstable();
+        v
+    };
+    let drawn: String = added.iter().map(|g| g.text.as_str()).collect();
+    sorted(&script::canonical_marks(&script::fold_presentation(&drawn))) == sorted(expected)
+}
+#[cfg(not(feature = "shaping"))]
+fn same_characters(_added: &[crate::interp::Glyph], _expected: &str) -> bool {
+    false
+}
+
 fn squash(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -661,7 +684,8 @@ fn check_added(before: &PageContent, after: &PageContent, text: &str, expect: &[
         if !(off <= 0.01 + place.size * 1e-4) {
             return fail("position-drift", format!("new glyph {:?} is {off:.3} pt from where it was laid out", g.text));
         }
-        if !((g.size - place.size).abs() <= 1e-6) || g.color != place.color {
+        // A turned line's size is read back from a matrix written to a few decimals.
+        if !((g.size - place.size).abs() <= 1e-6 + place.size * 2e-4) || g.color != place.color {
             return fail("glyph-mismatch", format!("new glyph {:?} has the wrong size or colour", g.text));
         }
     }
@@ -673,7 +697,7 @@ fn check_added(before: &PageContent, after: &PageContent, text: &str, expect: &[
         .filter(|l| l.glyphs.iter().any(|&g| g >= first))
         .map(|l| squash(&script::canonical_marks(&script::fold_presentation(&l.text))))
         .collect();
-    if !reads.iter().any(|r| r.contains(&expected)) {
+    if !reads.iter().any(|r| r.contains(&expected)) && !same_characters(&after.glyphs[first..], &expected) {
         return fail("text-mismatch", format!("the new text reads {:?}, expected {expected:?}", reads.join(" | ")));
     }
     Ok(())

@@ -24,12 +24,14 @@ const check = (s: Record<string, unknown>): Partial<Remembered> => ({
   ...(s.kind === "text" || s.kind === "image" ? { kind: s.kind } : {}),
   ...(typeof s.text === "string" && s.text.length <= MAX ? { text: s.text } : {}),
   ...(typeof s.layout === "string" && s.layout in c.layouts ? { layout: s.layout as WatermarkLayout } : {}),
-  ...(typeof s.angle === "string" && s.angle in c.angles ? { angle: s.angle } : {}),
-  ...(typeof s.opacity === "string" && STRENGTH_VALUES.includes(s.opacity) ? { opacity: s.opacity } : {}),
+  ...(typeof s.angle === "string" && angleOf(s.angle) !== null ? { angle: s.angle } : {}),
+  ...(typeof s.opacity === "string" && strengthOf(s.opacity) !== null ? { opacity: s.opacity } : {}),
   ...(typeof s.imageSize === "string" && s.imageSize in c.imageSizes ? { imageSize: s.imageSize } : {}),
 });
-const STRENGTH_VALUES = ["10", "20", "30", "50", "75", "100"];
-const STRENGTHS = STRENGTH_VALUES.map((value) => ({ value, label: c.opacityValue(Number(value)) }));
+/** The angle as typed: whole degrees from -180 to 180, or null. */
+export const angleOf = (text: string): number | null => (/^-?\d{1,3}$/.test(text.trim()) && Math.abs(Number(text)) <= 180 ? Number(text) : null);
+/** The strength as typed: a whole percentage from 5 to 100, or null. */
+export const strengthOf = (text: string): number | null => (/^\d{1,3}$/.test(text.trim()) && Number(text) >= 5 && Number(text) <= 100 ? Number(text) : null);
 const KINDS: { value: Kind; label: string }[] = [
   { value: "text", label: c.text },
   { value: "image", label: c.image },
@@ -38,6 +40,8 @@ const options = <T extends string>(map: Record<T, string>) => (Object.keys(map) 
 const LAYOUTS = options(c.layouts);
 // Object keys that look like numbers come back sorted as numbers: the order is set here.
 const ANGLES = ["0", "45", "-45", "90"].map((value) => ({ value, label: c.angles[value] }));
+/** The named angles, and "Your own" while the degrees typed are none of them. */
+const anglesFor = (angle: string) => (angle.trim() in c.angles ? ANGLES : [...ANGLES, { value: angle, label: c.ownAngle }]);
 const IMAGE_SIZES = ["0.25", "0.5", "0.8"].map((value) => ({ value, label: c.imageSizes[value] }));
 
 /** Reads a picked picture: PNG and JPG go in as they are, anything else the browser can draw becomes a PNG. */
@@ -64,7 +68,10 @@ export async function readStampImage(file: File): Promise<StampImage | null> {
 }
 
 function stampsOf(o: Remembered, image: StampImage | null): Stamp[] | string {
-  const base = { opacity: (Number(o.opacity) || 30) / 100, angle: Number(o.angle) || 0, layout: o.layout };
+  const [angle, strength] = [angleOf(o.angle), strengthOf(o.opacity)];
+  if (angle === null) return c.needsAngle;
+  if (strength === null) return c.needsOpacity;
+  const base = { opacity: strength / 100, angle, layout: o.layout };
   if (o.kind === "text") return o.text.trim() ? [{ ...base, kind: "text", text: o.text, style: textStyle(o) }] : c.needsText;
   return image ? [{ ...base, kind: "image", asset: "mark", width: image.width, height: image.height, scale: Number(o.imageSize) || 0.5 }] : c.needsImage;
 }
@@ -97,16 +104,19 @@ export function WatermarkTool() {
         {image ? c.change : c.choose}
       </Button>
     );
-  const strength = (where: string) => <Select id={`mark-opacity-${where}`} label={c.opacity} value={opts.opacity} options={STRENGTHS} onChange={(opacity) => setOpts({ opacity })} />;
+  const strength = (where: string) => <TextInput id={`mark-opacity-${where}`} label={c.opacity} value={opts.opacity} maxLength={3} inputMode="numeric" invalid={strengthOf(opts.opacity) === null} onChange={(opacity) => setOpts({ opacity })} />;
+  // Any whole angle: the list names the usual four, the field beside it takes the rest.
+  const degrees = (where: string) => <TextInput id={`mark-degrees-${where}`} label={c.degrees} value={opts.angle} maxLength={4} invalid={angleOf(opts.angle) === null} onChange={(angle) => setOpts({ angle })} />;
   const rest = (where: string) => (
     <Group title={sc.stepLook}>
       <div className="grid grid-cols-2 gap-2.5">
         <Select id={`mark-layout-${where}`} label={c.layout} value={opts.layout} options={LAYOUTS} onChange={(layout) => setOpts({ layout })} />
-        <Select id={`mark-angle-${where}`} label={c.angle} value={opts.angle} options={ANGLES} onChange={(angle) => setOpts({ angle })} />
-        {opts.kind === "image" && strength(where)}
+        <Select id={`mark-angle-${where}`} label={c.angle} value={opts.angle.trim() in c.angles ? opts.angle.trim() : opts.angle} options={anglesFor(opts.angle)} onChange={(angle) => setOpts({ angle })} />
+        {degrees(where)}
+        {strength(where)}
         {opts.kind === "image" && <Select id={`mark-image-size-${where}`} label={c.imageSize} value={opts.imageSize} options={IMAGE_SIZES} onChange={(imageSize) => setOpts({ imageSize })} />}
       </div>
-      {opts.kind === "text" && <StyleFields where={where} style={opts} sizes={MARK_SIZES} onChange={setOpts} beside={strength(where)} />}
+      {opts.kind === "text" && <StyleFields where={where} style={opts} sizes={MARK_SIZES} onChange={setOpts} />}
     </Group>
   );
   return (

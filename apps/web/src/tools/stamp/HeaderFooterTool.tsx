@@ -7,24 +7,26 @@ import { PLACES, type Place, type Stamp } from "@/lib/pdf/stamp";
 import { flowTool } from "@/tools/registry";
 import { PickPagesFlow } from "@/tools/to-image/PickPagesFlow";
 import { headerCopy as c, stampCopy as sc } from "./copy";
-import { checkStyle, Group, LINE_SIZES, MARGIN_OPTIONS, MARGINS, stampFlow, StyleFields, textStyle, type Margin, type StyleState } from "./shared";
+import { checkStyle, EDGE_OPTIONS, edgePoints, firstNumber, FirstNumberField, Group, isEdge, LINE_SIZES, roomFor, stampFlow, StyleFields, textStyle, type Edge, type StyleState } from "./shared";
 
 const tool = flowTool("pdf-header-footer");
 
 type Texts = Record<Place, string>;
-type Remembered = StyleState & Texts & { margin: Margin };
+type Remembered = StyleState & Texts & { margin: Edge; first: string };
 const empty = Object.fromEntries(PLACES.map((p) => [p, ""])) as Texts;
-const defaults: Remembered = { ...empty, margin: "normal", font: "arimo", size: "10", colour: "#000000", bold: false };
+const defaults: Remembered = { ...empty, margin: "normal", first: "1", font: "arimo", size: "10", colour: "#000000", bold: false };
 const MAX = 120;
 const check = (s: Record<string, unknown>): Partial<Remembered> => ({
   ...checkStyle(s, LINE_SIZES),
   ...Object.fromEntries(PLACES.filter((p) => typeof s[p] === "string" && (s[p] as string).length <= MAX).map((p) => [p, s[p]])),
-  ...(typeof s.margin === "string" && s.margin in MARGINS ? { margin: s.margin as Margin } : {}),
+  ...(isEdge(s.margin) ? { margin: s.margin } : {}),
+  ...(typeof s.first === "string" && s.first.length <= 5 ? { first: s.first } : {}),
 });
 
 const stampsOf = (o: Remembered): Stamp[] | string => {
-  const lines = PLACES.filter((p) => o[p].trim()).map((place): Stamp => ({ kind: "line", place, text: o[place], style: textStyle(o), margin: MARGINS[o.margin] }));
-  return lines.length ? lines : c.needs;
+  const lines = PLACES.filter((p) => o[p].trim()).map((place): Stamp => ({ kind: "line", place, text: o[place], style: textStyle(o), margin: edgePoints(o.margin) }));
+  if (!lines.length) return c.needs;
+  return firstNumber(o.first) === null ? sc.needsFirst : lines;
 };
 type Side = "left" | "center" | "right";
 
@@ -34,7 +36,18 @@ type Side = "left" | "center" | "right";
  */
 export function HeaderFooterTool() {
   const [opts, setOpts, optsLive] = useRemembered(tool.slug, defaults, check);
-  const flow = stampFlow(tool, () => stampsOf(optsLive.current), () => 1);
+  const flow = stampFlow(
+    tool,
+    () => stampsOf(optsLive.current),
+    () => firstNumber(optsLive.current.first) ?? 1,
+    undefined,
+    undefined,
+    () => {
+      const o = optsLive.current;
+      const at = (edge: string) => PLACES.some((p) => p.startsWith(edge) && o[p].trim());
+      return roomFor(o.margin, o.size, { top: at("top"), bottom: at("bottom") });
+    },
+  );
   const filled = PLACES.filter((p) => opts[p].trim()).length;
   const field = (where: string, place: Place) => {
     const [edge, side] = place.split("-") as ["top" | "bottom", Side];
@@ -66,7 +79,13 @@ export function HeaderFooterTool() {
           style={opts}
           sizes={LINE_SIZES}
           onChange={setOpts}
-          beside={<Select id={`hf-margin-${where}`} label={sc.margin} value={opts.margin} options={MARGIN_OPTIONS} onChange={(margin) => setOpts({ margin })} />}
+          beside={
+            <>
+              <Select id={`hf-margin-${where}`} label={sc.margin} value={opts.margin} options={EDGE_OPTIONS} onChange={(margin) => setOpts({ margin })} />
+              {/* Where {n} starts: a file that follows a cover or another part counts on from there. */}
+              <FirstNumberField id={`hf-first-${where}`} value={opts.first} onChange={(first) => setOpts({ first })} />
+            </>
+          }
         />
       </Group>
     </>
