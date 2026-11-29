@@ -12,8 +12,12 @@ let off: (() => void) | null = null;
 function meant(e: PointerEvent | MouseEvent): HTMLInputElement | null {
   const t = e.target instanceof Element ? e.target : null;
   // A direct hit on a field, a placed object or any control is that thing's own.
-  if (!t || t.closest(".bf-field, .bf-proposal, [data-obj-id], button, a, input, select, textarea, [contenteditable]")) return null;
-  const hits = [...document.querySelectorAll<HTMLElement>('.bf-layer[data-mode="fill"] .bf-hit')].filter((h) => h.parentElement?.closest(".bf-layer")?.parentElement?.contains(t));
+  if (!t || t.closest(".bf-field, .bf-proposal, [data-obj-id], [data-handle], .ed-frame, button, a, input, select, textarea, [contenteditable]")) return null;
+  // Only with the Select tool: with Text or Sign armed, a tap on the page places that, even right beside a box.
+  const page = t.closest(".ed-pagewrap--select");
+  if (!page) return null;
+  // The boxes on the page that was touched.
+  const hits = [...page.querySelectorAll<HTMLElement>('.bf-layer[data-mode="fill"] .bf-hit')];
   const i = nearestTap(
     e.clientX,
     e.clientY,

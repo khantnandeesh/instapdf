@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { cspViolationsInHtml, inlineScriptHashes, routeForHtmlFile, scriptHash } from "../../../scripts/csp-lib.mjs";
 import { recentPrepaintScript } from "../recent-tools";
-import { CAMERA_PAGES, CAMERA_PERMISSIONS, CLOUD_ALLOW, CLOUD_COOP, CLOUD_REFERRER, cloudPolicy, cloudRouteOf, contentSecurityPolicy, hashesFor, routeKey, securityHeaders } from "./csp";
+import { CLOUD_ALLOW, CLOUD_COOP, CLOUD_REFERRER, cloudPolicy, cloudRouteOf, contentSecurityPolicy, hashesFor, routeKey, securityHeaders } from "./csp";
 
 const directives = (policy: string) => new Map(policy.split("; ").map((d) => [d.split(" ")[0], d.split(" ").slice(1)] as const));
 
@@ -51,11 +51,8 @@ describe("securityHeaders", () => {
     expect(h["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
     expect(h["X-Content-Type-Options"]).toBe("nosniff");
     expect(h["Cross-Origin-Opener-Policy"]).toBe("same-origin");
-    for (const feature of ["camera=()", "microphone=()", "geolocation=()"]) expect(h["Permissions-Policy"]).toContain(feature);
-  });
-  it("lets only the editor pages ask for the camera, and nothing else changes for them", () => {
-    expect(CAMERA_PAGES).toEqual(["sign-pdf", "edit-pdf"]);
-    expect(CAMERA_PERMISSIONS).toBe("camera=(self), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()");
+    // The camera is for this site only (F17: photograph a signature); the rest stay off.
+    for (const feature of ["camera=(self)", "microphone=()", "geolocation=()"]) expect(h["Permissions-Policy"]).toContain(feature);
   });
   it("keeps Web Share and clipboard available", () => {
     expect(h["Permissions-Policy"]).not.toMatch(/web-share|clipboard/);
@@ -129,7 +126,7 @@ describe("F23: tool pages keep the pre-F23 policy byte for byte (spec D-3, AC-12
     expect(securityHeaders).toEqual([
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
       { key: "X-Content-Type-Options", value: "nosniff" },
-      { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()" },
+      { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()" },
       { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
       { key: "X-Frame-Options", value: "DENY" },
     ]);

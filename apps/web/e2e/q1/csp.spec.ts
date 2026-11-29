@@ -60,9 +60,8 @@ test.describe("headers", () => {
       expect(h["referrer-policy"], path).toBe("strict-origin-when-cross-origin");
       expect(h["x-content-type-options"], path).toBe("nosniff");
       expect(h["cross-origin-opener-policy"], path).toBe("same-origin");
-      // The camera is off everywhere but the two editor pages (F17: photograph a signature).
-      const camera = ["/sign-pdf", "/edit-pdf"].includes(path) ? "camera=(self)" : "camera=()";
-      for (const f of [camera, "microphone=()", "geolocation=()"]) expect(h["permissions-policy"], path).toContain(f);
+      // The camera is for this site's own pages only (F17: photograph a signature); the others are off.
+      for (const f of ["camera=(self)", "microphone=()", "geolocation=()"]) expect(h["permissions-policy"], path).toContain(f);
       // One policy only: two CSP headers would both apply and could block each other's hashes.
       expect(res.headersArray().filter((x) => x.name.toLowerCase() === "content-security-policy"), path).toHaveLength(1);
     }

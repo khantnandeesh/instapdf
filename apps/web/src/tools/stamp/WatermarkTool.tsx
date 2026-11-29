@@ -46,7 +46,7 @@ const shareOf = (text: string) => whole(text, 0, 100);
 const OLD_SIZES: Record<string, string> = { "0.25": "25", "0.5": "50", "0.8": "80" };
 
 function checkMark(s: Record<string, unknown>): Partial<Mark> {
-  const size = typeof s.imageSize === "string" ? (OLD_SIZES[s.imageSize] ?? s.imageSize) : null;
+  const size = typeof s.imageSize === "string" ? (Object.hasOwn(OLD_SIZES, s.imageSize) ? OLD_SIZES[s.imageSize] : s.imageSize) : null;
   return {
     ...checkStyle(s, (v) => sizeOf(v) !== null),
     ...(s.kind === "text" || s.kind === "image" ? { kind: s.kind } : {}),
@@ -143,6 +143,7 @@ export function WatermarkTool() {
   const [at, setAt] = useState(0);
   const [bad, setBad] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const removals = useRef(0);
   // Every preview URL is given back when the tool closes; a replaced or removed one at once.
   useEffect(() => () => Object.values(imagesLive.current).forEach((p) => URL.revokeObjectURL(p.url)), [imagesLive]);
   const marks = opts.marks;
@@ -154,12 +155,16 @@ export function WatermarkTool() {
   const changed = (["layout", "angle", "opacity", "imageSize", "x", "y", "font", "size", "colour", "bold"] as const).filter((k) => mark[k] !== (now ? another : first)[k]).length;
   const pick = async (file: File | undefined) => {
     if (!file) return;
+    // The mark it was picked for: the reader may switch or remove marks while the picture is read.
+    const [id, list] = [mark.id, removals.current];
     const read = await readStampImage(file);
+    // A removal moves the later marks up a name: the picture would land on another mark, so it is let go.
+    if (list !== removals.current || !optsLive.current.marks.some((m) => m.id === id)) return void (read && URL.revokeObjectURL(read.url));
     setBad(!read);
     if (!read) return;
-    const old = imagesLive.current[mark.id];
+    const old = imagesLive.current[id];
     if (old) URL.revokeObjectURL(old.url);
-    setImages({ ...imagesLive.current, [mark.id]: read });
+    setImages({ ...imagesLive.current, [id]: read });
   };
   const add = () => {
     setOpts({ marks: [...marks, { ...another, id: IDS[marks.length] }] });
@@ -167,6 +172,7 @@ export function WatermarkTool() {
   };
   const remove = () => {
     // The marks after it move up one, and so do their pictures.
+    removals.current++;
     const kept = marks.filter((_, i) => i !== now);
     const next: Record<string, StampImage> = {};
     kept.forEach((m, i) => images[m.id] && (next[IDS[i]] = images[m.id]));

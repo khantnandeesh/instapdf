@@ -56,7 +56,7 @@ export default function SecurityPage() {
             <Code>Cross-Origin-Opener-Policy: same-origin</Code>, which keeps tool pages apart from windows opened by other sites.
           </li>
           <li>
-            <Code>Permissions-Policy</Code>, which turns off the camera, microphone, location and payment features we never use.
+            <Code>Permissions-Policy</Code>, which turns off the microphone, location and payment features we never use. The camera is allowed for this site only, so you can photograph a signature in Fill &amp; sign and Edit PDF: your browser asks you first, and the photo stays on your device.
           </li>
           <li>
             <Code>Referrer-Policy: strict-origin-when-cross-origin</Code> and <Code>X-Content-Type-Options: nosniff</Code>.

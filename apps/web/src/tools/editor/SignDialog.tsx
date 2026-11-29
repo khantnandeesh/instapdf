@@ -373,6 +373,12 @@ function FaceTile({ id, label, on, color, text, ready, onPick }: { id: string; l
   );
 }
 
+/** False when this document was loaded under a policy that keeps the camera off (a page kept from before the camera was allowed): the browser's own setting can't change that, only a fresh load. */
+function pageAllowsCamera(): boolean {
+  const policy = (document as Document & { featurePolicy?: { allowsFeature?: (name: string) => boolean } }).featurePolicy;
+  return policy?.allowsFeature?.("camera") !== false;
+}
+
 /**
  * This computer's camera, live, with one button to take the picture. The stream is stopped when
  * the picture is taken, on Back, and when the dialog closes; no frame leaves this device.
@@ -408,7 +414,7 @@ function CameraView({ onShot, onBack, onStream }: { onShot: (f: File) => void; o
       })
       .catch((e: Error) => {
         if (!alive) return;
-        back.current(e?.name === "NotAllowedError" || e?.name === "SecurityError" ? "The camera is blocked for this page. Allow it in your browser, or choose an image." : e?.name === "NotFoundError" || e?.name === "OverconstrainedError" ? "No camera found on this device." : "The camera couldn’t be started.");
+        back.current(e?.name === "NotAllowedError" || e?.name === "SecurityError" ? (pageAllowsCamera() ? "The camera is blocked for this page. Allow it in your browser, or choose an image." : "The camera can’t be used until this page is loaded afresh. Reload the page, or choose an image.") : e?.name === "NotFoundError" || e?.name === "OverconstrainedError" ? "No camera found on this device." : "The camera couldn’t be started.");
       });
     return () => {
       alive = false;

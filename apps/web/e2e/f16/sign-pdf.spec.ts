@@ -182,9 +182,10 @@ test("AC-1298: a signature can be photographed: the paper goes, the ink stays, t
   page.on("request", (r) => {
     if (r.method() !== "GET" && r.method() !== "HEAD") sent.push(`${r.method()} ${r.url()}`);
   });
-  // Only the two editor pages may ask for the camera.
-  expect((await request.get("/sign-pdf")).headers()["permissions-policy"]).toContain("camera=(self)");
-  expect((await request.get("/merge-pdf")).headers()["permissions-policy"]).toContain("camera=()");
+  // Only this site's own pages may ask for the camera; the microphone stays off.
+  const policy = (await request.get("/sign-pdf")).headers()["permissions-policy"];
+  expect(policy).toContain("camera=(self)");
+  expect(policy).toContain("microphone=()");
 
   await page.addInitScript(`(() => {
     window.__cam = { asked: 0, tracks: [] };
@@ -284,4 +285,38 @@ test("AC-1299: fourteen typed styles, and a long name shows in full in every one
   await faces.nth(13).click();
   await expect(faces.nth(13)).toHaveAttribute("aria-checked", "true");
   await expectNoSeriousAxeViolations(page, "Fill & sign, fourteen styles");
+});
+
+test("AC-1297: a touch that lands on the page beside a tick box goes to it with Select, and to the page with Text armed", async ({ page }) => {
+  test.skip(wide(page), "touch only");
+  await page.goto("/sign-pdf");
+  await page.getByTestId("editor-input").setInputFiles("tests/fixtures/forms/form-basic.pdf");
+  await expect(page.getByTestId("page-1")).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
+  const tick = page.locator('.bf-field[data-kind="checkbox"] input').first();
+  await expect(tick).toBeVisible();
+  // The touch as the page gets it when the browser does not move it onto the box itself: on the page's
+  // picture, 6 px to the right of the box. Says whether the page's own handlers still got the press.
+  const touchBeside = () =>
+    tick.evaluate((input) => {
+      const r = input.closest(".bf-field")!.getBoundingClientRect();
+      const [x, y] = [r.right + 6, r.top + r.height / 2];
+      const on = input.closest(".ed-pagewrap")!.querySelector("canvas")!;
+      let reached = false;
+      const seen = () => (reached = true);
+      on.parentElement!.addEventListener("pointerdown", seen, { once: true });
+      const init = { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 7, pointerType: "touch", isPrimary: true, button: 0 };
+      on.dispatchEvent(new PointerEvent("pointerdown", init));
+      on.dispatchEvent(new PointerEvent("pointerup", init));
+      on.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+      on.parentElement!.removeEventListener("pointerdown", seen);
+      return reached;
+    });
+  const was = await tick.isChecked();
+  expect(await touchBeside()).toBe(false);
+  await expect(tick).toBeChecked({ checked: !was });
+  // With Text armed the press is the page's: nothing is ticked.
+  await page.getByTestId("dock").locator('[data-tool="text"]').tap();
+  expect(await touchBeside()).toBe(true);
+  await page.waitForTimeout(200);
+  await expect(tick).toBeChecked({ checked: !was });
 });

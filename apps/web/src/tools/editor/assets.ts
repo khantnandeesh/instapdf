@@ -54,6 +54,8 @@ export async function addAsset(rt: Runtime, asset: Asset, id = newId("img")): Pr
   return id;
 }
 
+const PHOTO_SIDE = 2048;
+
 /**
  * Turns any supported image file into an asset. `clean` makes a near-white background
  * transparent; "photo" is for a camera photo of ink on paper (uneven grey paper goes, the result
@@ -77,7 +79,9 @@ export async function imageFromFile(rt: Runtime, file: File, clean: boolean | "p
     const nw = img.naturalWidth || 300;
     const nh = img.naturalHeight || 150;
     if (nw * nh > MAX_DECODE_PIXELS) throw new Error("too-large");
-    const { width: w, height: h } = fitSide(nw, nh);
+    // A camera photo is worked on at 2048 px a side at most: plenty for a signature, and a 12-megapixel photo
+    // would otherwise need some 300 MB while it is cleaned.
+    const { width: w, height: h } = clean === "photo" ? fitSide(nw, nh, PHOTO_SIDE) : fitSide(nw, nh);
     c = document.createElement("canvas");
     c.width = w;
     c.height = h;
