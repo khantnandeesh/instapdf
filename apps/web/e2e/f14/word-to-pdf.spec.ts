@@ -292,11 +292,18 @@ test.describe("Word to PDF", () => {
     await expect(page.getByTestId("file-card")).toHaveCount(1);
     await expect(flow(page)).toHaveAttribute("data-state", "ready");
 
+    // The visitor answers once, in our dialog: the browser's own "Leave site?" prompt does not follow.
+    const prompts: string[] = [];
+    page.on("dialog", (dialog) => {
+      prompts.push(dialog.type());
+      void dialog.accept();
+    });
     await page.locator("header").getByRole("link", { name: "BerryPDF home" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Leave" }).click();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/");
     await expect.poll(() => page.evaluate(() => new URL(performance.getEntriesByType("navigation")[0].name).pathname).catch(() => "loading"), { timeout: 15_000 }).toBe("/");
     expect(await violates(page), "the home page reached through the Leave dialog").toBe("connect-src");
+    expect(prompts).toEqual([]);
   });
 
   test("AC-1808: taken down by the router from code, the page that follows is loaded whole all the same", async ({ page }) => {

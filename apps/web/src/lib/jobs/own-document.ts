@@ -9,7 +9,7 @@
  *   here is left to the browser (a full load), and Back or Forward loads the page it lands on.
  *
  * Links to a server tool are plain links already (`ToolLink`), and the "Leave this tool?" dialog
- * goes through `leaveTo`; the rest is the net under them, for every other way in or out.
+ * leaves by a full load (`inOwnDocument`); the rest is the net under them, for every other way in or out.
  */
 import { useEffect } from "react";
 
@@ -29,15 +29,6 @@ export function leavesPage(link: { origin: string; pathname: string; target: str
 const MARK = "ownDocument";
 /** True in a document that a server tool's page was loaded in: it carries the wider policy until it is replaced. */
 export const inOwnDocument = (): boolean => typeof document !== "undefined" && MARK in document.documentElement.dataset;
-
-/**
- * Go to another page of the site from code (the "Leave this tool?" dialog). From a server tool's
- * document that is a full load, so the next page gets its own policy; anywhere else, the router's.
- */
-export function leaveTo(router: { push(href: string): void }, href: string): void {
-  if (inOwnDocument()) location.assign(href);
-  else router.push(href);
-}
 
 export function useOwnDocument(): void {
   useEffect(() => {

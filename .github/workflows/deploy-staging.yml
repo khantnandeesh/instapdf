@@ -60,8 +60,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           git fetch --no-tags origin main
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=${SHA}&event=push&status=success" --jq '.total_count')" = "0" ]; then
-            echo "::notice::CI has not passed for ${SHA}; the weekly rebuild waits for a commit that has. Skipping."
+          # Only a proven pass deploys: a failed call or an answer that is not a count of 1 or more does not.
+          passed=0
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            passed="$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=${SHA}&event=push&status=success" --jq '.total_count' 2>/dev/null || true)"
+          fi
+          if [ "${{ github.event_name }}" = "schedule" ] && ! { [[ "$passed" =~ ^[0-9]+$ ]] && [ "$passed" -ge 1 ]; }; then
+            echo "::notice::CI is not known to have passed for ${SHA}; the weekly rebuild waits for a commit that has. Skipping."
             echo "deploy=false" >> "$GITHUB_OUTPUT"
           elif git merge-base --is-ancestor origin/main "$SHA"; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
