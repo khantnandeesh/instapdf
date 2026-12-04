@@ -24,7 +24,7 @@ def run(
     """Return the exit code. Raises ConversionError("timeout") past `timeout`.
 
     `check` is called every `poll` seconds and may raise to stop the run. However
-    the run ends, the whole process group is killed before returning. Output is
+    the run ends, the whole process group is killed, and gone, before returning. Output is
     discarded: it can quote the document.
     """
     proc = subprocess.Popen(  # noqa: S603 - argument list, never a shell
@@ -52,3 +52,28 @@ def run(
         except ProcessLookupError:
             pass
         proc.wait()
+        _wait_for_group(proc.pid)
+
+
+GONE_SECONDS = 2.0
+
+
+def _wait_for_group(pgid: int, limit: float = GONE_SECONDS) -> None:
+    """Wait until every process of the killed group is gone.
+
+    The kill is sent to the whole group, but only the first process is ours to
+    wait for: the programs it started (LibreOffice starts `soffice.bin` from a
+    launcher) end a moment later and are collected by the container's init
+    (tini, see the Dockerfile). Returning before that would let the next step
+    delete the job's directory while one still has it open. Bounded, so a
+    process that cannot be collected never holds a job up.
+    """
+    until = time.monotonic() + limit
+    while time.monotonic() < until:
+        try:
+            os.killpg(pgid, 0)
+        except ProcessLookupError:
+            return
+        except PermissionError:
+            return
+        time.sleep(0.01)

@@ -23,6 +23,7 @@ RUN apt-get update \
       fonts-liberation2 \
       fonts-noto-core \
       fonts-dejavu-core \
+      tini \
  && dpkg --purge --force-depends \
       $(dpkg-query -W -f='${Package}\n' 'libpoppler*' 'gnupg*' gpg gpg-agent gpgsm gpgconf dirmngr 'pinentry*') \
  && rm -rf /usr/lib/libreoffice/program/xpdfimport /usr/lib/libreoffice/program/libpdfimportlo.so \
@@ -41,5 +42,9 @@ RUN python -m compileall -q app \
 USER 10001
 ENV PORT=8080 PYTHONUNBUFFERED=1
 EXPOSE 8080
+# tini (MIT) is the first process: it collects what a killed LibreOffice leaves behind
+# (`soffice.bin`, started by a launcher, outlives it for a moment), which Python as the
+# first process would never do.
+ENTRYPOINT ["/usr/bin/tini", "--"]
 # One process, one job at a time (Cloud Run concurrency is 1). Jobs work under /tmp only.
 CMD ["python", "-m", "app"]
