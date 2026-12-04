@@ -252,6 +252,9 @@ jobs:
       - name: Tests
         if: steps.changed.outputs.run == 'true'
         working-directory: services/worker
+        env:
+          # The runner's own Chrome draws the HTML tests. Set, so they fail and never skip if it is missing.
+          CHROMIUM_BIN: google-chrome
         run: |
           pip install --quiet -r requirements.txt -r requirements-dev.txt
           python -m pytest -q

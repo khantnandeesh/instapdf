@@ -288,9 +288,9 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "html-to-pdf": {
     keyword: "html to pdf",
-    title: "HTML to PDF: Save Web Pages as PDF Free",
-    description: `Convert HTML files or web pages to PDF with links, images and styles kept. Free, no sign-up, no watermark. ${serverNote}`,
-    also: ["web page to pdf", "url to pdf", "save website as pdf"],
+    title: "HTML to PDF Converter: HTML File to PDF Free",
+    description: `Convert an HTML file to PDF with its styles, colours and embedded pictures kept. Free, no sign-up. ${serverNote}`,
+    also: ["convert html to pdf", "html file to pdf", "htm to pdf", "save html as pdf"],
   },
   "ocr-pdf": {
     keyword: "ocr pdf",
@@ -2318,6 +2318,54 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
     ],
     related: ["jpg-to-pdf", "merge-pdf", "compress-pdf", "protect-pdf", "add-page-numbers", "watermark-pdf"],
+  },
+  "html-to-pdf": {
+    lead: "Convert HTML to PDF when a page you built or saved has to become a document: an invoice from a template, a report, a receipt or a page of notes. Add one HTML file and it is printed to PDF on our server by Chromium, the open browser engine, on the page size you choose. The upload is deleted as soon as the conversion ends.",
+    featuresTitle: "HTML to PDF with your styles and colours kept",
+    features: [
+      { title: "Drawn by a real browser engine", text: "The file is laid out by Chromium, so modern CSS works as it does on screen: flexbox, grid, web colours, tables and print rules such as page breaks. Background colours and pictures are printed too, which a browser's own print dialog leaves out unless you ask." },
+      { title: "A4, Letter, A3 or Legal", text: "Choose the page size, portrait or landscape, and no margin, a small one or a large one. If your file sets its own page with a CSS @page rule, that rule is kept and the choices here step aside, so a template made for one paper size prints on it." },
+      { title: "Nothing is fetched and no script runs", text: "The converter reads the one file you upload and nothing else. It does not go to the internet for pictures, fonts or style sheets, and JavaScript in the file is not run. Pictures and fonts embedded in the file as data URIs are drawn as usual." },
+      { title: "Your place in line, live", text: "Two conversions run at a time. When both are busy your file waits its turn, and the button shows your place in line with an estimate of the wait. Cancel at any point to leave the line: your upload is deleted at once." },
+    ],
+    howTo: "How to convert HTML to PDF",
+    steps: [
+      { name: "Add your HTML file", text: "Drop an .html or .htm file on the page, or choose it from your device. One file at a time, up to 25 MB." },
+      { name: "Choose the page", text: "Pick the page size, the orientation and the margin. The choices are remembered for next time." },
+      { name: "Convert", text: "Select Convert to PDF. The file is uploaded and printed to PDF on our server. If others are ahead of you, the button shows your place in line." },
+      { name: "Download", text: "Preview the PDF and download it. It has the file's name with .pdf at the end." },
+    ],
+    faq: [
+      {
+        q: "Is my HTML file uploaded?",
+        a: "Yes. This tool sends the file to our server over an encrypted connection and prints it to PDF there, with the same engine every time. Most BerryPDF tools work inside your browser and upload nothing. This one does upload, and says so.",
+      },
+      {
+        q: "When is my file deleted?",
+        a: "The HTML file you upload is deleted as soon as it has been converted. The PDF stays ready for you to download and is deleted within 2 hours. If you cancel, everything is deleted at once.",
+      },
+      {
+        q: "Can I convert a web address?",
+        a: "Not yet. This tool converts an HTML file, not a URL. To convert a page from the web, save it from your browser as a single HTML file with its pictures inside, then add that file here.",
+      },
+      {
+        q: "Why are some pictures or styles missing from my PDF?",
+        a: "The converter does not fetch anything, so a picture, font or style sheet that the file only links to is left out. Put the CSS in a style element and embed pictures and fonts as data URIs, and they are drawn. Files in a folder next to the HTML file are not uploaded with it.",
+      },
+      {
+        q: "Does JavaScript in the file run?",
+        a: "No. Scripts are switched off for every conversion, so the PDF shows the page as its HTML and CSS describe it. Content that a script would have added, such as a chart drawn at load time, is not there. Render that content into the HTML first.",
+      },
+      {
+        q: "How do I control where pages break?",
+        a: "With CSS, as for any printed page. Use break-before: page or break-after: page on an element to start a new page, and break-inside: avoid to keep a table row or a card together. Rules inside @media print apply, since the file is printed.",
+      },
+      {
+        q: "How many files can I convert for free?",
+        a: "6 an hour and 20 a day across the tools that use our servers, with no sign-up and no payment. The servers run on a fixed monthly budget. When it is used up, this tool pauses and the page says when it is back, before you upload anything.",
+      },
+    ],
+    related: ["word-to-pdf", "jpg-to-pdf", "merge-pdf", "compress-pdf", "pdf-header-footer", "add-page-numbers"],
   },
 };
 

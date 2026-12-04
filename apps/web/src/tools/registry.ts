@@ -150,7 +150,7 @@ const keywordsBySlug: Record<string, string[]> = {
   "extract-images": ["pictures", "photos"],
   "jpg-to-pdf": ["jpeg", "png", "photo", "picture"],
   "word-to-pdf": ["docx", "doc"],
-  "html-to-pdf": ["html", "url", "website"],
+  "html-to-pdf": ["html", "htm", "web page"],
   "ocr-pdf": ["recognize text", "searchable"],
   "deskew-pdf": ["straighten", "tilted"],
   "workflows": ["batch", "automate", "chain"],
@@ -170,6 +170,9 @@ const DOCUMENTS = {
   mime: [],
   extensions: [".docx", ".doc", ".odt", ".rtf"],
 };
+
+/** HTML to PDF (spec f14-html-to-pdf.md §1): one saved page. Named by extension for the same reason as DOCUMENTS. */
+const WEB_PAGES = { mime: [], extensions: [".html", ".htm"] };
 
 /** Pictures only (Image to PDF, spec F12 §3). */
 const IMAGES_ONLY = { mime: PDF_AND_IMAGES.mime.slice(1), extensions: PDF_AND_IMAGES.extensions.slice(1) };
@@ -375,6 +378,16 @@ const flows: Record<string, { status: Tool["status"]; flow: ToolFlowConfig }> = 
       { accept: DOCUMENTS, multiFile: false, maxFiles: 1, maxTotalBytes: 100 * MB, defaultView: "files", pageless: true },
     ),
   },
+  // F14 (spec f14-html-to-pdf.md): the second server tool, on the same job API and worker. One HTML file
+  // goes up and Chromium prints it to `<name>.pdf` on the chosen page.
+  "html-to-pdf": {
+    status: "beta",
+    flow: clientPdfFlow(
+      "html-to-pdf",
+      { title: "HTML to PDF", actionLabel: "Convert to PDF", progressLabel: "Converting" },
+      { accept: WEB_PAGES, multiFile: false, maxFiles: 1, maxFileBytes: 25 * MB, maxTotalBytes: 25 * MB, defaultView: "files", pageless: true, optionsDensity: "full" },
+    ),
+  },
   // PDF to text: one .txt per PDF, read in the browser; "copy" must be allowed by the file's permissions.
   "pdf-to-text": {
     status: "beta",
@@ -452,7 +465,7 @@ export const tools: Tool[] = [
   t("extract-images", "Extract images", "Save every embedded image", "convert-from", "client", "images", "extract-images-from-pdf"),
   t("jpg-to-pdf", "Image to PDF", "Turn JPG, PNG and other images into a PDF", "convert-to", "client", "file-image", "jpg-to-pdf"),
   t("word-to-pdf", "Word to PDF", "Convert Word documents to PDF", "convert-to", "server", "file-pdf"),
-  t("html-to-pdf", "Web page to PDF", "Capture URLs or HTML as PDF", "convert-to", "server", "globe"),
+  t("html-to-pdf", "HTML to PDF", "Convert an HTML file to PDF", "convert-to", "server", "globe"),
   t("ocr-pdf", "OCR", "Make scanned PDFs searchable", "scans", "client", "scan"),
   t("deskew-pdf", "Deskew", "Straighten tilted scans", "scans", "client", "angle"),
   t("workflows", "Workflows", "Chain tools and run them in one go", "automate", "client", "flow-arrow"),
