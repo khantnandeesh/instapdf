@@ -64,15 +64,20 @@ def _group_running(pgid: int) -> bool:
     A process that has ended and only waits to be collected (a zombie) holds no
     file and runs no code, so it does not count.
     """
-    for entry in Path("/proc").iterdir():
+    try:
+        entries = list(Path("/proc").iterdir())
+    except OSError:
+        # No process list to read: the wait is best effort and never decides how a job ends.
+        return False
+    for entry in entries:
         if not entry.name.isdigit():
             continue
         try:
             # "pid (name) state ppid pgrp ...": the name may hold spaces and brackets.
-            state, _ppid, pgrp = (entry / "stat").read_text().rsplit(")", 1)[1].split()[:3]
+            state, _ppid, pgrp = (entry / "stat").read_bytes().rsplit(b")", 1)[1].split()[:3]
         except (OSError, ValueError, IndexError):
             continue
-        if int(pgrp) == pgid and state != "Z":
+        if int(pgrp) == pgid and state != b"Z":
             return True
     return False
 

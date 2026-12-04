@@ -48,4 +48,4 @@ Firestore and the bucket are replaced by in-memory fakes (`tests/conftest.py`); 
 
 ## Image
 
-`docker build -t instapdf-worker services/worker` (the build context is this directory). Debian trixie, Python 3.12, LibreOffice Writer without GUI or Java, the fonts the spec names, user 10001, one process. It needs a writable `/tmp` and nothing else.
+`docker build -t instapdf-worker services/worker` (the build context is this directory). Debian trixie, Python 3.12, LibreOffice Writer without GUI or Java, the fonts the spec names, user 10001, one Python process under tini (which collects ended child processes). It needs a writable `/tmp` and nothing else.
