@@ -17,7 +17,8 @@ Everything scales to zero. No VMs, no Cloud SQL, `min_instance_count = 0`.
 2. Authenticate as an identity with Owner (or Editor + Project IAM Admin + Service Usage Admin)
    on the project. Never commit the key file:
    ```sh
-   KEY=$(mktemp) && printf '%s' "$GCP_SA_KEY_JSON" > "$KEY"
+   unset CLOUDSDK_AUTH_ACCESS_TOKEN   # cloud sessions preset a placeholder
+   KEY=$(mktemp) && printf '%s' "$GCP_SA_KEY_JSON_B64" | base64 -d > "$KEY"
    gcloud auth activate-service-account --key-file="$KEY"
    export GOOGLE_APPLICATION_CREDENTIALS="$KEY"
    ```
