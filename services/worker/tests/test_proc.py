@@ -10,11 +10,7 @@ from app.errors import ConversionError
 
 
 def group_alive(pgid: int) -> bool:
-    try:
-        os.killpg(pgid, 0)
-    except ProcessLookupError:
-        return False
-    return True
+    return proc._group_running(pgid)
 
 
 def test_timeout_kills_the_program_and_what_it_started(tmp_path, monkeypatch):
@@ -38,7 +34,7 @@ def test_timeout_kills_the_program_and_what_it_started(tmp_path, monkeypatch):
             poll=0.05,
         )
     assert caught.value.code == "timeout"
-    assert time.monotonic() - began < 5
+    assert time.monotonic() - began < 1.5
     # Not "killed and on its way out": gone, the children too, by the time run() has returned.
     assert not group_alive(started["proc"].pid)
 
