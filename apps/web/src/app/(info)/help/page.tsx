@@ -5,6 +5,7 @@
 import type { Metadata } from "next";
 import { Contact, LegalPage, List, Section, Sub, TextLink } from "@/components/legal/Legal";
 import { pageMetadata } from "@/lib/seo/metadata";
+import { listed, liveServerTools, serverLimits } from "@/components/legal/server-tools";
 import { flowTool } from "@/tools/registry";
 
 export const metadata: Metadata = pageMetadata({
@@ -16,6 +17,7 @@ export const metadata: Metadata = pageMetadata({
 const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 
 export default function HelpPage() {
+  const serverNames = listed(liveServerTools().map((t) => t.name));
   const rotate = flowTool("rotate-pdf").flow;
   const merge = flowTool("merge-pdf").flow;
   return (
@@ -41,7 +43,8 @@ export default function HelpPage() {
         <p>
           Most tools take up to {rotate.maxFiles} files at a time, up to {mb(rotate.maxFileBytes)} each, with {mb(rotate.maxTotalBytes)} and{" "}
           {rotate.maxTotalPages.toLocaleString("en-US")} pages in total per task. <TextLink href="/merge-pdf">Merge PDF</TextLink> takes up to {merge.maxFiles} files.
-          There is no limit on how many tasks you run in a day.
+          There is no limit on how many tasks you run in a day on tools that work in your browser. Tools that use our server ({serverNames}) take one
+          file at a time, {serverLimits.perHour} tasks an hour and {serverLimits.perDay} a day.
         </p>
         <p>
           Because the work happens on your device, very large files need free memory. If a big file is slow or stops, close other tabs and apps, or split it first with{" "}
@@ -86,7 +89,8 @@ export default function HelpPage() {
 
       <Section id="privacy" title="Where do my files go?">
         <p>
-          Nowhere. The tools process files on your device and nothing is uploaded. The <TextLink href="/privacy">privacy policy</TextLink> shows how to check this
+          For almost every tool, nowhere: the file is processed on your device and nothing is uploaded. The exception is {serverNames}: the file is uploaded to our
+          server, the page says so, and it is deleted within two hours. The <TextLink href="/privacy">privacy policy</TextLink> shows how to check this
           yourself, and the <TextLink href="/security">security page</TextLink> explains how it is enforced.
         </p>
       </Section>

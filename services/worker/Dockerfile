@@ -1,0 +1,41 @@
+# InstaPDF worker: FastAPI + LibreOffice Writer (headless build, no GUI, no Java).
+# Build context: this directory.   docker build -t instapdf-worker services/worker
+FROM mirror.gcr.io/library/python:3.12-slim-trixie
+
+# LibreOffice Writer only, and the fonts the spec names: metric-compatible faces
+# for Calibri (Carlito), Cambria (Caladea), Arial / Times New Roman / Courier New
+# (Liberation), Noto for other scripts, DejaVu as the last fallback.
+# Font licences: OFL-1.1 (Carlito, Caladea, Liberation 2, Noto), Bitstream Vera
+# (DejaVu). /usr/share/doc/*/copyright stays in the image.
+#
+# Then out go the GPL parts Debian's LibreOffice pulls in and a conversion never
+# uses (charter rule 3): Poppler with the PDF import that links it, and GnuPG
+# (document signing). The toolbar icon sets go too: nothing is ever drawn.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      libreoffice-writer-nogui \
+      fonts-crosextra-carlito \
+      fonts-crosextra-caladea \
+      fonts-liberation2 \
+      fonts-noto-core \
+      fonts-dejavu-core \
+ && dpkg --purge --force-depends \
+      $(dpkg-query -W -f='${Package}\n' 'libpoppler*' 'gnupg*' gpg gpg-agent gpgsm gpgconf dirmngr 'pinentry*') \
+ && rm -rf /usr/lib/libreoffice/program/xpdfimport /usr/lib/libreoffice/program/libpdfimportlo.so \
+      /usr/share/libreoffice/share/config/images_*.zip \
+      /var/lib/apt/lists/* /var/cache/apt/archives/* /var/log/apt /var/log/dpkg.log \
+ && fc-cache -f \
+ && soffice --version
+
+WORKDIR /srv
+COPY requirements.txt .
+RUN pip install --no-cache-dir --disable-pip-version-check --root-user-action=ignore -r requirements.txt
+COPY app ./app
+RUN python -m compileall -q app \
+ && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin worker
+
+USER 10001
+ENV PORT=8080 PYTHONUNBUFFERED=1
+EXPOSE 8080
+# One process, one job at a time (Cloud Run concurrency is 1). Jobs work under /tmp only.
+CMD ["python", "-m", "app"]

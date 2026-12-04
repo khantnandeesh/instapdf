@@ -10,10 +10,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { isUsable, tools } from "../../src/tools/registry";
 import { fx, makeRunnable, toolFixtures } from "../support/flow";
+import { mockServerRun } from "../support/jobs";
 
 const usable = tools.filter((t) => isUsable(t) && t.flow);
 /** Tools with no options at all (F4/F5 §3e, §3g): their bar holds the status, history and primary only. */
-const NO_OPTIONS = new Set(["organize-pdf", "alternate-mix-pdf", "pdf-to-text", "extract-images", "unlock-pdf", "repair-pdf"]);
+const NO_OPTIONS = new Set(["organize-pdf", "alternate-mix-pdf", "pdf-to-text", "extract-images", "unlock-pdf", "repair-pdf", "word-to-pdf"]);
 /** Loads the test file (and a second one where the tool needs it). */
 async function loadFiles(page: Page, slug: string) {
   await page.getByTestId("file-input").setInputFiles(toolFixtures(slug));
@@ -81,6 +82,8 @@ async function openFirstPagePreview(page: Page) {
 }
 
 async function open(page: Page, slug: string) {
+  // A server tool's job API is mocked (it goes straight through to a small PDF).
+  await mockServerRun(page, usable.find((t) => t.slug === slug)!);
   await page.goto(`/${slug}`);
   await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
 }
@@ -143,6 +146,9 @@ for (const tool of usable) {
           expect(box.width, "the pages widen with it").toBeGreaterThanOrEqual(wide - 120);
         }
         expect(box.height, "pages get at least half of the screen height").toBeGreaterThanOrEqual(height * 0.5 - 40);
+        // A tool whose files are not opened here (`flow.pageless`, Word to PDF) shows one file tile: no pages to
+        // scroll, enlarge or resize, so those checks do not apply to it.
+        if (!tool.flow!.pageless) {
         // 60 pages overflow the area (wait for the grid to lay out, e.g. right after a view switch).
         await expect.poll(() => pages.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -155,8 +161,10 @@ for (const tool of usable) {
         await page.mouse.wheel(0, 2000);
         await page.waitForTimeout(300);
         expect(await page.evaluate(() => window.scrollY), "the page itself does not scroll").toBe(0);
+        }
         await expectInViewport(page, page.getByTestId("primary-action"), "primary action (loaded, pages scrolled)");
         await expectInViewport(page, page.getByRole("button", { name: /^(Add files|Replace file)$/ }), "add files (loaded, pages scrolled)");
+        if (!tool.flow!.pageless) {
 
         // The bigger page view fits too: its buttons are on screen.
         await openFirstPagePreview(page);
@@ -178,6 +186,7 @@ for (const tool of usable) {
             },
           )
           .toBe(true);
+        }
 
         await makeRunnable(page);
         await page.getByTestId("primary-action").click();
@@ -214,9 +223,12 @@ for (const tool of usable) {
         await expectInViewport(page, page.getByTestId("primary-action"), "primary action (loaded)");
         // Below 1024 the options, status and primary stay in the bottom dock (F25 §3.2).
         await expect(page.locator("[data-ip-dock]")).toHaveAttribute("data-ip-dock", "bar");
-        await openFirstPagePreview(page);
-        await expectInViewport(page, page.getByRole("dialog").getByRole("button", { name: "Close" }), "Close in the page preview");
-        await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+        // No page to enlarge where the files are not opened here (`flow.pageless`).
+        if (!tool.flow!.pageless) {
+          await openFirstPagePreview(page);
+          await expectInViewport(page, page.getByRole("dialog").getByRole("button", { name: "Close" }), "Close in the page preview");
+          await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+        }
         await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
         await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
         await expectInViewport(page, page.getByTestId("primary-action"), "primary action (loaded, scrolled)");

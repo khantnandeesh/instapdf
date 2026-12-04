@@ -1,47 +1,18 @@
 /**
- * The store on Cloud Run: Firestore over its REST API, signed with the service's own identity from
- * the metadata server. No client library: three calls don't need one, and the web image stays small.
- *
- * Layout (one database for both environments):
- *   env/{env}/ops/budget          the latest budget reading (+ `manualPause`, set by hand)
- *   env/{env}/limits/{counter}    { n, expireAt }   counters and the day's salt; `expireAt` is the
- *                                                    TTL field (infra/main.tf), so old days delete themselves
+ * The budget reading and the job counters in Firestore (the store of the Q3 gate on Cloud Run).
+ * Layout and calls: `firestore.ts`.
  */
 import { randomBytes } from "node:crypto";
 import { isNewer, type BudgetReading } from "./budget";
+import { firestore, num, type Fields, type Value } from "./firestore";
+import type { Gcp } from "./gcp";
 import type { Bump, ServerToolsStore } from "./store";
 
-const METADATA = "http://metadata.google.internal/computeMetadata/v1";
-const TIMEOUT_MS = 4000;
-
-type Fetch = typeof fetch;
-type Value = { stringValue?: string; integerValue?: string; doubleValue?: number; booleanValue?: boolean; timestampValue?: string };
-type Doc = { fields?: Record<string, Value>; updateTime?: string };
 /** How often a budget write is tried again when another delivery wrote in between. */
 const WRITE_TRIES = 4;
 
-const num = (v: Value | undefined) => (v?.integerValue !== undefined ? Number(v.integerValue) : (v?.doubleValue ?? NaN));
-
-async function metadata(fetcher: Fetch, path: string): Promise<Response> {
-  const r = await fetcher(`${METADATA}/${path}`, { headers: { "Metadata-Flavor": "Google" }, signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (!r.ok) throw new Error(`metadata ${path}: ${r.status}`);
-  return r;
-}
-
-let projectIdCache: Promise<string> | undefined;
-/** The project this service runs in, from the metadata server (asked once). */
-export function projectId(fetcher: Fetch = fetch): Promise<string> {
-  projectIdCache ??= metadata(fetcher, "project/project-id")
-    .then((r) => r.text())
-    .catch((error) => {
-      projectIdCache = undefined;
-      throw error;
-    });
-  return projectIdCache;
-}
-
 /** A stored budget document as a reading. Null when there is nothing to act on. */
-function toReading(f: Record<string, Value> | undefined): BudgetReading | null {
+function toReading(f: Fields | undefined): BudgetReading | null {
   if (!f) return null;
   // The emergency switch is set by hand: `true`, "true", 1 or anything else that is not exactly `false` pauses.
   const pause = f.manualPause !== undefined && f.manualPause.booleanValue !== false;
@@ -58,36 +29,8 @@ function toReading(f: Record<string, Value> | undefined): BudgetReading | null {
   return Object.keys(f).length ? reading : null;
 }
 
-export function firestoreStore(env: string, fetcher: Fetch = fetch, project: () => Promise<string> = () => projectId(fetcher)): ServerToolsStore {
-  let token: { value: string; until: number } | undefined;
-
-  async function auth(): Promise<string> {
-    if (token && Date.now() < token.until) return token.value;
-    const t = (await (await metadata(fetcher, "instance/service-accounts/default/token")).json()) as { access_token: string; expires_in: number };
-    token = { value: t.access_token, until: Date.now() + (t.expires_in - 60) * 1000 };
-    return token.value;
-  }
-
-  const database = async () => `projects/${await project()}/databases/(default)`;
-  const docName = async (path: string) => `${await database()}/documents/env/${env}/${path}`;
-
-  async function call(method: string, url: string, body?: unknown): Promise<Response> {
-    return fetcher(`https://firestore.googleapis.com/v1/${url}`, {
-      method,
-      headers: { Authorization: `Bearer ${await auth()}`, ...(body ? { "Content-Type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  }
-
-  async function get(path: string): Promise<Doc | null> {
-    const r = await call("GET", await docName(path));
-    if (r.status === 404) return null;
-    if (!r.ok) throw new Error(`firestore get ${path}: ${r.status}`);
-    return (await r.json()) as Doc;
-  }
-
-  const commit = async (writes: unknown[]) => call("POST", `${await database()}/documents:commit`, { writes });
+export function firestoreStore(env: string, gcp: Gcp): ServerToolsStore {
+  const { get, commit, docName } = firestore(env, gcp);
 
   return {
     async readBudget() {

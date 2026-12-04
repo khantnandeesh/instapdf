@@ -49,6 +49,8 @@ export const copy = {
   reading: (name: string) => `Reading ${name}…`,
   readingCount: (n: number) => `Reading ${plural(n, "file")}`,
   fileReady: (name: string, pages: number) => `${name} ready, ${plural(pages, "page")}`,
+  /** A file that is not opened here (`flow.pageless`): no page count to say. */
+  fileAdded: (name: string) => `${name} ready`,
   pages: (n: number) => plural(n, "page"),
   files: (n: number) => plural(n, "file"),
   /** ZIP result (spec F4/F5 UI P-13). */

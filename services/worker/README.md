@@ -1,0 +1,51 @@
+# InstaPDF worker
+
+Runs server jobs for the tools a browser cannot do. Today: `word-to-pdf` (LibreOffice headless). Spec: `docs/specs/f14-word-to-pdf.md` §3.
+
+## Contract
+
+1. `POST /run {"env", "id"}` from Cloud Tasks; `GET /health` for the startup probe. `env` must equal `APP_ENV`, or the answer is 403.
+2. The job document is `env/{env}/jobs/{id}` in Firestore; the upload is `jobs/{id}/in` and the result `jobs/{id}/out` in `JOBS_BUCKET`.
+3. Only a `queued` job runs. It moves to `working` (`startedAt`, `attempt`) in a write guarded by the document's update time, so two deliveries cannot both run it.
+4. While converting, the document is read every 2 s. `cancelled` (or a deleted document) kills the conversion and deletes both objects.
+5. Success: the PDF is uploaded, then `state: done`, `output {object, name, size}`, `finishedAt`; the upload is deleted. `name` is the input name with `.pdf` for its extension.
+6. A file that cannot be converted: `state: failed`, `error {code, message}`, upload deleted, HTTP 200. Codes: `unreadable`, `password`, `timeout`, `internal`; the words are in `app/errors.py`.
+7. A fault of ours: HTTP 500, the job stays `working`, the upload stays, Cloud Tasks retries. A retry (`X-CloudTasks-TaskRetryCount` above the stored `attempt`) takes the job over.
+8. A fault on the third try (retry count 2): `failed` with the `internal` words, upload deleted, HTTP 200.
+9. Limits: 100 MB upload (measured in the bucket before download), 120 s of LibreOffice (the whole process group is killed).
+10. Logs carry an outcome, a code, a duration and a digest of the id. Never a file name, the id itself or file contents.
+
+`attempt` is the one field the worker adds to the spec's job document.
+
+## Environment
+
+| Variable | Meaning |
+|---|---|
+| `APP_ENV` | Required. The environment this worker serves (`staging`, `prod`). |
+| `JOBS_BUCKET` | Required. The jobs bucket's name. |
+| `GCP_PROJECT_ID` | Optional. Defaults to the project of the service account. |
+| `PORT` | Optional. Defaults to 8080. |
+| `SOFFICE_BIN` | Optional. Defaults to `soffice` on `PATH`. |
+
+Credentials come from the runtime service account (or `GOOGLE_APPLICATION_CREDENTIALS` locally). Nothing secret is read from files in the repository.
+
+## Adding a tool
+
+Write one class with the `Converter` interface (`app/converters/base.py`) and add it to `CONVERTERS` in `app/converters/__init__.py`. Nothing else changes.
+
+## Tests
+
+```sh
+cd services/worker
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest          # real conversions run when `soffice` is installed, and skip when it is not
+./smoke.sh                          # AC-1816: builds the image and converts tests/fixtures/sample.docx with no network
+```
+
+Firestore and the bucket are replaced by in-memory fakes (`tests/conftest.py`); no emulator and no network.
+
+`tests/fixtures/sample.docx` is two pages ("Quarterly report alpha", page break, "Second page omega") made with python-docx. `locked.docx`, `locked.doc` and `locked.odt` are the same document saved by LibreOffice with a password.
+
+## Image
+
+`docker build -t instapdf-worker services/worker` (the build context is this directory). Debian trixie, Python 3.12, LibreOffice Writer without GUI or Java, the fonts the spec names, user 10001, one process. It needs a writable `/tmp` and nothing else.

@@ -102,6 +102,8 @@ const BUDGET_KB = {
   // +1 kB entry (F10 key checks, 29 Nov): a run that finds nothing to do ends in a note and the tool at rest (shared flow).
   // +3 kB: the page size of your own (two number fields) and "A PDF for each image" (key checks F12 G-4).
   "/jpg-to-pdf/page": [156, 165],
+  // F14 Word to PDF: the bare flow with no page pictures; the job client and the server-tools notice are its own.
+  "/word-to-pdf/page": [144, 154],
   // The editor's landing (F16 AC-86), measured 124 / 140 on 26 Nov plus ~2 kB (the landing tool cap is 150);
   // its shell, pdf.js and engine are the editor JS budget below.
   "/edit-pdf/page": [126, 142],

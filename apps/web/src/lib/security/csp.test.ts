@@ -191,3 +191,23 @@ describe("F23: cloudPolicy (research §2.1)", () => {
     expect(CLOUD_COOP).toEqual({ dropbox: "same-origin-allow-popups", google: "same-origin-allow-popups", onedrive: "same-origin", mock: "same-origin-allow-popups" });
   });
 });
+
+describe("uploadSource (F14 AC-1808): the one place a server tool's page may upload to", () => {
+  it("is the upload address of our own bucket, as a path prefix", async () => {
+    const { uploadSource, contentSecurityPolicy } = await import("./csp");
+    const source = uploadSource("my-project-jobs-staging");
+    expect(source).toBe("https://storage.googleapis.com/upload/storage/v1/b/my-project-jobs-staging/");
+    expect(contentSecurityPolicy({ connect: [source!] })).toContain("connect-src 'self' https://storage.googleapis.com/upload/storage/v1/b/my-project-jobs-staging/;");
+  });
+
+  it("a page given nothing keeps connect-src 'self' (every browser tool)", async () => {
+    const { contentSecurityPolicy } = await import("./csp");
+    expect(contentSecurityPolicy()).toContain("connect-src 'self';");
+    expect(contentSecurityPolicy({ connect: [] })).toContain("connect-src 'self';");
+  });
+
+  it("a name that is not a bucket name widens nothing", async () => {
+    const { uploadSource } = await import("./csp");
+    for (const bad of [undefined, "", "a", "x/../y", "bucket; script-src *", "Bucket", "https://evil.example", "a b"]) expect(uploadSource(bad)).toBeNull();
+  });
+});

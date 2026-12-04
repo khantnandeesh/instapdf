@@ -17,6 +17,7 @@
 import { DEFAULT_STOP_AT } from "./budget";
 import { clientKey } from "./client-ip";
 import { firestoreStore } from "./firestore-store";
+import { gcp } from "./gcp";
 import { createGate, DEFAULT_LIMITS, type Admission, type Gate, type Limits } from "./limits";
 import { memoryStore, type ServerToolsStore } from "./store";
 
@@ -73,7 +74,7 @@ export function serverTools(env: Env = process.env) {
   if (!shared) {
     const mode = modeOf(env);
     // Closed: an empty store has no reading, and no reading means paused.
-    const store = mode.kind === "cloud" ? firestoreStore(mode.env) : mode.kind === "dev" ? devStore() : memoryStore();
+    const store = mode.kind === "cloud" ? firestoreStore(mode.env, gcp()) : mode.kind === "dev" ? devStore() : memoryStore();
     if (mode.kind === "closed") console.error("server-tools: APP_ENV is not staging or prod on a production server; server tools are off");
     shared = { store, gate: createGate(store, limitsFrom(env)), mode };
   }

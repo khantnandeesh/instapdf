@@ -21,8 +21,8 @@ export type LoadedFile = {
   denied: Permission[];
   /** The file could not be opened here; only a tool that takes damaged files (Repair) lets it in. It shows as one placeholder page. */
   damaged?: boolean;
-  /** "image" for picture inputs (one page per image, or per TIFF frame). */
-  kind?: "pdf" | "image";
+  /** "image" for picture inputs (one page per image, or per TIFF frame); "document" for a file that is not opened here (`flow.pageless`). */
+  kind?: "pdf" | "image" | "document";
   /** The picked File's lastModified (0 when unknown). */
   lastModified?: number;
 };

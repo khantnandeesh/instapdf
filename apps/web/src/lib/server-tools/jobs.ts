@@ -1,0 +1,206 @@
+/**
+ * The job API's logic (docs/specs/f14-word-to-pdf.md §3). Routes under `app/api/jobs` only pass the
+ * request in and the answer out; everything that decides is here, on interfaces, so it is tested
+ * without a cloud. One job is one file through one server tool:
+ *
+ *   create (gate, upload session) → start (bytes checked, queued) → worker → done | failed
+ *   Cancel at any point; the sweep deletes what is left after 1 h 45 min.
+ */
+import { randomBytes } from "node:crypto";
+import type { JobFiles } from "./job-files";
+import type { JobQueue } from "./job-queue";
+import { ANY_STATE, type Job, type JobStore } from "./job-store";
+import type { Admission } from "./limits";
+
+/** What the job API needs to know about a server tool; read from the registry (`job-tools.ts`). */
+export type ServerToolSpec = {
+  name: string;
+  /** Lower-case, with the dot. */
+  extensions: readonly string[];
+  maxBytes: number;
+  /** How many jobs one run counts as against the site's day (limits.ts). */
+  units: number;
+  /** A fair guess at one job's time, for the estimate shown in the queue. */
+  secondsPerJob: number;
+};
+
+export type JobDeps = {
+  store: JobStore;
+  files: JobFiles;
+  queue: JobQueue;
+  tool: (slug: string) => ServerToolSpec | null;
+  /** The Q3 gate, asked once per job, after the request is known to be valid. */
+  admit: (units: number) => Promise<Admission>;
+  now?: () => Date;
+  newId?: () => string;
+  log?: (line: string, error?: unknown) => void;
+};
+
+/** How many jobs run at once (infra/main.tf: the queue's width and the worker's instances). */
+export const POOL = 2;
+/** Objects are deleted from this age; with the sweep every 15 minutes nothing lives past 2 hours. */
+export const DELETE_AFTER_MS = 105 * 60 * 1000;
+const DOC_TTL_MS = 24 * 60 * 60 * 1000;
+/** A job `working` this long has lost its worker (the worker's own limit is 120 s). */
+const STUCK_MS = 5 * 60 * 1000;
+export const OUR_FAULT = "The conversion failed on our side and your file was deleted. Please try again.";
+
+export type Answer = { status: number; body?: unknown; headers?: Record<string, string>; stream?: ReadableStream<Uint8Array> };
+const refuse = (status: number, code: string, message: string): Answer => ({ status, body: { code, message } });
+const GONE: Answer = refuse(404, "gone", "This job no longer exists. Its files were deleted.");
+
+export const isJobId = (id: string) => /^[A-Za-z0-9_-]{22}$/.test(id);
+const objects = (id: string) => ({ input: `jobs/${id}/in`, output: `jobs/${id}/out` });
+
+/** A file name as we keep it: no path, no control characters, not empty. */
+function cleanName(name: unknown): string | null {
+  if (typeof name !== "string") return null;
+  const base = (name.split(/[\\/]/).pop() ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  return base.length > 0 && base.length <= 255 ? base : null;
+}
+
+const listed = (items: readonly string[]) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0]);
+const megabytes = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
+
+export function jobService({ store, files, queue, tool, admit, now = () => new Date(), newId = () => randomBytes(16).toString("base64url"), log = console.error }: JobDeps) {
+  /** Deletes everything a job has in the bucket, and its place in line. Safe to run twice. */
+  async function purge(job: Job) {
+    const { input, output } = objects(job.id);
+    await Promise.all([queue.remove(job.id), files.remove(input), files.remove(output), job.upload ? files.cancelUpload(job.upload) : undefined]);
+  }
+
+  return {
+    /** `POST /api/jobs`: the gate, a job document and an upload session for the one file. */
+    async create(body: unknown, origin: string): Promise<Answer> {
+      const input = body as { tool?: unknown; files?: unknown } | null;
+      const spec = input && typeof input === "object" && typeof input.tool === "string" ? tool(input.tool) : null;
+      if (!spec) return refuse(400, "invalid", "This tool is not available.");
+      const list = Array.isArray(input?.files) ? (input.files as { name?: unknown; size?: unknown }[]) : [];
+      if (list.length !== 1) return refuse(400, "invalid", `${spec.name} takes one file at a time.`);
+      const name = cleanName(list[0]?.name);
+      const size = list[0]?.size;
+      if (!name || typeof size !== "number" || !Number.isInteger(size) || size < 1) return refuse(400, "invalid", "This file couldn't be read. Pick it again.");
+      if (!spec.extensions.some((ext) => name.toLowerCase().endsWith(ext))) return refuse(415, "type", `${spec.name} takes ${listed(spec.extensions)} files.`);
+      if (size > spec.maxBytes) return refuse(413, "too-large", `This file is larger than ${megabytes(spec.maxBytes)}.`);
+
+      // Only a request that could run is counted against the visitor's and the site's limits.
+      const admission = await admit(spec.units);
+      if (!admission.ok) return { status: admission.status, body: { code: admission.code, message: admission.message, retryAt: admission.retryAt } };
+
+      const id = newId();
+      const at = now();
+      const upload = await files.startUpload(objects(id).input, size, origin);
+      const created = store.create({
+        id,
+        tool: input!.tool as string,
+        state: "uploading",
+        createdAt: at.toISOString(),
+        input: { object: objects(id).input, name, size },
+        deleteAt: new Date(at.getTime() + DELETE_AFTER_MS).toISOString(),
+        expireAt: new Date(at.getTime() + DOC_TTL_MS).toISOString(),
+        upload,
+      });
+      try {
+        await created;
+      } catch (error) {
+        // No document means no sweep would ever find this session: end it now.
+        await files.cancelUpload(upload).catch(() => {});
+        throw error;
+      }
+      return { status: 201, body: { id, uploads: [{ url: upload }] } };
+    },
+
+    /** `POST /api/jobs/{id}/start`: the bytes are there, so the job joins the line. */
+    async start(id: string): Promise<Answer> {
+      const job = isJobId(id) ? await store.get(id) : null;
+      if (!job || job.state === "cancelled") return GONE;
+      if (job.state !== "uploading") return { status: 204 };
+      if ((await files.size(job.input.object)) !== job.input.size) return refuse(409, "upload", "The upload didn't finish. Try again.");
+      if (!(await store.move(id, ["uploading"], { state: "queued", queuedAt: now().toISOString() }, ["upload"]))) return (await store.get(id))?.state === "cancelled" ? GONE : { status: 204 };
+      try {
+        await queue.add(id);
+      } catch (error) {
+        // Never leave a job waiting for a task that does not exist.
+        log("jobs: the task could not be queued; the job is failed and its upload deleted", error);
+        await store.move(id, ["queued"], { state: "failed", finishedAt: now().toISOString(), error: { code: "failed", message: OUR_FAULT } });
+        await files.remove(job.input.object);
+        return refuse(503, "failed", OUR_FAULT);
+      }
+      return { status: 204 };
+    },
+
+    /** `GET /api/jobs/{id}`: where the job is, in the client's terms (lib/jobs/server-job.ts `JobStatus`). */
+    async status(id: string): Promise<Answer> {
+      const job = isJobId(id) ? await store.get(id) : null;
+      if (!job || job.state === "cancelled") return GONE;
+      const spec = tool(job.tool);
+      const queued = (position: number): Answer => ({ status: 200, body: { state: "queued", position, etaSeconds: Math.ceil(position / POOL) * (spec?.secondsPerJob ?? 20) } });
+      switch (job.state) {
+        case "uploading":
+          return queued(1);
+        case "queued":
+          return queued((await store.ahead(job.queuedAt ?? job.createdAt)) + 1);
+        case "working":
+          if (job.startedAt && now().getTime() - Date.parse(job.startedAt) > STUCK_MS) return { status: 200, body: { state: "failed", message: OUR_FAULT } };
+          return { status: 200, body: { state: "working" } };
+        case "failed":
+          return { status: 200, body: { state: "failed", message: job.error?.message || OUR_FAULT } };
+        case "done":
+          // No `deleteAt`: the sweep has deleted the result.
+          if (!job.output || !job.deleteAt) return GONE;
+          return { status: 200, body: { state: "done", url: `/api/jobs/${id}/result`, name: job.output.name } };
+      }
+    },
+
+    /** `GET /api/jobs/{id}/result`: the finished file, streamed from the bucket. */
+    async result(id: string): Promise<Answer> {
+      const job = isJobId(id) ? await store.get(id) : null;
+      if (!job || job.state !== "done" || !job.output || !job.deleteAt) return GONE;
+      const stream = await files.read(job.output.object);
+      if (!stream) return GONE;
+      // ASCII fallback plus the real name (RFC 6266), so any name downloads under itself.
+      const ascii = job.output.name.replace(/[^\x20-\x7e]|["\\]/g, "_");
+      return {
+        status: 200,
+        stream,
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Length": String(job.output.size),
+          "Content-Disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(job.output.name)}`,
+          "X-Content-Type-Options": "nosniff",
+        },
+      };
+    },
+
+    /** `DELETE /api/jobs/{id}`: out of the line, stopped, every file deleted. Answers 204 even when there was nothing left. */
+    async cancel(id: string): Promise<Answer> {
+      const job = isJobId(id) ? await store.get(id) : null;
+      if (!job) return { status: 204 };
+      // The worker watches for this state and stops; `deleteAt` stays, so the sweep deletes anything it still wrote.
+      await store.move(id, ANY_STATE, { state: "cancelled", finishedAt: now().toISOString() }, ["upload"]);
+      await purge(job);
+      return { status: 204 };
+    },
+
+    /** The 15-minute sweep: deletes the files of every job past its `deleteAt`. Returns how many. */
+    async sweep(limit = 200): Promise<number> {
+      const due = await store.due(now(), limit);
+      let swept = 0;
+      for (const job of due) {
+        try {
+          await purge(job);
+          // A job still on its way after 1 h 45 min is over; a finished one keeps its state.
+          const over = job.state === "uploading" || job.state === "queued" || job.state === "working";
+          await store.move(job.id, ANY_STATE, over ? { state: "cancelled", finishedAt: now().toISOString() } : {}, ["deleteAt", "upload"]);
+          swept++;
+        } catch (error) {
+          // One job that cannot be deleted must not stop the others; it stays due and is tried again in 15 minutes.
+          log("jobs: a job's files could not be deleted in this sweep", error);
+        }
+      }
+      return swept;
+    },
+  };
+}
+
+export type JobService = ReturnType<typeof jobService>;

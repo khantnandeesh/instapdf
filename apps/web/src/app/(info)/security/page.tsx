@@ -5,6 +5,7 @@
 import type { Metadata } from "next";
 import { Code, Fill, LegalPage, List, Section, Summary, TextLink } from "@/components/legal/Legal";
 import { legalFacts as f } from "@/components/legal/facts";
+import { listed, liveServerTools } from "@/components/legal/server-tools";
 import { pageMetadata } from "@/lib/seo/metadata";
 
 export const metadata: Metadata = pageMetadata({
@@ -20,27 +21,28 @@ export default function SecurityPage() {
       updated={false}
       intro={
         <p>
-          The safest file is one we never receive. BerryPDF&apos;s tools run in your browser, so your PDFs, the passwords you type and the files you download all stay on
+          The safest file is one we never receive. Nearly all of BerryPDF&apos;s tools run in your browser, so your PDFs, the passwords you type and the files you download all stay on
           your device. This page explains how that is enforced and what else protects you.
         </p>
       }
     >
       <Summary>
-        <li>Files are processed on your device and never uploaded.</li>
+        <li>Browser tools process files on your device and never upload them.</li>
         <li>Your browser blocks any attempt by a tool page to send data elsewhere.</li>
+        <li>The few tools that need a server say so first and delete your files within {f.serverFileHours} hours.</li>
         <li>No accounts, cookies, analytics, ads or third-party scripts.</li>
       </Summary>
 
       <Section id="device" title="Files stay on your device">
         <p>
-          When you add a PDF, your browser reads it into memory, the tool changes it there, and the result is saved straight to your device. There is no upload step,
+          On a browser tool, when you add a PDF, your browser reads it into memory, the tool changes it there, and the result is saved straight to your device. There is no upload step,
           no server copy and no link to a stored file that could be shared by mistake.
         </p>
       </Section>
 
       <Section id="policy" title="A policy your browser enforces">
         <p>
-          Every tool page is sent with a Content Security Policy. Your browser obeys it, not us, and it allows network connections only to our own site (
+          Every tool page is sent with a Content Security Policy. Your browser obeys it, not us, and on browser tools it allows network connections only to our own site (
           <Code>{"connect-src 'self'"}</Code>). Scripts, images and frames can only load from our site too (<Code>{"default-src 'self'"}</Code>), and forms can only
           post back to it (<Code>{"form-action 'self'"}</Code>). Our pages contain no code that sends your files anywhere, and this policy would stop it if they did.
         </p>
@@ -79,10 +81,13 @@ export default function SecurityPage() {
         </p>
       </Section>
 
-      <Section id="server" title="Tools that will need a server">
+      <Section id="server" title="Tools that need a server">
         <p>
-          A few tools that are still being built, such as Office conversions, can&apos;t run in a browser. Each will say so before you add a file. Files sent to them will
-          be deleted within {f.serverFileHours} hours, and the <TextLink href="/privacy">privacy policy</TextLink> will cover them before they launch.
+          A few jobs, such as Office conversions, can&apos;t be done well in a browser. Today: {listed(liveServerTools().map((t) => t.name))}. The page says so
+          before you add a file. The file travels over an encrypted connection straight to private storage that only our converter can read. The converter is a
+          private service that only our own queue may call. It never runs macros and is set not to fetch what a document links to. Your upload is deleted when the
+          result is ready, the result within {f.serverFileHours} hours, and both at once if you cancel. That page&apos;s policy allows one more connection, to the
+          upload storage only. The <TextLink href="/privacy#server-tools">privacy policy</TextLink> has the details.
         </p>
       </Section>
 

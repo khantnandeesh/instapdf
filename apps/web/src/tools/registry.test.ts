@@ -71,7 +71,7 @@ describe("flow config", () => {
     }
   });
   it("keeps every other tool planned", () => {
-    expect(tools.filter((t) => t.status !== "planned" && !t.preview).map((t) => t.slug)).toEqual(["merge-pdf", "split-pdf", "extract-pdf-pages", "delete-pdf-pages", "rotate-pdf", "organize-pdf", "combine-reorder-pdf", "alternate-mix-pdf", "split-pdf-by-bookmarks", "split-pdf-by-size", "split-pdf-by-text", "split-pdf-in-half", "crop-pdf", "resize-pdf", "flip-pdf", "n-up-pdf", "watermark-pdf", "add-page-numbers", "pdf-header-footer", "bates-numbering", "edit-pdf-metadata", "pdf-bookmarks", "rename-pdf", "remove-pdf-annotations", "flatten-pdf", "compress-pdf", "grayscale-pdf", "repair-pdf", "protect-pdf", "unlock-pdf", "pdf-to-jpg", "pdf-to-text", "extract-images", "jpg-to-pdf", "ocr-pdf", "deskew-pdf"]);
+    expect(tools.filter((t) => t.status !== "planned" && !t.preview).map((t) => t.slug)).toEqual(["merge-pdf", "split-pdf", "extract-pdf-pages", "delete-pdf-pages", "rotate-pdf", "organize-pdf", "combine-reorder-pdf", "alternate-mix-pdf", "split-pdf-by-bookmarks", "split-pdf-by-size", "split-pdf-by-text", "split-pdf-in-half", "crop-pdf", "resize-pdf", "flip-pdf", "n-up-pdf", "watermark-pdf", "add-page-numbers", "pdf-header-footer", "bates-numbering", "edit-pdf-metadata", "pdf-bookmarks", "rename-pdf", "remove-pdf-annotations", "flatten-pdf", "compress-pdf", "grayscale-pdf", "repair-pdf", "protect-pdf", "unlock-pdf", "pdf-to-jpg", "pdf-to-text", "extract-images", "jpg-to-pdf", "word-to-pdf", "ocr-pdf", "deskew-pdf"]);
     // Edit PDF is listed as a Beta preview: usable, its own page, noindex.
     expect(toolBySlug("edit-pdf")).toMatchObject({ status: "beta", preview: true });
   });

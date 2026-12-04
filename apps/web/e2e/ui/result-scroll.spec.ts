@@ -7,6 +7,7 @@
 import { expect, test } from "@playwright/test";
 import { isUsable, tools } from "../../src/tools/registry";
 import { makeRunnable, toolFixtures } from "../support/flow";
+import { mockServerRun } from "../support/jobs";
 
 const usable = tools.filter((t) => isUsable(t) && t.flow);
 
@@ -14,6 +15,7 @@ for (const tool of usable) {
   test(`${tool.slug}: a smooth scroll in flight when the result appears does not carry Download away`, async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "one desktop run is enough");
     await page.setViewportSize({ width: 1366, height: 657 });
+    await mockServerRun(page, tool);
     await page.goto(`/${tool.slug}`);
     await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
     await page.getByTestId("file-input").setInputFiles(toolFixtures(tool.slug));

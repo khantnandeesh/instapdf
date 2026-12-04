@@ -5,7 +5,7 @@ Two Terraform roots:
 | Root | State | Creates |
 |---|---|---|
 | `infra/bootstrap/` | local (`terraform.tfstate`, git-ignored) | GCS state bucket `<project>-tfstate` (versioned, uniform access) and the required APIs |
-| `infra/` | GCS bucket from bootstrap, prefix `instapdf/main` | Artifact Registry, Cloud Run `web-staging` / `web-prod`, per-env jobs bucket + runtime SA, per-env deployer SA, Workload Identity Federation, budget, the hard stop (Pub/Sub topic + push subscriptions, Firestore) |
+| `infra/` | GCS bucket from bootstrap, prefix `instapdf/main` | Artifact Registry, Cloud Run `web-staging` / `web-prod`, per-env jobs bucket + runtime SA, per-env deployer SA, Workload Identity Federation, budget, the hard stop (Pub/Sub topic + push subscriptions, Firestore), server tools (worker services, job queues, sweep) |
 
 Everything scales to zero. No VMs, no Cloud SQL, `min_instance_count = 0`.
 
@@ -58,12 +58,14 @@ If an org policy (`iam.allowedPolicyMemberDomains`) blocks `allUsers`, the
 | `gh-deploy-staging` | deploy + shift traffic on `web-staging`, push images | impersonable only by `attribute.ref = refs/heads/main` |
 | `gh-deploy-prod` | deploy + shift traffic on `web-prod`, tag images | impersonable only by `attribute.environment = production` (which the condition allows only on `v*` tags) |
 | `web-runtime-<env>` | objectAdmin on `<project>-jobs-<env>`, sign URLs as itself, read and write Firestore (`roles/datastore.user`) | Firestore access is project-wide (it has no per-document IAM); the code keeps each env to `env/<env>/` |
+| `worker-runtime-<env>` | objectAdmin on `<project>-jobs-<env>`, read and write Firestore | same scoping as the web runtime; nothing else, so a document that tricked LibreOffice into reading the instance's token would reach only job files and job documents |
+| `jobs-invoker` | call `worker-staging` and `worker-prod` (`run.invoker`); sign the sweep calls | used only by Cloud Tasks and Cloud Scheduler; the web runtimes may attach it to tasks (`serviceAccountUser`) |
 | `budget-push` | nothing: it only signs budget deliveries | tokens minted by Pub/Sub's service agent; the web service accepts them only for its own env's audience |
 | `gh-fonts-publish` | objectAdmin on `<project>-fonts` | impersonable only by `attribute.ref = refs/heads/main` |
 
-Both deployers have `run.developer` on their own service only, `run.viewer` on the
+Both deployers have `run.developer` on their own web and worker service only, `run.viewer` on the
 project (read-only, for gcloud polling), `artifactregistry.writer` on the `instapdf`
-repo only, and `iam.serviceAccountUser` on their env's runtime SA only.
+repo only, and `iam.serviceAccountUser` on their env's two runtime SAs only.
 
 ### One-time GitHub settings (repo owner)
 
@@ -90,16 +92,41 @@ service's configuration, including plain env vars. Before the worker adds any
 sensitive setting, either pass it as a Secret Manager reference (never a plain
 env var), or replace `run.viewer` with a minimal custom role.
 
-## Job files and the 2-hour rule
+## Server tools: worker, queue and the 2-hour rule
 
-Nothing writes to the jobs buckets yet. Their lifecycle rule deletes objects after
-**at least 1 day** (GCS lifecycle works in whole days). It is a backstop and does
-**not** meet the charter's 2-hour rule.
+Spec: `docs/specs/f14-word-to-pdf.md`. Per environment:
 
-The 2-hour guarantee will come from a scale-to-zero cleaner that **must ship with
-F6 (server worker), before any upload code goes live**: either Cloud Scheduler
-every 15 minutes calling an authenticated cleanup endpoint on the worker, or a
-Cloud Tasks delete enqueued per upload.
+| Piece | What it is |
+|---|---|
+| `worker-<env>` | Private Cloud Run service (LibreOffice). No `allUsers`: only `jobs-invoker` may call it. One job per instance, at most `worker_pool` (2) instances, scale to zero, 1 vCPU / 2 GiB, 300 s |
+| `jobs-<env>` | Cloud Tasks queue: at most `worker_pool` jobs dispatched at once (the pool), 3 attempts |
+| `jobs-sweep-<env>` | Cloud Scheduler job, every 15 minutes: `POST /api/internal/jobs/sweep` on the web service, signed as `jobs-invoker` for the audience `instapdf-jobs-<env>` |
+| Firestore | `env/<env>/jobs/<id>` documents, a TTL on `expireAt`, and the index `(state, queuedAt)` behind the place in line |
+
+**The 2-hour rule (charter rule 5), three layers:** the worker deletes the upload when the conversion
+ends; Cancel deletes everything at once; the sweep deletes the files of every job older than 1 h 45 min,
+so with a run every 15 minutes nothing lives past 2 hours. The buckets' 1-day lifecycle rule stays as
+the last backstop (GCS lifecycle works in whole days, so it cannot be the rule itself). If the sweep
+stops running (see its runs in Cloud Scheduler), uploads would live up to a day: treat a failing
+`jobs-sweep-*` job as an incident, and stop server tools (`manualPause`, above) until it runs again.
+
+**How the web service finds the worker.** The deploy workflows deploy the worker first, read its
+address from Cloud Run and set `WORKER_URL` on the web service (`.github/scripts/deploy-worker.sh`).
+No address, no server tools: the job API answers "paused". So the order after this lands is:
+`terraform apply` (creates the worker services with a placeholder image), then the next deploy fills
+them in. Until then web deploys go on as before and server tools stay off.
+
+**Changing the pool.** `worker_pool` sets both the queue's width and the worker's instances. Change
+`POOL` in `apps/web/src/lib/server-tools/jobs.ts` with it: it is only the estimate shown in the queue.
+
+**Check on staging after the first deploy (AC-1826):**
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' https://<worker-staging>/health          # 403: the worker is private
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<staging>/api/internal/jobs/sweep   # 403: unsigned
+gcloud scheduler jobs run jobs-sweep-staging --location us-central1             # then: last run succeeded
+gcloud storage ls gs://<project>-jobs-staging/jobs/                             # empty when no job is under 2 hours old
+```
+Then convert a real `.docx` on `https://<staging>/word-to-pdf`.
 
 ## Fonts bucket
 
@@ -203,8 +230,8 @@ budget ── spend, several times a day ──> Pub/Sub topic `budget`
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `deploy-staging.yml` | CI succeeded for a push to `main`; manual (main only) | build `apps/web/Dockerfile` at the tested sha, push `web:<sha>`, deploy `web-staging` with `APP_VERSION=<sha>`, smoke test `/api/health` (200 and matching version) |
-| `deploy-prod.yml` | tag `v*` | require the tagged commit to be on `main` and `web:<sha>` to exist (prod never builds), record the live revision, deploy `web-prod` with **0% traffic** tagged `candidate`, smoke test it, tag the image `web:<vX.Y.Z>`, shift 100% traffic, smoke test the live URL. If anything fails after the shift, traffic goes back to the recorded revision automatically. |
+| `deploy-staging.yml` | CI succeeded for a push to `main`; manual (main only) | build `apps/web/Dockerfile` at the tested sha, push `web:<sha>`; build the worker image if `services/worker` changed (else re-tag the existing one) and deploy `worker-staging`; deploy `web-staging` with `APP_VERSION=<sha>` and `WORKER_URL`, smoke test `/api/health` (200 and matching version) |
+| `deploy-prod.yml` | tag `v*` | require the tagged commit to be on `main` and `web:<sha>` and `worker:<sha>` to exist (prod never builds), deploy `worker-prod`, record the live revision, deploy `web-prod` with **0% traffic** tagged `candidate`, smoke test it, tag the image `web:<vX.Y.Z>`, shift 100% traffic, smoke test the live URL. If anything fails after the shift, traffic goes back to the recorded revision automatically. |
 
 Terraform ignores the image, env vars, revision name, template labels/annotations
 and the traffic split, so CI deploys and rollbacks are not reverted by the next
@@ -229,15 +256,17 @@ Prices for us-central1 (Tier 1), USD 1 ≈ INR 85.
 | Item | Free tier | Expected use | Cost |
 |---|---|---|---|
 | Cloud Run (2 services, request-based billing, min 0) | 180k vCPU-s, 360k GiB-s, 2M requests | idle: 0; light testing well inside free tier | ₹0 |
-| Artifact Registry storage | 0.5 GB | last 10 images + release (`v*`) images, shared layers, ~0.5–1.5 GB | ₹0–10 |
-| GCS jobs buckets (2) | 5 GB-month (US regions) | empty until F6; then short-lived files, no soft delete | ₹0 |
+| Artifact Registry storage | 0.5 GB | last 10 versions + release (`v*`) images, shared layers; the worker image (LibreOffice) is rebuilt only when `services/worker` changes, ~1–3 GB in all | ₹0–25 |
+| GCS jobs buckets (2) | 5 GB-month (US regions) | files live minutes to 2 hours, no soft delete | ₹0 |
+| Worker (Cloud Run, 1 vCPU / 2 GiB, min 0) | shares Cloud Run's free tier | about 20 s a job, about ₹0.05; at the daily cap of 150 jobs about ₹8 a day before the free tier | ₹0–240, bounded by the daily cap and the hard stop |
+| Cloud Tasks, Cloud Scheduler | 1M task operations; 3 scheduler jobs | 2 queues, 2 scheduler jobs, 96 sweeps a day each | ₹0 |
 | GCS state bucket | same | a few KB × ≤10 versions | ₹0 |
 | Logging | 50 GiB ingest | far below | ₹0 |
 | WIF, IAM, budgets, service accounts | free | | ₹0 |
 | Pub/Sub (budget readings) | 10 GB | a few KB a day | ₹0 |
 | Firestore (reading + job counters) | 50k reads, 20k writes, 20k deletes a day | per admitted job up to 3 writes; per instance 1 read every 30 s and 1 a day for the day's key; a visitor past a limit is answered from memory (at most one write per instance, per visitor, per hour) | ₹0 |
 | Egress | 1 GB/month free (North America) | light | ₹0–10 |
-| **Total** | | | **~₹0–20, well under ₹1000** |
+| **Total** | | | **~₹0–40 idle; with server tools at their daily cap every day up to about ₹300; the hard stop is at ₹900** |
 
 Worst-case ceiling: max instances are capped (3 staging, 5 prod), the budget
 alerts at ₹500 / ₹800 / ₹1000, and server tools stop by themselves at ₹900 (hard stop, above).

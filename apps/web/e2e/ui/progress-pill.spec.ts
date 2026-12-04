@@ -1,13 +1,16 @@
 /**
  * F25 §6, the progress pill: AC-632–634 and AC-637–641 (docs/specs/f25-tool-layout-standard.md).
  * Browser jobs run on Delete and Merge; the server phases run on the settings fixture's server mode
- * (`/test-fixtures/settings-tool?server=1`, IP_TEST_FIXTURES=1) against a Playwright route mock of the
- * job API (`src/lib/jobs/server-job.ts`): upload, queue, work, done, and `DELETE /jobs/{id}` on Cancel.
+ * (`/test-fixtures/settings-tool?server=1`, IP_TEST_FIXTURES=1) against the Playwright route mock of the
+ * job API (`e2e/support/jobs.ts`, `src/lib/jobs/server-job.ts`): create, upload, start, queue, work, done,
+ * and `DELETE /jobs/{id}` on Cancel. The mocked upload goes to our own origin here: only a real server
+ * tool's page may reach the bucket (e2e/f14 covers that).
  */
-import { readFile } from "node:fs/promises";
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { stat } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
 import { flow, fx, isDesktop, primary } from "../support/flow";
 import { FIXTURES_OFF, fixturesServed } from "../support/fixtures";
+import { mockJobs } from "../support/jobs";
 
 const SLOT_VIEWPORTS: [number, number][] = [
   [1366, 657],
@@ -222,52 +225,6 @@ test("AC-641: reduced motion: the spinner pulses instead of turning, the glide s
 
 // ---- Server phases (AC-637, AC-638) -------------------------------------------------------------
 
-type MockOpts = { queue?: number[]; eta?: number; hold?: "queue"; deleteStatus?: number; fail?: string; holdUpload?: Promise<void>; holdDelete?: Promise<void> };
-
-/**
- * Mocks `/api/jobs`: POST answers `{ id }`, each GET steps through the queue positions, then working
- * 50%, then done with a result URL serving the fixture's bytes. `hold: "queue"` stays at the first
- * position until `release()`. DELETE answers `deleteStatus` (default 204). `holdUpload` / `holdDelete`
- * keep the POST / the DELETE reply back until they resolve.
- */
-async function mockJobs(page: Page, { queue = [25, 3, 1], eta, hold, deleteStatus = 204, fail, holdUpload, holdDelete }: MockOpts = {}) {
-  const pdf = await readFile(fx("three-pages.pdf"));
-  const calls = { post: 0, get: 0, del: 0 };
-  let step = 0;
-  let held = !!hold;
-  const steps = [...queue.map((position) => ({ state: "queued", position, ...(eta ? { etaSeconds: eta } : {}) })), { state: "working", progress: 0.5 }, fail ? { state: "failed", message: fail } : { state: "done", url: "/api/jobs/j1/result", name: "three-pages-compressed.pdf" }];
-  await page.route("**/api/jobs**", async (route: Route) => {
-    const req = route.request();
-    const path = new URL(req.url()).pathname;
-    if (req.method() === "POST" && path === "/api/jobs") {
-      calls.post++;
-      if (holdUpload) await holdUpload;
-      // The page may have aborted the upload meanwhile (Cancel): the request is gone then.
-      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "j1" }) }).catch(() => undefined);
-    }
-    if (req.method() === "DELETE" && path === "/api/jobs/j1") {
-      calls.del++;
-      if (holdDelete) await holdDelete;
-      return route.fulfill({ status: deleteStatus, body: "" }).catch(() => undefined);
-    }
-    if (path === "/api/jobs/j1/result") return route.fulfill({ status: 200, contentType: "application/pdf", body: pdf });
-    if (req.method() === "GET" && path === "/api/jobs/j1") {
-      calls.get++;
-      const s = steps[Math.min(step, steps.length - 1)];
-      if (!held) step++;
-      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(s) });
-    }
-    return route.fallback();
-  });
-  return {
-    calls,
-    release() {
-      held = false;
-      step = Math.max(step, queue.length);
-    },
-  };
-}
-
 test("AC-637: server phases step through upload, queue (#25, #3, #1), work and done; the second line says to keep the tab open", async ({ page }, info) => {
   test.skip(!isDesktop(info.project.name), "one run is enough");
   test.skip(!fixturesServed, FIXTURES_OFF);
@@ -285,7 +242,10 @@ test("AC-637: server phases step through upload, queue (#25, #3, #1), work and d
   await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 10_000 });
   const { phases } = await pillLog(page);
   expect(phases).toEqual(["upload", "queue", "work", "done"]);
+  // F14 §3: one job created with the file's name, size and type; its bytes put as octet-stream; then started.
   expect(job.calls.post).toBe(1);
+  expect(job.calls.created).toEqual({ tool: "compress-pdf", options: {}, files: [{ name: "three-pages.pdf", size: (await stat(fx("three-pages.pdf"))).size, type: "application/pdf" }] });
+  expect([job.calls.put, job.calls.putType, job.calls.start]).toEqual([1, "application/octet-stream", 1]);
   expect(job.calls.del).toBe(0);
   await expect(page.getByRole("link", { name: "Download" })).toBeVisible();
 });
@@ -363,11 +323,11 @@ test("AC-638: a job that fails on Delete puts the danger line and Try again (foc
   for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(after[k] - before[k])).toBeLessThanOrEqual(0.5);
 });
 
-test("AC-637: Cancel during the upload (no job yet, no DELETE answered) says the upload will be deleted within 2 hours", async ({ page }, info) => {
+test("AC-637: Cancel before the job exists (no id yet, no DELETE to send) says the upload will be deleted within 2 hours", async ({ page }, info) => {
   test.skip(!isDesktop(info.project.name), "one run is enough");
   test.skip(!fixturesServed, FIXTURES_OFF);
   let release!: () => void;
-  const job = await mockJobs(page, { holdUpload: new Promise<void>((r) => (release = r)) });
+  const job = await mockJobs(page, { holdCreate: new Promise<void>((r) => (release = r)) });
   await openTool(page, "/test-fixtures/settings-tool?server=1");
   await page.getByTestId("file-input").setInputFiles(fx("three-pages.pdf"));
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
@@ -380,7 +340,29 @@ test("AC-637: Cancel during the upload (no job yet, no DELETE answered) says the
   release();
   await page.waitForTimeout(400);
   expect(job.calls.del).toBe(0);
+  expect(job.calls.put, "nothing is uploaded after Cancel").toBe(0);
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
+});
+
+test("F14: Cancel while the bytes go up stops the upload and deletes the job (one DELETE, no start)", async ({ page }, info) => {
+  test.skip(!isDesktop(info.project.name), "one run is enough");
+  test.skip(!fixturesServed, FIXTURES_OFF);
+  let release!: () => void;
+  const job = await mockJobs(page, { holdUpload: new Promise<void>((r) => (release = r)) });
+  await openTool(page, "/test-fixtures/settings-tool?server=1");
+  await page.getByTestId("file-input").setInputFiles(fx("three-pages.pdf"));
+  await expect(flow(page)).toHaveAttribute("data-state", "ready");
+  await primary(page).click();
+  await expect.poll(() => job.calls.put).toBe(1);
+  await expect(page.getByTestId("processing")).toHaveAttribute("data-progress", "upload");
+  await page.getByTestId("processing").getByRole("button", { name: "Cancel" }).click();
+  await expect(flow(page)).toHaveAttribute("data-state", "ready");
+  await expect.poll(() => job.calls.del).toBe(1);
+  release();
+  await page.waitForTimeout(400);
+  expect(job.calls.start).toBe(0);
+  expect(job.calls.get).toBe(0);
+  expect(job.calls.del).toBe(1);
 });
 
 test("AC-637: a late DELETE reply never shows its notice during the next run", async ({ page }, info) => {

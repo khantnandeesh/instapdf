@@ -14,6 +14,8 @@ locals {
     "firestore.googleapis.com",            # budget reading + daily job counters; accounts later
     "billingbudgets.googleapis.com",       # the INR 1000 budget
     "pubsub.googleapis.com",               # budget readings for the hard stop
+    "cloudtasks.googleapis.com",           # the queue server jobs wait in
+    "cloudscheduler.googleapis.com",       # the 15-minute sweep that deletes old job files
     # cloudbuild.googleapis.com is intentionally omitted: images are built by
     # docker on the GitHub runner, so Cloud Build is never used.
   ])
