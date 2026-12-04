@@ -12,7 +12,12 @@ export function useLeaveGuard(active: boolean): () => void {
     if (!active) return;
     released.current = false;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (released.current) return;
+      // Good for the one unload it was given for: if that load is stopped and the visitor is still
+      // here with their files, the next reload or close is asked about again.
+      if (released.current) {
+        released.current = false;
+        return;
+      }
       e.preventDefault();
       e.returnValue = ""; // older browsers need it set
     };
