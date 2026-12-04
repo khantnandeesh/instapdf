@@ -169,7 +169,8 @@ budget ── spend, several times a day ──> Pub/Sub topic `budget`
 - The same gate counts jobs: 6 an hour and 20 a day for one visitor, 150 a day for the site
   (documents under `env/<env>/limits/`, deleted by a TTL on `expireAt`).
 - **Stop everything now, without a deploy:** in the Firestore console open `env/<env>/ops/budget` and
-  add the boolean field `manualPause = true`. Remove it to resume. Both take effect within 30 seconds.
+  add the boolean field `manualPause = true`. To resume, remove the field (or set it to the boolean
+  `false`): any other value, of any type, pauses. Both take effect within 30 seconds.
 - Settings on the web service (all optional): `SERVER_TOOLS=off`, `SERVER_TOOLS_STOP_AT` (default
   `0.9`), `SERVER_JOBS_PER_DAY`, `SERVER_JOBS_PER_VISITOR_DAY`, `SERVER_JOBS_PER_VISITOR_HOUR` (none
   above 500) and `TRUSTED_PROXY_HOPS`.

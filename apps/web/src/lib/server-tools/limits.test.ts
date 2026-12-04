@@ -91,8 +91,10 @@ describe("the server job gate (Q3 AC-1705…1711)", () => {
   it("a job counts as a whole number of jobs, at least one: anything else is a bug, not a free job", async () => {
     const store = memoryStore(open);
     const gate = createGate(store, limits, quiet);
-    for (const bad of [0, -5, 1.5, NaN, Infinity, 6]) await expect(gate.admit("a", now, bad)).rejects.toThrow(RangeError);
+    for (const bad of [0, -5, 1.5, NaN, Infinity, 11]) await expect(gate.admit("a", now, bad)).rejects.toThrow(RangeError);
     expect(store.counters.size).toBe(0);
+    // A site limit of 0 (server tools off by setting) refuses politely, it does not throw.
+    expect(await createGate(memoryStore(open), { ...limits, perDay: 0 }, quiet).admit("a", now)).toMatchObject({ ok: false, status: 429, code: "site-day" });
   });
 
   it("a heavy job counts as several against the site's day", async () => {

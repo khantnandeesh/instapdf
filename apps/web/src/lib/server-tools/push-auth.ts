@@ -12,10 +12,10 @@ const KEYS_TTL_MS = 60 * 60 * 1000;
 
 export type KeySource = (kid: string) => Promise<KeyObject | undefined>;
 
-/** Google's signing keys, kept for an hour; an unknown key id fetches them again (they rotate), at most once a minute. */
 /** An unknown key id makes us ask Google again, but at most this often: a forged token must not buy a fetch. */
 const REFETCH_MS = 60 * 1000;
 
+/** Google's signing keys, kept for an hour; an unknown key id fetches them again (they rotate), at most once a minute. */
 export function googleKeys(fetcher: typeof fetch = fetch, clock: () => number = Date.now): KeySource {
   let keys = new Map<string, KeyObject>();
   let at = -Infinity;

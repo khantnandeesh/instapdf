@@ -40,6 +40,8 @@ const DAY = 24 * HOUR;
 /** Counters and the day's salt are deleted this long after their day ends. */
 const KEEP_MS = DAY;
 const STATE_CACHE_MS = 30_000;
+/** The most one job may count as against the site's day. Fixed, so a site limit of 0 refuses jobs instead of throwing. */
+const MAX_UNITS = 10;
 /** Visitors remembered as past a limit, per instance. Past this many, the oldest is forgotten (and counted again). */
 const MAX_REMEMBERED = 10_000;
 
@@ -89,7 +91,7 @@ export function createGate(store: ServerToolsStore, limits: Limits = DEFAULT_LIM
 
   /** `units`: how many jobs this one counts as against the site's day (a heavy tool may count double). */
   async function admit(visitor: string, now = new Date(), units = 1): Promise<Admission> {
-    if (!Number.isInteger(units) || units < 1 || units > limits.perDay) throw new RangeError(`server-tools: a job counts as 1 to ${limits.perDay} whole jobs, not ${units}`);
+    if (!Number.isInteger(units) || units < 1 || units > MAX_UNITS) throw new RangeError(`server-tools: a job counts as 1 to ${MAX_UNITS} whole jobs, not ${units}`);
     const current = await state(now);
     if (!current.available) return refusalForState(current);
 
