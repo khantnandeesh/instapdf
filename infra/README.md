@@ -5,7 +5,7 @@ Two Terraform roots:
 | Root | State | Creates |
 |---|---|---|
 | `infra/bootstrap/` | local (`terraform.tfstate`, git-ignored) | GCS state bucket `<project>-tfstate` (versioned, uniform access) and the required APIs |
-| `infra/` | GCS bucket from bootstrap, prefix `instapdf/main` | Artifact Registry, Cloud Run `web-staging` / `web-prod`, per-env jobs bucket + runtime SA, per-env deployer SA, Workload Identity Federation, budget |
+| `infra/` | GCS bucket from bootstrap, prefix `instapdf/main` | Artifact Registry, Cloud Run `web-staging` / `web-prod`, per-env jobs bucket + runtime SA, per-env deployer SA, Workload Identity Federation, budget, the hard stop (Pub/Sub topic + push subscriptions, Firestore) |
 
 Everything scales to zero. No VMs, no Cloud SQL, `min_instance_count = 0`.
 
@@ -57,7 +57,8 @@ If an org policy (`iam.allowedPolicyMemberDomains`) blocks `allUsers`, the
 | WIF provider `github-oidc` | issue tokens at all | `repository_id == 1468806745`, `repository_owner_id == 148197396`, and either ref `refs/heads/main` (not in environment `production`) or ref `refs/tags/v*` in environment `production` |
 | `gh-deploy-staging` | deploy + shift traffic on `web-staging`, push images | impersonable only by `attribute.ref = refs/heads/main` |
 | `gh-deploy-prod` | deploy + shift traffic on `web-prod`, tag images | impersonable only by `attribute.environment = production` (which the condition allows only on `v*` tags) |
-| `web-runtime-<env>` | objectAdmin on `<project>-jobs-<env>`, sign URLs as itself | nothing project-wide |
+| `web-runtime-<env>` | objectAdmin on `<project>-jobs-<env>`, sign URLs as itself, read and write Firestore (`roles/datastore.user`) | Firestore access is project-wide (it has no per-document IAM); the code keeps each env to `env/<env>/` |
+| `budget-push` | nothing: it only signs budget deliveries | tokens minted by Pub/Sub's service agent; the web service accepts them only for its own env's audience |
 | `gh-fonts-publish` | objectAdmin on `<project>-fonts` | impersonable only by `attribute.ref = refs/heads/main` |
 
 Both deployers have `run.developer` on their own service only, `run.viewer` on the
@@ -137,7 +138,7 @@ Nothing a user uploads ever goes there.
 - **Cost:** about 3 GB of Standard storage (a few rupees a month). Bucket to Cloud Run is the
   same region (free); Cloud Run to the browser is ordinary egress, and font files are cached for
   a year by the browser. Reading the bucket directly from outside is billed as egress too
-  (roughly ₹10 a GB), and only the budget alerts watch it: there is no automatic stop yet. If
+  (roughly ₹10 a GB), and only the budget alerts watch it: the hard stop switches off server tools, not this bucket. If
   the alerts fire because of it, remove the `allUsers` binding (the site then falls back to
   errors on `/fonts/lib/`, so also remove `FONTS_BUCKET` and deploy).
 
@@ -151,6 +152,52 @@ billing admins at 50%, 80% and 100% of INR 1000 actual spend, plus 100% forecast
   `billing_account_id` empty and have the owner create the budget in
   Billing > Budgets & alerts with the same thresholds.
 - The budget currency must match the billing account's currency (INR).
+
+### Hard stop (backlog Q3, spec `docs/specs/q3-hard-stop.md`)
+
+The alerts above only tell someone. The hard stop acts by itself:
+
+```
+budget ── spend, several times a day ──> Pub/Sub topic `budget`
+   └─ push subscription `budget-web-<env>` (signed as `budget-push`) ──> web-<env> /api/internal/budget
+        └─ Firestore env/<env>/ops/budget ──> read by the gate before every server job
+```
+
+- From 90% of the budget every server job is refused until the next month's reading. No reading at
+  all, or none for 48 hours, also means paused: **server tools stay off until the budget exists and
+  is attached to the topic**, so `billing_account_id` must be set for any server tool to work.
+- The same gate counts jobs: 6 an hour and 20 a day for one visitor, 150 a day for the site
+  (documents under `env/<env>/limits/`, deleted by a TTL on `expireAt`).
+- **Stop everything now, without a deploy:** in the Firestore console open `env/<env>/ops/budget` and
+  add the boolean field `manualPause = true`. To resume, remove the field (or set it to the boolean
+  `false`): any other value, of any type, pauses. Both take effect within 30 seconds.
+- Settings on the web service (all optional): `SERVER_TOOLS=off`, `SERVER_TOOLS_STOP_AT` (default
+  `0.9`), `SERVER_JOBS_PER_DAY`, `SERVER_JOBS_PER_VISITOR_DAY`, `SERVER_JOBS_PER_VISITOR_HOUR` (none
+  above 500) and `TRUSTED_PROXY_HOPS`.
+  - Set them with `gcloud run services update <svc> --update-env-vars KEY=VALUE`. **Never
+    `--set-env-vars`**: it replaces the whole set and removes `APP_ENV`. The service then no longer
+    knows its environment and refuses every server job until `APP_ENV` is put back (it fails closed).
+  - `TRUSTED_PROXY_HOPS=1` is for when a load balancer sits in front of Cloud Run (otherwise every
+    visitor is counted as the balancer). Set it **only after** the service's ingress is restricted to
+    the load balancer: while the `run.app` URL is still open (`INGRESS_TRAFFIC_ALL`), a caller there
+    would choose the address that gets trusted and have as many identities as they like.
+- First apply: `pubsub.googleapis.com` is new in `infra/bootstrap`, so apply the bootstrap root first.
+  If the project already has a `(default)` Firestore database, import it instead of creating it:
+  `terraform import google_firestore_database.default "projects/$GCP_PROJECT_ID/databases/(default)"`.
+  If `budget_push_token` fails because Pub/Sub's service agent does not exist yet, apply again.
+- **Try it on staging** (AC-1716). The status starts as paused until the first real reading arrives
+  (it can take a few hours after the budget is attached):
+  ```sh
+  curl -s https://<staging>/api/server-tools                      # {"available":false,"reason":"paused"} at first
+  curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<staging>/api/internal/budget   # 403: unsigned
+  reading() { printf '{"budgetDisplayName":"test","costAmount":%s,"costIntervalStart":"%s","budgetAmount":1000,"budgetAmountType":"SPECIFIED_AMOUNT","currencyCode":"INR"}' "$1" "$(date -u +%Y-%m-01T00:00:00Z)"; }
+  gcloud pubsub topics publish budget --message "$(reading 950)"   # within a minute: {"available":false,"reason":"budget",...}
+  gcloud pubsub topics publish budget --message "$(reading 100)"   # back to {"available":true}
+  ```
+  A test reading reaches staging **and prod** (one topic) and counts like a real one until the next
+  real reading replaces it, a few hours later. So the `reading 100` line opens prod's server tools too,
+  even if the real spend is over 90%. Before server tools are live this does not matter; once they are,
+  run this check only early in a month, or end it with a reading at the real spend.
 
 ## Deploys
 
@@ -187,8 +234,10 @@ Prices for us-central1 (Tier 1), USD 1 ≈ INR 85.
 | GCS state bucket | same | a few KB × ≤10 versions | ₹0 |
 | Logging | 50 GiB ingest | far below | ₹0 |
 | WIF, IAM, budgets, service accounts | free | | ₹0 |
+| Pub/Sub (budget readings) | 10 GB | a few KB a day | ₹0 |
+| Firestore (reading + job counters) | 50k reads, 20k writes, 20k deletes a day | per admitted job up to 3 writes; per instance 1 read every 30 s and 1 a day for the day's key; a visitor past a limit is answered from memory (at most one write per instance, per visitor, per hour) | ₹0 |
 | Egress | 1 GB/month free (North America) | light | ₹0–10 |
 | **Total** | | | **~₹0–20, well under ₹1000** |
 
-Worst-case ceiling: max instances are capped (3 staging, 5 prod), and the budget
-alerts at ₹500 / ₹800 / ₹1000.
+Worst-case ceiling: max instances are capped (3 staging, 5 prod), the budget
+alerts at ₹500 / ₹800 / ₹1000, and server tools stop by themselves at ₹900 (hard stop, above).

@@ -11,8 +11,9 @@ locals {
     "run.googleapis.com",                  # Cloud Run services
     "logging.googleapis.com",              # Cloud Run request/container logs
     "secretmanager.googleapis.com",        # worker secrets (Phase 1+)
-    "firestore.googleapis.com",            # accounts + usage counters (Phase 1+)
+    "firestore.googleapis.com",            # budget reading + daily job counters; accounts later
     "billingbudgets.googleapis.com",       # the INR 1000 budget
+    "pubsub.googleapis.com",               # budget readings for the hard stop
     # cloudbuild.googleapis.com is intentionally omitted: images are built by
     # docker on the GitHub runner, so Cloud Build is never used.
   ])

@@ -332,7 +332,7 @@ resource "google_service_account_iam_member" "deployer_acts_as_runtime" {
 }
 
 # ---------------------------------------------------------------------------
-# Budget: INR 1000/month, alerts at 50/80/100%
+# Budget: INR 1000/month, alerts at 50/80/100%, and the hard stop's signal
 # ---------------------------------------------------------------------------
 resource "google_billing_budget" "monthly" {
   count = var.billing_account_id == "" ? 0 : 1
@@ -365,6 +365,125 @@ resource "google_billing_budget" "monthly" {
     threshold_percent = 1.0
     spend_basis       = "FORECASTED_SPEND"
   }
+
+  # The hard stop's signal: the month's spend, published several times a day
+  # whether a threshold was crossed or not. Billing admins keep their emails.
+  all_updates_rule {
+    pubsub_topic   = google_pubsub_topic.budget.id
+    schema_version = "1.0"
+  }
+
+  depends_on = [google_pubsub_topic_iam_member.budget_publisher]
+}
+
+# ---------------------------------------------------------------------------
+# Budget hard stop (backlog Q3): budget -> Pub/Sub -> each web service
+# ---------------------------------------------------------------------------
+# Cloud Billing publishes the spend to the topic. A push subscription per env
+# delivers it to that env's web service (/api/internal/budget), which stores it
+# in Firestore; the server tools' gate reads it before every job and refuses
+# jobs from 90% of the budget. No reading for 48 hours also means "paused", so
+# removing any piece below switches server tools off, never on.
+# Cost: a few deliveries a day to a scale-to-zero service; inside every free tier.
+resource "google_pubsub_topic" "budget" {
+  name = "budget"
+
+  message_retention_duration = "86400s"
+}
+
+# Cloud Billing's own publisher. Granted here so the budget can be attached by
+# an identity that is not a Pub/Sub admin.
+resource "google_pubsub_topic_iam_member" "budget_publisher" {
+  topic  = google_pubsub_topic.budget.id
+  role   = "roles/pubsub.publisher"
+  member = "serviceAccount:billing-budget-alert@system.gserviceaccount.com"
+}
+
+# Signs the deliveries and has no role anywhere: the web service checks that a
+# delivery was signed as this account, for its own env's audience
+# (apps/web/src/lib/server-tools/push-auth.ts). The name is fixed there.
+resource "google_service_account" "budget_push" {
+  account_id   = "budget-push"
+  display_name = "Signs budget deliveries from Pub/Sub to the web services"
+}
+
+# Pub/Sub's service agent mints the tokens. If this fails on a first apply
+# because the agent does not exist yet, apply again: enabling the Pub/Sub API
+# creates it shortly after.
+resource "google_service_account_iam_member" "budget_push_token" {
+  service_account_id = google_service_account.budget_push.name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = "serviceAccount:service-${data.google_project.this.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
+}
+
+resource "google_pubsub_subscription" "budget_web" {
+  for_each = local.environments
+
+  # The web service checks this name too.
+  name  = "budget-web-${each.key}"
+  topic = google_pubsub_topic.budget.id
+
+  ack_deadline_seconds       = 20
+  message_retention_duration = "86400s" # a newer reading replaces an older one
+
+  # Never expires for lack of activity.
+  expiration_policy {
+    ttl = ""
+  }
+
+  retry_policy {
+    minimum_backoff = "10s"
+    maximum_backoff = "600s"
+  }
+
+  push_config {
+    push_endpoint = "${google_cloud_run_v2_service.web[each.key].uri}/api/internal/budget"
+
+    oidc_token {
+      service_account_email = google_service_account.budget_push.email
+      audience              = "instapdf-budget-${each.key}"
+    }
+  }
+
+  depends_on = [google_service_account_iam_member.budget_push_token]
+}
+
+# ---------------------------------------------------------------------------
+# Firestore: the budget reading and the daily job counters (free tier)
+# ---------------------------------------------------------------------------
+# One database for both envs (only the default database has a free tier);
+# each env keeps to its own documents under env/<env>/.
+resource "google_firestore_database" "default" {
+  name        = "(default)"
+  location_id = var.region
+  type        = "FIRESTORE_NATIVE"
+
+  # Counters only; nothing here is worth a paid backup.
+  point_in_time_recovery_enablement = "POINT_IN_TIME_RECOVERY_DISABLED"
+  delete_protection_state           = "DELETE_PROTECTION_ENABLED"
+  deletion_policy                   = "ABANDON"
+}
+
+# Counters and each day's address-hashing salt delete themselves: `expireAt` is
+# one day after their day ends (apps/web/src/lib/server-tools/limits.ts). Not
+# indexed: nothing queries it, and an index on a timestamp only adds write cost.
+resource "google_firestore_field" "limits_ttl" {
+  database   = google_firestore_database.default.name
+  collection = "limits"
+  field      = "expireAt"
+
+  ttl_config {}
+  index_config {}
+}
+
+# Project-wide by necessity: Firestore has no per-document IAM. The service
+# only ever touches env/<its env>/ (firestore-store.ts).
+resource "google_project_iam_member" "web_runtime_firestore" {
+  for_each = local.environments
+
+  project = var.project_id
+  role    = "roles/datastore.user"
+  member  = "serviceAccount:${google_service_account.web_runtime[each.key].email}"
 }
 
 # ---------------------------------------------------------------------------
