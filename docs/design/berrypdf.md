@@ -188,7 +188,7 @@ Every one is a shared piece or a global rule, so a fix lands everywhere; `e2e/ui
 
 ## Shared components (owner, 2026-11-27)
 
-One component per repeated element. A tool composes these and never styles its own copy.
+One component per repeated element. A tool composes these and never styles its own copy. The same holds for logic (`CLAUDE.md` rule 8); `ui-standards` checks both on every UI change (`docs/process/workflow.md` → "Standards pass").
 
 | Element | Use | Where |
 |---|---|---|

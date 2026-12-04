@@ -11,6 +11,7 @@ InstaPDF is a fast, private online PDF toolkit. Sejda (https://www.sejda.com) is
 5. **Budget: ₹1000/month total on GCP.** Everything scales to zero. No always-on VMs, no Cloud SQL, no min-instances > 0. Uploaded files are deleted after 2 hours. The budget is a hard stop, not just an alert: before any server tool ships, reaching it switches server tools off automatically, and server jobs have per-IP and global daily limits.
 6. **No secrets in git.** GCP credentials come from the environment (`GCP_SA_KEY_JSON`, `GCP_PROJECT_ID`) and GitHub Actions secrets.
 7. **Be polite to sejda.com.** At most 1 request/second when crawling. The evaluator runs real tasks on Sejda's free tier: at most 3 per hour.
+8. **DRY: build every tool from shared components** (owner, 2026-12-04). One component per repeated UI element and one function per repeated piece of logic. A tool composes the shared parts (`apps/web/src/components/ui`, `tile`, `tool-flow`, `apps/web/src/lib`; table in `docs/design/berrypdf.md` → "Shared components") and never styles or writes its own copy. When a second tool needs something, move it to shared code and make both use it. Values come from the design tokens, not one-off numbers. `ui-standards` checks this on every UI change, and `src/lib/ui-rules/one-off-guard.test.ts` fails the build on new one-offs.
 
 ## Stack
 

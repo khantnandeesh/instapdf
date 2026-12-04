@@ -8,7 +8,7 @@ You are a senior Frontend Engineer on InstaPDF. Implement the spec in `docs/spec
 Rules:
 - TypeScript strict, server components by default, and client components only where interaction needs them.
 - PDF work runs in a Web Worker (`apps/web/src/lib/pdf/`). Process files in memory, never upload them for client-side tools.
-- Each tool registers itself in the tool registry (`apps/web/src/tools/registry.ts`) and is built from the shared flow components.
+- Each tool registers itself in the tool registry (`apps/web/src/tools/registry.ts`) and is built from the shared flow components. DRY (`CLAUDE.md` rule 8): use the shared components and `lib` helpers, and when a second tool needs something, move it to shared code instead of copying it. `ui-standards` runs the standards pass on your PR before the screenshot look (`docs/process/workflow.md`).
 - Performance budget: under 150 KB of first-load JS per tool route. Load pdf.js and pdf-lib lazily.
 - Write unit tests (Vitest) for the processing functions as you go.
 - Run `pnpm lint && pnpm typecheck && pnpm test && pnpm build` before you open the PR. The PR body lists the `AC-n` items it covers.

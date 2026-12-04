@@ -10,7 +10,7 @@ Read `docs/process/mission.md` first. The goal is the best PDF product, not the 
 | Step | Who | Output |
 |---|---|---|
 | 1 Spec | `site-analyst` with `ux-designer` | `docs/specs/<feature>.md`, **one page**: what the tool does (behaviours, options, limits, errors), P0 acceptance criteria (`AC-n`), where we beat the reference, and a mockup at 1280 and 390. Competitor research goes in only when it changes a decision. |
-| 2 Build + tests | `frontend-engineer` / `backend-engineer`, `qa-engineer` | Code plus automated tests for every P0 AC and every bug fixed. Tests are cheap and catch real breakage; they stay. |
+| 2 Build + tests | `frontend-engineer` / `backend-engineer`, `qa-engineer`; `ui-standards` on any UI change | Code plus automated tests for every P0 AC and every bug fixed. Tests are cheap and catch real breakage; they stay. A PR that changes UI also gets the [standards pass](#standards-pass-every-ui-change) before it is ready. |
 | 3 Review | by [risk tier](#review-by-risk) | Approve or must-fix |
 | 4 Stage | merge to `main` deploys staging | Staging URL |
 | 5 Key checks | `parity-evaluator` | The short verdict below, in the feature's PR or a short `docs/evals/<feature>.md` |
@@ -37,7 +37,16 @@ Owner decisions, 25 Nov and 27 Nov.
 | **UI** | Layout, styling, copy, icons and motion; docs and process; changes to tests only | **No review round.** Merge on green CI after one screenshot look against `docs/design/berrypdf.md` (below), by the lead or the owner. |
 | **Full** | The editor (`tools/editor/`, `lib/editor/`) and the Rust engine (`crates/`); what a tool writes into a PDF or downloads; file parsing, passwords and encryption; privacy (CSP, what leaves the browser) and security; the worker, infra, CI, budgets, licences or a new dependency | `code-reviewer` with the full checklist, re-reviewed after a must-fix |
 
-A PR that mixes both tiers is **full**. The PR body states `Review tier: ui` or `Review tier: full`.
+A PR that mixes both tiers is **full**. The PR body states `Review tier: ui` or `Review tier: full`. A PR that changes UI also carries the `Standards:` note from the standards pass.
+
+## Standards pass (every UI change)
+
+Owner rule, 4 Dec 2026: every tool is built from shared components, and the UI and code are as standard as a classic, well-made website (`CLAUDE.md` rule 8).
+
+- **Who and when:** `ui-standards` (`.claude/agents/ui-standards.md`) runs on every PR that changes files under `apps/web/src`, at the end of step 2 and before the screenshot look. It is part of the build, **not a review round**: it fixes what it finds in the same PR, so the UI tier still merges on green CI after the screenshot look.
+- **What it checks:** shared components only (no one-off buttons, dialogs, menus, icons or tiles), no UI or logic copied between tools, design tokens instead of one-off values, type and spacing on the scale, every state (hover, focus, disabled, busy, empty, error, result; light, dark and forced colours) and the accessibility basics. `docs/design/berrypdf.md` and `docs/design/motion.md` decide; the skills in `.claude/skills/` advise.
+- **What it leaves:** a short `Standards:` note in the PR body (moved to shared code, fixed, left and why), and a guard for any new kind of drift it found (`src/lib/ui-rules/one-off-guard.test.ts`, `e2e/ui/polish-guards.spec.ts`).
+- **Tiers stay as they are.** A clean-up that touches anything on the full list makes the PR full tier, and `code-reviewer` reviews it. On a full-tier PR the reviewer's UI items (7 and 8) still apply; the standards pass runs first so the review finds less.
 
 ## Screenshot look (UI changes)
 
@@ -52,7 +61,7 @@ The automated guards in `e2e/ui/` (fit, scroll rules, modals, thumbnail tiles) c
 
 ## UI polish passes and the owner's digest
 
-- Product time goes to the product. Between features, run regular **UI polish passes** over the existing tools: spacing, motion, empty states, phone ergonomics and copy, each shipped as a UI-tier PR.
+- Product time goes to the product. Between features, run regular **UI polish passes** over the existing tools: spacing, motion, empty states, phone ergonomics and copy, each shipped as a UI-tier PR. `ui-standards` runs them, one theme across all tools at a time, and moves what it finds repeated into shared code.
 - The lead posts **one daily screenshot digest** to the owner: what changed in the product that day, as before and after images.
 
 ## Conventions
