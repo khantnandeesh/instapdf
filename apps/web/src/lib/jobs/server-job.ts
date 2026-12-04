@@ -164,20 +164,43 @@ const wait = (ms: number, signal: AbortSignal) =>
     signal.addEventListener("abort", onAbort, { once: true });
   });
 
+/** How many times in a row a question to the server may fail before the run gives up (waits of 1, 2 and 4 polls between them). */
+const TRIES = 4;
+
 /** Upload, wait in the queue, work, done: each step reported as a pill phase. Polling stops at once on abort. */
 export async function runServerJob(api: JobApi, input: JobInput, { signal, onPhase, onCancel, pollMs = 1500 }: JobHooks): Promise<{ blob: Blob; name: string }> {
   onPhase({ phase: "upload", fraction: 0 });
   const { id } = await api.create(input, (fraction) => onPhase({ phase: "upload", fraction }), signal);
   onCancel(() => api.cancel(id));
   if (signal.aborted) throw abortError();
+  /**
+   * One dropped connection or one bad answer must not end a run that is going well on the server: ask
+   * again, a little later each time. What the server said in words (gone, failed) is final. On giving
+   * up, the job is deleted: left alone it would run on and keep its files for up to 2 hours.
+   */
+  async function asking<T>(ask: () => Promise<T>): Promise<T> {
+    for (let failed = 1; ; failed++) {
+      try {
+        return await ask();
+      } catch (error) {
+        if (signal.aborted) throw abortError();
+        if (error instanceof Error && error.message.startsWith(USER_ERROR)) throw error;
+        if (failed === TRIES) {
+          void api.cancel(id);
+          throw error;
+        }
+        await wait(pollMs * 2 ** (failed - 1), signal);
+      }
+    }
+  }
   for (;;) {
-    const s = await api.status(id, signal);
+    const s = await asking(() => api.status(id, signal));
     if (signal.aborted) throw abortError();
     if (s.state === "queued") onPhase({ phase: "queue", position: s.position, etaSeconds: s.etaSeconds });
     else if (s.state === "working") onPhase({ phase: "work", fraction: s.progress });
     // The server says what to do ("Server tools are paused until tomorrow…"): shown as is.
     else if (s.state === "failed") throw new Error(USER_ERROR + s.message);
-    else return { blob: await api.result(s.url, signal), name: s.name };
+    else return { blob: await asking(() => api.result(s.url, signal)), name: s.name };
     await wait(pollMs, signal);
   }
 }

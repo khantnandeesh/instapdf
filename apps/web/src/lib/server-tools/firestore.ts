@@ -56,8 +56,12 @@ const API = "https://firestore.googleapis.com/v1";
 
 export type Write = Record<string, unknown>;
 
-export function firestore(env: string, gcp: Gcp) {
-  const root = async () => `projects/${await gcp.project()}/databases/(default)/documents`;
+/** Job documents have a database per env (infra/main.tf): the worker's account is limited to it. */
+export const jobsDatabase = (env: string) => `jobs-${env}`;
+
+/** `database`: "(default)" holds the budget reading and the counters; job documents have their own (`jobsDatabase`). */
+export function firestore(env: string, gcp: Gcp, database = "(default)") {
+  const root = async () => `projects/${await gcp.project()}/databases/${database}/documents`;
   const parent = async () => `${await root()}/env/${env}`;
 
   return {
@@ -98,5 +102,5 @@ export function firestore(env: string, gcp: Gcp) {
 export type Firestore = ReturnType<typeof firestore>;
 
 /** One condition of a query. */
-export const where = (field: string, op: "EQUAL" | "LESS_THAN" | "LESS_THAN_OR_EQUAL", value: Plain) => ({ fieldFilter: { field: { fieldPath: field }, op, value: encode(value) } });
+export const where = (field: string, op: "EQUAL" | "LESS_THAN" | "LESS_THAN_OR_EQUAL" | "GREATER_THAN", value: Plain) => ({ fieldFilter: { field: { fieldPath: field }, op, value: encode(value) } });
 export const all = (...filters: unknown[]) => ({ compositeFilter: { op: "AND", filters } });

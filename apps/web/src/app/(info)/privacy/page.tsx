@@ -87,7 +87,7 @@ export default function PrivacyPage() {
           your files, and nobody else can fetch them: the result comes back through our own site, to the tab that asked for it.
         </p>
         <p>
-          For each task we keep a short record for up to a day so the tab can follow it: the file&apos;s name and size, the times it was queued and finished, and
+          For each task we keep a short record for a day or two so the tab can follow it: the file&apos;s name and size, the times it was queued and finished, and
           whether it worked. The record holds nothing from inside the file.
         </p>
         <p>

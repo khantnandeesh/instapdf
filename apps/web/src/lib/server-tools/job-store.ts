@@ -38,8 +38,8 @@ export interface JobStore {
    * (say Cancel and the worker), each sees the other's write. False when the state was not one of `from`.
    */
   move(id: string, from: readonly JobState[], patch: Patch, remove?: readonly (keyof Job)[]): Promise<boolean>;
-  /** How many jobs were queued before this time and are still waiting. */
-  ahead(queuedAt: string): Promise<number>;
+  /** How many jobs were queued before this time, and after `since`, and are still waiting. */
+  ahead(queuedAt: string, since: string): Promise<number>;
   /** Jobs whose objects are due for deletion. */
   due(now: Date, limit: number): Promise<Job[]>;
 }
@@ -92,8 +92,8 @@ export function firestoreJobStore(db: Firestore): JobStore {
       throw new Error("firestore move job: kept losing to other writers");
     },
 
-    async ahead(queuedAt) {
-      return db.count(COLLECTION, all(where("state", "EQUAL", "queued"), where("queuedAt", "LESS_THAN", new Date(queuedAt))));
+    async ahead(queuedAt, since) {
+      return db.count(COLLECTION, all(where("state", "EQUAL", "queued"), where("queuedAt", "LESS_THAN", new Date(queuedAt)), where("queuedAt", "GREATER_THAN", new Date(since))));
     },
 
     async due(now, limit) {
@@ -127,8 +127,8 @@ export function memoryJobStore(): JobStore & { jobs: Map<string, Job> } {
       jobs.set(id, next);
       return true;
     },
-    async ahead(queuedAt) {
-      return [...jobs.values()].filter((j) => j.state === "queued" && j.queuedAt !== undefined && j.queuedAt < queuedAt).length;
+    async ahead(queuedAt, since) {
+      return [...jobs.values()].filter((j) => j.state === "queued" && j.queuedAt !== undefined && j.queuedAt < queuedAt && j.queuedAt > since).length;
     },
     async due(now, limit) {
       return [...jobs.values()].filter((j) => j.deleteAt !== undefined && j.deleteAt <= now.toISOString()).slice(0, limit).map((j) => structuredClone(j));

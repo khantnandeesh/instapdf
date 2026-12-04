@@ -64,7 +64,8 @@ const BUDGET_KB = {
   // +1 kB with Bates numbering: the pick-pages flow tells a page its place across files, and the stamp tokens grew.
   "/pdf-header-footer/page": [152, 162],
   // +2 kB: up to three marks in a run, a spot of the reader's own with the pad to drag on, any typed size (key checks run 2, G-20).
-  "/watermark-pdf/page": [155, 164],
+  // Both measures +1 kB (F14, 4 Dec, owner): besides the registry, tool links became the shared ToolLink (a server tool's page loads whole).
+  "/watermark-pdf/page": [155, 165],
   // +1 kB entry on Extract (F12, 27 Nov): three more tools in the registry every route loads, and the shared
   // LinkButton / IconButton variants.
   "/extract-pdf-pages/page": [146, 156],
@@ -113,6 +114,8 @@ const BUDGET_KB = {
 /** Cloud-on builds carry the F23 source caret and row (~0.9 KB entry, ~2 KB phone), accepted by the lead 24 Nov. */
 const CLOUD_BUDGET_KB = {
   ...BUDGET_KB,
+  // F14 Word to PDF with the cloud caret and row (measured 144.8 / 154.7 on 4 Dec, its first build).
+  "/word-to-pdf/page": [145, 155],
   // +1 kB on six routes that sat at their limit (merge, combine, split, by bookmarks, by size, extract): the shared flow now takes damaged files for Repair (F13).
   // +1 kB on one measure of Merge, Combine, Split in half and Extract images, which sat at their limit (F14, 4 Dec, owner): the registry every page carries grew by Word to PDF and the shared flow by files that are not opened in the browser.
   "/merge-pdf/page": [154, 163],

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { ownOrigin, pausedResponse, respond, workerUrlFrom } from "./job-api";
+import { describe, expect, it, vi } from "vitest";
+import { callMeter, ownOrigin, pausedResponse, readSmallJson, rememberMisses, respond, workerUrlFrom } from "./job-api";
 
 const request = (headers: Record<string, string>) => new Request("https://web.example/api/jobs", { method: "POST", headers });
 
@@ -48,5 +48,76 @@ describe("respond", () => {
     const r = pausedResponse();
     expect(r.status).toBe(503);
     expect(await r.json()).toEqual({ code: "paused", message: "Server tools are paused for now. Tools that run in your browser still work." });
+  });
+});
+
+describe("rememberMisses: a made-up id costs one document read, then nothing for a minute", () => {
+  it("asks the store once for an id that is not a job, and again after the minute", async () => {
+    let time = 0;
+    const get = vi.fn(async (id: string) => (id === "real" ? ({ id } as never) : null));
+    const store = rememberMisses({ get }, { ms: 60_000, now: () => time });
+    expect(await store.get("nope")).toBeNull();
+    expect(await store.get("nope")).toBeNull();
+    expect(get).toHaveBeenCalledTimes(1);
+    time = 60_000;
+    expect(await store.get("nope")).toBeNull();
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it("never remembers a job that exists, and keeps at most `max` ids", async () => {
+    const get = vi.fn(async (id: string) => (id === "real" ? ({ id } as never) : null));
+    const store = rememberMisses({ get }, { max: 2, now: () => 0 });
+    await store.get("real");
+    await store.get("real");
+    expect(get).toHaveBeenCalledTimes(2);
+    for (const id of ["a", "b", "c"]) await store.get(id);
+    get.mockClear();
+    // "a" was the oldest and made room for "c".
+    await store.get("a");
+    await store.get("c");
+    expect(get.mock.calls).toEqual([["a"]]);
+  });
+});
+
+describe("callMeter: one visitor's calls to the job routes in a minute", () => {
+  it("lets the limit through, refuses the rest of that minute, and starts again the next", () => {
+    let time = 0;
+    const over = callMeter(3, () => time);
+    expect([over("a"), over("a"), over("a"), over("a"), over("a")]).toEqual([false, false, false, true, true]);
+    // Another visitor is not held back by this one.
+    expect(over("b")).toBe(false);
+    time = 60_000;
+    expect(over("a")).toBe(false);
+  });
+});
+
+describe("readSmallJson: the body of a job request is read with a cap", () => {
+  const post = (body: BodyInit, headers: Record<string, string> = {}) => new Request("https://web.example/api/jobs", { method: "POST", body, headers, duplex: "half" } as RequestInit);
+
+  it("reads a small JSON body", async () => {
+    expect(await readSmallJson(post(JSON.stringify({ tool: "word-to-pdf" })))).toEqual({ tool: "word-to-pdf" });
+  });
+
+  it("is null for a body that says it is too large, without reading it", async () => {
+    const request = post("{}", { "content-length": "5000" });
+    expect(await readSmallJson(request)).toBeNull();
+    expect(request.bodyUsed).toBe(false);
+  });
+
+  it("stops reading a stream the moment it passes the cap", async () => {
+    let sent = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent++;
+        controller.enqueue(new Uint8Array(1024).fill(32));
+      },
+    });
+    expect(await readSmallJson(post(endless))).toBeNull();
+    expect(sent).toBeLessThan(10);
+  });
+
+  it("is null for a body that is not JSON, or no body", async () => {
+    expect(await readSmallJson(post("not json"))).toBeNull();
+    expect(await readSmallJson(new Request("https://web.example/api/jobs", { method: "POST" }))).toBeNull();
   });
 });

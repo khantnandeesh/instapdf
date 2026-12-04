@@ -11,6 +11,7 @@ import type { JobFiles } from "./job-files";
 import type { JobQueue } from "./job-queue";
 import { ANY_STATE, type Job, type JobStore } from "./job-store";
 import type { Admission } from "./limits";
+import { listed } from "../text/listed";
 
 /** What the job API needs to know about a server tool; read from the registry (`job-tools.ts`). */
 export type ServerToolSpec = {
@@ -43,6 +44,16 @@ export const DELETE_AFTER_MS = 105 * 60 * 1000;
 const DOC_TTL_MS = 24 * 60 * 60 * 1000;
 /** A job `working` this long has lost its worker (the worker's own limit is 120 s). */
 const STUCK_MS = 5 * 60 * 1000;
+/**
+ * A job `queued` this long has lost its task (the line is two wide and a job takes about 20 s, so a
+ * real wait is far shorter). It fails, and it stops counting in everyone else's place in line.
+ */
+export const LOST_MS = 15 * 60 * 1000;
+/**
+ * A job must be started this soon after it was made. An upload held back for longer would still be
+ * converting when the sweep comes for it at `deleteAt`.
+ */
+export const START_WITHIN_MS = 30 * 60 * 1000;
 export const OUR_FAULT = "The conversion failed on our side and your file was deleted. Please try again.";
 
 export type Answer = { status: number; body?: unknown; headers?: Record<string, string>; stream?: ReadableStream<Uint8Array> };
@@ -59,7 +70,6 @@ function cleanName(name: unknown): string | null {
   return base.length > 0 && base.length <= 255 ? base : null;
 }
 
-const listed = (items: readonly string[]) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0]);
 const megabytes = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 
 export function jobService({ store, files, queue, tool, admit, now = () => new Date(), newId = () => randomBytes(16).toString("base64url"), log = console.error }: JobDeps) {
@@ -69,7 +79,16 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
     await Promise.all([queue.remove(job.id), files.remove(input), files.remove(output), job.upload ? files.cancelUpload(job.upload) : undefined]);
   }
 
-  return {
+  /** A job that lost its worker or its task: failed in our words, and its files deleted now, as those words say. */
+  async function fail(job: Job, from: Job["state"]): Promise<Answer> {
+    if (await store.move(job.id, [from], { state: "failed", finishedAt: now().toISOString(), error: { code: "internal", message: OUR_FAULT } })) {
+      await purge(job).catch((error) => log("jobs: a failed job's files could not be deleted; the sweep will", error));
+    }
+    return { status: 200, body: { state: "failed", message: OUR_FAULT } };
+  }
+  const olderThan = (time: string | undefined, ms: number) => time !== undefined && now().getTime() - Date.parse(time) > ms;
+
+  const service = {
     /** `POST /api/jobs`: the gate, a job document and an upload session for the one file. */
     async create(body: unknown, origin: string): Promise<Answer> {
       const input = body as { tool?: unknown; files?: unknown } | null;
@@ -115,6 +134,10 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
       const job = isJobId(id) ? await store.get(id) : null;
       if (!job || job.state === "cancelled") return GONE;
       if (job.state !== "uploading") return { status: 204 };
+      if (olderThan(job.createdAt, START_WITHIN_MS)) {
+        await service.cancel(id);
+        return refuse(410, "expired", "This upload waited too long and was deleted. Add the file again.");
+      }
       if ((await files.size(job.input.object)) !== job.input.size) return refuse(409, "upload", "The upload didn't finish. Try again.");
       if (!(await store.move(id, ["uploading"], { state: "queued", queuedAt: now().toISOString() }, ["upload"]))) return (await store.get(id))?.state === "cancelled" ? GONE : { status: 204 };
       try {
@@ -139,9 +162,10 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
         case "uploading":
           return queued(1);
         case "queued":
-          return queued((await store.ahead(job.queuedAt ?? job.createdAt)) + 1);
+          if (olderThan(job.queuedAt, LOST_MS)) return fail(job, "queued");
+          return queued((await store.ahead(job.queuedAt ?? job.createdAt, new Date(now().getTime() - LOST_MS).toISOString())) + 1);
         case "working":
-          if (job.startedAt && now().getTime() - Date.parse(job.startedAt) > STUCK_MS) return { status: 200, body: { state: "failed", message: OUR_FAULT } };
+          if (olderThan(job.startedAt, STUCK_MS)) return fail(job, "working");
           return { status: 200, body: { state: "working" } };
         case "failed":
           return { status: 200, body: { state: "failed", message: job.error?.message || OUR_FAULT } };
@@ -176,9 +200,20 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
     async cancel(id: string): Promise<Answer> {
       const job = isJobId(id) ? await store.get(id) : null;
       if (!job) return { status: 204 };
+      // End the upload session before forgetting its address: if that fails the address stays on the
+      // job, and the sweep tries again. Until it is ended, whoever holds it could still send bytes.
+      let ended = true;
+      if (job.upload) {
+        try {
+          await files.cancelUpload(job.upload);
+        } catch (error) {
+          ended = false;
+          log("jobs: an upload session could not be ended on cancel; the sweep will try again", error);
+        }
+      }
       // The worker watches for this state and stops; `deleteAt` stays, so the sweep deletes anything it still wrote.
-      await store.move(id, ANY_STATE, { state: "cancelled", finishedAt: now().toISOString() }, ["upload"]);
-      await purge(job);
+      await store.move(id, ANY_STATE, { state: "cancelled", finishedAt: now().toISOString() }, ended ? ["upload"] : []);
+      await purge({ ...job, upload: undefined });
       return { status: 204 };
     },
 
@@ -188,10 +223,13 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
       let swept = 0;
       for (const job of due) {
         try {
-          await purge(job);
-          // A job still on its way after 1 h 45 min is over; a finished one keeps its state.
+          // A job still on its way after 1 h 45 min is over; a finished one keeps its state. It is stopped
+          // first, so a worker still on it writes nothing more, then its files go, and only then is it
+          // taken off the sweep's list: a file that slipped in between is found by the next sweep.
           const over = job.state === "uploading" || job.state === "queued" || job.state === "working";
-          await store.move(job.id, ANY_STATE, over ? { state: "cancelled", finishedAt: now().toISOString() } : {}, ["deleteAt", "upload"]);
+          if (over) await store.move(job.id, ["uploading", "queued", "working"], { state: "cancelled", finishedAt: now().toISOString() });
+          await purge(job);
+          await store.move(job.id, ANY_STATE, {}, ["deleteAt", "upload"]);
           swept++;
         } catch (error) {
           // One job that cannot be deleted must not stop the others; it stays due and is tried again in 15 minutes.
@@ -201,6 +239,7 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
       return swept;
     },
   };
+  return service;
 }
 
 export type JobService = ReturnType<typeof jobService>;

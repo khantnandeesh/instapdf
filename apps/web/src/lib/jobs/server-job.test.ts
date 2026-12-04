@@ -64,6 +64,57 @@ describe("runServerJob (F25 §6 server phases)", () => {
   });
 });
 
+describe("runServerJob when a question to the server fails", () => {
+  const done: JobStatus = { state: "done", url: "/r", name: "a.pdf" };
+  const run = (api: JobApi) => runServerJob(api, input, { signal: new AbortController().signal, onPhase: () => {}, onCancel: () => {}, pollMs: 0 });
+
+  it("asks again after a dropped connection or a bad answer, and the run goes on", async () => {
+    const api = fakeApi([{ state: "working" }, done]);
+    const status = api.status.bind(api);
+    let n = 0;
+    api.status = async (...args) => {
+      if (++n === 1) throw new TypeError("Failed to fetch");
+      if (n === 3) throw new Error("Status failed (503)");
+      return status(...args);
+    };
+    expect((await run(api)).name).toBe("a.pdf");
+    expect(api.cancelled).toEqual([]);
+  });
+
+  it("gives up after four failures in a row and deletes the job, so it does not run on with its files kept", async () => {
+    const api = fakeApi([done]);
+    const status = vi.fn(async () => {
+      throw new Error("Status failed (503)");
+    });
+    api.status = status;
+    await expect(run(api)).rejects.toThrow("Status failed (503)");
+    expect(status).toHaveBeenCalledTimes(4);
+    expect(api.cancelled).toEqual(["j1"]);
+  });
+
+  it("what the server said in words is final: no second question, and nothing to delete", async () => {
+    const api = fakeApi([done]);
+    const status = vi.fn(async () => {
+      throw new Error(USER_ERROR + jobCopy.gone);
+    });
+    api.status = status;
+    await expect(run(api)).rejects.toThrow(jobCopy.gone);
+    expect(status).toHaveBeenCalledTimes(1);
+    expect(api.cancelled).toEqual([]);
+  });
+
+  it("a download that fails once is fetched again", async () => {
+    const api = fakeApi([done]);
+    const result = api.result.bind(api);
+    let n = 0;
+    api.result = async (...args) => {
+      if (++n === 1) throw new Error("Download failed (502)");
+      return result(...args);
+    };
+    expect((await run(api)).name).toBe("a.pdf");
+  });
+});
+
 describe("httpJobApi.cancel", () => {
   it("sends DELETE with keepalive and is true only on a 2xx", async () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));

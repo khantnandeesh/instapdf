@@ -207,4 +207,83 @@ test.describe("Word to PDF", () => {
       await fits("result", page.getByRole("link", { name: "Download" }));
     });
   }
+
+  // A Content Security Policy is fixed when a document loads, so this page must always be its own
+  // document: reached by a link inside the site it would keep the other page's stricter policy and
+  // the upload would be blocked; left by one, a browser tool would run under this page's wider one.
+  const violates = (page: Page) =>
+    page.evaluate(
+      () =>
+        new Promise<string>((resolve) => {
+          document.addEventListener("securitypolicyviolation", (e) => resolve(e.violatedDirective), { once: true });
+          void fetch("https://storage.googleapis.com/upload/storage/v1/b/test/o?probe=1", { method: "PUT", body: "x" }).then(
+            () => resolve("allowed"),
+            () => setTimeout(() => resolve("failed without a violation"), 500),
+          );
+        }),
+    );
+  async function convert(page: Page) {
+    await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
+    await pickLetter(page);
+    await primary(page).click();
+    await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
+  }
+
+  test("AC-1808: from the home page by its card, the page loads as its own document and the upload goes out", async ({ page }) => {
+    await mockServerTools(page, { available: true });
+    const job = await mockJobs(page, { queue: [1], uploadUrl: BUCKET_UPLOAD, name: "letter.pdf" });
+    await page.goto("/");
+    expect(await violates(page), "the home page may not reach the upload storage").toBe("connect-src");
+    await page.locator('main a[href="/word-to-pdf"]').first().click();
+    await page.waitForURL("**/word-to-pdf");
+    await convert(page);
+    expect([job.calls.post, job.calls.put, job.calls.start]).toEqual([1, 1, 1]);
+  });
+
+  test("AC-1808: reached by an in-site transition all the same, the page loads itself again before anything is uploaded", async ({ page }) => {
+    await mockServerTools(page, { available: true });
+    const job = await mockJobs(page, { queue: [1], uploadUrl: BUCKET_UPLOAD, name: "letter.pdf" });
+    await page.goto("/rotate-pdf");
+    await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
+    await page.evaluate(() => void (window as unknown as { next: { router: { push(path: string): void } } }).next.router.push("/word-to-pdf"));
+    await page.waitForURL("**/word-to-pdf");
+    // The document that carried Rotate's policy is replaced by one loaded for this page.
+    await expect.poll(() => page.evaluate(() => performance.getEntriesByType("navigation")[0].name).catch(() => ""), { timeout: 15_000 }).toMatch(/\/word-to-pdf$/);
+    await convert(page);
+    expect(job.calls.put).toBe(1);
+  });
+
+  test("AC-1808: leaving by a link, or by Back, the next page is a new document under the strict policy", async ({ page }) => {
+    await mockServerTools(page, { available: true });
+    const job = await mockJobs(page, { queue: [1], uploadUrl: BUCKET_UPLOAD, name: "letter.pdf" });
+    const loadedFor = () => page.evaluate(() => new URL(performance.getEntriesByType("navigation")[0].name).pathname).catch(() => "loading");
+    await page.goto("/rotate-pdf");
+    await page.goto("/word-to-pdf");
+    await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
+    // By a link (the logo): the home page arrives as its own document.
+    await page.locator("header").getByRole("link", { name: "BerryPDF home" }).click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+    await expect.poll(loadedFor, { timeout: 15_000 }).toBe("/");
+    expect(await violates(page), "the home page reached from Word to PDF").toBe("connect-src");
+
+    // Back to the tool: again its own document, so the upload still goes out.
+    await page.goBack();
+    await expect.poll(loadedFor, { timeout: 15_000 }).toBe("/word-to-pdf");
+    await convert(page);
+    expect(job.calls.put).toBe(1);
+
+    // Back again, to a browser tool: loaded whole, under the strict policy.
+    await page.goBack();
+    await expect.poll(loadedFor, { timeout: 15_000 }).toBe("/rotate-pdf");
+    await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
+    expect(await violates(page), "a browser tool reached by Back from Word to PDF").toBe("connect-src");
+  });
+
+  test("AC-1808: the result offers no hand-over to a browser tool, which would open it under this page's policy", async ({ page }) => {
+    await open(page, { queue: [1] });
+    await convert(page);
+    await expect(page.getByTestId("result")).toBeVisible();
+    await expect(page.getByTestId("result").getByTestId("continue-more")).toHaveCount(0);
+    await expect(page.getByTestId("result").getByRole("button", { name: /^(Merge|Compress|Protect)/ })).toHaveCount(0);
+  });
 });

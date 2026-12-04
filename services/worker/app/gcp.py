@@ -15,8 +15,12 @@ from .jobs import Snapshot, TooLarge
 
 
 class FirestoreJobs:
+    """Job documents, in the env's own database (`jobs-<env>`): the only one this service's account may open."""
+
     def __init__(self) -> None:
-        self._db = firestore.Client(project=os.environ.get("GCP_PROJECT_ID") or None)
+        self._db = firestore.Client(
+            project=os.environ.get("GCP_PROJECT_ID") or None, database=f"jobs-{os.environ['APP_ENV']}"
+        )
 
     def _ref(self, env: str, job_id: str) -> firestore.DocumentReference:
         return self._db.document("env", env, "jobs", job_id)

@@ -1345,7 +1345,7 @@ export function ToolFlow({
                 wide={wide}
                 output={output}
                 tool={tool}
-                continueTargets={continueTargets(output.type)}
+                continueTargets={tool.runtime === "server" ? [] : continueTargets(output.type)}
                 onContinue={continueWith}
                 onStartOver={startOver}
                 onBack={backToOptions}

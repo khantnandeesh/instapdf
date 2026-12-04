@@ -8,8 +8,7 @@ import { isUsable, tools } from "@/tools/registry";
 /** The server tools people can use today, in catalogue order. */
 export const liveServerTools = () => tools.filter((t) => t.runtime === "server" && isUsable(t)).map((t) => ({ slug: t.slug, name: t.flow?.title ?? t.name }));
 
-/** "Word to PDF", "Word to PDF and HTML to PDF", "A, B and C". */
-export const listed = (names: string[]) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+export { listed } from "@/lib/text/listed";
 
-/** What one visitor may run on the server tools (the gate's own numbers, Q3). */
+/** What one visitor may run on the server tools: the gate's own defaults (Q3). The legal pages are built ahead of time, so if a deploy ever sets `SERVER_JOBS_PER_VISITOR_*`, change the defaults instead and these follow. */
 export const serverLimits = { perHour: DEFAULT_LIMITS.perVisitorHour, perDay: DEFAULT_LIMITS.perVisitorDay };

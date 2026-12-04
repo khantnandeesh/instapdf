@@ -1,6 +1,6 @@
 /** The cloud halves of the job API (Firestore, Cloud Storage, Cloud Tasks) against a recorded fetch (AC-1806). */
 import { describe, expect, it } from "vitest";
-import { firestore } from "./firestore";
+import { firestore, jobsDatabase } from "./firestore";
 import { gcpClient } from "./gcp";
 import { bucketFiles } from "./job-files";
 import { queueNames, taskQueue } from "./job-queue";
@@ -21,7 +21,7 @@ function fake(answer: (call: Call) => Response) {
   return { calls, gcp: gcpClient(fetcher, async () => "p") };
 }
 
-const DOCS = "projects/p/databases/(default)/documents";
+const DOCS = "projects/p/databases/jobs-staging/documents";
 const job: Job = {
   id: "abcdefghijklmnopqrstuv",
   tool: "word-to-pdf",
@@ -43,7 +43,7 @@ const stored = {
 };
 
 describe("firestoreJobStore", () => {
-  const store = (f: ReturnType<typeof fake>) => firestoreJobStore(firestore("staging", f.gcp));
+  const store = (f: ReturnType<typeof fake>) => firestoreJobStore(firestore("staging", f.gcp, jobsDatabase("staging")));
 
   it("creates a job only if its id is free, with real timestamps (the TTL and the queries need them)", async () => {
     const f = fake(() => Response.json({ writeResults: [{}] }));
@@ -90,7 +90,7 @@ describe("firestoreJobStore", () => {
 
   it("counts the queued jobs ahead with one aggregation over this environment's jobs", async () => {
     const f = fake(() => Response.json([{ result: { aggregateFields: { n: { integerValue: "4" } } } }]));
-    expect(await store(f).ahead("2026-12-04T12:00:04.000Z")).toBe(4);
+    expect(await store(f).ahead("2026-12-04T12:00:04.000Z", "2026-12-04T11:45:04.000Z")).toBe(4);
     expect(f.calls[0].url).toBe(`https://firestore.googleapis.com/v1/${DOCS}/env/staging:runAggregationQuery`);
     expect(f.calls[0].body).toEqual({
       structuredAggregationQuery: {
@@ -102,6 +102,8 @@ describe("firestoreJobStore", () => {
               filters: [
                 { fieldFilter: { field: { fieldPath: "state" }, op: "EQUAL", value: { stringValue: "queued" } } },
                 { fieldFilter: { field: { fieldPath: "queuedAt" }, op: "LESS_THAN", value: { timestampValue: "2026-12-04T12:00:04.000Z" } } },
+                // Jobs queued too long ago have lost their task: they hold nobody's place.
+                { fieldFilter: { field: { fieldPath: "queuedAt" }, op: "GREATER_THAN", value: { timestampValue: "2026-12-04T11:45:04.000Z" } } },
               ],
             },
           },
@@ -109,7 +111,7 @@ describe("firestoreJobStore", () => {
         aggregations: [{ alias: "n", count: {} }],
       },
     });
-    await expect(store(fake(() => Response.json([{}]))).ahead("2026-12-04T12:00:04.000Z")).rejects.toThrow("no number");
+    await expect(store(fake(() => Response.json([{}]))).ahead("2026-12-04T12:00:04.000Z", "2026-12-04T11:45:04.000Z")).rejects.toThrow("no number");
   });
 
   it("lists the jobs due for deletion, with their ids from the document names", async () => {

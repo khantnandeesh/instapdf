@@ -81,10 +81,14 @@ export function serverTools(env: Env = process.env) {
   return shared;
 }
 
+/** Who is asking, as the limits count them: the visitor's address as Cloud Run reports it (client-ip.ts). */
+export function visitorKey(request: Request, env: Env = process.env): string {
+  return clientKey(request.headers.get("x-forwarded-for"), setting(env.TRUSTED_PROXY_HOPS, 0, 0, 5));
+}
+
 /** Call before accepting a server job's upload. A refusal carries the status and the words to show. */
 export function admitServerJob(request: Request, units = 1, env: Env = process.env): Promise<Admission> {
-  const hops = setting(env.TRUSTED_PROXY_HOPS, 0, 0, 5);
-  return serverTools(env).gate.admit(clientKey(request.headers.get("x-forwarded-for"), hops), new Date(), units);
+  return serverTools(env).gate.admit(visitorKey(request, env), new Date(), units);
 }
 
 /** A refusal as the response the job API sends (`{ code, message, retryAt }`, with Retry-After when known). */

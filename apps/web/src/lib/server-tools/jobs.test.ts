@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { JobFiles } from "./job-files";
 import type { JobQueue } from "./job-queue";
 import { memoryJobStore, type Job } from "./job-store";
-import { DELETE_AFTER_MS, jobService, OUR_FAULT, type ServerToolSpec } from "./jobs";
+import { DELETE_AFTER_MS, jobService, LOST_MS, OUR_FAULT, START_WITHIN_MS, type ServerToolSpec } from "./jobs";
 import type { Admission } from "./limits";
 
 const MB = 1024 * 1024;
@@ -161,6 +161,17 @@ describe("start (AC-1802)", () => {
     expect(s.log).toHaveBeenCalledTimes(1);
   });
 
+  it("an upload held back for over 30 minutes is not started: it would still be converting when the sweep comes", async () => {
+    const s = setup();
+    const id = await s.uploaded();
+    s.tick(START_WITHIN_MS + 1);
+    const answer = await s.jobs.start(id);
+    expect(answer).toMatchObject({ status: 410, body: { code: "expired" } });
+    expect(s.queue.add).not.toHaveBeenCalled();
+    expect(s.objects.has(`jobs/${id}/in`)).toBe(false);
+    expect(s.store.jobs.get(id)!.state).toBe("cancelled");
+  });
+
   it("an unknown, malformed or cancelled id is 404", async () => {
     const s = setup();
     const id = await s.uploaded();
@@ -211,6 +222,27 @@ describe("status (AC-1803)", () => {
     expect((await s.jobs.status(id)).body).toEqual({ state: "working" });
     s.tick(1);
     expect((await s.jobs.status(id)).body).toEqual({ state: "failed", message: OUR_FAULT });
+    // The words say the file was deleted, so it is, now and not at the sweep; and the job stays failed.
+    expect(s.objects.has(`jobs/${id}/in`)).toBe(false);
+    expect(s.store.jobs.get(id)).toMatchObject({ state: "failed", error: { code: "internal", message: OUR_FAULT } });
+    expect((await s.jobs.status(id)).body).toEqual({ state: "failed", message: OUR_FAULT });
+  });
+
+  it("a job queued for over 15 minutes has lost its task: it fails, its upload is deleted, and it holds nobody's place", async () => {
+    const s = setup();
+    const lost = await s.uploaded();
+    await s.jobs.start(lost);
+    s.tick(LOST_MS - 1);
+    const next = await s.uploaded();
+    await s.jobs.start(next);
+    // Still within its time: it is ahead of the newer job.
+    expect((await s.jobs.status(next)).body).toMatchObject({ state: "queued", position: 2 });
+    s.tick(2);
+    // Past it: nobody waits behind it, even before its own page asks again.
+    expect((await s.jobs.status(next)).body).toMatchObject({ state: "queued", position: 1 });
+    expect((await s.jobs.status(lost)).body).toEqual({ state: "failed", message: OUR_FAULT });
+    expect(s.objects.has(`jobs/${lost}/in`)).toBe(false);
+    expect(s.queue.remove).toHaveBeenCalledWith(lost);
   });
 
   it("an unknown or cancelled job, or a result the sweep deleted, is 404", async () => {
@@ -274,6 +306,19 @@ describe("cancel (AC-1805)", () => {
     expect(s.store.jobs.get(id)!.upload).toBeUndefined();
   });
 
+  it("if the upload session cannot be ended, its address stays on the job so the sweep ends it later", async () => {
+    const s = setup();
+    const { id, uploads } = (await s.jobs.create(s.request(), ORIGIN)).body as { id: string; uploads: { url: string }[] };
+    vi.mocked(s.files.cancelUpload).mockRejectedValueOnce(new Error("storage is down"));
+    expect((await s.jobs.cancel(id)).status).toBe(204);
+    expect(s.store.jobs.get(id)).toMatchObject({ state: "cancelled", upload: uploads[0].url });
+    expect(s.sessions.size).toBe(1);
+    s.tick(DELETE_AFTER_MS);
+    expect(await s.jobs.sweep()).toBe(1);
+    expect(s.sessions.size).toBe(0);
+    expect(s.store.jobs.get(id)!.upload).toBeUndefined();
+  });
+
   it("after it finished: the result is deleted as well", async () => {
     const s = setup();
     const id = await s.uploaded();
@@ -326,6 +371,28 @@ describe("sweep (AC-1807): nothing lives past 2 hours", () => {
     expect(s.queued.size).toBe(0);
     expect(s.store.jobs.get(abandoned)!.state).toBe("cancelled");
     expect(s.store.jobs.get(waiting)!.state).toBe("cancelled");
+  });
+
+  it("a job in flight is stopped before its files go, and leaves the list only after: a late result is never left without a deletion time", async () => {
+    const s = setup();
+    const id = await s.uploaded();
+    await s.jobs.start(id);
+    s.patch(id, { state: "working", startedAt: new Date(T0).toISOString() });
+    s.tick(DELETE_AFTER_MS);
+    const order: string[] = [];
+    const move = s.store.move.bind(s.store);
+    s.store.move = async (...args) => {
+      order.push(args[3]?.includes("deleteAt") ? "off the list" : `to ${String(args[2].state)}`);
+      return move(...args);
+    };
+    vi.mocked(s.files.remove).mockImplementation(async (object) => {
+      order.push(`remove ${object.split("/").pop()}`);
+      s.objects.delete(object);
+    });
+    expect(await s.jobs.sweep()).toBe(1);
+    expect(order[0]).toBe("to cancelled");
+    expect(order.at(-1)).toBe("off the list");
+    expect(order).toContain("remove out");
   });
 
   it("a cancelled job is swept again at its time, in case the worker wrote after the Cancel", async () => {

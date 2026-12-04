@@ -1,6 +1,9 @@
 # InstaPDF worker: FastAPI + LibreOffice Writer (headless build, no GUI, no Java).
 # Build context: this directory.   docker build -t instapdf-worker services/worker
-FROM mirror.gcr.io/library/python:3.12-slim-trixie
+# The base is pinned by digest, so a rebuild changes it only when this line is changed on purpose.
+# Security updates still arrive: every build upgrades the Debian packages, LibreOffice among them,
+# and the deploy workflow rebuilds the image at least once a week (deploy-staging.yml).
+FROM mirror.gcr.io/library/python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 # LibreOffice Writer only, and the fonts the spec names: metric-compatible faces
 # for Calibri (Carlito), Cambria (Caladea), Arial / Times New Roman / Courier New
@@ -12,6 +15,7 @@ FROM mirror.gcr.io/library/python:3.12-slim-trixie
 # uses (charter rule 3): Poppler with the PDF import that links it, and GnuPG
 # (document signing). The toolbar icon sets go too: nothing is ever drawn.
 RUN apt-get update \
+ && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends \
       libreoffice-writer-nogui \
       fonts-crosextra-carlito \

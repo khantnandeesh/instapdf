@@ -552,8 +552,26 @@ resource "google_service_account_iam_member" "fonts_publisher_wif" {
 # Cloud Scheduler -> web-<env> /api/internal/jobs/sweep every 15 minutes.
 # Everything here costs nothing while idle.
 
+# Job documents live in a database of their own per env, so the worker, the one
+# process that opens strangers' files, can be given that database and nothing
+# else: not the budget reading, the limit counters or the other env's jobs.
+# A named database has no free tier; at the site's daily job limit this is a
+# few thousand operations a day, well under ₹1 a month.
+resource "google_firestore_database" "jobs" {
+  for_each = local.environments
+
+  name        = "jobs-${each.key}"
+  location_id = var.region
+  type        = "FIRESTORE_NATIVE"
+
+  point_in_time_recovery_enablement = "POINT_IN_TIME_RECOVERY_DISABLED"
+  delete_protection_state           = "DELETE_PROTECTION_DISABLED"
+}
+
 resource "google_firestore_field" "jobs_ttl" {
-  database   = google_firestore_database.default.name
+  for_each = local.environments
+
+  database   = google_firestore_database.jobs[each.key].name
   collection = "jobs"
   field      = "expireAt"
 
@@ -564,7 +582,9 @@ resource "google_firestore_field" "jobs_ttl" {
 
 # The place in line: how many jobs are queued before this one.
 resource "google_firestore_index" "jobs_queue" {
-  database   = google_firestore_database.default.name
+  for_each = local.environments
+
+  database   = google_firestore_database.jobs[each.key].name
   collection = "jobs"
 
   fields {
@@ -589,17 +609,24 @@ resource "google_storage_bucket_iam_member" "worker_runtime_jobs" {
   for_each = local.environments
 
   bucket = google_storage_bucket.jobs[each.key].name
-  role   = "roles/storage.objectAdmin"
+  role   = "roles/storage.objectUser"
   member = "serviceAccount:${google_service_account.worker_runtime[each.key].email}"
 }
 
-# Job documents. Project-wide for the same reason as the web service's binding.
+# Job documents: its own env's jobs database only (the condition), never the
+# default database with the budget reading and the limit counters.
 resource "google_project_iam_member" "worker_runtime_firestore" {
   for_each = local.environments
 
   project = var.project_id
   role    = "roles/datastore.user"
   member  = "serviceAccount:${google_service_account.worker_runtime[each.key].email}"
+
+  condition {
+    title       = "jobs-${each.key}-database-only"
+    description = "The worker reads and writes job documents in its env's database and nothing else."
+    expression  = "resource.name == \"projects/${var.project_id}/databases/${google_firestore_database.jobs[each.key].name}\""
+  }
 }
 
 resource "google_cloud_run_v2_service" "worker" {

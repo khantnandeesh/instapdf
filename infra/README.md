@@ -58,7 +58,7 @@ If an org policy (`iam.allowedPolicyMemberDomains`) blocks `allUsers`, the
 | `gh-deploy-staging` | deploy + shift traffic on `web-staging`, push images | impersonable only by `attribute.ref = refs/heads/main` |
 | `gh-deploy-prod` | deploy + shift traffic on `web-prod`, tag images | impersonable only by `attribute.environment = production` (which the condition allows only on `v*` tags) |
 | `web-runtime-<env>` | objectAdmin on `<project>-jobs-<env>`, sign URLs as itself, read and write Firestore (`roles/datastore.user`) | Firestore access is project-wide (it has no per-document IAM); the code keeps each env to `env/<env>/` |
-| `worker-runtime-<env>` | objectAdmin on `<project>-jobs-<env>`, read and write Firestore | same scoping as the web runtime; nothing else, so a document that tricked LibreOffice into reading the instance's token would reach only job files and job documents |
+| `worker-runtime-<env>` | objectUser on `<project>-jobs-<env>`, read and write the Firestore database `jobs-<env>` only (an IAM condition on the database) | nothing else, so a document that tricked LibreOffice into reading the instance's token would reach only its env's job files and job documents, not the budget reading or the limit counters in the default database |
 | `jobs-invoker` | call `worker-staging` and `worker-prod` (`run.invoker`); sign the sweep calls | used only by Cloud Tasks and Cloud Scheduler; the web runtimes may attach it to tasks (`serviceAccountUser`) |
 | `budget-push` | nothing: it only signs budget deliveries | tokens minted by Pub/Sub's service agent; the web service accepts them only for its own env's audience |
 | `gh-fonts-publish` | objectAdmin on `<project>-fonts` | impersonable only by `attribute.ref = refs/heads/main` |
@@ -101,7 +101,7 @@ Spec: `docs/specs/f14-word-to-pdf.md`. Per environment:
 | `worker-<env>` | Private Cloud Run service (LibreOffice). No `allUsers`: only `jobs-invoker` may call it. One job per instance, at most `worker_pool` (2) instances, scale to zero, 1 vCPU / 2 GiB, 300 s |
 | `jobs-<env>` | Cloud Tasks queue: at most `worker_pool` jobs dispatched at once (the pool), 3 attempts |
 | `jobs-sweep-<env>` | Cloud Scheduler job, every 15 minutes: `POST /api/internal/jobs/sweep` on the web service, signed as `jobs-invoker` for the audience `instapdf-jobs-<env>` |
-| Firestore | `env/<env>/jobs/<id>` documents, a TTL on `expireAt`, and the index `(state, queuedAt)` behind the place in line |
+| Firestore | a database per env, `jobs-<env>`, holding `env/<env>/jobs/<id>` documents, a TTL on `expireAt`, and the index `(state, queuedAt)` behind the place in line. Apart from the default database so the worker's account can be held to it |
 
 **The 2-hour rule (charter rule 5), three layers:** the worker deletes the upload when the conversion
 ends; Cancel deletes everything at once; the sweep deletes the files of every job older than 1 h 45 min,
@@ -230,7 +230,7 @@ budget ── spend, several times a day ──> Pub/Sub topic `budget`
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `deploy-staging.yml` | CI succeeded for a push to `main`; manual (main only) | build `apps/web/Dockerfile` at the tested sha, push `web:<sha>`; build the worker image if `services/worker` changed (else re-tag the existing one) and deploy `worker-staging`; deploy `web-staging` with `APP_VERSION=<sha>` and `WORKER_URL`, smoke test `/api/health` (200 and matching version) |
+| `deploy-staging.yml` | CI succeeded for a push to `main`; every Monday; manual (main only) | build `apps/web/Dockerfile` at the tested sha, push `web:<sha>`; build the worker image if `services/worker` changed or it is a new week (else re-tag the existing one; the weekly rebuild takes in Debian's security updates for LibreOffice) and deploy `worker-staging` (a failed worker deploy stops here, before the web service); deploy `web-staging` with `APP_VERSION=<sha>` and `WORKER_URL`, smoke test `/api/health` (200 and matching version) |
 | `deploy-prod.yml` | tag `v*` | require the tagged commit to be on `main` and `web:<sha>` and `worker:<sha>` to exist (prod never builds), deploy `worker-prod`, record the live revision, deploy `web-prod` with **0% traffic** tagged `candidate`, smoke test it, tag the image `web:<vX.Y.Z>`, shift 100% traffic, smoke test the live URL. If anything fails after the shift, traffic goes back to the recorded revision automatically. |
 
 Terraform ignores the image, env vars, revision name, template labels/annotations
@@ -264,6 +264,7 @@ Prices for us-central1 (Tier 1), USD 1 ≈ INR 85.
 | Logging | 50 GiB ingest | far below | ₹0 |
 | WIF, IAM, budgets, service accounts | free | | ₹0 |
 | Pub/Sub (budget readings) | 10 GB | a few KB a day | ₹0 |
+| Firestore, job documents (`jobs-<env>`) | none: a named database has no free tier | per job about 6 writes and one read per poll (every 1.5 s while it runs, about 15); at 150 jobs a day about 3k reads and 1k writes | under ₹1 |
 | Firestore (reading + job counters) | 50k reads, 20k writes, 20k deletes a day | per admitted job up to 3 writes; per instance 1 read every 30 s and 1 a day for the day's key; a visitor past a limit is answered from memory (at most one write per instance, per visitor, per hour) | ₹0 |
 | Egress | 1 GB/month free (North America) | light | ₹0–10 |
 | **Total** | | | **~₹0–40 idle; with server tools at their daily cap every day up to about ₹300; the hard stop is at ₹900** |

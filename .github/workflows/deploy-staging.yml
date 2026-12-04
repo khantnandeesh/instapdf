@@ -6,6 +6,10 @@ on:
     workflows: ["CI"]
     types: [completed]
     branches: [main]
+  # Once a week even when nothing merged: the worker image is rebuilt, so LibreOffice, which opens
+  # strangers' files, never runs more than a week behind Debian's security updates.
+  schedule:
+    - cron: "17 3 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -19,7 +23,7 @@ concurrency:
 env:
   REGION: us-central1
   SERVICE: web-staging
-  # workflow_run: the commit CI tested; workflow_dispatch: the dispatched commit.
+  # workflow_run: the commit CI tested; workflow_dispatch: the dispatched commit; schedule: main's tip.
   SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
 
 jobs:
@@ -35,6 +39,7 @@ jobs:
           && github.event.workflow_run.event == 'push'
           && github.event.workflow_run.head_repository.full_name == github.repository)
         || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+        || github.event_name == 'schedule'
       ) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -107,19 +112,20 @@ jobs:
             --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID --build-arg NEXT_PUBLIC_ONEDRIVE_CLIENT_ID --build-arg IP_SW .
           docker push "$image"
 
-      # The worker (F14 server tools). Its image is rebuilt only when services/worker changed: the
-      # image is also tagged with that folder's git tree hash, and a commit that left the folder
-      # alone just gets the existing image under its own sha (prod promotes worker:<sha>).
+      # The worker (F14 server tools). Its image is rebuilt when services/worker changed and at the
+      # first deploy of each week (for security updates): the image is also tagged with that
+      # folder's git tree hash and the ISO week, and a commit that left the folder alone in the
+      # same week just gets the existing image under its own sha (prod promotes worker:<sha>).
       - name: Build and push the worker image
         if: steps.fresh.outputs.deploy == 'true'
         env:
           PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
         run: |
           repo="${REGION}-docker.pkg.dev/${PROJECT_ID}/instapdf/worker"
-          tree="$(git rev-parse "${SHA}:services/worker")"
+          tree="$(git rev-parse "${SHA}:services/worker")-$(date -u +%Gw%V)"
           echo "WORKER_IMAGE=${repo}:${SHA}" >> "$GITHUB_ENV"
           if gcloud artifacts docker images describe "${repo}:tree-${tree}" >/dev/null 2>&1; then
-            echo "::notice::services/worker unchanged (${tree}): reusing its image."
+            echo "::notice::services/worker unchanged this week (${tree}): reusing its image."
             gcloud artifacts docker tags add "${repo}:tree-${tree}" "${repo}:${SHA}" --quiet
           else
             docker build -f services/worker/Dockerfile -t "${repo}:${SHA}" -t "${repo}:tree-${tree}" services/worker

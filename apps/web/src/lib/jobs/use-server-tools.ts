@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { FlowApi } from "@/components/tool-flow/types";
+import { useOwnDocument } from "./own-document";
 import { fetchServerToolsStatus, PAUSED_REASON, pausedMessage, type ServerToolsStatus } from "./server-tools-status";
 
 /** Null until the answer is in (the page is usable meanwhile: a job is checked again when it is created). */
@@ -20,6 +21,8 @@ export function useServerToolsStatus(): ServerToolsStatus | null {
 }
 
 export function useServerToolsPause(apiRef: { current: FlowApi | null }): { canRun: () => true | string; onReset: () => void } {
+  // Every server tool page uploads, so every one needs its own document and policy.
+  useOwnDocument();
   const status = useServerToolsStatus();
   const paused = status && !status.available ? pausedMessage(status) : null;
   // Sticky: it outlasts a new pick. Start over clears every notice, so `onReset` shows it again.
