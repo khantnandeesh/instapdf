@@ -12,19 +12,30 @@ const KEYS_TTL_MS = 60 * 60 * 1000;
 
 export type KeySource = (kid: string) => Promise<KeyObject | undefined>;
 
-/** Google's signing keys, kept for an hour; an unknown key id fetches them again (they rotate). */
-export function googleKeys(fetcher: typeof fetch = fetch): KeySource {
+/** Google's signing keys, kept for an hour; an unknown key id fetches them again (they rotate), at most once a minute. */
+/** An unknown key id makes us ask Google again, but at most this often: a forged token must not buy a fetch. */
+const REFETCH_MS = 60 * 1000;
+
+export function googleKeys(fetcher: typeof fetch = fetch, clock: () => number = Date.now): KeySource {
   let keys = new Map<string, KeyObject>();
-  let at = 0;
-  async function load() {
-    const r = await fetcher(CERTS_URL, { signal: AbortSignal.timeout(4000) });
-    if (!r.ok) throw new Error(`google certs: ${r.status}`);
-    const { keys: jwks } = (await r.json()) as { keys: (JsonWebKey & { kid: string })[] };
-    keys = new Map(jwks.map((k) => [k.kid, createPublicKey({ key: k, format: "jwk" })]));
-    at = Date.now();
+  let at = -Infinity;
+  let loading: Promise<void> | undefined;
+  /** One fetch at a time, shared by everyone waiting for it. */
+  function load(): Promise<void> {
+    loading ??= (async () => {
+      // Stamped before the answer: a failing fetch is not tried again within the minute either.
+      at = clock();
+      const r = await fetcher(CERTS_URL, { signal: AbortSignal.timeout(4000) });
+      if (!r.ok) throw new Error(`google certs: ${r.status}`);
+      const { keys: jwks } = (await r.json()) as { keys: (JsonWebKey & { kid: string })[] };
+      keys = new Map(jwks.map((k) => [k.kid, createPublicKey({ key: k, format: "jwk" })]));
+    })().finally(() => (loading = undefined));
+    return loading;
   }
   return async (kid) => {
-    if (!keys.has(kid) || Date.now() - at > KEYS_TTL_MS) await load();
+    const age = clock() - at;
+    if (age > KEYS_TTL_MS || (!keys.has(kid) && age > REFETCH_MS)) await load();
+    else if (loading) await loading;
     return keys.get(kid);
   };
 }
@@ -46,6 +57,7 @@ export async function verifyPushToken(authorization: string | null, expect: Push
   } catch {
     return false;
   }
+  if (!header || typeof header !== "object" || !claims || typeof claims !== "object") return false;
   if (header.alg !== "RS256" || typeof header.kid !== "string") return false;
   const seconds = now.getTime() / 1000;
   if (typeof claims.iss !== "string" || !ISSUERS.has(claims.iss)) return false;

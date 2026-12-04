@@ -170,10 +170,16 @@ budget ── spend, several times a day ──> Pub/Sub topic `budget`
   (documents under `env/<env>/limits/`, deleted by a TTL on `expireAt`).
 - **Stop everything now, without a deploy:** in the Firestore console open `env/<env>/ops/budget` and
   add the boolean field `manualPause = true`. Remove it to resume. Both take effect within 30 seconds.
-- Settings on the web service (all optional, set with `gcloud run services update --update-env-vars`):
-  `SERVER_TOOLS=off`, `SERVER_TOOLS_STOP_AT` (default `0.9`), `SERVER_JOBS_PER_DAY`,
-  `SERVER_JOBS_PER_VISITOR_DAY`, `SERVER_JOBS_PER_VISITOR_HOUR`, and `TRUSTED_PROXY_HOPS` (set to `1`
-  once a load balancer sits in front of Cloud Run, or every visitor is counted as the balancer).
+- Settings on the web service (all optional): `SERVER_TOOLS=off`, `SERVER_TOOLS_STOP_AT` (default
+  `0.9`), `SERVER_JOBS_PER_DAY`, `SERVER_JOBS_PER_VISITOR_DAY`, `SERVER_JOBS_PER_VISITOR_HOUR` (none
+  above 500) and `TRUSTED_PROXY_HOPS`.
+  - Set them with `gcloud run services update <svc> --update-env-vars KEY=VALUE`. **Never
+    `--set-env-vars`**: it replaces the whole set and removes `APP_ENV`. The service then no longer
+    knows its environment and refuses every server job until `APP_ENV` is put back (it fails closed).
+  - `TRUSTED_PROXY_HOPS=1` is for when a load balancer sits in front of Cloud Run (otherwise every
+    visitor is counted as the balancer). Set it **only after** the service's ingress is restricted to
+    the load balancer: while the `run.app` URL is still open (`INGRESS_TRAFFIC_ALL`), a caller there
+    would choose the address that gets trusted and have as many identities as they like.
 - First apply: `pubsub.googleapis.com` is new in `infra/bootstrap`, so apply the bootstrap root first.
   If the project already has a `(default)` Firestore database, import it instead of creating it:
   `terraform import google_firestore_database.default "projects/$GCP_PROJECT_ID/databases/(default)"`.
@@ -187,7 +193,10 @@ budget ── spend, several times a day ──> Pub/Sub topic `budget`
   gcloud pubsub topics publish budget --message "$(reading 950)"   # within a minute: {"available":false,"reason":"budget",...}
   gcloud pubsub topics publish budget --message "$(reading 100)"   # back to {"available":true}
   ```
-  A test reading reaches staging **and prod** (one topic), and the next real reading replaces it.
+  A test reading reaches staging **and prod** (one topic) and counts like a real one until the next
+  real reading replaces it, a few hours later. So the `reading 100` line opens prod's server tools too,
+  even if the real spend is over 90%. Before server tools are live this does not matter; once they are,
+  run this check only early in a month, or end it with a reading at the real spend.
 
 ## Deploys
 
@@ -225,7 +234,7 @@ Prices for us-central1 (Tier 1), USD 1 ≈ INR 85.
 | Logging | 50 GiB ingest | far below | ₹0 |
 | WIF, IAM, budgets, service accounts | free | | ₹0 |
 | Pub/Sub (budget readings) | 10 GB | a few KB a day | ₹0 |
-| Firestore (reading + job counters) | 50k reads, 20k writes, 20k deletes a day | up to 3 writes per server job, 1 read per instance per 30 s | ₹0 |
+| Firestore (reading + job counters) | 50k reads, 20k writes, 20k deletes a day | per admitted job up to 3 writes; per instance 1 read every 30 s and 1 a day for the day's key; a visitor past a limit is answered from memory (at most one write per instance, per visitor, per hour) | ₹0 |
 | Egress | 1 GB/month free (North America) | light | ₹0–10 |
 | **Total** | | | **~₹0–20, well under ₹1000** |
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cloudEnv, limitsFrom, refusalResponse } from "./index";
+import { cloudEnv, limitsFrom, MAX_PER_DAY, modeOf, refusalResponse } from "./index";
 import { DEFAULT_LIMITS } from "./limits";
 
 describe("limitsFrom (Q3 AC-1714)", () => {
@@ -15,14 +15,35 @@ describe("limitsFrom (Q3 AC-1714)", () => {
     expect(limitsFrom({ SERVER_JOBS_PER_DAY: "lots", SERVER_JOBS_PER_VISITOR_DAY: "-1", SERVER_JOBS_PER_VISITOR_HOUR: "2.5", SERVER_TOOLS_STOP_AT: "90" })).toEqual({ ...DEFAULT_LIMITS, stopAt: 0.9, off: false });
     expect(limitsFrom({ SERVER_JOBS_PER_DAY: "Infinity", SERVER_JOBS_PER_VISITOR_DAY: "" })).toEqual({ ...DEFAULT_LIMITS, stopAt: 0.9, off: false });
   });
+
+  it("a slipped extra zero is not taken: no setting raises a daily limit past the ceiling", () => {
+    expect(limitsFrom({ SERVER_JOBS_PER_DAY: String(MAX_PER_DAY) }).perDay).toBe(MAX_PER_DAY);
+    expect(limitsFrom({ SERVER_JOBS_PER_DAY: "1500", SERVER_JOBS_PER_VISITOR_DAY: "2000", SERVER_JOBS_PER_VISITOR_HOUR: "600" })).toMatchObject(DEFAULT_LIMITS);
+  });
 });
 
-describe("cloudEnv", () => {
-  it("is set only on our two Cloud Run services", () => {
-    expect(cloudEnv({ APP_ENV: "staging" })).toBe("staging");
-    expect(cloudEnv({ APP_ENV: "prod" })).toBe("prod");
+describe("modeOf: only a known environment can admit jobs on Cloud Run (review must-fix 1)", () => {
+  it("staging and prod use the cloud store", () => {
+    expect(modeOf({ APP_ENV: "staging", K_SERVICE: "web-staging", NODE_ENV: "production" })).toEqual({ kind: "cloud", env: "staging" });
+    expect(modeOf({ APP_ENV: "prod", K_SERVICE: "web-prod", NODE_ENV: "production" })).toEqual({ kind: "cloud", env: "prod" });
     expect(cloudEnv({ APP_ENV: "production" })).toBeNull();
-    expect(cloudEnv({})).toBeNull();
+  });
+
+  it("on Cloud Run, a missing or mistyped APP_ENV is closed, whatever else is set", () => {
+    expect(modeOf({ K_SERVICE: "web-prod", NODE_ENV: "production" })).toEqual({ kind: "closed" });
+    expect(modeOf({ K_SERVICE: "web-prod", NODE_ENV: "production", APP_ENV: "production" })).toEqual({ kind: "closed" });
+    expect(modeOf({ K_SERVICE: "web-prod", NODE_ENV: "development" })).toEqual({ kind: "closed" });
+    expect(modeOf({ K_SERVICE: "web-prod", NODE_ENV: "production", IP_TEST_FIXTURES: "1" })).toEqual({ kind: "closed" });
+  });
+
+  it("a production build anywhere else is closed too, unless it is the e2e server", () => {
+    expect(modeOf({ NODE_ENV: "production" })).toEqual({ kind: "closed" });
+    expect(modeOf({ NODE_ENV: "production", IP_TEST_FIXTURES: "1" })).toEqual({ kind: "dev" });
+  });
+
+  it("development and tests are open in memory", () => {
+    expect(modeOf({ NODE_ENV: "development" })).toEqual({ kind: "dev" });
+    expect(modeOf({ NODE_ENV: "test" })).toEqual({ kind: "dev" });
   });
 });
 

@@ -39,6 +39,8 @@ describe("isNewer", () => {
     expect(isNewer(reading({ publishTime: "2026-12-04T11:00:01.000Z" }), stored)).toBe(true);
     expect(isNewer(reading(), stored)).toBe(false);
     expect(isNewer(reading({ publishTime: "2026-12-03T23:00:00.000Z" }), stored)).toBe(false);
+    // A document made by hand, without a publish time, gives way to the first real reading.
+    expect(isNewer(reading(), reading({ publishTime: "" }))).toBe(true);
   });
 });
 
@@ -68,6 +70,31 @@ describe("decide: the hard stop fails closed (Q3 AC-1701…1704)", () => {
     expect(decide(reading({ receivedAt: new Date(now.getTime() - STALE_MS).toISOString() }), now)).toEqual({ available: true });
     expect(decide(reading({ manualPause: true }), now)).toMatchObject({ reason: "paused", detail: "manual" });
     expect(decide(reading(), now, { off: true })).toMatchObject({ reason: "paused", detail: "off" });
+  });
+});
+
+describe("decide never opens on a reading it cannot trust", () => {
+  it.each([
+    ["a cost that is not a number", { costAmount: NaN }],
+    ["a budget that is not a number", { budgetAmount: NaN }],
+    ["a zero budget", { budgetAmount: 0 }],
+    ["a negative cost", { costAmount: -5 }],
+    ["no received time", { receivedAt: "" }],
+    ["a received time in the future", { receivedAt: "2026-12-04T12:06:00.000Z" }],
+    ["a year-ahead received time", { receivedAt: "2027-12-04T12:00:00.000Z" }],
+    ["no period start", { costIntervalStart: "" }],
+  ])("%s is paused", (_name, over) => {
+    expect(decide(reading(over), now)).toMatchObject({ available: false, reason: "paused" });
+  });
+
+  it("a stop share that is not a number is paused; small clock differences are allowed", () => {
+    expect(decide(reading(), now, { stopAt: NaN })).toMatchObject({ available: false });
+    expect(decide(reading({ receivedAt: "2026-12-04T12:04:00.000Z" }), now)).toEqual({ available: true });
+  });
+
+  it("last month's over-budget reading is a plain pause, not 'until' a date already past", () => {
+    const old = reading({ costAmount: 990, costIntervalStart: "2026-11-01T08:00:00.000Z", receivedAt: "2026-12-03T20:00:00.000Z" });
+    expect(decide(old, now)).toEqual({ available: false, reason: "paused", detail: "budget" });
   });
 });
 

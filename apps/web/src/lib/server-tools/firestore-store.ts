@@ -8,7 +8,7 @@
  *                                                    TTL field (infra/main.tf), so old days delete themselves
  */
 import { randomBytes } from "node:crypto";
-import type { BudgetReading } from "./budget";
+import { isNewer, type BudgetReading } from "./budget";
 import type { Bump, ServerToolsStore } from "./store";
 
 const METADATA = "http://metadata.google.internal/computeMetadata/v1";
@@ -16,7 +16,9 @@ const TIMEOUT_MS = 4000;
 
 type Fetch = typeof fetch;
 type Value = { stringValue?: string; integerValue?: string; doubleValue?: number; booleanValue?: boolean; timestampValue?: string };
-type Doc = { fields?: Record<string, Value> };
+type Doc = { fields?: Record<string, Value>; updateTime?: string };
+/** How often a budget write is tried again when another delivery wrote in between. */
+const WRITE_TRIES = 4;
 
 const num = (v: Value | undefined) => (v?.integerValue !== undefined ? Number(v.integerValue) : (v?.doubleValue ?? NaN));
 
@@ -36,6 +38,24 @@ export function projectId(fetcher: Fetch = fetch): Promise<string> {
       throw error;
     });
   return projectIdCache;
+}
+
+/** A stored budget document as a reading. Null when there is nothing to act on. */
+function toReading(f: Record<string, Value> | undefined): BudgetReading | null {
+  if (!f) return null;
+  // The emergency switch is set by hand: `true`, "true", 1 or anything else that is not exactly `false` pauses.
+  const pause = f.manualPause !== undefined && f.manualPause.booleanValue !== false;
+  const reading: BudgetReading = {
+    costAmount: num(f.costAmount),
+    budgetAmount: num(f.budgetAmount),
+    currencyCode: f.currencyCode?.stringValue ?? "",
+    costIntervalStart: f.costIntervalStart?.timestampValue ?? "",
+    publishTime: f.publishTime?.timestampValue ?? "",
+    receivedAt: f.receivedAt?.timestampValue ?? "",
+    ...(pause ? { manualPause: true } : {}),
+  };
+  // Whether the numbers can be trusted is `decide`'s call. An empty document is no reading at all.
+  return Object.keys(f).length ? reading : null;
 }
 
 export function firestoreStore(env: string, fetcher: Fetch = fetch, project: () => Promise<string> = () => projectId(fetcher)): ServerToolsStore {
@@ -71,24 +91,10 @@ export function firestoreStore(env: string, fetcher: Fetch = fetch, project: () 
 
   return {
     async readBudget() {
-      const f = (await get("ops/budget"))?.fields;
-      if (!f) return null;
-      const reading: BudgetReading = {
-        costAmount: num(f.costAmount),
-        budgetAmount: num(f.budgetAmount),
-        currencyCode: f.currencyCode?.stringValue ?? "",
-        costIntervalStart: f.costIntervalStart?.timestampValue ?? "",
-        publishTime: f.publishTime?.timestampValue ?? "",
-        receivedAt: f.receivedAt?.timestampValue ?? "",
-        ...(f.manualPause?.booleanValue ? { manualPause: true } : {}),
-      };
-      // A document without a usable reading (say, only `manualPause` set by hand) still pauses when asked to.
-      const usable = Number.isFinite(reading.costAmount) && Number.isFinite(reading.budgetAmount) && !Number.isNaN(Date.parse(reading.receivedAt)) && !Number.isNaN(Date.parse(reading.costIntervalStart));
-      if (usable) return reading;
-      return reading.manualPause ? { ...reading, costAmount: 0, budgetAmount: 1, costIntervalStart: new Date(0).toISOString(), publishTime: new Date(0).toISOString(), receivedAt: new Date(0).toISOString() } : null;
+      return toReading((await get("ops/budget"))?.fields);
     },
 
-    async writeBudget(reading) {
+    async writeBudgetIfNewer(reading) {
       const fields = {
         costAmount: { doubleValue: reading.costAmount },
         budgetAmount: { doubleValue: reading.budgetAmount },
@@ -97,9 +103,24 @@ export function firestoreStore(env: string, fetcher: Fetch = fetch, project: () 
         publishTime: { timestampValue: reading.publishTime },
         receivedAt: { timestampValue: reading.receivedAt },
       };
-      // The mask names only the reading's fields, so a hand-set `manualPause` survives.
-      const r = await commit([{ update: { name: await docName("ops/budget"), fields }, updateMask: { fieldPaths: Object.keys(fields) } }]);
-      if (!r.ok) throw new Error(`firestore write budget: ${r.status}`);
+      for (let attempt = 0; attempt < WRITE_TRIES; attempt++) {
+        const doc = await get("ops/budget");
+        if (!isNewer(reading, toReading(doc?.fields))) return false;
+        // Written only if the document is still as it was read: a delivery that got in between makes this
+        // one read again and compare again, so an older reading can never replace a newer one.
+        const r = await commit([
+          {
+            update: { name: await docName("ops/budget"), fields },
+            // The mask names only the reading's fields, so a hand-set `manualPause` survives.
+            updateMask: { fieldPaths: Object.keys(fields) },
+            currentDocument: doc?.updateTime ? { updateTime: doc.updateTime } : { exists: false },
+          },
+        ]);
+        if (r.ok) return true;
+        // 409 (it exists now) and 400 FAILED_PRECONDITION (it changed) both mean "someone wrote first".
+        if (r.status !== 409 && r.status !== 400) throw new Error(`firestore write budget: ${r.status}`);
+      }
+      throw new Error("firestore write budget: kept losing to other writers");
     },
 
     async bump(bumps: Bump[]) {

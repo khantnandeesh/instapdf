@@ -1,7 +1,13 @@
 /**
- * Server tools' gate, as the routes use it. On Cloud Run (`APP_ENV` staging or prod) it reads and
- * counts in Firestore. Anywhere else (development, tests, CI) it keeps everything in memory and starts
- * open, so a server tool can be worked on without a cloud project.
+ * Server tools' gate, as the routes use it. Three modes, and only the first can ever admit a job on
+ * Cloud Run:
+ *
+ * - **cloud**: `APP_ENV` is staging or prod. Reads and counts in Firestore.
+ * - **closed**: anything else on Cloud Run or in a production build (a missing or mistyped `APP_ENV`,
+ *   say after `gcloud run services update --set-env-vars` wiped it). Every job is refused.
+ * - **dev**: not on Cloud Run, and either not a production build or the e2e server
+ *   (`IP_TEST_FIXTURES=1`). Everything in memory, starting open, so a server tool can be worked on
+ *   without a cloud project.
  *
  * Settings, all optional: `SERVER_TOOLS=off` (stop at once, needs a deploy; for a stop without one set
  * `manualPause` on the budget document), `SERVER_TOOLS_STOP_AT` (share of the budget, default 0.9),
@@ -22,11 +28,15 @@ function setting(value: string | undefined, fallback: number, min: number, max: 
   return value !== undefined && value !== "" && Number.isFinite(n) && n >= min && n <= max && (!whole || Number.isInteger(n)) ? n : fallback;
 }
 
+/** No setting may raise a daily limit past this; a larger day is a decision for the spec, not a variable. */
+export const MAX_PER_DAY = 500;
+
 export function limitsFrom(env: Env): Limits {
   return {
-    perDay: setting(env.SERVER_JOBS_PER_DAY, DEFAULT_LIMITS.perDay, 0, 100_000),
-    perVisitorDay: setting(env.SERVER_JOBS_PER_VISITOR_DAY, DEFAULT_LIMITS.perVisitorDay, 0, 100_000),
-    perVisitorHour: setting(env.SERVER_JOBS_PER_VISITOR_HOUR, DEFAULT_LIMITS.perVisitorHour, 0, 100_000),
+    // Ceilings keep a slipped extra zero from undoing the spec's "a full day costs at most about ₹45".
+    perDay: setting(env.SERVER_JOBS_PER_DAY, DEFAULT_LIMITS.perDay, 0, MAX_PER_DAY),
+    perVisitorDay: setting(env.SERVER_JOBS_PER_VISITOR_DAY, DEFAULT_LIMITS.perVisitorDay, 0, MAX_PER_DAY),
+    perVisitorHour: setting(env.SERVER_JOBS_PER_VISITOR_HOUR, DEFAULT_LIMITS.perVisitorHour, 0, MAX_PER_DAY),
     stopAt: setting(env.SERVER_TOOLS_STOP_AT, DEFAULT_STOP_AT, 0, 1, false),
     off: env.SERVER_TOOLS === "off",
   };
@@ -35,19 +45,37 @@ export function limitsFrom(env: Env): Limits {
 /** `staging` or `prod` on Cloud Run, otherwise null. */
 export const cloudEnv = (env: Env = process.env): "staging" | "prod" | null => (env.APP_ENV === "staging" || env.APP_ENV === "prod" ? env.APP_ENV : null);
 
-const openReading = () => {
-  const now = new Date();
-  // Development only: a reading that never goes stale within a session and is far from the budget.
-  return { costAmount: 0, budgetAmount: 1, currencyCode: "INR", costIntervalStart: now.toISOString(), publishTime: now.toISOString(), receivedAt: new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString() };
-};
+export type Mode = { kind: "cloud"; env: "staging" | "prod" } | { kind: "closed" } | { kind: "dev" };
 
-let shared: { store: ServerToolsStore; gate: Gate } | undefined;
+export function modeOf(env: Env = process.env): Mode {
+  const cloud = cloudEnv(env);
+  if (cloud) return { kind: "cloud", env: cloud };
+  // K_SERVICE is set by Cloud Run itself: on it, anything but a known environment is closed.
+  if (env.K_SERVICE) return { kind: "closed" };
+  return env.NODE_ENV !== "production" || env.IP_TEST_FIXTURES === "1" ? { kind: "dev" } : { kind: "closed" };
+}
+
+/** Development only: always a fresh reading far from the budget. */
+function devStore(): ServerToolsStore {
+  const store = memoryStore();
+  return {
+    ...store,
+    async readBudget() {
+      const now = new Date().toISOString();
+      return (await store.readBudget()) ?? { costAmount: 0, budgetAmount: 1, currencyCode: "INR", costIntervalStart: now, publishTime: now, receivedAt: now };
+    },
+  };
+}
+
+let shared: { store: ServerToolsStore; gate: Gate; mode: Mode } | undefined;
 
 export function serverTools(env: Env = process.env) {
   if (!shared) {
-    const cloud = cloudEnv(env);
-    const store = cloud ? firestoreStore(cloud) : memoryStore(openReading());
-    shared = { store, gate: createGate(store, limitsFrom(env)) };
+    const mode = modeOf(env);
+    // Closed: an empty store has no reading, and no reading means paused.
+    const store = mode.kind === "cloud" ? firestoreStore(mode.env) : mode.kind === "dev" ? devStore() : memoryStore();
+    if (mode.kind === "closed") console.error("server-tools: APP_ENV is not staging or prod on a production server; server tools are off");
+    shared = { store, gate: createGate(store, limitsFrom(env)), mode };
   }
   return shared;
 }

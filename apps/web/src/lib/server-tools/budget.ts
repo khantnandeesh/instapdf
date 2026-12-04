@@ -70,7 +70,10 @@ export function parseBudgetMessage(message: unknown, now: Date): BudgetReading |
 
 /** Pub/Sub redelivers and reorders: only a reading published after the stored one replaces it. */
 export function isNewer(incoming: BudgetReading, stored: BudgetReading | null): boolean {
-  return !stored || Date.parse(incoming.publishTime) > Date.parse(stored.publishTime);
+  if (!stored) return true;
+  const had = Date.parse(stored.publishTime);
+  // A stored document without a publish time (made by hand) is older than any real reading.
+  return Number.isNaN(had) || Date.parse(incoming.publishTime) > had;
 }
 
 /** The first day of the month after the reading's budget period. */
@@ -79,13 +82,24 @@ export function nextPeriodStart(costIntervalStart: string): string {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString();
 }
 
+/** Our clock and the store's may differ by this much before a reading "from the future" is refused. */
+const SKEW_MS = 5 * 60 * 1000;
+
 export function decide(reading: BudgetReading | null, now: Date, opts: { off?: boolean; stopAt?: number } = {}): ToolsState {
   if (opts.off) return { available: false, reason: "paused", detail: "off" };
   if (!reading) return { available: false, reason: "paused", detail: "no-reading" };
   if (reading.manualPause) return { available: false, reason: "paused", detail: "manual" };
-  if (now.getTime() - Date.parse(reading.receivedAt) > STALE_MS) return { available: false, reason: "paused", detail: "stale" };
-  if (reading.costAmount >= reading.budgetAmount * (opts.stopAt ?? DEFAULT_STOP_AT)) {
-    return { available: false, reason: "budget", resumesAt: nextPeriodStart(reading.costIntervalStart), detail: "budget" };
+  // Every number is checked here, whatever the store handed over: a reading that cannot be trusted is no reading.
+  const age = now.getTime() - Date.parse(reading.receivedAt);
+  const stopAt = opts.stopAt ?? DEFAULT_STOP_AT;
+  const usable = isAmount(reading.costAmount) && isAmount(reading.budgetAmount) && reading.budgetAmount > 0 && isTime(reading.costIntervalStart) && Number.isFinite(stopAt);
+  if (!usable || Number.isNaN(age) || age < -SKEW_MS) return { available: false, reason: "paused", detail: "no-reading" };
+  if (age > STALE_MS) return { available: false, reason: "paused", detail: "stale" };
+  if (reading.costAmount >= reading.budgetAmount * stopAt) {
+    const resumesAt = nextPeriodStart(reading.costIntervalStart);
+    // Last month's reading, still stored: "until" a date already past would be untrue, so it is a plain pause.
+    if (Date.parse(resumesAt) <= now.getTime()) return { available: false, reason: "paused", detail: "budget" };
+    return { available: false, reason: "budget", resumesAt, detail: "budget" };
   }
   return { available: true };
 }

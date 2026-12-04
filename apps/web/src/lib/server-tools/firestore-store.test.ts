@@ -40,25 +40,64 @@ describe("firestoreStore (Q3 AC-1713)", () => {
     expect(f.calls).toEqual([{ method: "GET", url: `${DB}/documents/env/staging/ops/budget`, body: undefined, auth: "Bearer tok" }]);
   });
 
-  it("no document is no reading; a hand-made document with only manualPause still pauses", async () => {
+  it("no document, or an empty one, is no reading", async () => {
     expect(await fake(() => new Response("{}", { status: 404 })).store.readBudget()).toBeNull();
     expect(await fake(() => Response.json({ fields: {} })).store.readBudget()).toBeNull();
+  });
+
+  it("manualPause pauses however it was typed in the console; only false does not", async () => {
+    const read = (manualPause: object) => fake(() => Response.json({ fields: { ...stored, manualPause } })).store.readBudget();
+    for (const typed of [{ booleanValue: true }, { stringValue: "true" }, { integerValue: "1" }, { stringValue: "" }, { nullValue: null }]) expect(await read(typed)).toEqual({ ...reading, manualPause: true });
+    expect(await read({ booleanValue: false })).toEqual(reading);
+    // A document holding nothing but the switch still pauses.
     expect(await fake(() => Response.json({ fields: { manualPause: { booleanValue: true } } })).store.readBudget()).toMatchObject({ manualPause: true });
-    expect(await fake(() => Response.json({ fields: { ...stored, manualPause: { booleanValue: true } } })).store.readBudget()).toEqual({ ...reading, manualPause: true });
   });
 
   it("a failed read throws, so the gate stays closed", async () => {
     await expect(fake(() => new Response("", { status: 503 })).store.readBudget()).rejects.toThrow("503");
   });
 
-  it("writes only the reading's fields, so a hand-set manualPause survives", async () => {
-    const f = fake(() => Response.json({ writeResults: [{}] }));
-    await f.store.writeBudget(reading);
-    expect(f.calls[0].url).toBe(`${DB}/documents:commit`);
-    const [write] = f.calls[0].body!.writes;
+  it("the first reading is written only if no document exists yet", async () => {
+    const f = fake((c) => (c.method === "GET" ? new Response("{}", { status: 404 }) : Response.json({ writeResults: [{}] })));
+    expect(await f.store.writeBudgetIfNewer(reading)).toBe(true);
+    expect(f.calls[1].url).toBe(`${DB}/documents:commit`);
+    const [write] = f.calls[1].body!.writes;
+    expect(write.currentDocument).toEqual({ exists: false });
     expect(write.update).toMatchObject({ name: `${DOCS}/ops/budget`, fields: { costAmount: { doubleValue: 412.5 }, receivedAt: { timestampValue: reading.receivedAt } } });
+    // Only the reading's fields are named, so a hand-set manualPause survives.
     expect((write.updateMask as { fieldPaths: string[] }).fieldPaths.sort()).toEqual(["budgetAmount", "costAmount", "costIntervalStart", "currencyCode", "publishTime", "receivedAt"]);
-    await expect(fake(() => new Response("", { status: 500 })).store.writeBudget(reading)).rejects.toThrow("500");
+  });
+
+  it("a newer reading replaces the stored one only if it has not changed since it was read", async () => {
+    const f = fake((c) => (c.method === "GET" ? Response.json({ fields: stored, updateTime: "2026-12-04T11:00:06.000000Z" }) : Response.json({ writeResults: [{}] })));
+    expect(await f.store.writeBudgetIfNewer({ ...reading, publishTime: "2026-12-04T15:00:00.000Z" })).toBe(true);
+    expect(f.calls[1].body!.writes[0].currentDocument).toEqual({ updateTime: "2026-12-04T11:00:06.000000Z" });
+  });
+
+  it("an older or repeated reading is not written", async () => {
+    const f = fake(() => Response.json({ fields: stored, updateTime: "t" }));
+    expect(await f.store.writeBudgetIfNewer(reading)).toBe(false);
+    expect(await f.store.writeBudgetIfNewer({ ...reading, publishTime: "2026-12-01T00:00:00.000Z" })).toBe(false);
+    expect(f.calls.every((c) => c.method === "GET")).toBe(true);
+  });
+
+  it("two deliveries at once: the older one loses the write, reads again and gives way (review: atomic write)", async () => {
+    // The older reading (13:00) reads the 11:00 document; before it writes, a 15:00 reading lands.
+    const newer = { ...stored, publishTime: { timestampValue: "2026-12-04T15:00:00.000Z" } };
+    let gets = 0;
+    const f = fake((c) => {
+      if (c.method === "GET") return gets++ === 0 ? Response.json({ fields: stored, updateTime: "t1" }) : Response.json({ fields: newer, updateTime: "t2" });
+      return new Response("{}", { status: 400 });
+    });
+    expect(await f.store.writeBudgetIfNewer({ ...reading, publishTime: "2026-12-04T13:00:00.000Z" })).toBe(false);
+    expect(f.calls.map((c) => c.method)).toEqual(["GET", "POST", "GET"]);
+  });
+
+  it("a write that keeps losing, or fails outright, throws so Pub/Sub delivers again", async () => {
+    const losing = fake((c) => (c.method === "GET" ? new Response("{}", { status: 404 }) : new Response("{}", { status: 409 })));
+    await expect(losing.store.writeBudgetIfNewer(reading)).rejects.toThrow("kept losing");
+    const broken = fake((c) => (c.method === "GET" ? new Response("{}", { status: 404 }) : new Response("", { status: 500 })));
+    await expect(broken.store.writeBudgetIfNewer(reading)).rejects.toThrow("500");
   });
 
   it("adds to several counters in one commit and returns the new totals in order", async () => {

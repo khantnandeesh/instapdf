@@ -57,6 +57,44 @@ describe("the server job gate (Q3 AC-1705…1711)", () => {
     expect(await gate.admit("other", now)).toEqual({ ok: true });
   });
 
+  it("a refused visitor costs nothing more: no read and no write until their limit resets (review must-fix 2)", async () => {
+    const store = memoryStore(open);
+    const bump = vi.spyOn(store, "bump");
+    const salt = vi.spyOn(store, "daySalt");
+    const gate = createGate(store, limits, quiet);
+    for (let i = 0; i < 3; i++) await gate.admit("greedy", now);
+    const writes = bump.mock.calls.length;
+    for (let i = 0; i < 1000; i++) expect(await gate.admit("greedy", new Date(now.getTime() + i * 1000))).toMatchObject({ code: "visitor-hour" });
+    expect(bump.mock.calls.length).toBe(writes);
+    // The day's key is asked for once a day, not once a request.
+    expect(salt).toHaveBeenCalledTimes(1);
+    // The minutes left are worked out afresh each time.
+    expect(await gate.admit("greedy", new Date("2026-12-04T12:59:30Z"))).toMatchObject({ message: expect.stringContaining("Try again in 1 minute.") });
+    // When the hour turns they are counted again, and admitted.
+    expect(await gate.admit("greedy", new Date("2026-12-04T13:00:00Z"))).toEqual({ ok: true });
+    expect(bump.mock.calls.length).toBeGreaterThan(writes);
+  });
+
+  it("a visitor past their day is remembered until the day ends, then the new day's key is fetched", async () => {
+    const store = memoryStore(open);
+    const bump = vi.spyOn(store, "bump");
+    const salt = vi.spyOn(store, "daySalt");
+    const gate = createGate(store, { ...limits, perVisitorHour: 99 }, quiet);
+    for (let i = 0; i < 4; i++) await gate.admit("a", now);
+    const writes = bump.mock.calls.length;
+    expect(await gate.admit("a", new Date("2026-12-04T23:59:59Z"))).toMatchObject({ code: "visitor-day" });
+    expect(bump.mock.calls.length).toBe(writes);
+    expect(await gate.admit("a", new Date("2026-12-05T00:00:00Z"))).toEqual({ ok: true });
+    expect(salt).toHaveBeenCalledTimes(2);
+  });
+
+  it("a job counts as a whole number of jobs, at least one: anything else is a bug, not a free job", async () => {
+    const store = memoryStore(open);
+    const gate = createGate(store, limits, quiet);
+    for (const bad of [0, -5, 1.5, NaN, Infinity, 6]) await expect(gate.admit("a", now, bad)).rejects.toThrow(RangeError);
+    expect(store.counters.size).toBe(0);
+  });
+
   it("a heavy job counts as several against the site's day", async () => {
     const store = memoryStore(open);
     const gate = createGate(store, limits, quiet);
