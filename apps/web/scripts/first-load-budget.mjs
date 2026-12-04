@@ -25,7 +25,7 @@ const BUDGET_KB = {
   // F5 page tools (spec F4/F5 UI P-12).
   // +1 kB on four routes that sat at their limit: the registry every page carries grew by Grayscale and Repair (F13).
   // +1 kB (F10 key checks, 29 Nov): a run that finds nothing to do ends in a note and the tool at rest (shared flow).
-  // +1 kB on one measure of Organize, Header and footer and Watermark, which sat at their limit (F14, 4 Dec, owner): the registry every page carries grew by Word to PDF and the shared flow by files that are not opened in the browser.
+  // +1 kB on Organize (entry + preloads), Header and footer (both measures) and Watermark (both), which sat at their limit (F14, 4 Dec, owner): the registry every page carries grew by Word to PDF and the shared flow by files that are not opened in the browser.
   "/organize-pdf/page": [152, 162],
   "/combine-reorder-pdf/page": [152, 162],
   // +1 kB entry (F12, 27 Nov), as Extract below.

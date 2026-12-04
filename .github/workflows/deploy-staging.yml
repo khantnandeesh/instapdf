@@ -15,6 +15,8 @@ on:
 permissions:
   contents: read
   id-token: write
+  # The weekly run reads CI's result for the commit it would deploy.
+  actions: read
 
 concurrency:
   group: deploy-staging
@@ -50,11 +52,18 @@ jobs:
           fetch-depth: 0
 
       # CI runs can finish out of order; never deploy a commit older than main's tip.
+      # The weekly run was not started by CI, so it asks: only a commit whose CI run passed is
+      # deployed (and gets the image tags that prod takes as proof it may be promoted).
       - name: Skip if not the tip of main
         id: fresh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git fetch --no-tags origin main
-          if git merge-base --is-ancestor origin/main "$SHA"; then
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=${SHA}&event=push&status=success" --jq '.total_count')" = "0" ]; then
+            echo "::notice::CI has not passed for ${SHA}; the weekly rebuild waits for a commit that has. Skipping."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          elif git merge-base --is-ancestor origin/main "$SHA"; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           else
             echo "::notice::${SHA} is behind origin/main; a newer commit will deploy. Skipping."

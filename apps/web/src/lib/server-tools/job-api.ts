@@ -62,32 +62,57 @@ export function rememberMisses<S extends Pick<JobStore, "get">>(store: S, { ms =
  * from running up document reads, which the budget stop cannot switch off.
  */
 export const CALLS_PER_MINUTE = 240;
+/**
+ * How many ids that are not jobs one visitor may ask about in a minute. Our own page never asks for
+ * one (at most once, for a job the sweep took); a script trying ids gets this many document reads a
+ * minute and is then refused without one.
+ */
+export const MISSES_PER_MINUTE = 10;
 
-export function callMeter(limit = CALLS_PER_MINUTE, now: () => number = Date.now) {
-  const calls = new Map<string, { minute: number; count: number }>();
-  /** True when this caller is over the limit for the current minute. */
-  return (key: string): boolean => {
-    const minute = Math.floor(now() / 60_000);
-    const seen = calls.get(key);
-    if (!seen || seen.minute !== minute) {
-      // A new minute for this caller; drop everyone's older minutes when the map has grown.
-      if (calls.size > 10_000) for (const [k, v] of calls) if (v.minute !== minute) calls.delete(k);
-      calls.set(key, { minute, count: 1 });
-      return false;
-    }
-    return ++seen.count > limit;
+/** Counts per key and minute, in memory, on this instance. */
+export function minuteMeter(limit: number, now: () => number = Date.now) {
+  const seen = new Map<string, { minute: number; count: number }>();
+  const minute = () => Math.floor(now() / 60_000);
+  const count = (key: string) => {
+    const entry = seen.get(key);
+    return entry && entry.minute === minute() ? entry.count : 0;
+  };
+  return {
+    /** Counts one more for this key; true when that puts it over the limit for this minute. */
+    add(key: string): boolean {
+      const n = count(key) + 1;
+      // A new minute for this key: drop everyone's older minutes when the map has grown.
+      if (n === 1 && seen.size > 10_000) for (const [k, v] of seen) if (v.minute !== minute()) seen.delete(k);
+      seen.set(key, { minute: minute(), count: n });
+      return n > limit;
+    },
+    /** True when this key has reached the limit for this minute (nothing is counted). */
+    full: (key: string): boolean => count(key) >= limit,
   };
 }
 
-const over = callMeter();
+const calls = minuteMeter(CALLS_PER_MINUTE);
+const misses = minuteMeter(MISSES_PER_MINUTE);
 const TOO_MANY = { code: "too-many", message: "Too many requests. Wait a minute, then try again." };
+
+/** The store as one visitor sees it: every id of theirs that is not a job is counted against them. */
+export function countingMisses<S extends Pick<JobStore, "get">>(store: S, visitor: string, meter: Pick<ReturnType<typeof minuteMeter>, "add"> = misses): S {
+  return {
+    ...store,
+    async get(id: string) {
+      const job = await store.get(id);
+      if (!job) meter.add(visitor);
+      return job;
+    },
+  };
+}
 
 let shared: ReturnType<typeof backend> | undefined;
 
 /** The job service for one request (the gate counts against this request's visitor), or null when this server cannot run jobs. */
 export function jobsFor(request: Request, env: Env = process.env): JobService | null {
   shared = shared === undefined ? backend(env) : shared;
-  return shared && jobService({ ...shared, tool: serverToolSpec, admit: (units) => admitServerJob(request, units, env) });
+  return shared && jobService({ ...shared, store: countingMisses(shared.store, visitorKey(request, env)), tool: serverToolSpec, admit: (units) => admitServerJob(request, units, env) });
 }
 
 /**
@@ -97,7 +122,8 @@ export function jobsFor(request: Request, env: Env = process.env): JobService | 
 export function jobsOr(request: Request, env: Env = process.env): JobService | Response {
   const jobs = jobsFor(request, env);
   if (!jobs) return pausedResponse();
-  if (over(visitorKey(request, env))) return Response.json(TOO_MANY, { status: 429, headers: { ...NO_STORE, "Retry-After": "60" } });
+  const visitor = visitorKey(request, env);
+  if (calls.add(visitor) || misses.full(visitor)) return Response.json(TOO_MANY, { status: 429, headers: { ...NO_STORE, "Retry-After": "60" } });
   return jobs;
 }
 

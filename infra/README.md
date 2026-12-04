@@ -264,7 +264,7 @@ Prices for us-central1 (Tier 1), USD 1 ≈ INR 85.
 | Logging | 50 GiB ingest | far below | ₹0 |
 | WIF, IAM, budgets, service accounts | free | | ₹0 |
 | Pub/Sub (budget readings) | 10 GB | a few KB a day | ₹0 |
-| Firestore, job documents (`jobs-<env>`) | none: a named database has no free tier | per job about 6 writes and one read per poll (every 1.5 s while it runs, about 15); at 150 jobs a day about 3k reads and 1k writes | under ₹1 |
+| Firestore, job documents (`jobs-<env>`) | none: a named database has no free tier | per job about 6 writes and one read per poll (every 1.5 s while it runs, about 15); at 150 jobs a day about 3k reads and 1k writes. Ids that are not jobs are capped at 10 reads a minute per visitor and instance (`job-api.ts`), so a script cannot run this up | under ₹1 |
 | Firestore (reading + job counters) | 50k reads, 20k writes, 20k deletes a day | per admitted job up to 3 writes; per instance 1 read every 30 s and 1 a day for the day's key; a visitor past a limit is answered from memory (at most one write per instance, per visitor, per hour) | ₹0 |
 | Egress | 1 GB/month free (North America) | light | ₹0–10 |
 | **Total** | | | **~₹0–40 idle; with server tools at their daily cap every day up to about ₹300; the hard stop is at ₹900** |

@@ -279,6 +279,34 @@ test.describe("Word to PDF", () => {
     expect(await violates(page), "a browser tool reached by Back from Word to PDF").toBe("connect-src");
   });
 
+  test("AC-1808: with a file picked, Leave in the \"Leave this tool?\" dialog is a full load too, and a link within the page keeps the file", async ({ page }) => {
+    await open(page);
+    await pickLetter(page);
+    // A link within the page (the skip link's target): no reload, the file is still there.
+    await page.evaluate(() => {
+      const a = Object.assign(document.createElement("a"), { href: "#main", textContent: "to main" });
+      document.body.append(a);
+      a.click();
+    });
+    await expect.poll(() => new URL(page.url()).hash).toBe("#main");
+    await expect(page.getByTestId("file-card")).toHaveCount(1);
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+
+    await page.locator("header").getByRole("link", { name: "BerryPDF home" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Leave" }).click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+    await expect.poll(() => page.evaluate(() => new URL(performance.getEntriesByType("navigation")[0].name).pathname).catch(() => "loading"), { timeout: 15_000 }).toBe("/");
+    expect(await violates(page), "the home page reached through the Leave dialog").toBe("connect-src");
+  });
+
+  test("AC-1808: taken down by the router from code, the page that follows is loaded whole all the same", async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => void (window as unknown as { next: { router: { push(path: string): void } } }).next.router.push("/rotate-pdf"));
+    await expect.poll(() => page.evaluate(() => new URL(performance.getEntriesByType("navigation")[0].name).pathname).catch(() => "loading"), { timeout: 15_000 }).toBe("/rotate-pdf");
+    await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
+    expect(await violates(page), "a browser tool reached by a router push from Word to PDF").toBe("connect-src");
+  });
+
   test("AC-1808: the result offers no hand-over to a browser tool, which would open it under this page's policy", async ({ page }) => {
     await open(page, { queue: [1] });
     await convert(page);

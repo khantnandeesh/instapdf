@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { callMeter, ownOrigin, pausedResponse, readSmallJson, rememberMisses, respond, workerUrlFrom } from "./job-api";
+import { countingMisses, minuteMeter, ownOrigin, pausedResponse, readSmallJson, rememberMisses, respond, workerUrlFrom } from "./job-api";
 
 const request = (headers: Record<string, string>) => new Request("https://web.example/api/jobs", { method: "POST", headers });
 
@@ -79,15 +79,43 @@ describe("rememberMisses: a made-up id costs one document read, then nothing for
   });
 });
 
-describe("callMeter: one visitor's calls to the job routes in a minute", () => {
+describe("minuteMeter: one visitor's calls to the job routes in a minute", () => {
   it("lets the limit through, refuses the rest of that minute, and starts again the next", () => {
     let time = 0;
-    const over = callMeter(3, () => time);
-    expect([over("a"), over("a"), over("a"), over("a"), over("a")]).toEqual([false, false, false, true, true]);
+    const meter = minuteMeter(3, () => time);
+    expect([meter.add("a"), meter.add("a"), meter.add("a"), meter.add("a"), meter.add("a")]).toEqual([false, false, false, true, true]);
     // Another visitor is not held back by this one.
-    expect(over("b")).toBe(false);
+    expect(meter.add("b")).toBe(false);
     time = 60_000;
-    expect(over("a")).toBe(false);
+    expect(meter.add("a")).toBe(false);
+  });
+
+  it("`full` says when the limit is reached without counting", () => {
+    let time = 0;
+    const meter = minuteMeter(2, () => time);
+    meter.add("a");
+    expect([meter.full("a"), meter.full("a")]).toEqual([false, false]);
+    meter.add("a");
+    expect(meter.full("a")).toBe(true);
+    time = 60_000;
+    expect(meter.full("a")).toBe(false);
+  });
+});
+
+describe("countingMisses: a script trying ids runs out of document reads (10 a minute)", () => {
+  it("counts each id that is not a job against the visitor who asked, and never a job that exists", async () => {
+    const meter = minuteMeter(2, () => 0);
+    const get = vi.fn(async (id: string) => (id === "real" ? ({ id } as never) : null));
+    const mine = countingMisses({ get }, "1.2.3.4", meter);
+    await mine.get("real");
+    await mine.get("real");
+    await mine.get("real");
+    expect(meter.full("1.2.3.4")).toBe(false);
+    await mine.get("made-up-1");
+    await mine.get("made-up-2");
+    // The limit is reached: `jobsOr` now refuses this visitor before any read. Others are untouched.
+    expect(meter.full("1.2.3.4")).toBe(true);
+    expect(meter.full("5.6.7.8")).toBe(false);
   });
 });
 

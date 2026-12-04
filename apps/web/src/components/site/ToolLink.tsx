@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ComponentProps } from "react";
 
-type Props = { tool: { slug: string; runtime: "client" | "server" } } & Omit<ComponentProps<typeof Link>, "href">;
+type Props = { tool: { slug: string; runtime: "client" | "server" }; prefetch?: boolean } & Omit<ComponentProps<"a">, "href">;
 
 /**
  * The link to a tool's page, used wherever tools are listed. A server tool's page has its own

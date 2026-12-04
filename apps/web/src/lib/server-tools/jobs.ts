@@ -81,9 +81,9 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
 
   /** A job that lost its worker or its task: failed in our words, and its files deleted now, as those words say. */
   async function fail(job: Job, from: Job["state"]): Promise<Answer> {
-    if (await store.move(job.id, [from], { state: "failed", finishedAt: now().toISOString(), error: { code: "internal", message: OUR_FAULT } })) {
-      await purge(job).catch((error) => log("jobs: a failed job's files could not be deleted; the sweep will", error));
-    }
+    // Lost to another writer (a worker took the job in this instant): answer from what the job is now.
+    if (!(await store.move(job.id, [from], { state: "failed", finishedAt: now().toISOString(), error: { code: "internal", message: OUR_FAULT } }))) return service.status(job.id);
+    await purge(job).catch((error) => log("jobs: a failed job's files could not be deleted; the sweep will", error));
     return { status: 200, body: { state: "failed", message: OUR_FAULT } };
   }
   const olderThan = (time: string | undefined, ms: number) => time !== undefined && now().getTime() - Date.parse(time) > ms;

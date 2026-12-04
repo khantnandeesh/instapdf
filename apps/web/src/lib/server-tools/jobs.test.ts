@@ -228,6 +228,23 @@ describe("status (AC-1803)", () => {
     expect((await s.jobs.status(id)).body).toEqual({ state: "failed", message: OUR_FAULT });
   });
 
+  it("if the worker finishes in the instant a job is being given up on, the page hears what the job really is", async () => {
+    const s = setup();
+    const id = await s.uploaded();
+    await s.jobs.start(id);
+    s.patch(id, { state: "working", startedAt: new Date(T0).toISOString() });
+    s.tick(5 * 60_000 + 1);
+    const move = s.store.move.bind(s.store);
+    s.store.move = async (...args) => {
+      // The worker's own write lands first: done, with a result.
+      s.patch(id, { state: "done", output: { object: `jobs/${id}/out`, name: "report.pdf", size: 9 } });
+      s.objects.set(`jobs/${id}/out`, 9);
+      return move(...args);
+    };
+    expect((await s.jobs.status(id)).body).toEqual({ state: "done", url: `/api/jobs/${id}/result`, name: "report.pdf" });
+    expect(s.objects.has(`jobs/${id}/out`)).toBe(true);
+  });
+
   it("a job queued for over 15 minutes has lost its task: it fails, its upload is deleted, and it holds nobody's place", async () => {
     const s = setup();
     const lost = await s.uploaded();

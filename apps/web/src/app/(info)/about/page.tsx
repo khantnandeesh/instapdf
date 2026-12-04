@@ -4,6 +4,7 @@
  */
 import type { Metadata } from "next";
 import { Contact, LegalPage, List, Section, TextLink } from "@/components/legal/Legal";
+import { ToolLink } from "@/components/site/ToolLink";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { listed, liveServerTools } from "@/components/legal/server-tools";
 import { isUsable, popularTools, tools } from "@/tools/registry";
@@ -55,7 +56,9 @@ export default function AboutPage() {
           The most used tools are{" "}
           {popular.map((t, i) => (
             <span key={t.slug}>
-              <TextLink href={`/${t.slug}`}>{t.flow?.title ?? t.name}</TextLink>
+              <ToolLink tool={t} prefetch={false}>
+                {t.flow?.title ?? t.name}
+              </ToolLink>
               {i < popular.length - 2 ? ", " : i === popular.length - 2 ? " and " : ""}
             </span>
           ))}

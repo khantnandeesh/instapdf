@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { leaveTo } from "@/lib/jobs/own-document";
 import { leavingHref } from "@/lib/perf/nav-links";
 import { startNavProgress } from "@/lib/perf/nav-progress";
 import { siteCopy } from "../site/copy";
@@ -39,7 +40,8 @@ export function LeaveGuard({ active }: { active: boolean }) {
     setPending(null);
     if (!url) return;
     startNavProgress();
-    router.push(url.pathname + url.search + url.hash);
+    // From a server tool's page this is a full load: the next page must not inherit its upload policy.
+    leaveTo(router, url.pathname + url.search + url.hash);
   };
 
   return (
