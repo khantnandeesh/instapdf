@@ -37,3 +37,8 @@ output "fonts_publisher_sa_email" {
   description = "Identity of the publish-fonts workflow."
   value       = google_service_account.fonts_publisher.email
 }
+
+output "budget_topic" {
+  description = "Pub/Sub topic the budget publishes to. Publish a test reading here to try the hard stop (infra/README.md)."
+  value       = google_pubsub_topic.budget.id
+}
