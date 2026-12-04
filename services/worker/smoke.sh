@@ -1,0 +1,34 @@
+#!/bin/sh
+# AC-1816: build the worker image, then convert the fixture inside it with no
+# network, a read-only file system and only /tmp writable. Needs docker only.
+# Usage: services/worker/smoke.sh [image-tag]     (extra build flags: DOCKER_BUILD_ARGS)
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+image=${1:-instapdf-worker:smoke}
+out=$(mktemp)
+trap 'rm -f "$out"' EXIT
+
+# shellcheck disable=SC2086
+docker build ${DOCKER_BUILD_ARGS:-} -f "${DOCKERFILE:-$here/Dockerfile}" -t "$image" "${BUILD_CONTEXT:-$here}"
+
+uid=$(docker run --rm --network none "$image" id -u)
+[ "$uid" != 0 ] || { echo "smoke: the container runs as root" >&2; exit 1; }
+
+docker run --rm --network none --read-only --tmpfs /tmp \
+  -v "$here/tests/fixtures/sample.docx:/fixtures/sample.docx:ro" \
+  "$image" python -c '
+import shutil, sys, tempfile
+from pathlib import Path
+from app.converters import CONVERTERS
+
+with tempfile.TemporaryDirectory() as tmp:
+    src = Path(tmp) / "input"
+    shutil.copyfile("/fixtures/sample.docx", src)
+    pdf = CONVERTERS["word-to-pdf"].convert(src, Path(tmp), lambda: None)
+    sys.stdout.buffer.write(pdf.read_bytes())
+' > "$out"
+
+[ "$(head -c 5 "$out")" = "%PDF-" ] || { echo "smoke: no PDF came out" >&2; exit 1; }
+[ "$(wc -c < "$out")" -gt 1000 ] || { echo "smoke: the PDF is too small" >&2; exit 1; }
+echo "smoke: ok ($(wc -c < "$out") bytes of PDF, uid $uid, image $(docker image inspect -f '{{.Size}}' "$image") bytes)"

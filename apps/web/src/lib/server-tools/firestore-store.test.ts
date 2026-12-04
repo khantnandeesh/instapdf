@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { firestoreStore } from "./firestore-store";
+import { gcpClient } from "./gcp";
 
 type Call = { method: string; url: string; body?: { writes: Record<string, unknown>[] }; auth?: string };
 const DB = "https://firestore.googleapis.com/v1/projects/p/databases/(default)";
@@ -20,7 +21,7 @@ function fake(answer: (call: Call) => Response) {
     calls.push(call);
     return answer(call);
   }) as typeof fetch;
-  return { calls, fetcher, tokens: () => tokens, store: firestoreStore("staging", fetcher, async () => "p") };
+  return { calls, fetcher, tokens: () => tokens, store: firestoreStore("staging", gcpClient(fetcher, async () => "p")) };
 }
 
 const reading = { costAmount: 412.5, budgetAmount: 1000, currencyCode: "INR", costIntervalStart: "2026-12-01T08:00:00.000Z", publishTime: "2026-12-04T11:00:00.000Z", receivedAt: "2026-12-04T11:00:05.000Z" };

@@ -4,7 +4,7 @@ import { IconButton } from "../ui/IconButton";
 import { CloseIcon, LockIcon } from "../ui/icons";
 import { Spinner } from "../ui/Spinner";
 import { copy } from "./copy";
-import { TilePage, TileRemove } from "../tile/parts";
+import { TileBadge, TilePage, TileRemove } from "../tile/parts";
 import { PageThumb } from "./Thumbnail";
 import type { LoadedFile } from "./types";
 
@@ -19,13 +19,28 @@ export function FileGrid({ files, onRemove }: { files: LoadedFile[]; onRemove: (
   );
 }
 
+/** The sheet a file with no page picture shows (a document that is not opened here): A4, in portrait. */
+const SHEET = { width: 595, height: 842 };
+
 export function FileCard({ file, onRemove }: { file: LoadedFile; onRemove: () => void }) {
+  const plain = file.kind === "document";
   const meta =
-    file.status === "loading" ? "Reading…" : file.status === "locked" ? "Password needed" : `${file.damaged ? copy.damaged : copy.pages(file.pageCount)} · ${formatBytes(file.size)}`;
+    file.status === "loading"
+      ? "Reading…"
+      : file.status === "locked"
+        ? "Password needed"
+        : plain
+          ? formatBytes(file.size)
+          : `${file.damaged ? copy.damaged : copy.pages(file.pageCount)} · ${formatBytes(file.size)}`;
   return (
     <div role="listitem" className="group/tile ip-tile flex min-w-0 flex-col gap-1" data-testid="file-card">
       <div className="ip-tile__box relative grid place-items-center">
-        {file.status === "ready" && file.pages ? (
+        {file.status === "ready" && plain ? (
+          // No page to draw: a blank sheet that names the format, where a PDF shows its first page.
+          <TilePage size={SHEET} data-testid="file-sheet">
+            <TileBadge muted>{file.name.split(".").pop()!.toUpperCase()}</TileBadge>
+          </TilePage>
+        ) : file.status === "ready" && file.pages ? (
           <TilePage size={file.pages[0]}>
             <PageThumb fileId={file.id} index={0} />
           </TilePage>

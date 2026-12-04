@@ -13,6 +13,7 @@ import { isDesktop, menuSearch, openHydrated, openMenu, plannedTools, RECENT_KEY
 import { toolVariants } from "../../src/tools/variants";
 
 const PAGES = ["/", ...usableTools.map((t) => `/${t.slug}`), ...toolVariants.map((v) => `/${v.slug}`), ...plannedTools.map((t) => `/${t.slug}`), "/privacy", "/terms", "/cookies", "/licenses", "/about", "/help", "/security"];
+const SERVER_PAGES = new Set(usableTools.filter((t) => t.runtime === "server").map((t) => `/${t.slug}`));
 const NOT_FOUND = ["/does-not-exist", "/rotate-pdf/x", "/merge-pdf/extra", "/_next/image?url=%2Ffile.svg&w=64&q=75", "/_next/static-x"];
 
 const directives = (policy: string) => new Map(policy.split(/;\s*/).map((d) => [d.split(" ")[0], d.split(" ").slice(1)] as const));
@@ -45,7 +46,10 @@ test.describe("headers", () => {
       const csp = h["content-security-policy"];
       expect(csp, path).toBeTruthy();
       const d = directives(csp);
-      expect(d.get("connect-src"), path).toEqual(["'self'"]);
+      // F14 AC-1808: a server tool's page may also reach the upload address of our jobs bucket (one bucket,
+      // that path only); every other page keeps connect-src 'self'.
+      if (SERVER_PAGES.has(path)) expect(d.get("connect-src"), path).toEqual(["'self'", expect.stringMatching(/^https:\/\/storage\.googleapis\.com\/upload\/storage\/v1\/b\/[a-z0-9._-]+\/$/)]);
+      else expect(d.get("connect-src"), path).toEqual(["'self'"]);
       expect(d.get("default-src"), path).toEqual(["'self'"]);
       expect(d.get("object-src"), path).toEqual(["'none'"]);
       expect(d.get("base-uri"), path).toEqual(["'self'"]);

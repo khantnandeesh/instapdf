@@ -17,6 +17,7 @@
 import { DEFAULT_STOP_AT } from "./budget";
 import { clientKey } from "./client-ip";
 import { firestoreStore } from "./firestore-store";
+import { gcp } from "./gcp";
 import { createGate, DEFAULT_LIMITS, type Admission, type Gate, type Limits } from "./limits";
 import { memoryStore, type ServerToolsStore } from "./store";
 
@@ -73,17 +74,21 @@ export function serverTools(env: Env = process.env) {
   if (!shared) {
     const mode = modeOf(env);
     // Closed: an empty store has no reading, and no reading means paused.
-    const store = mode.kind === "cloud" ? firestoreStore(mode.env) : mode.kind === "dev" ? devStore() : memoryStore();
+    const store = mode.kind === "cloud" ? firestoreStore(mode.env, gcp()) : mode.kind === "dev" ? devStore() : memoryStore();
     if (mode.kind === "closed") console.error("server-tools: APP_ENV is not staging or prod on a production server; server tools are off");
     shared = { store, gate: createGate(store, limitsFrom(env)), mode };
   }
   return shared;
 }
 
+/** Who is asking, as the limits count them: the visitor's address as Cloud Run reports it (client-ip.ts). */
+export function visitorKey(request: Request, env: Env = process.env): string {
+  return clientKey(request.headers.get("x-forwarded-for"), setting(env.TRUSTED_PROXY_HOPS, 0, 0, 5));
+}
+
 /** Call before accepting a server job's upload. A refusal carries the status and the words to show. */
 export function admitServerJob(request: Request, units = 1, env: Env = process.env): Promise<Admission> {
-  const hops = setting(env.TRUSTED_PROXY_HOPS, 0, 0, 5);
-  return serverTools(env).gate.admit(clientKey(request.headers.get("x-forwarded-for"), hops), new Date(), units);
+  return serverTools(env).gate.admit(visitorKey(request, env), new Date(), units);
 }
 
 /** A refusal as the response the job API sends (`{ code, message, retryAt }`, with Retry-After when known). */

@@ -44,8 +44,8 @@ export default function TermsPage() {
 
       <Section id="files" title="Your files and content">
         <p>
-          You keep all rights to the files you process and the results you create. We claim no ownership of them and, for browser tools, never receive them. When
-          tools that use our servers launch, files you send to them will be used only to produce your result and deleted within {f.serverFileHours} hours.
+          You keep all rights to the files you process and the results you create. We claim no ownership of them and, for browser tools, never receive them. Files
+          you send to a tool that uses our servers are used only to produce your result and deleted within {f.serverFileHours} hours.
         </p>
         <p>You are responsible for the files you process: make sure you have the right to use and change them.</p>
       </Section>

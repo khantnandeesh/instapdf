@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { ToolLink } from "./ToolLink";
 import { usePathname } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -407,7 +408,7 @@ function MenuEntry({ item }: { item: ToolIndexItem }) {
   // name and a short "Soon"/"Beta" mark; the full status and runtime words are visually hidden.
   return (
     // BerryPDF Menu row: icon + label, 8x12 padding, 9px radius; hover gives a pink band and berry text.
-    <Link href={`/${item.slug}`} prefetch={false} title={item.summary} className="mp-menu-row gap-0.5 max-md:min-h-11">
+    <ToolLink tool={item} prefetch={false} title={item.summary} className="mp-menu-row gap-0.5 max-md:min-h-11">
       <span className="flex items-center gap-2">
         <span className={cx("shrink-0 [&_svg]:size-5", usable(item) ? "text-(--c)" : "text-muted")}>{item.icon}</span>
         <span className="ip-menu-name min-w-0 flex-1 [overflow-wrap:anywhere] text-ink">{item.name}</span>
@@ -433,6 +434,6 @@ function MenuEntry({ item }: { item: ToolIndexItem }) {
           <span className="sr-only">{RUNTIME_CLIENT_TEXT}</span>
         </>
       )}
-    </Link>
+    </ToolLink>
   );
 }

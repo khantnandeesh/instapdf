@@ -38,6 +38,11 @@ export type ToolFlowConfig = {
   defaultView: "pages" | "files";
   /** A file that cannot be opened is still taken (Repair): it shows as one placeholder page. */
   acceptDamaged?: boolean;
+  /**
+   * The files are not opened in the browser (a server tool's Word document): each is one file tile with
+   * no page picture, the files view is the only view and nothing counts pages.
+   */
+  pageless?: true;
   requiredPermissions: Permission[];
   /** Primary button label, e.g. "Rotate PDF". */
   actionLabel: string;
@@ -159,10 +164,17 @@ const PDF_AND_IMAGES = {
   extensions: [".pdf", ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff"],
 };
 
+/** Word to PDF (spec F14 §1): what LibreOffice on the worker converts. */
+const DOCUMENTS = {
+  // No MIME types: the worker decides by the name's extension, so a document named without one is turned away here, in words.
+  mime: [],
+  extensions: [".docx", ".doc", ".odt", ".rtf"],
+};
+
 /** Pictures only (Image to PDF, spec F12 §3). */
 const IMAGES_ONLY = { mime: PDF_AND_IMAGES.mime.slice(1), extensions: PDF_AND_IMAGES.extensions.slice(1) };
 
-/** Browser-tool defaults from the F1 spec (no free-tier gate for browser tools). */
+/** The shared flow's defaults from the F1 spec (no free-tier gate for browser tools; a server tool's limits are the gate's, Q3). */
 const clientPdfFlow = (
   slug: string,
   labels: Pick<ToolFlowConfig, "title" | "actionLabel" | "progressLabel">,
@@ -353,6 +365,16 @@ const flows: Record<string, { status: Tool["status"]; flow: ToolFlowConfig }> = 
       { accept: IMAGES_ONLY, maxFiles: 50, defaultView: "pages", optionsDensity: "full", outputName: undefined },
     ),
   },
+  // F14 (spec f14-word-to-pdf.md): the first server tool. One document goes up, LibreOffice converts it on
+  // the worker and `<name>.pdf` comes back (the job names it; the flow's default output name is the same).
+  "word-to-pdf": {
+    status: "beta",
+    flow: clientPdfFlow(
+      "word-to-pdf",
+      { title: "Word to PDF", actionLabel: "Convert to PDF", progressLabel: "Converting" },
+      { accept: DOCUMENTS, multiFile: false, maxFiles: 1, maxTotalBytes: 100 * MB, defaultView: "files", pageless: true },
+    ),
+  },
   // PDF to text: one .txt per PDF, read in the browser; "copy" must be allowed by the file's permissions.
   "pdf-to-text": {
     status: "beta",
@@ -429,7 +451,7 @@ export const tools: Tool[] = [
   t("pdf-to-text", "PDF to text", "Copy out all the text", "convert-from", "client", "file-txt", "extract-text-from-pdf"),
   t("extract-images", "Extract images", "Save every embedded image", "convert-from", "client", "images", "extract-images-from-pdf"),
   t("jpg-to-pdf", "Image to PDF", "Turn JPG, PNG and other images into a PDF", "convert-to", "client", "file-image", "jpg-to-pdf"),
-  t("word-to-pdf", "Word to PDF", "Convert .docx documents", "convert-to", "server", "file-pdf"),
+  t("word-to-pdf", "Word to PDF", "Convert Word documents to PDF", "convert-to", "server", "file-pdf"),
   t("html-to-pdf", "Web page to PDF", "Capture URLs or HTML as PDF", "convert-to", "server", "globe"),
   t("ocr-pdf", "OCR", "Make scanned PDFs searchable", "scans", "client", "scan"),
   t("deskew-pdf", "Deskew", "Straighten tilted scans", "scans", "client", "angle"),

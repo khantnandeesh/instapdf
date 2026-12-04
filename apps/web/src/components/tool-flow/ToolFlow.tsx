@@ -442,7 +442,7 @@ export function ToolFlow({
   // only the picker, so below 1024 px the picker sits in the bottom bar (icon only) and the row keeps
   // just the size slider (640-1023 px); below 640 px the row is gone and the pages start under the title.
   const solo = !wide && !showViewToggle && !toolbarStart && !toolbarEnd;
-  const view = showViewToggle ? (viewChoice ?? flow.defaultView) : "pages";
+  const view = flow.pageless ? "files" : showViewToggle ? (viewChoice ?? flow.defaultView) : "pages";
   const optionsDisabled = !(state === "ready" || state === "error");
   const loaded = state !== "empty";
   // A safety net for a way in that skipped intake's await: draw the row once its chunk is here.
@@ -450,9 +450,10 @@ export function ToolFlow({
   useEffect(() => {
     if (loaded && !chrome) void loadChrome().then(() => setChromeTick((n) => n + 1), () => {});
   }, [loaded]);
+  const statusEmpty = copyOverrides?.statusEmpty ?? copy.statusEmpty;
   const statusText =
     state === "empty"
-      ? (copyOverrides?.statusEmpty ?? copy.statusEmpty)
+      ? statusEmpty
       : state === "loading"
         ? process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1" ? cloud!.s.busy || copy.statusLoading : copy.statusLoading
         : state === "password"
@@ -461,7 +462,7 @@ export function ToolFlow({
             ? copy.statusOwner
             : typeof runCheck === "string"
               ? runCheck
-              : (readyStatus?.() ?? copy.statusReady(totalPages, readyFiles.length));
+              : (readyStatus?.() ?? (flow.pageless ? copy.files(readyFiles.length) : copy.statusReady(totalPages, readyFiles.length)));
 
   // ---- notices -------------------------------------------------------------
   const pushNotice = useCallback((n: Omit<FlowNotice, "id">) => {
@@ -495,6 +496,12 @@ export function ToolFlow({
     async (id: string, password: string | undefined, problems: string[]): Promise<"ok" | "locked" | "wrong" | "gone" | "rejected"> => {
       const entry = filesRef.current.find((f) => f.id === id);
       if (!entry) return "gone";
+      // Not opened here (a server tool's document): the file is ready as it is, and its bytes are not read until the upload.
+      if (flow.pageless) {
+        patchFile(id, { status: "ready", pages: [] });
+        announce(copy.fileAdded(entry.name));
+        return "ok";
+      }
       let bytes: Uint8Array;
       try {
         bytes = new Uint8Array(await entry.source.arrayBuffer());
@@ -589,7 +596,7 @@ export function ToolFlow({
           .catch(() => {});
       return "ok";
     },
-    [announce, flow.acceptDamaged, flow.maxTotalPages, inTask, inspectPdf, patchFile, pushNotice, removeFile, renderer],
+    [announce, flow.acceptDamaged, flow.maxTotalPages, flow.pageless, inTask, inspectPdf, patchFile, pushNotice, removeFile, renderer],
   );
 
   const flushProblems = useCallback(
@@ -679,7 +686,7 @@ export function ToolFlow({
         pages: null,
         wasEncrypted: false,
         denied: [],
-        kind: imageFormatOfName(file.name) ? "image" : "pdf",
+        kind: flow.pageless ? "document" : imageFormatOfName(file.name) ? "image" : "pdf",
         lastModified: file.lastModified ?? 0,
       }));
       if (!entries.length) {
@@ -935,9 +942,9 @@ export function ToolFlow({
     setPw({ busy: false, attempt: 0 });
     setPwSubmitting(null);
     onReset?.();
-    announce("Cleared. Add a PDF to start.");
+    announce(`Cleared. ${statusEmpty}.`);
     setFocusPickerTick((n) => n + 1);
-  }, [announce, onReset, releaseDoc, updateFiles]);
+  }, [announce, onReset, releaseDoc, statusEmpty, updateFiles]);
   const startOverRef = useRef(startOver);
   startOverRef.current = startOver;
 
@@ -1338,7 +1345,7 @@ export function ToolFlow({
                 wide={wide}
                 output={output}
                 tool={tool}
-                continueTargets={continueTargets(output.type)}
+                continueTargets={tool.runtime === "server" ? [] : continueTargets(output.type)}
                 onContinue={continueWith}
                 onStartOver={startOver}
                 onBack={backToOptions}

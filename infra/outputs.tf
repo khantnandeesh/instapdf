@@ -42,3 +42,8 @@ output "budget_topic" {
   description = "Pub/Sub topic the budget publishes to. Publish a test reading here to try the hard stop (infra/README.md)."
   value       = google_pubsub_topic.budget.id
 }
+
+output "worker_urls" {
+  description = "Worker addresses per environment. The deploy workflows read them from Cloud Run and set WORKER_URL on the web services."
+  value       = { for env, s in google_cloud_run_v2_service.worker : env => s.uri }
+}

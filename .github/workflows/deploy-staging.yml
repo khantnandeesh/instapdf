@@ -6,11 +6,17 @@ on:
     workflows: ["CI"]
     types: [completed]
     branches: [main]
+  # Once a week even when nothing merged: the worker image is rebuilt, so LibreOffice, which opens
+  # strangers' files, never runs more than a week behind Debian's security updates.
+  schedule:
+    - cron: "17 3 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
   id-token: write
+  # The weekly run reads CI's result for the commit it would deploy.
+  actions: read
 
 concurrency:
   group: deploy-staging
@@ -19,7 +25,7 @@ concurrency:
 env:
   REGION: us-central1
   SERVICE: web-staging
-  # workflow_run: the commit CI tested; workflow_dispatch: the dispatched commit.
+  # workflow_run: the commit CI tested; workflow_dispatch: the dispatched commit; schedule: main's tip.
   SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
 
 jobs:
@@ -35,6 +41,7 @@ jobs:
           && github.event.workflow_run.event == 'push'
           && github.event.workflow_run.head_repository.full_name == github.repository)
         || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+        || github.event_name == 'schedule'
       ) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -45,11 +52,23 @@ jobs:
           fetch-depth: 0
 
       # CI runs can finish out of order; never deploy a commit older than main's tip.
+      # The weekly run was not started by CI, so it asks: only a commit whose CI run passed is
+      # deployed (and gets the image tags that prod takes as proof it may be promoted).
       - name: Skip if not the tip of main
         id: fresh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git fetch --no-tags origin main
-          if git merge-base --is-ancestor origin/main "$SHA"; then
+          # Only a proven pass deploys: a failed call or an answer that is not a count of 1 or more does not.
+          passed=0
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            passed="$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=${SHA}&event=push&status=success" --jq '.total_count' 2>/dev/null || true)"
+          fi
+          if [ "${{ github.event_name }}" = "schedule" ] && ! { [[ "$passed" =~ ^[0-9]+$ ]] && [ "$passed" -ge 1 ]; }; then
+            echo "::notice::CI is not known to have passed for ${SHA}; the weekly rebuild waits for a commit that has. Skipping."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          elif git merge-base --is-ancestor origin/main "$SHA"; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           else
             echo "::notice::${SHA} is behind origin/main; a newer commit will deploy. Skipping."
@@ -107,13 +126,40 @@ jobs:
             --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID --build-arg NEXT_PUBLIC_ONEDRIVE_CLIENT_ID --build-arg IP_SW .
           docker push "$image"
 
+      # The worker (F14 server tools). Its image is rebuilt when services/worker changed and at the
+      # first deploy of each week (for security updates): the image is also tagged with that
+      # folder's git tree hash and the ISO week, and a commit that left the folder alone in the
+      # same week just gets the existing image under its own sha (prod promotes worker:<sha>).
+      - name: Build and push the worker image
+        if: steps.fresh.outputs.deploy == 'true'
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          repo="${REGION}-docker.pkg.dev/${PROJECT_ID}/instapdf/worker"
+          tree="$(git rev-parse "${SHA}:services/worker")-$(date -u +%Gw%V)"
+          echo "WORKER_IMAGE=${repo}:${SHA}" >> "$GITHUB_ENV"
+          if gcloud artifacts docker images describe "${repo}:tree-${tree}" >/dev/null 2>&1; then
+            echo "::notice::services/worker unchanged this week (${tree}): reusing its image."
+            gcloud artifacts docker tags add "${repo}:tree-${tree}" "${repo}:${SHA}" --quiet
+          else
+            docker build -f services/worker/Dockerfile -t "${repo}:${SHA}" -t "${repo}:tree-${tree}" services/worker
+            docker push "${repo}:${SHA}"
+            docker push "${repo}:tree-${tree}"
+          fi
+
+      - name: Deploy the worker
+        if: steps.fresh.outputs.deploy == 'true'
+        run: .github/scripts/deploy-worker.sh worker-staging "$WORKER_IMAGE" "$SHA"
+
+      # WORKER_URL is where the web service sends jobs; empty until the worker exists, which keeps
+      # server tools off (apps/web/src/lib/server-tools/job-api.ts).
       - name: Deploy to Cloud Run
         if: steps.fresh.outputs.deploy == 'true'
         run: |
           gcloud run deploy "$SERVICE" \
             --image "$IMAGE" \
             --region "$REGION" \
-            --update-env-vars "APP_VERSION=${SHA}" \
+            --update-env-vars "APP_VERSION=${SHA},WORKER_URL=${WORKER_URL}" \
             --quiet
 
       - name: Smoke test

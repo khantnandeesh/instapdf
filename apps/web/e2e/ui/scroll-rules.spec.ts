@@ -163,7 +163,8 @@ for (const [project, sizes] of [
             await pagesView.click();
             await expectClean(page, "loaded, pages view");
           }
-          // The bigger page view (a dialog).
+          // The bigger page view (a dialog). Not where the files are not opened here (`flow.pageless`): no page to enlarge.
+          if (!tool.flow!.pageless) {
           // A tile that toggles (Extract, Delete: aria-pressed) does not open the preview; its corner Enlarge does.
           const pageButton = page.getByRole("button", { name: /^Page 1( of|,)/ }).and(page.locator(":not([aria-pressed])"));
           const enlarge = page.getByRole("button", { name: "Enlarge page 1", exact: true });
@@ -186,6 +187,7 @@ for (const [project, sizes] of [
           await expectClean(page, "page preview open");
           await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
           await expect(page.getByRole("dialog")).toBeHidden();
+          }
 
           // Merge's page picker: a long list inside a modal; only the list may scroll.
           const addPages = page.getByTestId("add-pages-menu");

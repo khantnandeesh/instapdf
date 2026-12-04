@@ -21,6 +21,8 @@ export type CspOptions = {
   scriptHashes?: readonly string[];
   /** `next dev`: React Refresh needs eval, dev styles are injected inline, HMR uses a WebSocket. */
   dev?: boolean;
+  /** Extra `connect-src` sources: only a server tool's page gets any (`uploadSource`). */
+  connect?: readonly string[];
 };
 
 /**
@@ -32,7 +34,7 @@ export type CspOptions = {
  *   checks); React sets styles after hydration through CSSOM, which CSP does not restrict.
  * - `worker-src 'self' blob:`: pdf.js and processing workers are same-origin files.
  */
-export function contentSecurityPolicy({ scriptHashes = [], dev = false }: CspOptions = {}): string {
+export function contentSecurityPolicy({ scriptHashes = [], dev = false, connect = [] }: CspOptions = {}): string {
   const hashes = scriptHashes.map((h) => `'${h}'`);
   const directives: [string, ...string[]][] = [
     ["default-src", "'self'"],
@@ -42,7 +44,7 @@ export function contentSecurityPolicy({ scriptHashes = [], dev = false }: CspOpt
     dev ? ["style-src", "'self'", "'unsafe-inline'"] : ["style-src", "'self'"],
     ["img-src", "'self'", "blob:", "data:"],
     ["font-src", "'self'"],
-    dev ? ["connect-src", "'self'", "ws:", "wss:"] : ["connect-src", "'self'"],
+    dev ? ["connect-src", "'self'", "ws:", "wss:", ...connect] : ["connect-src", "'self'", ...connect],
     ["worker-src", "'self'", "blob:"],
     ["manifest-src", "'self'"],
     ["object-src", "'none'"],
@@ -51,6 +53,16 @@ export function contentSecurityPolicy({ scriptHashes = [], dev = false }: CspOpt
     ["form-action", "'self'"],
   ];
   return directives.map((d) => d.join(" ")).join("; ");
+}
+
+/**
+ * F14 server tools: the one place a server tool's page may send a file besides our own origin, the
+ * upload address of our own jobs bucket (the path is matched as a prefix, so no other bucket and no
+ * other Cloud Storage call is allowed). Browser tools' pages never get it: they keep `connect-src 'self'`.
+ * Null when the name is not a bucket name, so a bad setting cannot widen the policy.
+ */
+export function uploadSource(bucket: string | undefined): string | null {
+  return bucket && /^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$/.test(bucket) ? `https://storage.googleapis.com/upload/storage/v1/b/${bucket}/` : null;
 }
 
 /**

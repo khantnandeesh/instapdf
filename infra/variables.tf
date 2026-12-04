@@ -50,3 +50,9 @@ variable "extra_cors_origins" {
     prod    = []
   }
 }
+
+variable "worker_pool" {
+  description = "How many server jobs run at once per environment: the queue's width and the worker's max instances. Keep in step with POOL in apps/web/src/lib/server-tools/jobs.ts (the queue estimate)."
+  type        = number
+  default     = 2
+}

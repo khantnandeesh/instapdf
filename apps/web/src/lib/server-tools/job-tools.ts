@@ -1,0 +1,15 @@
+/** What the job API knows about each server tool, read from the one registry (no second list of limits). */
+import { isUsable, toolBySlug } from "@/tools/registry";
+import type { ServerToolSpec } from "./jobs";
+
+/** How heavy a tool's job is. A tool not listed is not served, even if the registry marks it as built. */
+const WEIGHT: Record<string, Pick<ServerToolSpec, "units" | "secondsPerJob">> = {
+  "word-to-pdf": { units: 1, secondsPerJob: 20 },
+};
+
+export function serverToolSpec(slug: string): ServerToolSpec | null {
+  const tool = toolBySlug(slug);
+  const weight = WEIGHT[slug];
+  if (!tool || !weight || tool.runtime !== "server" || !isUsable(tool) || !("flow" in tool) || !tool.flow) return null;
+  return { name: tool.name, extensions: tool.flow.accept.extensions, maxBytes: tool.flow.maxFileBytes, ...weight };
+}

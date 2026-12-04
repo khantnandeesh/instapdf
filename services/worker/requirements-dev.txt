@@ -1,0 +1,16 @@
+# Test-only dependencies, fully pinned. Licences: MIT, BSD, Apache-2.0, MPL-2.0 (pikepdf).
+# Direct: pytest, python-docx, pypdfium2, pikepdf, httpx2 (FastAPI's test client).
+-r requirements.txt
+Pygments==2.21.0
+httpcore2==2.13.1
+httpx2==2.13.1
+iniconfig==2.3.1
+lxml==6.2.1
+packaging==26.4
+pikepdf==10.18.3
+pillow==13.0.0
+pluggy==1.7.0
+pypdfium2==5.15.2
+pytest==9.2.0
+python-docx==1.2.0
+truststore==0.10.5

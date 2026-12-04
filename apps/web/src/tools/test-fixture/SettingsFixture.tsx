@@ -4,13 +4,13 @@
  * one-row options and the server run. Not in the registry or the sitemap; its route
  * answers 404 unless the server runs with IP_TEST_FIXTURES=1 (middleware.ts). `?tall=1` adds steps
  * taller than the stage (AC-621). `?server=1` makes it a server tool that runs through the job API
- * client (`runServerJob(httpJobApi())`, F25 §6), which `e2e/ui/progress-pill.spec.ts` mocks with routes.
+ * client (`serverProcess`, lib/jobs, F25 §6), which `e2e/ui/progress-pill.spec.ts` mocks with routes.
  */
 import { useEffect, useState } from "react";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { ProcessFn } from "@/components/tool-flow/types";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { httpJobApi, runServerJob } from "@/lib/jobs/server-job";
+import { serverProcess } from "@/lib/jobs/server-process";
 import type { FlowTool } from "@/tools/registry";
 
 const MB = 1024 * 1024;
@@ -58,17 +58,9 @@ const process: ProcessFn = async (files, signal, onProgress) => {
   return { name: fixtureTool.flow.outputName?.([f.name]) ?? f.name, type: "application/pdf", blob: f.source, size: f.size, pageCount: f.pageCount, wasEncrypted: false };
 };
 
-/** The server variant: upload, queue, work and done through the (mocked) job API. */
+/** The server variant: upload, queue, work and done through the (mocked) job API, as a real server tool runs. */
 const serverTool: FlowTool = { ...fixtureTool, runtime: "server" };
-const serverProcess: ProcessFn = async (files, signal, _onProgress, job) => {
-  const f = files[0];
-  const out = await runServerJob(
-    httpJobApi(),
-    { tool: "compress-pdf", files: [{ name: f.name, blob: f.source }], options: {} },
-    { signal, onPhase: job.onPhase, onCancel: job.onCancel, pollMs: 200 },
-  );
-  return { name: out.name, type: "application/pdf", blob: out.blob, size: out.blob.size, pageCount: f.pageCount, wasEncrypted: false };
-};
+const serverRun = serverProcess("compress-pdf", undefined, { pollMs: 200 });
 
 const LEVELS = [
   { value: "less", label: "Less" },
@@ -87,7 +79,7 @@ export function SettingsFixture() {
     <ToolFlow
       key={server ? "server" : "client"}
       tool={server ? serverTool : fixtureTool}
-      process={server ? serverProcess : process}
+      process={server ? serverRun : process}
       renderOptions={() => (
         <div className="flex items-center gap-3">
           <div className="flex min-w-0 flex-col gap-3.5 dock-bar:flex-1">

@@ -1,17 +1,19 @@
 /**
- * The client side of a server tool's job (F25 §6 "Server phases"). This PR ships the UI contract
- * only: no job API exists yet, so the HTTP shape below is what the first server tool's backend must
- * serve (and `e2e/ui/progress-pill.spec.ts` mocks it with Playwright routes):
+ * The client side of a server tool's job (F25 §6 "Server phases", F14 §3 "Job API"):
  *
- * - `POST   {base}`          multipart (`tool`, `options` JSON, `file`…), upload progress reported
- *                            through XHR → `{ id }`
- * - `GET    {base}/{id}`     → `{ state: "queued", position, etaSeconds? }` | `{ state: "working", progress? }`
- *                            | `{ state: "done", url, name }` | `{ state: "failed", message }`
- * - `GET    {url}`           the result's bytes
- * - `DELETE {base}/{id}`     dequeue, stop the worker task and delete the upload (2xx = deleted)
+ * - `POST   {base}`             JSON `{ tool, options, files: [{ name, size, type }] }` → `201 { id, uploads: [{ url }] }`,
+ *                               one upload address per file, in order
+ * - `PUT    {uploads[i].url}`   the file's bytes, straight to the bucket, upload progress reported through XHR
+ * - `POST   {base}/{id}/start`  → `204`: the bytes are there and the job is in the queue
+ * - `GET    {base}/{id}`        → `{ state: "queued", position, etaSeconds? }` | `{ state: "working", progress? }`
+ *                               | `{ state: "done", url, name }` | `{ state: "failed", message }`; `404` once the job is gone
+ * - `GET    {url}`              the result's bytes
+ * - `DELETE {base}/{id}`        out of the queue, the work stopped and every object deleted (2xx = deleted)
  *
+ * A refusal answers `{ code, message, retryAt? }`; its `message` is in our words and shown as it is.
  * The flow sees only phases (`onPhase`) and a cancel hook (`onCancel`), so the action pill is the same
- * for browser and server tools. Requests go to our own origin (`connect-src 'self'`).
+ * for browser and server tools. The job calls go to our own origin; only the upload goes to the bucket,
+ * which a server tool's page alone may reach (lib/security/csp.ts).
  */
 import type { PillProgress } from "@/components/tool-flow/announce";
 import { USER_ERROR } from "@/lib/pdf/user-error";
@@ -38,62 +40,112 @@ export type JobHooks = {
   onPhase: (p: PillProgress) => void;
   /** Registers what Cancel must do once the job exists (send DELETE); resolves true when deleted. */
   onCancel: (cancel: () => Promise<boolean>) => void;
+  /** Time between two status calls (1500 ms by default). */
   pollMs?: number;
 };
 
 const abortError = () => new DOMException("Aborted", "AbortError");
 
+/** Our words for a failure the server did not word itself. */
+export const jobCopy = {
+  upload: "The upload didn't finish. Check your connection, then try again.",
+  gone: "This task is no longer on our server, so there is no file to fetch. Please try again.",
+};
+
+const userError = (message: string) => new Error(USER_ERROR + message);
+
+/** A refusal's own `message` as a user-facing error; `fallback` when the body carries none. */
+async function refusal(r: Response, fallback: Error): Promise<Error> {
+  const body: unknown = await r.json().catch(() => null);
+  const message = body && typeof body === "object" ? (body as { message?: unknown }).message : undefined;
+  return typeof message === "string" && message ? userError(message) : fallback;
+}
+
+/** One file's bytes to its upload address. XHR, because fetch reports no upload progress. Abort stops it at once. */
+function putBytes(url: string, blob: Blob, onLoaded: (bytes: number) => void, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(abortError());
+    const xhr = new XMLHttpRequest();
+    const stop = () => {
+      xhr.abort();
+      reject(abortError());
+    };
+    // The abort listener lives only as long as the upload.
+    const done = () => signal.removeEventListener("abort", stop);
+    xhr.open("PUT", url);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.upload.onprogress = (e) => onLoaded(e.loaded);
+    xhr.onload = () => {
+      done();
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(userError(jobCopy.upload));
+    };
+    xhr.onerror = () => {
+      done();
+      reject(userError(jobCopy.upload));
+    };
+    signal.addEventListener("abort", stop, { once: true });
+    xhr.send(blob);
+  });
+}
+
 export function httpJobApi(base = "/api/jobs"): JobApi {
+  const at = (id: string) => `${base}/${encodeURIComponent(id)}`;
+  const cancel = async (id: string) => {
+    try {
+      // keepalive: the DELETE still goes out when Cancel is the page closing or the visitor leaving.
+      const r = await fetch(at(id), { method: "DELETE", keepalive: true });
+      return r.ok;
+    } catch {
+      return false;
+    }
+  };
   return {
-    create(input, onUpload, signal) {
-      return new Promise((resolve, reject) => {
-        const form = new FormData();
-        form.set("tool", input.tool);
-        form.set("options", JSON.stringify(input.options));
-        for (const f of input.files) form.append("file", f.blob, f.name);
-        const xhr = new XMLHttpRequest();
-        xhr.open("POST", base);
-        xhr.responseType = "json";
-        const stop = () => {
-          xhr.abort();
-          reject(abortError());
-        };
-        // The abort listener lives only as long as the upload.
-        const done = () => signal.removeEventListener("abort", stop);
-        xhr.upload.onprogress = (e) => e.lengthComputable && onUpload(e.loaded / e.total);
-        xhr.onload = () => {
-          done();
-          if (xhr.status >= 200 && xhr.status < 300 && xhr.response?.id) resolve({ id: String(xhr.response.id) });
-          else reject(new Error(xhr.response?.message ?? `Upload failed (${xhr.status})`));
-        };
-        xhr.onerror = () => {
-          done();
-          reject(new Error("Upload failed"));
-        };
-        if (signal.aborted) return stop();
-        signal.addEventListener("abort", stop, { once: true });
-        xhr.send(form);
+    async create(input, onUpload, signal) {
+      const r = await fetch(base, {
+        method: "POST",
+        signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tool: input.tool, options: input.options, files: input.files.map((f) => ({ name: f.name, size: f.blob.size, type: f.blob.type })) }),
       });
+      if (!r.ok) throw await refusal(r, new Error(`Job refused (${r.status})`));
+      const job = (await r.json().catch(() => null)) as { id?: unknown; uploads?: { url?: unknown }[] } | null;
+      if (typeof job?.id !== "string" || !job.id) throw new Error("Job answer has no id");
+      const id = job.id;
+      try {
+        const urls = input.files.map((_, i) => job.uploads?.[i]?.url);
+        if (!urls.every((u): u is string => typeof u === "string" && !!u)) throw new Error("Job answer has no upload address");
+        // One fraction across every file, by bytes.
+        const total = input.files.reduce((n, f) => n + f.blob.size, 0);
+        let sent = 0;
+        for (const [i, f] of input.files.entries()) {
+          await putBytes(urls[i], f.blob, (bytes) => onUpload(total ? Math.min(1, (sent + bytes) / total) : 1), signal);
+          sent += f.blob.size;
+        }
+        const started = await fetch(`${at(id)}/start`, { method: "POST", signal });
+        if (!started.ok) throw await refusal(started, new Error(`Start failed (${started.status})`));
+      } catch (error) {
+        // The job exists but will never run (the upload or the start failed, or Cancel came mid-upload):
+        // delete it now, so the bytes that did arrive do not wait for the 2-hour sweep.
+        void cancel(id);
+        throw error;
+      }
+      return { id };
     },
     async status(id, signal) {
-      const r = await fetch(`${base}/${encodeURIComponent(id)}`, { signal, cache: "no-store" });
+      const r = await fetch(at(id), { signal, cache: "no-store" });
+      // Cancelled elsewhere, or past its 2 hours: the job and its files are gone.
+      if (r.status === 404) throw userError(jobCopy.gone);
       if (!r.ok) throw new Error(`Status failed (${r.status})`);
       return (await r.json()) as JobStatus;
     },
     async result(url, signal) {
       const r = await fetch(url, { signal });
+      if (r.status === 404) throw userError(jobCopy.gone);
       if (!r.ok) throw new Error(`Download failed (${r.status})`);
       return r.blob();
     },
-    async cancel(id) {
-      try {
-        // keepalive: the DELETE still goes out when Cancel is the page closing or the visitor leaving.
-        const r = await fetch(`${base}/${encodeURIComponent(id)}`, { method: "DELETE", keepalive: true });
-        return r.ok;
-      } catch {
-        return false;
-      }
-    },
+    cancel,
   };
 }
 
@@ -112,20 +164,43 @@ const wait = (ms: number, signal: AbortSignal) =>
     signal.addEventListener("abort", onAbort, { once: true });
   });
 
+/** How many times in a row a question to the server may fail before the run gives up (waits of 1, 2 and 4 polls between them). */
+const TRIES = 4;
+
 /** Upload, wait in the queue, work, done: each step reported as a pill phase. Polling stops at once on abort. */
-export async function runServerJob(api: JobApi, input: JobInput, { signal, onPhase, onCancel, pollMs = 1000 }: JobHooks): Promise<{ blob: Blob; name: string }> {
+export async function runServerJob(api: JobApi, input: JobInput, { signal, onPhase, onCancel, pollMs = 1500 }: JobHooks): Promise<{ blob: Blob; name: string }> {
   onPhase({ phase: "upload", fraction: 0 });
   const { id } = await api.create(input, (fraction) => onPhase({ phase: "upload", fraction }), signal);
   onCancel(() => api.cancel(id));
   if (signal.aborted) throw abortError();
+  /**
+   * One dropped connection or one bad answer must not end a run that is going well on the server: ask
+   * again, a little later each time. What the server said in words (gone, failed) is final. On giving
+   * up, the job is deleted: left alone it would run on and keep its files for up to 2 hours.
+   */
+  async function asking<T>(ask: () => Promise<T>): Promise<T> {
+    for (let failed = 1; ; failed++) {
+      try {
+        return await ask();
+      } catch (error) {
+        if (signal.aborted) throw abortError();
+        if (error instanceof Error && error.message.startsWith(USER_ERROR)) throw error;
+        if (failed === TRIES) {
+          void api.cancel(id);
+          throw error;
+        }
+        await wait(pollMs * 2 ** (failed - 1), signal);
+      }
+    }
+  }
   for (;;) {
-    const s = await api.status(id, signal);
+    const s = await asking(() => api.status(id, signal));
     if (signal.aborted) throw abortError();
     if (s.state === "queued") onPhase({ phase: "queue", position: s.position, etaSeconds: s.etaSeconds });
     else if (s.state === "working") onPhase({ phase: "work", fraction: s.progress });
     // The server says what to do ("Server tools are paused until tomorrow…"): shown as is.
     else if (s.state === "failed") throw new Error(USER_ERROR + s.message);
-    else return { blob: await api.result(s.url, signal), name: s.name };
+    else return { blob: await asking(() => api.result(s.url, signal)), name: s.name };
     await wait(pollMs, signal);
   }
 }

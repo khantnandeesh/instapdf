@@ -7,7 +7,7 @@ import { RECENT_KEY, RECENT_STORED_MAX } from "@/lib/recent-tools";
 export const legalFacts = {
   hosting: "Google Cloud",
   region: "us-central1 (Iowa, United States)",
-  /** Server tools (none live yet) delete uploaded files within this many hours. */
+  /** Server tools delete uploaded files and results within this many hours (charter rule 5; the sweep in lib/server-tools/jobs.ts). */
   serverFileHours: 2,
   /** Google Cloud Logging's default retention for request logs; infra/ does not change it. */
   logRetentionDays: 30,

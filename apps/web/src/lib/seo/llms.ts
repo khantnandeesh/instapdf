@@ -8,18 +8,23 @@ import { categories, isUsable, tools, type Tool } from "@/tools/registry";
 import { seoContent, toolSeo } from "@/tools/seo";
 import { liveVariants, variantTool } from "@/tools/variants";
 import { SITE_DESCRIPTION } from "./jsonld";
+import { listed, liveServerTools, serverLimits } from "@/components/legal/server-tools";
 import { absoluteUrl, SITE_NAME } from "./site";
 
 const indexed = (t: Tool) => isUsable(t) && !t.preview;
 const nameOf = (t: Tool) => t.flow?.title ?? t.name;
 const MB = 1024 * 1024;
 
-/** The facts an assistant is most often asked about, true for every browser tool listed. */
+/** The facts an assistant is most often asked about: what holds for every browser tool, and what differs on the tools that upload. */
 function facts(): string[] {
   const d = tools.find((t) => t.slug === "rotate-pdf")!.flow!;
+  const server = listed(liveServerTools().map((t) => t.name));
   return [
-    `Price: free. No sign-up, no watermark on files, no ads, no daily task limit.`,
-    `Privacy: every listed tool runs in the web browser. Files are processed on the user's device and never uploaded; each tool page's Content Security Policy (connect-src 'self') makes the browser block any upload. How to verify: ${absoluteUrl("/privacy")}.`,
+    `Price: free. No sign-up, no watermark on files, no ads. No daily task limit on browser tools.`,
+    `Privacy: every listed tool runs in the web browser${server.length ? `, except ${server}` : ""}. On browser tools, files are processed on the user's device and never uploaded; each of those pages' Content Security Policy (connect-src 'self') makes the browser block any upload. How to verify: ${absoluteUrl("/privacy")}.`,
+    ...(server.length
+      ? [`Server tools: ${server} ${liveServerTools().length === 1 ? "uploads its file" : "upload their files"} to BerryPDF's server, and the page says so. The upload is deleted when the result is ready and the result within 2 hours. One file per task, up to ${serverLimits.perHour} tasks an hour and ${serverLimits.perDay} a day per visitor.`]
+      : []),
     `Limits per task on most tools: up to ${d.maxFiles} files, ${d.maxFileBytes / MB} MB per file, ${d.maxTotalBytes / MB} MB and ${d.maxTotalPages.toLocaleString("en-US")} pages in total. Merge PDF takes up to ${tools.find((t) => t.slug === "merge-pdf")!.flow!.maxFiles} files.`,
     `Devices: any current browser (Chrome, Edge, Firefox, Safari) on Windows, macOS, Linux, Android, iPhone and iPad. Nothing to install.`,
     `Password-protected files: the tools ask for the password and open the file on the device; the password is never sent anywhere.`,

@@ -15,7 +15,7 @@ import "./site-header.css";
  * "/" fetched the home page's JS on every tool page at idle, which counts against the phone budget.
  */
 export function SiteHeader() {
-  const links = shortcutTools(5).map((t) => ({ slug: t.slug, name: t.name }));
+  const links = shortcutTools(5).map((t) => ({ slug: t.slug, name: t.name, runtime: t.runtime }));
   return (
     <header className="ip-site-header mp-header sticky top-0 z-(--ip-z-header) h-(--ip-header-h) data-[menu-open]:z-(--ip-z-header-open)">
       <div className="mx-auto flex h-full max-w-[1280px] items-center gap-1 px-4 md:gap-2 md:px-6 lg:px-8">
