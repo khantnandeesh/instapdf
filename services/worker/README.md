@@ -57,9 +57,11 @@ The HTML tests use the first of `chromium-headless-shell`, `chromium` and `googl
 
 Checked on 5 Dec 2026 against charter rule 3, by listing the packages whose libraries LibreOffice, Chromium and Python load (`ldd` over their binaries) and reading each one's `/usr/share/doc/<package>/copyright`.
 
-- What our converters load is permissive, LGPL, MPL or offered under a choice that includes one of those (LibreOffice MPL-2.0, Chromium BSD-3-Clause, the import filters MPL/LGPL, GnuTLS, nettle and GMP LGPL).
+- What our converters load is permissive, LGPL, MPL or offered under a choice that includes one of those (LibreOffice MPL-2.0, Chromium BSD-3-Clause, the import filters MPL/LGPL, GnuTLS LGPL, nettle, GMP, libidn2 and libunistring LGPL-3+ or GPL-2+), with the exceptions listed below.
+- `libstdc++6` and `libgcc-s1` are GPL-3+ with the GCC runtime library exception, which lets any program use them. `libltdl7` reads "GPL-2+" at the top of its copyright file, but the library is LGPL with the libtool exception.
+- **Berkeley DB 5.3** (`libdb5.3t64`) is under the Sleepycat licence, a copyleft licence that is not on rule 3's list. Debian's `librdf`, which LibreOffice loads, links it, so it cannot be taken out without breaking LibreOffice. No code of ours uses it, and Python's module for it is removed. Kept pending the owner's decision.
 - `libxnvctrl0`, which Chromium needs, reads "GPL-2" at the top of its copyright file, but that is the NVIDIA settings program; the library's own files (`src/libXNVCtrl/*`) are Expat (MIT).
-- Taken out because they are GPL: Poppler, GnuPG, JBIG-KIT (replaced by `stubs/jbig.c`, our own stand-in, so libtiff still loads; a JBIG-compressed TIFF picture in a document is not drawn), GNU readline and gdbm with the two Python modules that load them. The Dockerfile fails the build if one comes back.
-- Still GPL, and accepted: Debian's base system (bash, coreutils, dpkg, apt, tar, sed, grep and the like). They are separate programs present in every Debian image; nothing of ours links to them, and the image is run, not handed out.
+- Taken out because they are GPL: Poppler, GnuPG, JBIG-KIT (replaced by `stubs/jbig.c`, our own stand-in, so libtiff still loads; a JBIG-compressed TIFF picture in a document is not drawn), GNU readline and gdbm with the two Python modules that load them. The Dockerfile fails the build if any of them comes back.
+- Still GPL, pending the owner's decision: Debian's base system (bash, coreutils, dpkg, apt, tar, sed, grep and the like). They are separate programs present in every Debian image; nothing of ours links to them, and the image is run, not handed out. The throwaway build stage also holds GNU binutils, which Debian's clang depends on; it is not run and does not reach the image.
 
 Run the check again when a package is added to the Dockerfile.

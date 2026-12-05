@@ -3,7 +3,9 @@
  * (charter rule 3). Debian's libtiff is linked against it for one rare case: a TIFF picture whose
  * pixels are JBIG-compressed (old fax scans). With this stand-in libtiff still loads, and such a
  * picture fails to decode, as any picture in a format we cannot read does; every other TIFF is
- * unaffected. Written from the ten function names libtiff imports; no JBIG-KIT code is used.
+ * unaffected. Writing a JBIG TIFF is not supported either: the three encoder functions do
+ * nothing, and neither converter ever writes one. Written from the ten function names libtiff
+ * imports; no JBIG-KIT code is used.
  */
 #include <stddef.h>
 
