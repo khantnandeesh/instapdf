@@ -3,7 +3,18 @@
 # The base is pinned by digest, so a rebuild changes it only when this line is changed on purpose.
 # Security updates still arrive: every build upgrades the Debian packages, LibreOffice among them,
 # and the deploy workflow rebuilds the image at least once a week (deploy-staging.yml).
-FROM mirror.gcr.io/library/python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM mirror.gcr.io/library/python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS base
+
+# Our stand-in for JBIG-KIT (GPL), compiled and linked by clang and lld (Apache-2.0 with the
+# LLVM exception) in a stage that is thrown away: see stubs/jbig.c. `-nostdlib` keeps everything
+# but our ten functions out of the library. Debian's clang package brings GNU binutils along;
+# none of it is run and none of it reaches the image.
+FROM base AS stubs
+RUN apt-get update && apt-get install -y --no-install-recommends clang lld
+COPY stubs/jbig.c /src/jbig.c
+RUN clang -O2 -Wall -Wextra -Werror -fPIC -shared -nostdlib -fuse-ld=lld -Wl,-soname,libjbig.so.0 -o /libjbig.so.0 /src/jbig.c
+
+FROM base
 
 # LibreOffice Writer only, and the fonts the spec names: metric-compatible faces
 # for Calibri (Carlito), Cambria (Caladea), Arial / Times New Roman / Courier New
@@ -17,6 +28,13 @@ FROM mirror.gcr.io/library/python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359de
 # Then out go the GPL parts Debian's LibreOffice pulls in and a conversion never
 # uses (charter rule 3): Poppler with the PDF import that links it, and GnuPG
 # (document signing). The toolbar icon sets go too: nothing is ever drawn.
+# Three GPL libraries go as well: JBIG-KIT (libtiff links it; our stand-in is copied in
+# below), and GNU readline and gdbm with the two Python modules that load them (the
+# interactive prompt's line editing and `dbm.gnu`), which the base image carries. Python's
+# `dbm.ndbm` module goes too, so that no code of ours can load Berkeley DB (see the README).
+# What stays under the GPL is Debian's own base system (the shell, coreutils, dpkg and the
+# like) and three small helper programs LibreOffice's packages bring (ucf, sensible-utils,
+# procps): separate programs that nothing of ours links to.
 RUN apt-get update \
  && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends \
@@ -29,11 +47,20 @@ RUN apt-get update \
       fonts-dejavu-core \
       tini \
  && dpkg --purge --force-depends \
-      $(dpkg-query -W -f='${Package}\n' 'libpoppler*' 'gnupg*' gpg gpg-agent gpgsm gpgconf dirmngr 'pinentry*') \
+      $(dpkg-query -W -f='${Package}\n' 'libpoppler*' 'gnupg*' gpg gpg-agent gpgsm gpgconf dirmngr 'pinentry*' \
+          'libjbig0*' 'libreadline8*' readline-common 'libgdbm6*') \
+ && rm -f /usr/local/lib/python3.12/lib-dynload/readline.*.so /usr/local/lib/python3.12/lib-dynload/_gdbm.*.so \
+      /usr/local/lib/python3.12/lib-dynload/_dbm.*.so \
  && rm -rf /usr/lib/libreoffice/program/xpdfimport /usr/lib/libreoffice/program/libpdfimportlo.so \
       /usr/share/libreoffice/share/config/images_*.zip \
       /var/lib/apt/lists/* /var/cache/apt/archives/* /var/log/apt /var/log/dpkg.log \
- && fc-cache -f \
+ && fc-cache -f
+COPY --from=stubs /libjbig.so.0 /usr/lib/x86_64-linux-gnu/libjbig.so.0
+# The GPL libraries are gone (a later package that brings one back fails the build here), and
+# both programs still start.
+RUN [ -z "$(ls /usr/lib/x86_64-linux-gnu/libpoppler* /usr/lib/x86_64-linux-gnu/libreadline* /usr/lib/x86_64-linux-gnu/libgdbm* 2>/dev/null)" ] \
+ && ! dpkg-query -W -f='${Package} ${Status}\n' 'libjbig*' 'libpoppler*' 'libreadline*' 'libgdbm*' 'gnupg*' gpg 2>/dev/null | grep -q ' installed' \
+ && ldconfig \
  && soffice --version \
  && chromium-headless-shell --version
 

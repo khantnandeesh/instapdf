@@ -1,4 +1,5 @@
 *
 !app
 !requirements.txt
+!stubs
 **/__pycache__
