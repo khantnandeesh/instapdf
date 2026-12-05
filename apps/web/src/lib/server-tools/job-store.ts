@@ -17,6 +17,8 @@ export type Job = {
   startedAt?: string;
   finishedAt?: string;
   input: JobFile;
+  /** The tool's options as the visitor set them (checked against the tool's own list); the worker's converter reads them. */
+  options?: Record<string, string>;
   output?: JobFile;
   error?: { code: string; message: string };
   /** The sweep deletes the job's objects after this. Removed once they are gone. */

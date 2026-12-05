@@ -1,5 +1,5 @@
 #!/bin/sh
-# AC-1816: build the worker image, then convert the fixture inside it with no
+# AC-1816 and AC-1845: build the worker image, then convert the fixture and an HTML page inside it with no
 # network, a read-only file system and only /tmp writable. Needs docker only.
 # Usage: services/worker/smoke.sh [image-tag]     (extra build flags: DOCKER_BUILD_ARGS)
 set -eu
@@ -31,4 +31,23 @@ with tempfile.TemporaryDirectory() as tmp:
 
 [ "$(head -c 5 "$out")" = "%PDF-" ] || { echo "smoke: no PDF came out" >&2; exit 1; }
 [ "$(wc -c < "$out")" -gt 1000 ] || { echo "smoke: the PDF is too small" >&2; exit 1; }
+# HTML to PDF (AC-1845): the same conditions. Loopback is all Chromium needs.
+html=$(mktemp)
+trap 'rm -f "$out" "$html"' EXIT
+docker run --rm --network none --read-only --tmpfs /tmp "$image" python -c '
+import sys, tempfile
+from pathlib import Path
+from app.converters import CONVERTERS
+
+with tempfile.TemporaryDirectory() as tmp:
+    src = Path(tmp) / "input"
+    src.write_text("<!doctype html><title>smoke</title><h1>Smoke page</h1><p>" + "words " * 400 + "</p>")
+    pdf = CONVERTERS["html-to-pdf"].convert(src, Path(tmp), lambda: None, {})
+    sys.stdout.buffer.write(pdf.read_bytes())
+' > "$html"
+[ "$(head -c 5 "$html")" = "%PDF-" ] || { echo "smoke: HTML to PDF made no PDF" >&2; exit 1; }
+[ "$(wc -c < "$html")" -gt 1000 ] || { echo "smoke: the PDF from HTML is too small" >&2; exit 1; }
+# The default page is A4 (595 x 842 pt): the image's own Chromium took our page rule.
+grep -aqE '/MediaBox \[0 0 59[45](\.[0-9]+)? 84[12](\.[0-9]+)?\]' "$html" || { echo "smoke: the PDF from HTML is not A4" >&2; exit 1; }
+
 echo "smoke: ok ($(wc -c < "$out") bytes of PDF, uid $uid, image $(docker image inspect -f '{{.Size}}' "$image") bytes)"

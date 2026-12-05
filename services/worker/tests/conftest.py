@@ -1,6 +1,7 @@
 """Fixtures: generated documents and in-memory stand-ins for Firestore and the bucket."""
 
 import itertools
+import os
 import shutil
 import subprocess
 import tempfile
@@ -9,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from app.converters.html import find_chromium
 from app.jobs import Snapshot, TooLarge
 
 PAGE_TEXTS = ("Quarterly report alpha", "Second page omega")
@@ -16,6 +18,10 @@ JOB_ID = "0123456789abcdef0123456789abcdef"
 ENV = "test"
 
 needs_soffice = pytest.mark.skipif(shutil.which("soffice") is None, reason="LibreOffice (soffice) is not installed")
+# With CHROMIUM_BIN set (CI sets it) the tests run and fail if that browser is missing; they never skip.
+needs_chromium = pytest.mark.skipif(
+    "CHROMIUM_BIN" not in os.environ and find_chromium() is None, reason="Chromium is not installed"
+)
 
 
 class FakeStore:

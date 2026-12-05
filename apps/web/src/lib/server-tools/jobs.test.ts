@@ -7,6 +7,7 @@ import type { Admission } from "./limits";
 
 const MB = 1024 * 1024;
 const word: ServerToolSpec = { name: "Word to PDF", extensions: [".docx", ".doc", ".odt", ".rtf"], maxBytes: 100 * MB, units: 1, secondsPerJob: 20 };
+const html: ServerToolSpec = { name: "HTML to PDF", extensions: [".html", ".htm"], maxBytes: 10 * MB, units: 1, secondsPerJob: 10, options: { size: ["a4", "letter"], orientation: ["portrait", "landscape"] } };
 const ORIGIN = "https://web.example";
 const T0 = Date.parse("2026-12-04T12:00:00Z");
 
@@ -31,7 +32,7 @@ function setup(admission: Admission = { ok: true }) {
   const queue: JobQueue = { add: vi.fn(async (id: string) => void queued.add(id)), remove: vi.fn(async (id: string) => void queued.delete(id)) };
   const admit = vi.fn(async () => admission);
   const log = vi.fn();
-  const jobs = jobService({ store, files, queue, admit, log, tool: (slug) => (slug === "word-to-pdf" ? word : null), now: () => new Date(time), newId: () => `job${String(++n).padStart(19, "0")}` });
+  const jobs = jobService({ store, files, queue, admit, log, tool: (slug) => ({ "word-to-pdf": word, "html-to-pdf": html })[slug] ?? null, now: () => new Date(time), newId: () => `job${String(++n).padStart(19, "0")}` });
   const id = (k: number) => `job${String(k).padStart(19, "0")}`;
   const request = (name = "report.docx", size = 1000) => ({ tool: "word-to-pdf", options: {}, files: [{ name, size, type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }] });
   /** A job created and uploaded. */
@@ -122,6 +123,36 @@ describe("create (AC-1800, AC-1801)", () => {
     };
     await expect(s.jobs.create(s.request(), ORIGIN)).rejects.toThrow("firestore down");
     expect(s.sessions.size).toBe(0);
+  });
+});
+
+describe("create: a tool's options (AC-1846)", () => {
+  const page = (options: unknown) => ({ tool: "html-to-pdf", options, files: [{ name: "page.html", size: 10, type: "text/html" }] });
+
+  it("keeps the tool's own options with a value the tool lists, and drops what the tool does not know", async () => {
+    const s = setup();
+    expect((await s.jobs.create(page({ size: "letter", orientation: "landscape", viewport: "1920", __proto__: { x: 1 } }), ORIGIN)).status).toBe(201);
+    expect(s.store.jobs.get(s.id(1))?.options).toEqual({ size: "letter", orientation: "landscape" });
+  });
+
+  it("no options, or none of the tool's, stores none: the worker uses its defaults", async () => {
+    const s = setup();
+    for (const options of [undefined, null, {}, [], "a4", { other: "x" }]) expect((await s.jobs.create(page(options), ORIGIN)).status).toBe(201);
+    expect([...s.store.jobs.values()].filter((job) => "options" in job)).toEqual([]);
+  });
+
+  it.each([{ size: "tabloid" }, { size: 4 }, { size: ["a4"] }, { size: "a4", orientation: "}body{" }, { size: null }])("refuses %j before the gate is asked, and nothing is opened or stored", async (options) => {
+    const s = setup();
+    expect(await s.jobs.create(page(options), ORIGIN)).toEqual({ status: 400, body: { code: "invalid", message: "These options couldn't be read. Reload the page and try again." } });
+    expect(s.admit).not.toHaveBeenCalled();
+    expect(s.files.startUpload).not.toHaveBeenCalled();
+    expect(s.store.jobs.size).toBe(0);
+  });
+
+  it("a tool without options stores none, whatever is sent", async () => {
+    const s = setup();
+    await s.jobs.create({ ...s.request(), options: { size: "letter" } }, ORIGIN);
+    expect(s.store.jobs.get(s.id(1))).not.toHaveProperty("options");
   });
 });
 

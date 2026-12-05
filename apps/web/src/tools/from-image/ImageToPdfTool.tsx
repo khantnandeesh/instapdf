@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { useRemembered } from "@/components/page-select/hooks";
+import { OptionFields } from "@/components/tool-flow/OptionFields";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import { ChevronDownIcon } from "@/components/ui/icons";
 import type { MenuEntry } from "@/components/ui/Menu";
@@ -150,13 +151,13 @@ export function ImageToPdfTool() {
         toolbarEnd={(w) => <AddMenus ws={ws} w={w} loaded={[]} />}
         dockStart={ws.renderHistory}
         optionsBadge={changed ? mergeCopy.changed(changed) : undefined}
-        rowOptions={() => <div className="flex items-center gap-2 [&>div]:w-[164px]">{selects("i2p-row", true)}</div>}
+        rowOptions={() => <OptionFields row>{selects("i2p-row", true)}</OptionFields>}
         renderOptions={() => (
-          <div className="flex flex-col gap-3.5">
+          <OptionFields>
             {selects("i2p", false)}
             <Switch id="i2p-separate" label={c.separate} checked={opts.separate} onChange={(separate) => setOpts({ separate })} spread describedBy="i2p-separate-help" />
             <p id="i2p-separate-help" className="-mt-2.5 text-[14px] text-muted">{c.separateHelp}</p>
-          </div>
+          </OptionFields>
         )}
       />
       <EditorDialogs ws={ws} />
