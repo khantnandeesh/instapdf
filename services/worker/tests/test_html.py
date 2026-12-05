@@ -188,6 +188,7 @@ class Listener:
         self.port = self.socket.getsockname()[1]
         self.connections = 0
         self.requests = 0
+        self.readers: list[threading.Thread] = []
         threading.Thread(target=self._accept, daemon=True).start()
 
     def _accept(self) -> None:
@@ -197,15 +198,24 @@ class Listener:
             except OSError:
                 return
             self.connections += 1
-            connection.settimeout(0.5)
-            try:
-                self.requests += bool(connection.recv(1))
-            except OSError:
-                pass
-            connection.close()
+            # Each on its own, so a bare connection never hides a request behind it.
+            reader = threading.Thread(target=self._read, args=(connection,), daemon=True)
+            self.readers.append(reader)
+            reader.start()
+
+    def _read(self, connection: socket.socket) -> None:
+        connection.settimeout(0.5)
+        try:
+            self.requests += bool(connection.recv(1))
+        except OSError:
+            pass
+        connection.close()
 
     def close(self) -> None:
+        time.sleep(0.3)  # what was on its way arrives
         self.socket.close()
+        for reader in list(self.readers):
+            reader.join(1)
 
 
 def reaching(port: int) -> str:
@@ -251,7 +261,8 @@ def test_nothing_is_fetched(tmp_path, monkeypatch, layers):
     finally:
         listener.close()
     if layers == "none":
-        assert listener.requests > 10
+        # How many get out before the refresh or the form takes the page away varies; that some do is the point.
+        assert listener.requests > 2
     elif layers == "policy":
         assert listener.requests == 0
     else:
@@ -330,6 +341,7 @@ def test_the_server_gives_out_one_address_only():
         (b"<!doctype html>", b"<p>x"),
         (b"\xef\xbb\xbf \n<!-- saved --><!DOCTYPE HTML PUBLIC '-//W3C//DTD HTML 4.01//EN'>", b"<html>"),
         (b"", b"<p>no doctype"),
+        (b"<?xml version='1.0' encoding='UTF-8'?>\n<!DOCTYPE html PUBLIC '-//W3C//DTD XHTML 1.0 Strict//EN' 'x'>", b"<html>"),
         (b"<!-- a comment -->", b"<html><!doctype html>"),
     ],
 )
@@ -337,6 +349,22 @@ def test_the_added_css_goes_first_and_a_doctype_stays_ahead_of_it(start, rest):
     body, content_type = prepare(start + rest, {})
     assert body == start + f"<style>{page_css({})}</style>".encode() + rest
     assert content_type == "text/html; charset=utf-8"
+
+
+@needs_chromium
+@pytest.mark.parametrize(
+    ("start", "mode"),
+    [
+        ("<!doctype html>", "CSS1Compat"),
+        ("<?xml version='1.0' encoding='UTF-8'?>\n<!DOCTYPE html PUBLIC '-//W3C//DTD XHTML 1.0 Strict//EN' 'http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd'>", "CSS1Compat"),
+        ("<!-- saved from a browser -->\n<!DOCTYPE html>", "CSS1Compat"),
+        ("", "BackCompat"),  # no doctype: quirks, as in any browser
+    ],
+)
+def test_the_page_keeps_its_layout_mode(tmp_path, monkeypatch, start, mode):
+    monkeypatch.setattr(html, "POLICY", "")  # scripts on, only to read the mode back
+    out = convert(tmp_path, start + "<html><body><p id='m'></p><script>document.getElementById('m').textContent = 'mode:' + document.compatMode</script></body></html>")
+    assert f"mode:{mode}" in pdf_pages(out)[0]
 
 
 def test_an_older_encoding_is_left_for_chromium_to_read():

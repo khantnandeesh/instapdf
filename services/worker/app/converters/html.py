@@ -56,8 +56,8 @@ def page_css(options: Mapping[str, object]) -> str:
     )
 
 
-# What may come before our style: a byte-order mark, white space, comments and the doctype.
-_PROLOGUE = re.compile(rb"\A(?:\xef\xbb\xbf)?(?:\s+|<!--.*?-->)*(?:<!doctype[^>]*>)?", re.IGNORECASE | re.DOTALL)
+# What may come before our style: a byte-order mark, white space, comments, an XML declaration and the doctype.
+_PROLOGUE = re.compile(rb"\A(?:\xef\xbb\xbf)?(?:\s+|<!--.*?-->|<\?[^>]*>)*(?:<!doctype[^>]*>)?", re.IGNORECASE | re.DOTALL)
 
 
 def prepare(raw: bytes, options: Mapping[str, object]) -> tuple[bytes, str]:
@@ -178,10 +178,11 @@ class HtmlToPdf:
         for directory in (profile, home):
             directory.mkdir()
         server = _OneFile(body, content_type)
-        # Chromium keeps a socket under TMPDIR, and a socket's path may be 107 bytes at most: a short one of its own.
-        scratch = Path(tempfile.mkdtemp(prefix="cr-", dir="/tmp"))  # noqa: S108 - the worker's only writable place
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+        scratch = None
         try:
+            # Chromium keeps a socket under TMPDIR, and a socket's path may be 107 bytes at most: a short one of its own.
+            scratch = Path(tempfile.mkdtemp(prefix="cr-", dir="/tmp"))  # noqa: S108 - the worker's only writable place
             thread.start()
             code = proc.run(
                 chromium_args(binary, server.url, server.server_address[1], profile, pdf),
@@ -197,7 +198,8 @@ class HtmlToPdf:
                 server.shutdown()
                 thread.join(2)
             server.server_close()
-            shutil.rmtree(scratch, ignore_errors=True)
+            if scratch:
+                shutil.rmtree(scratch, ignore_errors=True)
         if code != 0 or not pdf.is_file():
             raise ConversionError("unreadable")
         with pdf.open("rb") as handle:
