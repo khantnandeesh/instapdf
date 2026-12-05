@@ -61,7 +61,18 @@ test.afterEach(async ({ page }) => {
 });
 
 test.describe("with a mouse", () => {
-  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "the glide is for a mouse or trackpad"));
+  test.beforeEach(async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "the glide is for a mouse or trackpad");
+    // The glide steps aside after a long task, and a loaded CI machine has some of its own: these tests
+    // are about the glide while it is on, so long tasks go unreported here (the long-task test reports its own).
+    if (info.title.includes("long task")) return;
+    await page.addInitScript(() => {
+      const observe = PerformanceObserver.prototype.observe;
+      PerformanceObserver.prototype.observe = function (o?: PerformanceObserverInit) {
+        if (o?.type !== "longtask") observe.call(this, o);
+      };
+    });
+  });
 
   for (const path of ["/", "/merge-pdf"]) {
     test(`a wheel turn eases the page and lands where the browser would (${path})`, async ({ page }) => {
