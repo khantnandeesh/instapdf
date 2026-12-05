@@ -1,9 +1,7 @@
 /** Copy for the /cloud/<provider> window only (F23 spec U-6), kept out of the tool pages' bundle. */
 import { providerName, providerShort, type CloudProvider } from "@/lib/cloud/providers";
-import { formatCount } from "@/lib/format-count";
+import { plural } from "@/lib/format-count";
 import { copy } from "../../tool-flow/copy";
-
-const plural = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`;
 
 export const windowCopy = {
   windowTitle: (p: CloudProvider) => `${providerName[p]} · BerryPDF`,

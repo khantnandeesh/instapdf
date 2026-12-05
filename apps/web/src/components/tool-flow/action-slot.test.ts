@@ -58,6 +58,9 @@ describe("ProgressPill (F25 §6)", () => {
     expect(minute).toContain('aria-valuetext="3rd in line, about 1 minute"');
     expect(pill({ phase: "queue", position: 9, etaSeconds: 100, verb: "Converting" })).toContain("About 2 min.");
     expect(slotCopy.queueText(2, 1)).toBe("2nd in line, about 1 second");
+    // Rounded once, then worded: never "60 sec", and the two wordings always agree.
+    expect(slotCopy.queueEta(59.6)).toBe("About 1 min. Keep this tab open.");
+    expect(slotCopy.queueText(2, 59.6)).toBe("2nd in line, about 1 minute");
     for (const etaSeconds of [undefined, 0, 0.4]) {
       const none = pill({ phase: "queue", position: 1, etaSeconds, verb: "Converting" });
       expect(none).not.toContain("About");

@@ -1,8 +1,6 @@
 /** Shared-flow copy (our own wording; spec U-5). Tool-specific labels come from the registry. */
 import type { Permission, ToolFlowConfig } from "@/tools/registry";
-import { formatCount } from "@/lib/format-count";
-
-const plural = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`;
+import { formatCount, plural } from "@/lib/format-count";
 
 export const copy = {
   /** F25 §2: the picker names what it takes; its label never changes while a file opens. */
