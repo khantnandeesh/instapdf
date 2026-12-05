@@ -57,6 +57,7 @@ The HTML tests use the first of `chromium-headless-shell`, `chromium` and `googl
 
 Checked on 5 Dec 2026 against charter rule 3, by listing the packages whose libraries LibreOffice, Chromium and Python load (`ldd` over their binaries) and reading each one's `/usr/share/doc/<package>/copyright`.
 
+- Fonts: Carlito, Caladea, Liberation 2, Noto and Noto CJK are SIL OFL 1.1; DejaVu is under the Bitstream Vera licence.
 - What our converters load is permissive, LGPL, MPL or offered under a choice that includes one of those (LibreOffice MPL-2.0, Chromium BSD-3-Clause, the import filters MPL/LGPL, GnuTLS LGPL, nettle, GMP, libidn2 and libunistring LGPL-3+ or GPL-2+), with the exceptions listed below.
 - `libstdc++6` and `libgcc-s1` are GPL-3+ with the GCC runtime library exception, which lets any program use them. `libltdl7` reads "GPL-2+" at the top of its copyright file, but the library is LGPL with the libtool exception.
 - **Berkeley DB 5.3** (`libdb5.3t64`) is under the Sleepycat licence, a copyleft licence that is not on rule 3's list. It is in Debian's base image already; `librdf` (which LibreOffice loads), `pam_userdb` and the SASL database module link it, so it cannot be taken out without breaking LibreOffice. No code of ours uses it, and Python's module for it is removed. Kept under the worker image exception in rule 3 (owner, 5 Dec 2026).

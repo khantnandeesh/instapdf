@@ -50,4 +50,29 @@ with tempfile.TemporaryDirectory() as tmp:
 # The default page is A4 (595 x 842 pt): the image's own Chromium took our page rule.
 grep -aqE '/MediaBox \[0 0 59[45](\.[0-9]+)? 84[12](\.[0-9]+)?\]' "$html" || { echo "smoke: the PDF from HTML is not A4" >&2; exit 1; }
 
+# Chinese, Japanese and Korean are drawn with the image's Noto CJK fonts by both converters (a PDF
+# names the fonts it embeds; without them LibreOffice drops the text and Chromium draws empty boxes).
+cjk=$(mktemp)
+trap 'rm -f "$out" "$html" "$cjk"' EXIT
+for tool in word-to-pdf html-to-pdf; do
+  docker run --rm --network none --read-only --tmpfs /tmp \
+    -v "$here/tests/fixtures/cjk.docx:/fixtures/cjk.docx:ro" \
+    "$image" python -c '
+import shutil, sys, tempfile
+from pathlib import Path
+from app.converters import CONVERTERS
+
+tool = sys.argv[1]
+with tempfile.TemporaryDirectory() as tmp:
+    src = Path(tmp) / "input"
+    if tool == "word-to-pdf":
+        shutil.copyfile("/fixtures/cjk.docx", src)
+    else:
+        src.write_text("<!doctype html><meta charset=utf-8><p>中文测试文档</p><p>東京で日本語のテスト</p><p>한국어 시험 문서</p>", encoding="utf-8")
+    pdf = CONVERTERS[tool].convert(src, Path(tmp), lambda: None, {})
+    sys.stdout.buffer.write(pdf.read_bytes())
+' "$tool" > "$cjk"
+  grep -aqE '/FontName ?/[A-Z]{6}\+Noto(Sans|Serif)CJK' "$cjk" || { echo "smoke: $tool drew Chinese, Japanese and Korean without the CJK fonts" >&2; exit 1; }
+done
+
 echo "smoke: ok ($(wc -c < "$out") bytes of PDF, uid $uid, image $(docker image inspect -f '{{.Size}}' "$image") bytes)"
