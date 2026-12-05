@@ -20,13 +20,12 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { inAppHref } from "@/lib/perf/nav-links";
+import { inAppHref, NOT_A_PAGE } from "@/lib/perf/nav-links";
 import { fetchedAhead, PENDING_DELAY_MS } from "@/lib/perf/fetched-ahead";
 import { holdNav } from "@/lib/perf/nav-progress";
 import { PageBlank } from "../tool-flow/PageBlank";
 import { loadedSkeleton, primeSkeleton } from "../tool-flow/skeleton-loader";
 
-const BYPASS = /^\/(?:api|cloud|cloud-mock|test-fixtures|_next)(?:\/|$)/;
 
 type Pending = { from: string; to: string };
 
@@ -42,11 +41,11 @@ export function PendingPage() {
     let wait = 0;
     let giveUp = 0;
     const onClick = (e: MouseEvent) => {
-      const url = inAppHref(e, new URL(location.href));
+      const url = inAppHref(e, location);
       if (!url) return;
       // From the first in-app click on, pages swap in place: their titles don't rise in (globals.css).
       document.documentElement.dataset.ipNav = "";
-      if (BYPASS.test(url.pathname)) return;
+      if (NOT_A_PAGE.test(url.pathname)) return;
       const from = location.pathname;
       if (!loadedSkeleton()) void primeSkeleton().then(() => setSkeletonIn(true));
       window.clearTimeout(wait);

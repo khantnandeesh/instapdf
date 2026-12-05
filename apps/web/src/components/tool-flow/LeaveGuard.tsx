@@ -25,7 +25,7 @@ export function LeaveGuard({ active }: { active: boolean }) {
   useEffect(() => {
     if (!active) return;
     const onClick = (e: MouseEvent) => {
-      const url = leavingHref(e, new URL(window.location.href));
+      const url = leavingHref(e, location);
       if (!url) return;
       e.preventDefault();
       e.stopPropagation();

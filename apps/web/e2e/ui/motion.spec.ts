@@ -44,7 +44,7 @@ function watchEngine(page: Page, urls: string[] = []) {
 }
 
 /**
- * Page-clock marks for test 1: when the intent listeners were attached (MotionPrime's onIntent adds its
+ * Page-clock marks for test 1: when the intent listeners were attached (SiteExtras's onIntent adds its
  * capture listeners on window; on the home page nothing else adds a capture "dragenter" there), and when
  * the first pointerdown happened.
  */

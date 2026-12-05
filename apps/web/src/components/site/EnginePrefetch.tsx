@@ -10,6 +10,7 @@
  * lib/editor/engine-load `earlyFetchAllowed` (an e2e test checks both).
  */
 import { useEffect } from "react";
+import { frugal } from "@/lib/perf/connection";
 
 const EDIT_LINK = 'a[href="/edit-pdf"],a[href^="/edit-pdf?"],a[href^="/edit-pdf#"]';
 
@@ -20,8 +21,7 @@ export function EnginePrefetch() {
     function on(e: Event) {
       if (!(e.target as Element | null)?.closest?.(EDIT_LINK) || location.pathname === "/edit-pdf") return;
       stop();
-      const c = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-      if (c?.saveData || /2g$/.test(c?.effectiveType ?? "")) return;
+      if (frugal()) return;
       for (const href of [process.env.ENGINE_JS_PATH!, process.env.ENGINE_WASM_PATH!]) {
         if (document.head.querySelector(`link[href="${href}"]`)) continue;
         const l = document.createElement("link");

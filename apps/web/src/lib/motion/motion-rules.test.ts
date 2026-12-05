@@ -225,6 +225,19 @@ describe("motion rules (docs/design/motion.md §4)", () => {
     }
   });
 
+  it("only lib/motion/glide.ts imports Lenis, and only glide-load.ts loads it, lazily", () => {
+    const lenis = CODE.filter((f) => /["']lenis(\/[\w/]+)?["']/.test(f.text)).map((f) => f.path);
+    expect(lenis).toEqual(["lib/motion/glide.ts"]);
+    const users = CODE.filter((f) => /["'](@\/lib\/motion|\.)\/glide["']/.test(f.text));
+    expect(users.map((f) => f.path)).toEqual(["lib/motion/glide-load.ts"]);
+    expect(users[0].text).toMatch(/import\(\s*["']\.\/glide["']\s*\)/);
+    expect(users[0].text).not.toMatch(/^import\s[^\n(]*["']\.\/glide["']/m);
+    const loaders = CODE.filter((f) => /glide-load["']/.test(f.text)).map((f) => f.path);
+    expect(loaders).toEqual(["components/site/SiteExtras.tsx"]);
+    // A mouse or trackpad, with motion allowed: nobody else downloads it.
+    expect(users[0].text).toMatch(/GLIDE_MEDIA = "\(hover: hover\) and \(pointer: fine\) and \(prefers-reduced-motion: no-preference\)"/);
+  });
+
   it("only lib/motion calls element.animate() or runs a requestAnimationFrame loop", () => {
     const outside = CODE.filter((f) => !f.path.startsWith("lib/motion/"));
     expect(outside.filter((f) => /\.animate\(\s*[[{]/.test(f.text)).map((f) => f.path)).toEqual([]);

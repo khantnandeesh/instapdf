@@ -32,3 +32,10 @@ export const EASE = {
   move: { css: "cubic-bezier(0.455, 0.03, 0.515, 0.955)", gsap: "power2.inOut" },
   pop: { css: "cubic-bezier(0.34, 1.4, 0.64, 1)", gsap: "back.out(1.4)" },
 } as const;
+
+/**
+ * The wheel glide (lib/motion/glide.ts). `lerp` is how much of the remaining distance the page covers
+ * per frame at 60 fps (a wheel notch settles in about half a second); `calm` is how long, in seconds, the
+ * main thread must be free of long tasks before the glide comes back.
+ */
+export const GLIDE = { lerp: 0.12, calm: 1 } as const;
