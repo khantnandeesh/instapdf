@@ -163,7 +163,7 @@ Placeholder page: HTTP 200, the shared header and footer, an `h1` with the page 
 
 The home page produces no file. Its "output" is navigation:
 
-- Every tool card, menu entry, shortcut and footer tool link goes to `/<registry slug>` (not the reference slug: `rotate-pdf`, not `rotate-pdf-pages`). The evaluator maps them through the registry `ref` field.
+- Every tool card, menu entry, shortcut and footer tool link goes to `/<registry slug>` (not the reference slug: `rotate-pdf`, not `rotate-pdf-pages`). The evaluator maps them through `apps/web/src/tools/refs.ts`.
 - A usable tool opens its F1 empty state. A planned tool opens its coming-soon page.
 - No link anywhere on the home page, in the header, menu or footer returns 4xx or 5xx.
 - Recent tools change only `localStorage` on this device.

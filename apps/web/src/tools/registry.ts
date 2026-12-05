@@ -1,6 +1,6 @@
 /**
  * Single source of truth for every BerryPDF tool.
- * `ref` is the matching Sejda slug, used only by the parity evaluator.
+ * The reference product's slug for each tool is in `./refs` (the parity evaluator's, never in a page's code).
  * `runtime`: "client" = processed in the browser, nothing uploaded; "server" = processing worker.
  */
 import { DELETE_ZIP, EXTRACT_ZIP, mergedName, mixedName, organizedName, pdfOutputName, splitZipName, zipName } from "../lib/pdf/naming";
@@ -62,7 +62,6 @@ export type Tool = {
   summary: string;
   category: ToolCategory;
   runtime: "client" | "server";
-  ref: string;
   status: "planned" | "beta" | "live";
   /** Phosphor Duotone icon name, unique per tool (see scripts/gen-tool-icons.mjs). */
   icon: ToolIconName;
@@ -170,8 +169,7 @@ const IMAGES_ONLY = { mime: PDF_AND_IMAGES.mime.slice(1), extensions: PDF_AND_IM
 /** The shared flow's defaults from the F1 spec (no free-tier gate for browser tools; a server tool's limits are the gate's, Q3). */
 const clientPdfFlow = (
   slug: string,
-  labels: Pick<ToolFlowConfig, "title" | "actionLabel" | "progressLabel">,
-  overrides: Partial<ToolFlowConfig> = {},
+  [title, actionLabel, progressLabel, overrides]: FlowEntry,
 ): ToolFlowConfig => ({
   accept: PDF_ONLY,
   multiFile: true,
@@ -183,7 +181,9 @@ const clientPdfFlow = (
   requiredPermissions: [],
   optionsDensity: "compact",
   outputName: (inputs) => (inputs.length === 1 ? pdfOutputName(inputs[0]) : zipName(slug)),
-  ...labels,
+  title,
+  actionLabel,
+  progressLabel,
   ...overrides,
 });
 
@@ -195,7 +195,7 @@ const ownPages: Record<string, { status: Tool["status"]; preview?: true }> = {
 };
 
 /** A flow tool as listed below: its labels and what it changes from the shared defaults. */
-type FlowEntry = [labels: Pick<ToolFlowConfig, "title" | "actionLabel" | "progressLabel">, overrides?: Partial<ToolFlowConfig>];
+type FlowEntry = [title: string, actionLabel: string, progressLabel: string, overrides?: Partial<ToolFlowConfig>];
 
 /**
  * A server tool that turns one file into a PDF (F14). The file is not opened in the browser, and it is
@@ -203,15 +203,17 @@ type FlowEntry = [labels: Pick<ToolFlowConfig, "title" | "actionLabel" | "progre
  * away here, in words.
  */
 const serverPdf = (title: string, extensions: string[], megabytes: number, overrides: Partial<ToolFlowConfig> = {}): FlowEntry => [
-  { title, actionLabel: "Convert to PDF", progressLabel: "Converting" },
+  title,
+  "Convert to PDF",
+  "Converting",
   { accept: { mime: [], extensions }, multiFile: false, maxFiles: 1, maxFileBytes: megabytes * MB, maxTotalBytes: megabytes * MB, defaultView: "files", pageless: true, ...overrides },
 ];
 
 /** Tools that run on the shared flow, by slug. Every one is in beta. */
 const flowEntries: Record<string, FlowEntry> = {
-  "rotate-pdf": [{ title: "Rotate PDF", actionLabel: "Rotate PDF", progressLabel: "Rotating" }],
+  "rotate-pdf": ["Rotate PDF", "Rotate PDF", "Rotating"],
   "merge-pdf": [
-    { title: "Merge PDF", actionLabel: "Merge PDFs", progressLabel: "Merging" },
+    "Merge PDF", "Merge PDFs", "Merging",
     {
       accept: PDF_AND_IMAGES,
       maxFiles: 50,
@@ -224,87 +226,87 @@ const flowEntries: Record<string, FlowEntry> = {
   // F5 page tools (spec F4/F5 §0d): PDFs and images, 50 files, the F1 size and page caps.
   "organize-pdf": [
     // "Save PDF": the output is one edited copy (spec P-11 #10).
-    { title: "Organize PDF", actionLabel: "Save PDF", progressLabel: "Saving" },
+    "Organize PDF", "Save PDF", "Saving",
     { accept: PDF_AND_IMAGES, maxFiles: 50, defaultView: "pages", outputName: (inputs) => organizedName(inputs[0]) },
   ],
   "combine-reorder-pdf": [
-    { title: "Combine & reorder PDF pages", actionLabel: "Combine PDF", progressLabel: "Combining" },
+    "Combine & reorder PDF pages", "Combine PDF", "Combining",
     { accept: PDF_AND_IMAGES, maxFiles: 50, defaultView: "pages", optionsDensity: "full", outputName: (inputs) => mergedName(inputs[0]) },
   ],
   "alternate-mix-pdf": [
-    { title: "Alternate & mix PDF", actionLabel: "Mix PDFs", progressLabel: "Mixing" },
+    "Alternate & mix PDF", "Mix PDFs", "Mixing",
     { accept: PDF_AND_IMAGES, maxFiles: 50, defaultView: "files", outputName: (inputs) => mixedName(inputs[0]) },
   ],
   // F4 page tools (spec F4/F5 §0d, §6): PDF only, 20 files, pages view. Split's options fold into one
   // bar row (UI P-3), so it uses the compact dock too; its parts list lives in More options.
   "split-pdf": [
-    { title: "Split PDF", actionLabel: "Split PDF", progressLabel: "Splitting" },
+    "Split PDF", "Split PDF", "Splitting",
     // A single part downloads as that PDF (named by the plan); several as `<base>-split.zip` or `berrypdf-split.zip`.
     { outputName: splitZipName },
   ],
   // F7 (spec f7-split-variants.md): Split's workspace with the parts worked out from the bookmarks.
   "split-pdf-by-bookmarks": [
-    { title: "Split PDF by bookmarks", actionLabel: "Split PDF", progressLabel: "Splitting" },
+    "Split PDF by bookmarks", "Split PDF", "Splitting",
     { outputName: splitZipName },
   ],
   "split-pdf-by-size": [
-    { title: "Split PDF by size", actionLabel: "Split PDF", progressLabel: "Splitting" },
+    "Split PDF by size", "Split PDF", "Splitting",
     { outputName: splitZipName },
   ],
   // Split's workspace again, with the parts worked out from the text inside one area of the page.
   "split-pdf-by-text": [
-    { title: "Split PDF by text", actionLabel: "Split PDF", progressLabel: "Splitting" },
+    "Split PDF by text", "Split PDF", "Splitting",
     { outputName: splitZipName },
   ],
-  "split-pdf-in-half": [{ title: "Split PDF pages in half", actionLabel: "Split in half", progressLabel: "Splitting" }],
+  "split-pdf-in-half": ["Split PDF pages in half", "Split in half", "Splitting"],
   // F8 (spec f8-page-shape.md): Flip and Resize on the pick-pages flow; Crop and N-up on whole files.
-  "crop-pdf": [{ title: "Crop PDF", actionLabel: "Crop PDF", progressLabel: "Cropping" }],
-  "resize-pdf": [{ title: "Resize PDF", actionLabel: "Resize PDF", progressLabel: "Resizing" }],
-  "flip-pdf": [{ title: "Flip PDF", actionLabel: "Flip PDF", progressLabel: "Flipping" }],
-  "n-up-pdf": [{ title: "N-up PDF", actionLabel: "Arrange pages", progressLabel: "Arranging" }],
+  "crop-pdf": ["Crop PDF", "Crop PDF", "Cropping"],
+  "resize-pdf": ["Resize PDF", "Resize PDF", "Resizing"],
+  "flip-pdf": ["Flip PDF", "Flip PDF", "Flipping"],
+  "n-up-pdf": ["N-up PDF", "Arrange pages", "Arranging"],
   // F9. Stamping tools: settings tools (F25 §4), drawn by the editor's build.
-  "add-page-numbers": [{ title: "Add page numbers", actionLabel: "Add page numbers", progressLabel: "Numbering" }],
-  "pdf-header-footer": [{ title: "Header and footer", actionLabel: "Add header and footer", progressLabel: "Adding" }],
-  "bates-numbering": [{ title: "Bates numbering", actionLabel: "Add Bates numbers", progressLabel: "Numbering" }],
-  "watermark-pdf": [{ title: "Watermark PDF", actionLabel: "Add watermark", progressLabel: "Watermarking" }],
+  "add-page-numbers": ["Add page numbers", "Add page numbers", "Numbering"],
+  "pdf-header-footer": ["Header and footer", "Add header and footer", "Adding"],
+  "bates-numbering": ["Bates numbering", "Add Bates numbers", "Numbering"],
+  "watermark-pdf": ["Watermark PDF", "Add watermark", "Watermarking"],
   // F10. Document tools.
-  "remove-pdf-annotations": [{ title: "Clear annotations", actionLabel: "Clear annotations", progressLabel: "Removing" }],
-  "flatten-pdf": [{ title: "Flatten PDF", actionLabel: "Flatten PDF", progressLabel: "Flattening" }],
+  "remove-pdf-annotations": ["Clear annotations", "Clear annotations", "Removing"],
+  "flatten-pdf": ["Flatten PDF", "Flatten PDF", "Flattening"],
   // F6 (spec f6-compress.md): pictures are scaled and packed again in the tab; nothing is uploaded.
-  "compress-pdf": [{ title: "Compress PDF", actionLabel: "Compress", progressLabel: "Compressing" }],
-  "grayscale-pdf": [{ title: "Grayscale PDF", actionLabel: "Convert to grayscale", progressLabel: "Converting" }],
-  "repair-pdf": [{ title: "Repair PDF", actionLabel: "Repair PDF", progressLabel: "Repairing" }, { defaultView: "files", acceptDamaged: true }],
+  "compress-pdf": ["Compress PDF", "Compress", "Compressing"],
+  "grayscale-pdf": ["Grayscale PDF", "Convert to grayscale", "Converting"],
+  "repair-pdf": ["Repair PDF", "Repair PDF", "Repairing", { defaultView: "files", acceptDamaged: true }],
   // F15 (spec f15-deskew-ocr.md): Deskew measures each page in the tab and turns its content in place.
-  "deskew-pdf": [{ title: "Deskew PDF", actionLabel: "Straighten", progressLabel: "Straightening" }],
+  "deskew-pdf": ["Deskew PDF", "Straighten", "Straightening"],
   // OCR reads the pages in the tab (Tesseract as WebAssembly, served from this site) and lays the text over them.
-  "ocr-pdf": [{ title: "OCR PDF", actionLabel: "Read text", progressLabel: "Reading" }],
-  "pdf-bookmarks": [{ title: "Edit PDF bookmarks", actionLabel: "Save bookmarks", progressLabel: "Saving" }, { multiFile: false, maxFiles: 1 }],
-  "rename-pdf": [{ title: "Rename PDF by content", actionLabel: "Rename", progressLabel: "Renaming" }],
-  "edit-pdf-metadata": [{ title: "Edit PDF metadata", actionLabel: "Save metadata", progressLabel: "Saving" }],
+  "ocr-pdf": ["OCR PDF", "Read text", "Reading"],
+  "pdf-bookmarks": ["Edit PDF bookmarks", "Save bookmarks", "Saving", { multiFile: false, maxFiles: 1 }],
+  "rename-pdf": ["Rename PDF by content", "Rename", "Renaming"],
+  "edit-pdf-metadata": ["Edit PDF metadata", "Save metadata", "Saving"],
   "extract-pdf-pages": [
-    { title: "Extract PDF pages", actionLabel: "Extract pages", progressLabel: "Extracting" },
+    "Extract PDF pages", "Extract pages", "Extracting",
     { outputName: (inputs) => (inputs.length === 1 ? pdfOutputName(inputs[0]) : EXTRACT_ZIP) },
   ],
   "delete-pdf-pages": [
-    { title: "Delete PDF pages", actionLabel: "Delete pages", progressLabel: "Deleting" },
+    "Delete PDF pages", "Delete pages", "Deleting",
     { outputName: (inputs) => (inputs.length === 1 ? pdfOutputName(inputs[0]) : DELETE_ZIP) },
   ],
   // F12 (spec f12-image-text-tools.md): the job names its output (lib/pdf/page-images, page-text; Image to PDF
   // uses the first image's name), so these flows carry no outputName.
   "pdf-to-jpg": [
-    { title: "PDF to JPG", actionLabel: "Convert to JPG", progressLabel: "Converting" },
+    "PDF to JPG", "Convert to JPG", "Converting",
     { outputName: undefined },
   ],
   // F11. Protect.
-  "protect-pdf": [{ title: "Protect PDF", actionLabel: "Protect PDF", progressLabel: "Protecting" }],
-  "unlock-pdf": [{ title: "Unlock PDF", actionLabel: "Unlock PDF", progressLabel: "Unlocking" }],
+  "protect-pdf": ["Protect PDF", "Protect PDF", "Protecting"],
+  "unlock-pdf": ["Unlock PDF", "Unlock PDF", "Unlocking"],
   "extract-images": [
-    { title: "Extract images", actionLabel: "Extract images", progressLabel: "Extracting" },
+    "Extract images", "Extract images", "Extracting",
     { requiredPermissions: ["copy"], outputName: undefined },
   ],
   // Image to PDF: Organize's workspace for pictures only; the PDF is named after the first image.
   "jpg-to-pdf": [
-    { title: "JPG to PDF", actionLabel: "Convert to PDF", progressLabel: "Converting" },
+    "JPG to PDF", "Convert to PDF", "Converting",
     { accept: IMAGES_ONLY, maxFiles: 50, defaultView: "pages", optionsDensity: "full", outputName: undefined },
   ],
   // F14 (specs f14-word-to-pdf.md, f14-html-to-pdf.md): the server tools. One file goes up, the worker
@@ -313,13 +315,13 @@ const flowEntries: Record<string, FlowEntry> = {
   "html-to-pdf": serverPdf("HTML to PDF", [".html", ".htm"], 10, { optionsDensity: "full" }),
   // PDF to text: one .txt per PDF, read in the browser; "copy" must be allowed by the file's permissions.
   "pdf-to-text": [
-    { title: "PDF to text", actionLabel: "Extract text", progressLabel: "Reading" },
+    "PDF to text", "Extract text", "Reading",
     { requiredPermissions: ["copy"], outputName: undefined },
   ],
 };
 
 const flows: Record<string, { status: Tool["status"]; flow: ToolFlowConfig }> = Object.fromEntries(
-  Object.entries(flowEntries).map(([slug, [labels, overrides]]) => [slug, { status: "beta", flow: clientPdfFlow(slug, labels, overrides) }]),
+  Object.entries(flowEntries).map(([slug, entry]) => [slug, { status: "beta", flow: clientPdfFlow(slug, entry) }]),
 );
 
 const t = (
@@ -327,9 +329,8 @@ const t = (
   name: string,
   summary: string,
   category: ToolCategory,
-  runtime: Tool["runtime"],
   icon: ToolIconName,
-  ref = slug,
+  runtime: Tool["runtime"] = "client",
 ): Tool => {
   const rank = popular.indexOf(slug);
   return {
@@ -338,7 +339,6 @@ const t = (
     summary,
     category,
     runtime,
-    ref,
     icon,
     keywords: keywordsBySlug[slug] ?? [],
     ...(rank >= 0 ? { popularRank: rank + 1 } : {}),
@@ -346,52 +346,55 @@ const t = (
   };
 };
 
+/** A tool the processing worker runs: its file is uploaded. Every other tool runs in the browser. */
+const onServer = (...row: [string, string, string, ToolCategory, ToolIconName]): Tool => t(...row, "server");
+
 export const tools: Tool[] = [
-  t("merge-pdf", "Merge", "Join PDFs and images into a single document", "organize", "client", "arrows-merge"),
-  t("split-pdf", "Split", "Break a PDF into parts by page ranges", "organize", "client", "arrows-split"),
-  t("extract-pdf-pages", "Extract pages", "Keep only the pages you pick", "organize", "client", "export", "extract-pdf-pages"),
-  t("delete-pdf-pages", "Delete pages", "Remove unwanted pages", "organize", "client", "file-minus", "delete-pdf-pages"),
-  t("rotate-pdf", "Rotate", "Turn pages and save the rotation", "organize", "client", "arrow-clockwise", "rotate-pdf-pages"),
-  t("organize-pdf", "Organize", "Reorder, duplicate and remove pages visually", "organize", "client", "squares-four"),
-  t("combine-reorder-pdf", "Combine & reorder", "Mix pages from several files in any order", "organize", "client", "cards", "visually-combine-reorder-pdf"),
-  t("alternate-mix-pdf", "Alternate & mix", "Interleave pages from two or more files", "organize", "client", "shuffle", "alternate-mix-pdf"),
-  t("split-pdf-by-bookmarks", "Split by bookmarks", "One file per chapter, using the outline", "organize", "client", "bookmark-simple", "split-pdf-by-outline"),
-  t("split-pdf-by-size", "Split by size", "Parts no bigger than a target size", "organize", "client", "ruler", "split-pdf-by-size"),
-  t("split-pdf-by-text", "Split by text", "Start a new file when page text changes", "organize", "client", "text-columns", "split-pdf-by-text"),
-  t("split-pdf-in-half", "Split in half", "Cut two-page scans into single pages", "organize", "client", "columns", "split-pdf-down-the-middle"),
-  t("crop-pdf", "Crop", "Trim margins or set a new page box", "edit", "client", "crop"),
-  t("resize-pdf", "Resize", "Change page size or add margins", "edit", "client", "arrows-out"),
-  t("flip-pdf", "Flip", "Mirror pages horizontally or vertically", "edit", "client", "flip-horizontal"),
-  t("n-up-pdf", "N-up", "Print several pages per sheet", "edit", "client", "grid-four", "n-up-pdf"),
-  t("edit-pdf", "Edit PDF", "Add and change text, images, shapes and links", "edit", "client", "pencil-simple-line"),
-  t("sign-pdf", "Fill & sign", "Fill in forms and add your signature", "edit", "client", "signature", "sign-pdf"),
-  t("create-fillable-pdf", "Create forms", "Make any PDF fillable", "edit", "client", "textbox", "pdf-forms"),
-  t("watermark-pdf", "Watermark", "Stamp text or an image on pages", "edit", "client", "stamp"),
-  t("add-page-numbers", "Page numbers", "Number your pages", "edit", "client", "list-numbers", "page-numbers-pdf"),
-  t("pdf-header-footer", "Header & footer", "Add labels to the top or bottom of pages", "edit", "client", "rows", "header-footer-pdf"),
-  t("bates-numbering", "Bates numbering", "Stamp legal Bates numbers across many files", "edit", "client", "hash", "bates-numbering-pdf"),
-  t("edit-pdf-metadata", "Edit metadata", "Change title, author, keywords and more", "edit", "client", "tag", "edit-pdf-metadata"),
-  t("pdf-bookmarks", "Bookmarks", "Create or edit the document outline", "edit", "client", "bookmarks", "pdf-bookmarks"),
-  t("rename-pdf", "Rename by content", "Name files using text found inside them", "edit", "client", "text-aa"),
-  t("remove-pdf-annotations", "Clear annotations", "Remove highlights, comments and markup", "edit", "client", "eraser", "delete-pdf-annotations"),
-  t("flatten-pdf", "Flatten", "Lock form fields and annotations into the page", "edit", "client", "stack-simple"),
-  t("compress-pdf", "Compress", "Make your PDF smaller", "optimize", "client", "arrows-in"),
-  t("grayscale-pdf", "Grayscale", "Convert colors to shades of gray", "optimize", "client", "circle-half"),
-  t("repair-pdf", "Repair", "Recover content from a damaged file", "optimize", "client", "wrench"),
-  t("protect-pdf", "Protect", "Add a password and permissions", "security", "client", "lock", "encrypt-pdf"),
-  t("unlock-pdf", "Unlock", "Remove passwords and restrictions", "security", "client", "lock-open", "unlock-pdf"),
-  t("pdf-to-word", "PDF to Word", "Editable .docx from your PDF", "convert-from", "server", "file-doc"),
-  t("pdf-to-excel", "PDF to Excel", "Pull tables into .xlsx or CSV", "convert-from", "server", "file-xls"),
-  t("pdf-to-ppt", "PDF to PowerPoint", "Slides from your PDF pages", "convert-from", "server", "file-ppt"),
-  t("pdf-to-jpg", "PDF to image", "Pages as JPG, PNG or TIFF", "convert-from", "client", "image", "pdf-to-jpg"),
-  t("pdf-to-text", "PDF to text", "Copy out all the text", "convert-from", "client", "file-txt", "extract-text-from-pdf"),
-  t("extract-images", "Extract images", "Save every embedded image", "convert-from", "client", "images", "extract-images-from-pdf"),
-  t("jpg-to-pdf", "Image to PDF", "Turn JPG, PNG and other images into a PDF", "convert-to", "client", "file-image", "jpg-to-pdf"),
-  t("word-to-pdf", "Word to PDF", "Convert Word documents to PDF", "convert-to", "server", "file-pdf"),
-  t("html-to-pdf", "HTML to PDF", "Convert an HTML file to PDF", "convert-to", "server", "globe"),
-  t("ocr-pdf", "OCR", "Make scanned PDFs searchable", "scans", "client", "scan"),
-  t("deskew-pdf", "Deskew", "Straighten tilted scans", "scans", "client", "angle"),
-  t("workflows", "Workflows", "Chain tools and run them in one go", "automate", "client", "flow-arrow"),
+  t("merge-pdf", "Merge", "Join PDFs and images into a single document", "organize", "arrows-merge"),
+  t("split-pdf", "Split", "Break a PDF into parts by page ranges", "organize", "arrows-split"),
+  t("extract-pdf-pages", "Extract pages", "Keep only the pages you pick", "organize", "export"),
+  t("delete-pdf-pages", "Delete pages", "Remove unwanted pages", "organize", "file-minus"),
+  t("rotate-pdf", "Rotate", "Turn pages and save the rotation", "organize", "arrow-clockwise"),
+  t("organize-pdf", "Organize", "Reorder, duplicate and remove pages visually", "organize", "squares-four"),
+  t("combine-reorder-pdf", "Combine & reorder", "Mix pages from several files in any order", "organize", "cards"),
+  t("alternate-mix-pdf", "Alternate & mix", "Interleave pages from two or more files", "organize", "shuffle"),
+  t("split-pdf-by-bookmarks", "Split by bookmarks", "One file per chapter, using the outline", "organize", "bookmark-simple"),
+  t("split-pdf-by-size", "Split by size", "Parts no bigger than a target size", "organize", "ruler"),
+  t("split-pdf-by-text", "Split by text", "Start a new file when page text changes", "organize", "text-columns"),
+  t("split-pdf-in-half", "Split in half", "Cut two-page scans into single pages", "organize", "columns"),
+  t("crop-pdf", "Crop", "Trim margins or set a new page box", "edit", "crop"),
+  t("resize-pdf", "Resize", "Change page size or add margins", "edit", "arrows-out"),
+  t("flip-pdf", "Flip", "Mirror pages horizontally or vertically", "edit", "flip-horizontal"),
+  t("n-up-pdf", "N-up", "Print several pages per sheet", "edit", "grid-four"),
+  t("edit-pdf", "Edit PDF", "Add and change text, images, shapes and links", "edit", "pencil-simple-line"),
+  t("sign-pdf", "Fill & sign", "Fill in forms and add your signature", "edit", "signature"),
+  t("create-fillable-pdf", "Create forms", "Make any PDF fillable", "edit", "textbox"),
+  t("watermark-pdf", "Watermark", "Stamp text or an image on pages", "edit", "stamp"),
+  t("add-page-numbers", "Page numbers", "Number your pages", "edit", "list-numbers"),
+  t("pdf-header-footer", "Header & footer", "Add labels to the top or bottom of pages", "edit", "rows"),
+  t("bates-numbering", "Bates numbering", "Stamp legal Bates numbers across many files", "edit", "hash"),
+  t("edit-pdf-metadata", "Edit metadata", "Change title, author, keywords and more", "edit", "tag"),
+  t("pdf-bookmarks", "Bookmarks", "Create or edit the document outline", "edit", "bookmarks"),
+  t("rename-pdf", "Rename by content", "Name files using text found inside them", "edit", "text-aa"),
+  t("remove-pdf-annotations", "Clear annotations", "Remove highlights, comments and markup", "edit", "eraser"),
+  t("flatten-pdf", "Flatten", "Lock form fields and annotations into the page", "edit", "stack-simple"),
+  t("compress-pdf", "Compress", "Make your PDF smaller", "optimize", "arrows-in"),
+  t("grayscale-pdf", "Grayscale", "Convert colors to shades of gray", "optimize", "circle-half"),
+  t("repair-pdf", "Repair", "Recover content from a damaged file", "optimize", "wrench"),
+  t("protect-pdf", "Protect", "Add a password and permissions", "security", "lock"),
+  t("unlock-pdf", "Unlock", "Remove passwords and restrictions", "security", "lock-open"),
+  onServer("pdf-to-word", "PDF to Word", "Editable .docx from your PDF", "convert-from", "file-doc"),
+  onServer("pdf-to-excel", "PDF to Excel", "Pull tables into .xlsx or CSV", "convert-from", "file-xls"),
+  onServer("pdf-to-ppt", "PDF to PowerPoint", "Slides from your PDF pages", "convert-from", "file-ppt"),
+  t("pdf-to-jpg", "PDF to image", "Pages as JPG, PNG or TIFF", "convert-from", "image"),
+  t("pdf-to-text", "PDF to text", "Copy out all the text", "convert-from", "file-txt"),
+  t("extract-images", "Extract images", "Save every embedded image", "convert-from", "images"),
+  t("jpg-to-pdf", "Image to PDF", "Turn JPG, PNG and other images into a PDF", "convert-to", "file-image"),
+  onServer("word-to-pdf", "Word to PDF", "Convert Word documents to PDF", "convert-to", "file-pdf"),
+  onServer("html-to-pdf", "HTML to PDF", "Convert an HTML file to PDF", "convert-to", "globe"),
+  t("ocr-pdf", "OCR", "Make scanned PDFs searchable", "scans", "scan"),
+  t("deskew-pdf", "Deskew", "Straighten tilted scans", "scans", "angle"),
+  t("workflows", "Workflows", "Chain tools and run them in one go", "automate", "flow-arrow"),
 ];
 
 export const toolBySlug = (slug: string) => tools.find((x) => x.slug === slug);
