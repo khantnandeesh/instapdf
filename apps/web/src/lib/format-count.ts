@@ -8,3 +8,6 @@ export function formatCount(v: number): string {
   const s = String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return v < 0 ? `-${s}` : s;
 }
+
+/** "1 file", "2 files", "1,234 pages": a count with its noun, for every tool's copy. `many` when adding an "s" is wrong. */
+export const plural = (n: number, one: string, many = `${one}s`): string => `${formatCount(n)} ${n === 1 ? one : many}`;

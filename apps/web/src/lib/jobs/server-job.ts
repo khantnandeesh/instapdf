@@ -6,17 +6,20 @@
  * - `PUT    {uploads[i].url}`   the file's bytes, straight to the bucket, upload progress reported through XHR
  * - `POST   {base}/{id}/start`  → `204`: the bytes are there and the job is in the queue
  * - `GET    {base}/{id}`        → `{ state: "queued", position, etaSeconds? }` | `{ state: "working", progress? }`
- *                               | `{ state: "done", url, name }` | `{ state: "failed", message }`; `404` once the job is gone
+ *                               | `{ state: "done", url, name }` | `{ state: "failed", message, code? }`; `404` once the job is gone
  * - `GET    {url}`              the result's bytes
  * - `DELETE {base}/{id}`        out of the queue, the work stopped and every object deleted (2xx = deleted)
  *
  * A refusal answers `{ code, message, retryAt? }`; its `message` is in our words and shown as it is.
+ * A `code` that the same file would meet again (`SAME_FILE`) marks the error, so the flow offers
+ * another file where "Try again" would only upload this one to fail the same way.
  * The flow sees only phases (`onPhase`) and a cancel hook (`onCancel`), so the action pill is the same
  * for browser and server tools. The job calls go to our own origin; only the upload goes to the bucket,
  * which a server tool's page alone may reach (lib/security/csp.ts). Every call to our origin carries
  * the browser's key for the limits (browser-key.ts); the upload does not.
  */
 import type { PillProgress } from "@/components/tool-flow/announce";
+import type { ProcessError } from "@/components/tool-flow/types";
 import { USER_ERROR } from "@/lib/pdf/user-error";
 import { browserKey, browserKeyHeader } from "./browser-key";
 
@@ -24,7 +27,7 @@ export type JobStatus =
   | { state: "queued"; position: number; etaSeconds?: number }
   | { state: "working"; progress?: number }
   | { state: "done"; url: string; name: string }
-  | { state: "failed"; message: string };
+  | { state: "failed"; message: string; code?: string };
 
 /** What the pill needs from a server job; a fake one in tests. */
 export interface JobApi {
@@ -42,7 +45,7 @@ export type JobHooks = {
   onPhase: (p: PillProgress) => void;
   /** Registers what Cancel must do once the job exists (send DELETE); resolves true when deleted. */
   onCancel: (cancel: () => Promise<boolean>) => void;
-  /** Time between two status calls (1500 ms by default). */
+  /** The longest time between two status calls (1500 ms by default); `pollDelay` says when they come sooner. */
   pollMs?: number;
 };
 
@@ -54,13 +57,25 @@ export const jobCopy = {
   gone: "This task is no longer on our server, so there is no file to fetch. Please try again.",
 };
 
-const userError = (message: string) => new Error(USER_ERROR + message);
+/**
+ * Failure codes that are about the file itself (F14 §3: the worker's `password`, `unreadable` and
+ * `timeout`, the job API's `type` and `too-large`): sending the same file again fails the same way and
+ * spends one of the visitor's jobs for the hour (key checks G-6).
+ */
+export const SAME_FILE: readonly unknown[] = ["password", "unreadable", "timeout", "type", "too-large"];
+
+/** A failure in our words; with a `SAME_FILE` code it tells the flow that only another file can help (`ProcessError`). */
+function userError(message: string, code?: unknown): ProcessError {
+  const error: ProcessError = new Error(USER_ERROR + message);
+  if (SAME_FILE.includes(code)) error.otherFile = true;
+  return error;
+}
 
 /** A refusal's own `message` as a user-facing error; `fallback` when the body carries none. */
 async function refusal(r: Response, fallback: Error): Promise<Error> {
   const body: unknown = await r.json().catch(() => null);
-  const message = body && typeof body === "object" ? (body as { message?: unknown }).message : undefined;
-  return typeof message === "string" && message ? userError(message) : fallback;
+  const { message, code } = body && typeof body === "object" ? (body as { message?: unknown; code?: unknown }) : ({} as { message?: unknown; code?: unknown });
+  return typeof message === "string" && message ? userError(message, code) : fallback;
 }
 
 /** One file's bytes to its upload address. XHR, because fetch reports no upload progress. Abort stops it at once. */
@@ -174,6 +189,19 @@ const wait = (ms: number, signal: AbortSignal) =>
 /** How many times in a row a question to the server may fail before the run gives up (waits of 1, 2 and 4 polls between them). */
 const TRIES = 4;
 
+/**
+ * How long to wait before asking again (key checks G-4: a 2.5 s conversion used to be seen up to 1.5 s late).
+ * With others ahead in line nothing ends soon: the full interval. First in line, or being converted, the
+ * end may be moments away: a quarter of the interval at first, then an eighth of the time spent in that
+ * step so far (so the answer is never seen later than that), up to the full interval from 8 intervals on.
+ * A long wait behind others costs no more calls than before; each of the two quick steps costs at most
+ * about a dozen more than before, however long it lasts.
+ */
+export function pollDelay(status: JobStatus, sinceMs: number, pollMs: number): number {
+  if (status.state === "queued" && status.position > 1) return pollMs;
+  return Math.min(pollMs, Math.max(pollMs / 4, sinceMs / 8));
+}
+
 /** Upload, wait in the queue, work, done: each step reported as a pill phase. Polling stops at once on abort. */
 export async function runServerJob(api: JobApi, input: JobInput, { signal, onPhase, onCancel, pollMs = 1500 }: JobHooks): Promise<{ blob: Blob; name: string }> {
   onPhase({ phase: "upload", fraction: 0 });
@@ -200,14 +228,22 @@ export async function runServerJob(api: JobApi, input: JobInput, { signal, onPha
       }
     }
   }
+  // The step the job is in (behind others, first in line, being converted) and the time waited in it so far.
+  let step = "";
+  let since = 0;
   for (;;) {
     const s = await asking(() => api.status(id, signal));
     if (signal.aborted) throw abortError();
     if (s.state === "queued") onPhase({ phase: "queue", position: s.position, etaSeconds: s.etaSeconds });
     else if (s.state === "working") onPhase({ phase: "work", fraction: s.progress });
     // The server says what to do ("Server tools are paused until tomorrow…"): shown as is.
-    else if (s.state === "failed") throw new Error(USER_ERROR + s.message);
+    else if (s.state === "failed") throw userError(s.message, s.code);
     else return { blob: await asking(() => api.result(s.url, signal)), name: s.name };
-    await wait(pollMs, signal);
+    const now = s.state === "queued" && s.position > 1 ? "behind" : s.state;
+    if (now !== step) since = 0;
+    step = now;
+    const delay = pollDelay(s, since, pollMs);
+    since += delay;
+    await wait(delay, signal);
   }
 }

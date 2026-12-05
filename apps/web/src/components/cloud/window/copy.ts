@@ -1,8 +1,7 @@
 /** Copy for the /cloud/<provider> window only (F23 spec U-6), kept out of the tool pages' bundle. */
 import { providerName, providerShort, type CloudProvider } from "@/lib/cloud/providers";
-import { formatCount } from "@/lib/format-count";
-
-const plural = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`;
+import { plural } from "@/lib/format-count";
+import { copy } from "../../tool-flow/copy";
 
 export const windowCopy = {
   windowTitle: (p: CloudProvider) => `${providerName[p]} · BerryPDF`,
@@ -11,6 +10,8 @@ export const windowCopy = {
   signingIn: "Signing in…",
   finishInGoogle: "Finish in the Google window.",
   windowPrivacy: (p: CloudProvider) => `Files go from ${providerName[p]} straight to this browser. We never see them or your sign‑in.`,
+  /** For a server tool, which uploads the file once it is here: the tool page's own privacy line, and what stays true of the sign-in. */
+  windowPrivacyServer: (p: CloudProvider) => `${copy.privacyIntroServer} We never see your ${providerName[p]} sign‑in.`,
   getting: (n: number) => `Getting ${plural(n, "file")}`,
   done: "Done",
   overSize: (maxMb: number) => `Over ${maxMb} MB, skipped`,
@@ -37,7 +38,8 @@ export const windowCopy = {
   closeWindow: "Close window",
   closeAria: "Cancel and close",
   savingTitle: (p: CloudProvider) => `Saving to ${providerName[p]}`,
-  savingPrivacy: (p: CloudProvider) => `Goes from this browser straight to your ${providerShort[p]}. We never see it.`,
+  /** A server tool made the file on our server, so its line makes no "we never see it" claim. */
+  savingPrivacy: (p: CloudProvider, server?: boolean) => `Goes from this browser straight to your ${providerShort[p]}.${server ? "" : " We never see it."}`,
   savedTitle: (p: CloudProvider) => `Saved to ${providerName[p]}`,
   waitingFile: "Waiting for the file…",
 };

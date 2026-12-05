@@ -9,16 +9,15 @@
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { isUsable, tools } from "../../src/tools/registry";
-import { fx, makeRunnable, toolFixtures } from "../support/flow";
-import { mockServerRun } from "../support/jobs";
+import { fx, makeRunnable } from "../support/flow";
+import { loadTool, mockServerRun } from "../support/jobs";
 
 const usable = tools.filter((t) => isUsable(t) && t.flow);
 /** Tools with no options at all (F4/F5 §3e, §3g): their bar holds the status, history and primary only. */
 const NO_OPTIONS = new Set(["organize-pdf", "alternate-mix-pdf", "pdf-to-text", "extract-images", "unlock-pdf", "repair-pdf", "word-to-pdf"]);
 /** Loads the test file (and a second one where the tool needs it). */
-async function loadFiles(page: Page, slug: string) {
-  await page.getByTestId("file-input").setInputFiles(toolFixtures(slug));
-}
+// The loaded state at rest, also for a tool that starts on the file (support/jobs.ts `loadTool`).
+const loadFiles = loadTool;
 
 const DESKTOP: [number, number][] = [
   [1280, 632], // 1280x720 screen in a browser window

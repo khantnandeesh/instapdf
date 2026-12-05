@@ -102,7 +102,7 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
     // Lost to another writer (a worker took the job in this instant): answer from what the job is now.
     if (!(await store.move(job.id, [from], { state: "failed", finishedAt: now().toISOString(), error: { code: "internal", message: OUR_FAULT } }))) return service.status(job.id);
     await purge(job).catch((error) => log("jobs: a failed job's files could not be deleted; the sweep will", error));
-    return { status: 200, body: { state: "failed", message: OUR_FAULT } };
+    return { status: 200, body: { state: "failed", message: OUR_FAULT, code: "internal" } };
   }
   const olderThan = (time: string | undefined, ms: number) => time !== undefined && now().getTime() - Date.parse(time) > ms;
 
@@ -194,7 +194,8 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
           if (olderThan(job.startedAt, STUCK_MS)) return fail(job, "working");
           return { status: 200, body: { state: "working" } };
         case "failed":
-          return { status: 200, body: { state: "failed", message: job.error?.message || OUR_FAULT } };
+          // `code` (the worker's `password`, `unreadable`, `timeout` or `internal`): the page offers another file where this one would fail again.
+          return { status: 200, body: { state: "failed", message: job.error?.message || OUR_FAULT, ...(job.error?.code ? { code: job.error.code } : {}) } };
         case "done":
           // No `deleteAt`: the sweep has deleted the result.
           if (!job.output || !job.deleteAt) return GONE;

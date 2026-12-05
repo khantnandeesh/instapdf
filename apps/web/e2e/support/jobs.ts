@@ -4,8 +4,9 @@
  * worker or bucket.
  */
 import { readFile } from "node:fs/promises";
-import type { Page, Route } from "@playwright/test";
-import { fx } from "./flow";
+import { expect, type Page, type Route } from "@playwright/test";
+import { tools } from "../../src/tools/registry";
+import { flow, fx, toolFixtures } from "./flow";
 
 /** The upload address a real job gets: the jobs bucket, which only a server tool's page may reach (CSP, AC-1808). */
 export const BUCKET_UPLOAD = "https://storage.googleapis.com/upload/storage/v1/b/test/o?upload_id=x";
@@ -17,8 +18,9 @@ export type MockJobOpts = {
   /** Stays at the first queue position until `release()`. */
   hold?: "queue";
   deleteStatus?: number;
-  /** The job ends `failed` with this message. */
+  /** The job ends `failed` with this message, and with this code when one is given (F14 §3: `password`, `unreadable`…). */
   fail?: string;
+  failCode?: string;
   /** POST /api/jobs answers this refusal instead of a job. */
   refuse?: { status: number; body: { code: string; message: string; retryAt?: string } };
   /** Keep the POST, the PUT or the DELETE reply back until the promise resolves. */
@@ -37,13 +39,13 @@ export type MockJobOpts = {
  * GET steps through the queue positions, then working, then done with a result URL that serves a fixture
  * PDF. DELETE answers `deleteStatus` (default 204). Every call is counted, and the job request kept.
  */
-export async function mockJobs(page: Page, { queue = [25, 3, 1], eta, hold, deleteStatus = 204, fail, refuse, holdCreate, holdUpload, holdDelete, uploadUrl = "/api/jobs/j1/upload", name = "three-pages-compressed.pdf", result = "three-pages.pdf" }: MockJobOpts = {}) {
+export async function mockJobs(page: Page, { queue = [25, 3, 1], eta, hold, deleteStatus = 204, fail, failCode, refuse, holdCreate, holdUpload, holdDelete, uploadUrl = "/api/jobs/j1/upload", name = "three-pages-compressed.pdf", result = "three-pages.pdf" }: MockJobOpts = {}) {
   const pdf = await readFile(fx(result));
   /** `keys`: the `X-Browser-Key` header of each call to the job API, in order ("" when there is none); `putKey`: the same for the upload. */
   const calls = { post: 0, put: 0, start: 0, get: 0, del: 0, result: 0, created: null as unknown, putType: "", keys: [] as string[], putKey: "" };
   let step = 0;
   let held = !!hold;
-  const steps = [...queue.map((position) => ({ state: "queued", position, ...(eta ? { etaSeconds: eta } : {}) })), { state: "working" }, fail ? { state: "failed", message: fail } : { state: "done", url: "/api/jobs/j1/result", name }];
+  const steps = [...queue.map((position) => ({ state: "queued", position, ...(eta ? { etaSeconds: eta } : {}) })), { state: "working" }, fail ? { state: "failed", message: fail, ...(failCode ? { code: failCode } : {}) } : { state: "done", url: "/api/jobs/j1/result", name }];
   const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }).catch(() => undefined);
   const upload = async (route: Route) => {
     const req = route.request();
@@ -118,4 +120,25 @@ export async function mockServerRun(page: Page, tool: { runtime: "client" | "ser
   if (tool.runtime !== "server") return;
   await mockServerTools(page);
   await mockJobs(page, { queue: [], uploadUrl: BUCKET_UPLOAD, name: "letter.pdf" });
+}
+
+/**
+ * For the guards that run every registry tool: the tool's fixtures are added and the tool is left in its
+ * loaded state at rest ("ready"), the main button waiting. A server tool with no options starts on the
+ * file (F14 §1, Word to PDF): its mocked run goes through, and "Back to editing" brings the loaded state
+ * back with the file still in. Every other tool is at rest as soon as its files are read.
+ */
+export async function loadTool(page: Page, slug: string, pdf?: string) {
+  const tool = tools.find((t) => t.slug === slug);
+  await mockServerRun(page, tool ?? { runtime: "client" });
+  await page.getByTestId("file-input").setInputFiles(toolFixtures(slug, pdf));
+  if (tool?.flow?.autoStart) {
+    await expect(flow(page), slug).toHaveAttribute("data-state", "done", { timeout: 30_000 });
+    // Once the result has come in (a click on a card still moving makes Playwright scroll to reach it).
+    await page.getByTestId("result").evaluate((r) => Promise.all(r.getAnimations({ subtree: true }).map((a) => a.finished)));
+    await page.getByRole("button", { name: "Back to editing" }).click();
+    // The loaded state as a first pick shows it: from the top of the page.
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  }
+  await expect(flow(page), slug).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
 }

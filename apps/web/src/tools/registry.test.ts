@@ -89,6 +89,16 @@ describe("flow config", () => {
   });
 });
 
+describe("server tools that start on the file (F14 AC-1827)", () => {
+  it("Word to PDF, which has no options, says so in its config; HTML to PDF, which has three, does not", () => {
+    expect(toolBySlug("word-to-pdf")?.flow?.autoStart).toBe(true);
+    expect(toolBySlug("html-to-pdf")?.flow?.autoStart).toBeUndefined();
+  });
+  it("only a server tool that takes one file may: a browser tool always waits for its button", () => {
+    for (const t of tools.filter((t) => t.flow?.autoStart)) expect([t.slug, t.runtime, t.flow!.multiFile]).toEqual([t.slug, "server", false]);
+  });
+});
+
 describe("catalogue fields (F2)", () => {
   it("gives every tool an icon that exists in the generated set", () => {
     const generated = readFileSync(new URL("./tool-icons.tsx", import.meta.url), "utf8");

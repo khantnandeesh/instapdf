@@ -50,7 +50,7 @@ export type Begin = {
 /** The window's query for a pick on this tool page. */
 function pickParams(tool: CloudDeps["tool"], provider: CloudProvider, req: string, multiple: boolean): WindowParams {
   const { flow } = tool;
-  return { req, accept: flow.accept.extensions.map((e) => e.toLowerCase()), multiple, max: flow.maxFileBytes, tool: flow.title, provider };
+  return { req, accept: flow.accept.extensions.map((e) => e.toLowerCase()), multiple, max: flow.maxFileBytes, tool: flow.title, provider, server: tool.runtime === "server" };
 }
 
 /**

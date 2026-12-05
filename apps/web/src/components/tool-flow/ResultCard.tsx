@@ -99,7 +99,7 @@ export function ResultDownload({
           below 1024 in the dock row's room left of the slot (layout.css .ip-slot__drive). */}
       {process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1" && SaveToCloud && file && (
         <span className="ip-slot__drive">
-          <SaveToCloud file={file} toolName={tool.flow.title} announce={announce} onSaved={onSaved} />
+          <SaveToCloud file={file} toolName={tool.flow.title} server={tool.runtime === "server"} announce={announce} onSaved={onSaved} />
         </span>
       )}
       <a

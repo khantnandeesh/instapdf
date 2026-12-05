@@ -250,7 +250,7 @@ describe("status (AC-1803)", () => {
     s.patch(id, { state: "done", output: { object: `jobs/${id}/out`, name: "report.pdf", size: 8 } });
     expect((await s.jobs.status(id)).body).toEqual({ state: "done", url: `/api/jobs/${id}/result`, name: "report.pdf" });
     s.patch(id, { state: "failed", error: { code: "password", message: "This document is password-protected. Remove the password in Word, then try again." } });
-    expect((await s.jobs.status(id)).body).toEqual({ state: "failed", message: "This document is password-protected. Remove the password in Word, then try again." });
+    expect((await s.jobs.status(id)).body).toEqual({ state: "failed", message: "This document is password-protected. Remove the password in Word, then try again.", code: "password" });
     s.patch(id, { state: "failed", error: undefined });
     expect((await s.jobs.status(id)).body).toEqual({ state: "failed", message: OUR_FAULT });
   });
@@ -263,11 +263,11 @@ describe("status (AC-1803)", () => {
     s.tick(5 * 60_000);
     expect((await s.jobs.status(id)).body).toEqual({ state: "working" });
     s.tick(1);
-    expect((await s.jobs.status(id)).body).toEqual({ state: "failed", message: OUR_FAULT });
+    expect((await s.jobs.status(id)).body).toEqual({ state: "failed", message: OUR_FAULT, code: "internal" });
     // The words say the file was deleted, so it is, now and not at the sweep; and the job stays failed.
     expect(s.objects.has(`jobs/${id}/in`)).toBe(false);
     expect(s.store.jobs.get(id)).toMatchObject({ state: "failed", error: { code: "internal", message: OUR_FAULT } });
-    expect((await s.jobs.status(id)).body).toEqual({ state: "failed", message: OUR_FAULT });
+    expect((await s.jobs.status(id)).body).toEqual({ state: "failed", message: OUR_FAULT, code: "internal" });
   });
 
   it("if the worker finishes in the instant a job is being given up on, the page hears what the job really is", async () => {
@@ -299,7 +299,7 @@ describe("status (AC-1803)", () => {
     s.tick(2);
     // Past it: nobody waits behind it, even before its own page asks again.
     expect((await s.jobs.status(next)).body).toMatchObject({ state: "queued", position: 1 });
-    expect((await s.jobs.status(lost)).body).toEqual({ state: "failed", message: OUR_FAULT });
+    expect((await s.jobs.status(lost)).body).toEqual({ state: "failed", message: OUR_FAULT, code: "internal" });
     expect(s.objects.has(`jobs/${lost}/in`)).toBe(false);
     expect(s.queue.remove).toHaveBeenCalledWith(lost);
   });

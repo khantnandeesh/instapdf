@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PillProgress } from "@/components/tool-flow/announce";
 import { USER_ERROR } from "@/lib/pdf/user-error";
-import { httpJobApi, jobCopy, runServerJob, type JobApi, type JobStatus } from "./server-job";
+import { httpJobApi, jobCopy, pollDelay, runServerJob, SAME_FILE, type JobApi, type JobStatus } from "./server-job";
 
 function fakeApi(statuses: JobStatus[]): JobApi & { cancelled: string[] } {
   const cancelled: string[] = [];
@@ -44,6 +44,14 @@ describe("runServerJob (F25 §6 server phases)", () => {
   it("a failed job throws the server's message as a user-facing error", async () => {
     const api = fakeApi([{ state: "failed", message: "Server tools are paused until tomorrow." }]);
     await expect(runServerJob(api, input, { signal: new AbortController().signal, onPhase: () => {}, onCancel: () => {}, pollMs: 0 })).rejects.toThrow(USER_ERROR + "Server tools are paused until tomorrow.");
+  });
+
+  it("G-6: a failure the same file would meet again says so, and any other does not", async () => {
+    const run = (code?: string) =>
+      runServerJob(fakeApi([{ state: "failed", message: "No.", ...(code ? { code } : {}) }]), input, { signal: new AbortController().signal, onPhase: () => {}, onCancel: () => {}, pollMs: 0 }).catch((error: unknown) => error);
+    for (const code of ["password", "unreadable", "timeout"]) expect(await run(code), code).toMatchObject({ message: USER_ERROR + "No.", otherFile: true });
+    for (const code of ["internal", "failed", undefined]) expect(await run(code), String(code)).not.toHaveProperty("otherFile");
+    expect(SAME_FILE).toEqual(["password", "unreadable", "timeout", "type", "too-large"]);
   });
 
   it("stops polling at once on abort", async () => {
@@ -234,6 +242,16 @@ describe("httpJobApi.create (F14 §3: create, upload to the bucket, start)", () 
     expect(FakeXhr.sent).toHaveLength(0);
   });
 
+  it("G-6: a refusal about the file itself (its type, its size) asks for another file; a limit does not", async () => {
+    const refused = (code: string, status: number) => {
+      stubJobRoutes({ created: new Response(JSON.stringify({ code, message: "No." }), { status }) });
+      return httpJobApi().create(twoFiles, () => {}, new AbortController().signal).catch((e: unknown) => e);
+    };
+    expect(await refused("type", 415)).toMatchObject({ message: USER_ERROR + "No.", otherFile: true });
+    expect(await refused("too-large", 413)).toMatchObject({ otherFile: true });
+    for (const [code, status] of [["visitor-hour", 429], ["paused", 503], ["invalid", 400]] as const) expect(await refused(code, status), code).not.toHaveProperty("otherFile");
+  });
+
   it("a refusal with no message is a plain error (the flow shows its own words)", async () => {
     stubJobRoutes({ created: new Response("oops", { status: 500 }) });
     const error = await httpJobApi().create(twoFiles, () => {}, new AbortController().signal).catch((e: Error) => e);
@@ -348,20 +366,58 @@ describe("httpJobApi.status and result", () => {
   });
 });
 
-describe("runServerJob polling", () => {
-  it("polls every 1500 ms unless told otherwise", async () => {
+describe("runServerJob polling (key checks G-4)", () => {
+  const timed = async (statuses: JobStatus[], until: number, pollMs?: number) => {
     vi.useFakeTimers();
     try {
-      const api = fakeApi([{ state: "working" }, { state: "done", url: "/r", name: "a.pdf" }]);
-      const status = vi.spyOn(api, "status");
-      const run = runServerJob(api, input, { signal: new AbortController().signal, onPhase: () => {}, onCancel: () => {} });
-      await vi.advanceTimersByTimeAsync(1499);
-      expect(status).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(1);
-      expect(status).toHaveBeenCalledTimes(2);
-      await expect(run).resolves.toMatchObject({ name: "a.pdf" });
+      const api = fakeApi(statuses);
+      const at: number[] = [];
+      const start = Date.now();
+      vi.spyOn(api, "status").mockImplementation(async () => (at.push(Date.now() - start), statuses.shift() ?? { state: "working" }));
+      const ac = new AbortController();
+      const run = runServerJob(api, input, { signal: ac.signal, onPhase: () => {}, onCancel: () => {}, pollMs }).catch(() => {});
+      await vi.advanceTimersByTimeAsync(until);
+      ac.abort();
+      await run;
+      return at;
     } finally {
       vi.useRealTimers();
     }
+  };
+
+  it("the delay: the full interval behind others; first in line or working, a quarter of it, then an eighth of the time so far, never more than the interval", () => {
+    expect(pollDelay({ state: "queued", position: 2 }, 0, 1500)).toBe(1500);
+    expect(pollDelay({ state: "queued", position: 40 }, 90_000, 1500)).toBe(1500);
+    for (const s of [{ state: "queued", position: 1 }, { state: "working" }] as JobStatus[]) {
+      expect(pollDelay(s, 0, 1500)).toBe(375);
+      expect(pollDelay(s, 3000, 1500)).toBe(375);
+      expect(pollDelay(s, 6000, 1500)).toBe(750);
+      expect(pollDelay(s, 12_000, 1500)).toBe(1500);
+      expect(pollDelay(s, 600_000, 1500)).toBe(1500);
+    }
+  });
+
+  it("a conversion is asked about every 375 ms at first, so its end is seen within that, not within 1500 ms", async () => {
+    const at = await timed([{ state: "working" }], 3000);
+    expect(at).toEqual([0, 375, 750, 1125, 1500, 1875, 2250, 2625, 3000]);
+  });
+
+  it("the quick calls back off to one every 1500 ms: a 2 minute conversion costs 11 more calls than before, not 240", async () => {
+    const at = await timed([{ state: "working" }], 120_000);
+    const gaps = at.slice(1).map((t, i) => t - at[i]);
+    expect(gaps.every((gap, i) => i === 0 || gap >= gaps[i - 1])).toBe(true);
+    expect(gaps.at(-1)).toBe(1500);
+    expect(at.length - (1 + 120_000 / 1500)).toBe(11);
+  });
+
+  it("waiting behind others is asked about every 1500 ms, as before; reaching the front, and then the worker, each start the quick calls afresh", async () => {
+    const behind = Array.from({ length: 5 }, (): JobStatus => ({ state: "queued", position: 3 }));
+    const front = Array.from({ length: 3 }, (): JobStatus => ({ state: "queued", position: 1 }));
+    const at = await timed([...behind, ...front, { state: "working" }, { state: "working" }], 7500 + 375 * 4);
+    expect(at).toEqual([0, 1500, 3000, 4500, 6000, 7500, 7875, 8250, 8625, 9000]);
+  });
+
+  it("a caller's own interval scales the quick calls with it", async () => {
+    expect(await timed([{ state: "working" }], 400, 400)).toEqual([0, 100, 200, 300, 400]);
   });
 });

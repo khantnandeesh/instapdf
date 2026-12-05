@@ -6,11 +6,13 @@ Screens: the shared tool layout (F25), files view, no options. Nothing new to dr
 
 ## 1. What the tool does
 
-- Takes one document per task: `.docx`, `.doc`, `.odt` or `.rtf`, up to **100 MB**. No options: add the file, press **Convert to PDF**.
+- Takes one document per task: `.docx`, `.doc`, `.odt` or `.rtf`, up to **100 MB**.
+- **No options, so nothing to press** (key checks run 1, M5): the conversion starts as soon as one accepted file is added. Two actions in all: choose the file, download the PDF. This is a property of the tool's config, not of this page (`autoStart` in its registry entry, read by the shared server tool, `ServerConvertTool` and `lib/jobs/auto-start.ts`): a server tool with no options sets it and starts on the file, and one with options (HTML to PDF) keeps its button. What it never does: start on a refused file (wrong type, over the size limit: nothing is sent); start while server tools are paused (the button waits with the reason, as before); start the same file twice. Only a new file starts a run, so after Cancel, a failure, "Back to editing" or "Start over" nothing starts by itself: the file is there with **Convert to PDF** to press, and a visitor's 6 an hour are spent only on files they chose. Cancel works from the first frame, as for a pressed run.
 - The file is uploaded, converted with LibreOffice and comes back as `<name>.pdf`. The result card previews it and offers the download.
 - Fonts: the worker carries metric-compatible open fonts for the usual Office faces (Carlito for Calibri, Caladea for Cambria, Liberation for Arial, Times New Roman and Courier New) and Noto for other scripts, so line and page breaks stay where Word put them.
 - **Privacy, said plainly on the page:** this tool uploads the file. The upload is deleted as soon as it is converted, the PDF within 2 hours, or at once on Cancel. Links and pictures a document points to on the internet are not fetched, and macros never run.
 - Limits (Q3 gate): 6 conversions an hour and 20 a day per visitor, and the site-wide daily cap. When server tools are paused or a limit is reached, the page says so with the gate's own words, before the upload where it can (`GET /api/server-tools`).
+- After a failure the status line says what happened (the same words as the notice), never the last progress words. Where the same file would fail the same way again (password-protected, not a document, over the time limit, or refused by the job API as the wrong type or too large), the main button is **Replace file**, which opens the file chooser (the toolbar's Replace file picker) and puts the chosen file in the failed one's place; "Try again" stays for failures a second try can fix (ours, the connection, a limit).
 - Errors, in our words: not a Word document ("This file couldn't be read as a document. Check that it opens in Word, then try again."), password-protected ("This document is password-protected. Remove the password in Word, then try again."), too slow, over 120 s ("This document took too long to convert. Try a smaller file."), our fault ("The conversion failed on our side and your file was deleted. Please try again.").
 
 Where we differ from the reference: its free tier takes 50 MB and 3 tasks an hour, then asks for payment. Ours takes 100 MB and 6 an hour, never asks for payment, shows a live place in line instead of "too many attempts", and says when the upload is deleted.
@@ -20,7 +22,7 @@ Not in this version: several files in one task, `.xlsx`/`.pptx`, a page limit (t
 ## 2. The queue (owner's model, docs/process/mission.md)
 
 - A fixed pool: **2 conversions at a time** per environment (Cloud Tasks queue `jobs-<env>`, at most 2 dispatches at once; worker service `worker-<env>`, at most 2 instances, one job each, scale to zero).
-- When the pool is busy the job waits and the pill shows the live position, "#3 in line", with an estimate ("About 1 min") from the position and 20 s a job. Cancel leaves the queue and deletes the upload at once.
+- When the pool is busy the job waits and the pill shows the live position, "#3 in line", with the estimate the job API gives (`etaSeconds`: the position and 20 s a job), in honest words: seconds under a minute ("About 20 sec"), whole minutes from there ("About 2 min"). Cancel leaves the queue and deletes the upload at once.
 
 ## 3. How a job runs
 
@@ -29,7 +31,7 @@ browser ── POST /api/jobs ─────────────> web: gate
 browser ── PUT bytes ──────────────────> Cloud Storage (straight to the bucket, one object, exact size)
 browser ── POST /api/jobs/{id}/start ──> web: checks the object → state queued → Cloud Task
 Cloud Tasks ── POST /run {env,id} ─────> worker (private): working → LibreOffice → PDF to the bucket → done, upload deleted
-browser ── GET /api/jobs/{id} (poll) ──> web: queued (position, estimate) | working | done | failed
+browser ── GET /api/jobs/{id} (poll) ──> web: queued (position, estimate) | working | done | failed (message, code)
 browser ── GET /api/jobs/{id}/result ──> web streams the PDF from the bucket
 ```
 
@@ -40,7 +42,7 @@ browser ── GET /api/jobs/{id}/result ──> web streams the PDF from the bu
 | `POST /api/jobs` `{ tool, options, files: [{ name, size, type }] }` | `201 { id, uploads: [{ url }] }`, one per file in order. Refusals: the gate's `429`/`503` `{ code, message, retryAt? }`; `400 { code: "invalid", message }`; `413 { code: "too-large", message }`; `415 { code: "type", message }` |
 | `PUT {uploads[i].url}` (to `storage.googleapis.com`) | the file's bytes, with upload progress |
 | `POST /api/jobs/{id}/start` | `204`; `409 { code: "upload", message }` when the bytes are not there |
-| `GET /api/jobs/{id}` | `{ state: "queued", position, etaSeconds }`, `{ state: "working" }`, `{ state: "done", url: "/api/jobs/{id}/result", name }`, `{ state: "failed", message }`; `404` once cancelled or deleted |
+| `GET /api/jobs/{id}` | `{ state: "queued", position, etaSeconds }`, `{ state: "working" }`, `{ state: "done", url: "/api/jobs/{id}/result", name }`, `{ state: "failed", message, code? }` (`code` is the job's error code, below); `404` once cancelled or deleted |
 | `GET /api/jobs/{id}/result` | the PDF, `Content-Disposition: attachment` with the name |
 | `DELETE /api/jobs/{id}` | `204`: out of the queue, conversion stopped, every object deleted |
 
@@ -57,6 +59,8 @@ browser ── GET /api/jobs/{id}/result ──> web streams the PDF from the bu
 | `attempt` | worker | which delivery of the task holds the job, so a retry can take over from a crashed try |
 | `deleteAt` | web | created + 1 h 45 min: the sweep deletes the job's objects after this |
 | `expireAt` | web | created + 1 day: Firestore's TTL deletes the document |
+
+**How often the page asks** (key checks run 1, G-4: a 2.5 s conversion was seen up to 1.5 s late). Behind others in line: every 1.5 s, as before. First in line, or being converted, the end may be moments away: every 375 ms at first, then after an eighth of the time spent in that step so far, back to every 1.5 s from 12 s on. So the end of a conversion is seen within 375 ms, or within an eighth of the time it took, and a job costs at most about 22 more status calls in all (11 for each of the two steps) than before, however long it waits. "Done" then shows for the 250 ms the motion rules ask (motion.md T11) and the result takes 120 ms to come in (T12); nothing else is held.
 
 **Worker** (`services/worker`, Python 3.12 + FastAPI, private Cloud Run service; only the queue's service account may call it): `POST /run { env, id }`. It converts only a job in state `queued`, moves it to `working` in one guarded write (two deliveries of one task cannot both run it), checks for `cancelled` while converting and stops, writes the PDF, sets `done` and deletes the upload. A document it cannot convert is `failed` with the words above and answers 200; only our own faults answer 500, which Cloud Tasks retries (3 tries, then `failed`). `GET /health` for the startup probe. One converter per tool, behind one interface, so HTML to PDF adds a converter and nothing else.
 
@@ -76,5 +80,9 @@ browser ── GET /api/jobs/{id}/result ──> web streams the PDF from the bu
 - AC-1809 (unit, web): a job must be started within 30 minutes of being made; a job `queued` for 15 minutes or `working` for 5 has lost its task or its worker, fails with its files deleted at once, and holds nobody's place in line; an id that is not a job costs one document read a minute, and a visitor who asks about 10 such ids in a minute is refused without a read for the rest of it; one visitor gets 240 calls a minute to the job routes on an instance; the request body is read with a 4 kB cap. The page asks again when a status call fails, up to four times, and deletes the job when it gives up.
 - AC-1810…1815 (pytest, worker): a `.docx`, `.doc`, `.odt` and `.rtf` each become a PDF with the same text and page count; a job not `queued` is skipped; two deliveries run one conversion; a cancelled job stops and leaves no objects; a file that is not a document, a password-protected one and one over the time limit fail with our words; the upload is deleted after every outcome.
 - AC-1816 (CI): the worker image builds and converts the fixture inside the container, with no network.
-- AC-1820…1825 (e2e, job API mocked): pick a `.docx`, Convert, the pill runs upload → queue (#3, #1) → work → done, the result card shows the PDF and downloads `<name>.pdf`; Cancel in the queue sends one DELETE and says the upload was deleted; a paused gate shows its message with no upload; a wrong type and an oversize file are refused before upload; the privacy line says the file is uploaded and deleted; no serious axe finding; phone and desktop fit (F25 guards).
+- AC-1820…1825 (e2e, job API mocked): pick a `.docx` and, with no Convert press, the pill runs upload → queue (#3, #1) → work → done, the result card shows the PDF and downloads `<name>.pdf`; Cancel in the queue sends one DELETE, says the upload was deleted and leaves the file with Convert to PDF; a paused gate shows its message with no upload and starts nothing; a wrong type and an oversize file are refused before upload and start nothing; the privacy line says the file is uploaded and deleted; no serious axe finding; phone and desktop fit (F25 guards).
+- AC-1827 (unit and e2e): a server tool with no options starts one run for each accepted file, once the file is ready: not for a refused file, not during a pause, never twice for one file. Cancel, a refusal by the gate, "Back to editing" and "Start over" start nothing by themselves (one `POST /api/jobs` per file chosen); Convert to PDF converts the same file again; a tool with options (HTML to PDF) sends nothing until Convert.
+- AC-1828 (unit and e2e): the queue line shows the job API's estimate, in seconds under a minute and whole minutes from there, and nothing when there is none. The page asks about a job every 1.5 s behind others, and every 375 ms backing off to 1.5 s when first in line or converting (11 more calls than before for a 2 minute conversion).
+- AC-1829 (unit and e2e): the status answer carries the job's error code. After a failure the notice says the failure's words, once, and the live status is emptied: no progress words are left in it. For `password`, `unreadable`, `timeout`, `type` and `too-large` the main button is Replace file: it opens the file chooser, the file chosen takes the failed one's place, and the same file is not sent again; any other failure keeps Try again.
+- AC-1830 (unit; e2e on the cloud build): on a server tool the cloud sources menu and the provider window say the file is uploaded and deleted, in the page's own privacy line (one string, `copy.privacyIntroServer`), and never that it stays on the device; browser tools keep their words.
 - AC-1826 (staging, key checks): a real `.docx` converts end to end; the bucket is empty of that job within 2 hours and at once after Cancel.

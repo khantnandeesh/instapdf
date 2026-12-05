@@ -7,6 +7,8 @@ import { cx } from "../ui/cx";
 import { cloudCopy } from "./copy";
 import { openCloud } from "./intake-engine";
 import { cloudFootnote, providerItems } from "./items";
+import { pageHub } from "./tool-cloud";
+import { copy } from "../tool-flow/copy";
 
 const providers = configuredProviders();
 
@@ -45,7 +47,8 @@ export function SourceCaret({ look, replace, disabled, className, start }: Sourc
       disabled={disabled}
       className={cx("mp-btn ip-split__caret", look === "primary" ? "mp-btn--lg" : "mp-btn--tool", className)}
       items={providerItems(providers, (p) => openCloud(p, ref.current?.element ?? null, { replace }))}
-      footnote={cloudFootnote()}
+      // A server tool uploads the file once it is here: its menu says so, in the page's own privacy words (F14 key checks G-7).
+      footnote={cloudFootnote(pageHub()?.deps?.tool.runtime === "server" ? copy.privacyIntroServer : undefined)}
       data-testid={look === "primary" ? "cloud-caret" : "cloud-caret-toolbar"}
     >
       <ChevronDownIcon size={look === "primary" ? 20 : 16} />

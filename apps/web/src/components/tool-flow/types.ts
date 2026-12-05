@@ -55,6 +55,12 @@ export type ToolOutput = {
   note?: string;
 };
 
+/**
+ * What a `ProcessFn` may throw. `otherFile`: this same file will fail the same way again (a server tool's
+ * password-protected or unreadable document), so the slot offers "Replace file" in place of "Try again".
+ */
+export type ProcessError = Error & { otherFile?: true };
+
 export type FlowState = "empty" | "loading" | "password" | "ready" | "processing" | "done" | "error";
 
 /**

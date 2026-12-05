@@ -1,8 +1,6 @@
 /** Shared-flow copy (our own wording; spec U-5). Tool-specific labels come from the registry. */
 import type { Permission, ToolFlowConfig } from "@/tools/registry";
-import { formatCount } from "@/lib/format-count";
-
-const plural = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`;
+import { formatCount, plural } from "@/lib/format-count";
 
 export const copy = {
   /** F25 §2: the picker names what it takes; its label never changes while a file opens. */
@@ -68,6 +66,8 @@ export const copy = {
   cancelledServerLater: "Cancelled. Your upload will be deleted within 2 hours.",
   done: "Done",
   startOver: "Start over",
+  /** A one-file tool's toolbar picker, and the slot's main button after a failure this same file would repeat. */
+  replaceFile: "Replace file",
 };
 
 export const permissionLabels: Record<Permission, string> = {

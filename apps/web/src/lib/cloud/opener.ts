@@ -24,12 +24,15 @@ export type WindowParams = {
   provider?: CloudProvider;
   /** Save mode: the window uploads the file the tool sends. */
   mode?: "pick" | "save";
+  /** A pick for a server tool: the file is uploaded to us once it is here, and the window's privacy line says so. */
+  server?: boolean;
 };
 
 export function windowUrl(route: CloudRoute, p: WindowParams): string {
   const q = new URLSearchParams({ req: p.req, accept: p.accept.join(","), multiple: p.multiple ? "1" : "0", max: String(p.max), tool: p.tool });
   if (route === "mock" && p.provider) q.set("p", p.provider);
   if (p.mode === "save") q.set("mode", "save");
+  if (p.server) q.set("server", "1");
   return `/cloud/${route}?${q.toString()}`;
 }
 

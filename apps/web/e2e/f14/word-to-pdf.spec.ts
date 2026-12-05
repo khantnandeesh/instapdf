@@ -1,5 +1,5 @@
 /**
- * F14 Word to PDF (docs/specs/f14-word-to-pdf.md, AC-1820…1825): the page against a mocked job API
+ * F14 Word to PDF (docs/specs/f14-word-to-pdf.md, AC-1820…1825, 1827…1829): the page against a mocked job API
  * (`e2e/support/jobs.ts`). The upload goes to the bucket's own address, which this page's CSP allows
  * and no other page's does. Nothing here reaches a real worker: AC-1826 is the staging check.
  */
@@ -21,10 +21,20 @@ async function open(page: Page, job: MockJobOpts = {}, gate: Parameters<typeof m
   return { ...calls, tools };
 }
 
+/** Adds the fixture document. The tool has no options, so the conversion starts on the file, with no Convert press (AC-1827). */
 async function pickLetter(page: Page) {
   await page.getByTestId("file-input").setInputFiles(fx("letter.docx"));
+  await expect(page.getByTestId("file-card")).toHaveCount(1);
+}
+
+/** Cancel in the pill: the tool is at rest with the file still in and Convert to PDF waiting to be pressed. */
+async function cancelRun(page: Page) {
+  await pill(page).getByRole("button", { name: "Cancel" }).click();
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
 }
+
+/** What the page's live regions say now (the flow's status line and the notices). */
+const said = (page: Page) => page.locator("main :is([aria-live], [role=status], [role=alert])").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()).filter(Boolean));
 
 /** Records each phase the pill goes through and each place in line it shows. */
 async function watchPill(page: Page) {
@@ -42,24 +52,25 @@ async function watchPill(page: Page) {
 const pillLog = (page: Page) => page.evaluate(() => (window as unknown as { __job: { phases: string[]; places: string[] } }).__job);
 
 test.describe("Word to PDF", () => {
-  test("AC-1820: a .docx is uploaded, waits in line (#3, #1), is converted and comes back as <name>.pdf in the result card", async ({ page }) => {
-    const job = await open(page);
+  test("AC-1820, AC-1827: a .docx starts converting as soon as it is chosen, waits in line (#3, #1) and comes back as <name>.pdf in the result card", async ({ page }) => {
+    let sendOn!: () => void;
+    const job = await open(page, { holdUpload: new Promise<void>((resolve) => (sendOn = resolve)) });
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Word to PDF");
     await expect(page.getByTestId("drop-card").getByRole("button").first()).toHaveAccessibleName("Choose document");
     await expect(page.getByTestId("limits")).toContainText("One DOCX, DOC, ODT or RTF, up to 100 MB");
+    expect(job.calls.post, "nothing is sent before a file is chosen").toBe(0);
+
+    await watchPill(page);
     await pickLetter(page);
+    // Two actions in all, choose and download (key checks M5): the pill is there on the file, with no Convert to press.
+    await expect(pill(page)).toHaveAttribute("data-progress", "upload");
+    await expect(primary(page)).toHaveCount(0);
     // One file tile: the document is not opened here, so it shows a sheet with its format and its size.
-    await expect(page.getByTestId("file-card")).toHaveCount(1);
     await expect(page.getByTestId("file-card")).toContainText("letter.docx");
     await expect(page.getByTestId("file-sheet")).toContainText("DOCX");
     await expect(page.getByTestId("file-meta")).toHaveText(/^\d+ (bytes|B|KB)$/i);
     await expect(page.getByTestId("page-tile")).toHaveCount(0);
-    await expect(primary(page)).toHaveText("Convert to PDF");
-    await expect(primary(page)).toBeEnabled();
-    expect(job.calls.post, "nothing is sent before Convert").toBe(0);
-
-    await watchPill(page);
-    await primary(page).click();
+    sendOn();
     await expect(page.getByTestId("queue-position")).toHaveText("#3");
     await expect(pill(page)).toContainText("Keep this tab open.");
     await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
@@ -67,7 +78,7 @@ test.describe("Word to PDF", () => {
     expect(log.phases).toEqual(["upload", "queue", "work", "done"]);
     expect(log.places).toEqual(["#3", "#1"]);
 
-    // The job as the spec's API takes it: created with the file's name, size and type, the bytes put to the bucket, then started.
+    // The job as the spec's API takes it: created with the file's name, size and type, the bytes put to the bucket, then started. Once.
     expect(job.calls.created).toEqual({ tool: "word-to-pdf", options: {}, files: [{ name: "letter.docx", size: 941, type: DOCX }] });
     expect([job.calls.post, job.calls.put, job.calls.putType, job.calls.start, job.calls.del]).toEqual([1, 1, "application/octet-stream", 1, 0]);
 
@@ -79,6 +90,38 @@ test.describe("Word to PDF", () => {
     const { name, bytes } = await downloadResult(page);
     expect(name).toBe("letter.pdf");
     expect(await pageCountOf(bytes)).toBe(3);
+  });
+
+  test("AC-1827: only a new file starts a conversion: Back to editing and Start over start none, and Convert to PDF is there to press", async ({ page }) => {
+    const job = await open(page, { queue: [1] });
+    await pickLetter(page);
+    await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
+    expect(job.calls.post).toBe(1);
+
+    await page.getByRole("button", { name: "Back to editing" }).click();
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+    await expect(page.getByTestId("file-card")).toContainText("letter.docx");
+    await expect(primary(page)).toHaveText("Convert to PDF");
+    await expect(primary(page)).toBeEnabled();
+    await page.waitForTimeout(1200);
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+    expect(job.calls.post, "Back to editing does not send the file again").toBe(1);
+
+    // The button is how the same file is converted again.
+    await primary(page).click();
+    await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
+    expect(job.calls.post).toBe(2);
+
+    await page.getByRole("button", { name: "Start over" }).click();
+    await expect(flow(page)).toHaveAttribute("data-state", "empty");
+    await page.waitForTimeout(1200);
+    await expect(flow(page)).toHaveAttribute("data-state", "empty");
+    expect(job.calls.post, "Start over sends nothing").toBe(2);
+
+    // A new file is a new conversion.
+    await pickLetter(page);
+    await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
+    expect(job.calls.post).toBe(3);
   });
 
   test("Q3 AC-1722: the browser's key is made only when a job starts, goes with every job call and nowhere else", async ({ page }) => {
@@ -104,14 +147,15 @@ test.describe("Word to PDF", () => {
       Object.defineProperty(document, "cookie", { configurable: true, get: () => own.get!.call(document), set: (value: string) => (w.__cookieWrites.push(value), own.set!.call(document, value)) });
     });
     const job = await open(page);
-    await pickLetter(page);
     await page.waitForLoadState("networkidle");
     const before = await Promise.all(scripts.map((s) => s.body));
     expect(before.some(isKeyChunk), "the library is not fetched before a job starts").toBe(false);
 
-    const stored = () => page.evaluate(() => [document.cookie, Object.keys(localStorage).sort(), Object.keys(sessionStorage).sort()]);
+    // What the device holds, but for the pick's own note of its source (written by the picker on the build with cloud sources, F23 U-12).
+    const stored = () => page.evaluate(() => [document.cookie, Object.keys(localStorage).filter((key) => key !== "berrypdf:cloud-last").sort(), Object.keys(sessionStorage).sort()]);
     const storedBefore = await stored();
-    await primary(page).click();
+    // The job starts on the file.
+    await pickLetter(page);
     await expect(pill(page)).toBeVisible();
     await expect.poll(() => job.calls.post).toBe(1);
     expect(await stored(), "the key is not stored on the device").toEqual(storedBefore);
@@ -132,18 +176,71 @@ test.describe("Word to PDF", () => {
   test("AC-1821: Cancel in the queue sends one DELETE, says the upload was deleted and stops asking", async ({ page }) => {
     const job = await open(page, { hold: "queue", eta: 60 });
     await pickLetter(page);
-    await primary(page).click();
     await expect(page.getByTestId("queue-position")).toHaveText("#3");
     await expect(pill(page)).toContainText("About 1 min. Keep this tab open.");
-    await pill(page).getByRole("button", { name: "Cancel" }).click();
-    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+    await cancelRun(page);
     await expect(notice(page)).toContainText("Cancelled. Your upload was deleted.");
+    // The file is still in, and the button to convert it is back, with the focus.
+    await expect(page.getByTestId("file-card")).toContainText("letter.docx");
+    await expect(primary(page)).toHaveText("Convert to PDF");
     await expect(primary(page)).toBeFocused();
     expect(job.calls.del).toBe(1);
     const asked = job.calls.get;
     await page.waitForTimeout(1800);
     expect(job.calls.get, "no status call after Cancel").toBe(asked);
     expect(job.calls.del).toBe(1);
+    expect(job.calls.post, "Cancel does not start the file again").toBe(1);
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+  });
+
+  test("AC-1828: first in line, the pill shows the wait the job API estimates, in seconds under a minute", async ({ page }) => {
+    await open(page, { hold: "queue", queue: [1], eta: 20 });
+    await pickLetter(page);
+    await expect(page.getByTestId("queue-position")).toHaveText("#1");
+    await expect(pill(page)).toContainText("About 20 sec. Keep this tab open.");
+    await expect(pill(page)).not.toContainText(" min");
+    await expect(pill(page).getByRole("progressbar")).toHaveAttribute("aria-valuetext", "1st in line, about 20 seconds");
+  });
+
+  test("AC-1829: a password-protected document says so once, and the main button replaces the file instead of sending it again", async ({ page }) => {
+    const message = "This document is password-protected. Remove the password in Word, then try again.";
+    const job = await open(page, { queue: [1], fail: message, failCode: "password" });
+    await pickLetter(page);
+    await expect(flow(page)).toHaveAttribute("data-state", "error");
+    await expect(notice(page)).toContainText(message);
+    // The failure is said once, and no "1st in line" or "Converting" is left behind.
+    await expect(page.getByText(message)).toHaveCount(1);
+    for (const line of await said(page)) expect(line).not.toMatch(/in line|Converting|Uploading/);
+    const main = page.getByTestId("process-error").getByRole("button");
+    await expect(main).toHaveText("Replace file");
+    await expect(main).toBeFocused();
+    await page.waitForTimeout(800);
+    expect(job.calls.post, "the same file is not sent again").toBe(1);
+
+    // The button opens the file chooser (the toolbar's Replace file); the file chosen takes the failed one's place and is converted.
+    const chooser = page.waitForEvent("filechooser");
+    await main.click();
+    await (await chooser).setFiles({ name: "open.docx", mimeType: DOCX, buffer: Buffer.from("x") });
+    await expect(page.getByTestId("file-card")).toContainText("open.docx");
+    await expect(page.getByTestId("file-card")).toHaveCount(1);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect.poll(() => job.calls.post).toBe(2);
+    expect(job.calls.created).toMatchObject({ files: [{ name: "open.docx" }] });
+  });
+
+  test("AC-1829: a failure on our side keeps Try again, which sends the same file once more", async ({ page }) => {
+    const message = "The conversion failed on our side and your file was deleted. Please try again.";
+    const job = await open(page, { queue: [1], fail: message, failCode: "internal" });
+    await pickLetter(page);
+    await expect(flow(page)).toHaveAttribute("data-state", "error");
+    await expect(notice(page)).toContainText(message);
+    await expect(page.getByText(message)).toHaveCount(1);
+    const main = page.getByTestId("process-error").getByRole("button");
+    await expect(main).toHaveText("Try again");
+    expect(job.calls.post).toBe(1);
+    await main.click();
+    await expect.poll(() => job.calls.post).toBe(2);
+    expect(job.calls.created).toMatchObject({ files: [{ name: "letter.docx" }] });
   });
 
   test("AC-1822: a paused gate says so when the page opens, keeps Convert waiting and uploads nothing", async ({ page }) => {
@@ -151,16 +248,19 @@ test.describe("Word to PDF", () => {
     await expect(notice(page)).toContainText("Server tools are paused until 1 January: this month's free server budget is used up. Tools that run in your browser still work.");
     expect(job.tools.get, "asked once").toBe(1);
     await pickLetter(page);
-    // The notice outlasts the pick, and the button says why it waits.
+    // Nothing starts on the file during a pause. The notice outlasts the pick, and the button says why it waits.
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
     await expect(notice(page)).toContainText("Server tools are paused until 1 January");
     await expect(primary(page)).toBeDisabled();
     await expect(page.getByTestId("dock-status")).toContainText("Server tools are paused");
     await expect(primary(page)).toHaveAccessibleDescription(/Server tools are paused/);
+    await page.waitForTimeout(800);
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
     expect([job.calls.post, job.calls.put]).toEqual([0, 0]);
     expect(job.tools.get).toBe(1);
   });
 
-  test("AC-1822: a pause with no day, and a limit the gate reports at Convert, are said in the gate's own words with no upload", async ({ page }, info) => {
+  test("AC-1822: a pause with no day, and a limit the gate reports when the job is made, are said in the gate's own words with no upload", async ({ page }, info) => {
     test.skip(!isDesktop(info.project.name), "one run is enough");
     await open(page, {}, { available: false, reason: "paused" });
     await expect(notice(page)).toContainText("Server tools are paused for now. Tools that run in your browser still work.");
@@ -168,14 +268,15 @@ test.describe("Word to PDF", () => {
     const message = "You've used your 6 free server jobs for this hour. Try again after 14:05.";
     const job = await open(page, { refuse: { status: 429, body: { code: "visitor-hour", message, retryAt: "2026-12-04T14:05:00.000Z" } } });
     await pickLetter(page);
-    await primary(page).click();
     await expect(flow(page)).toHaveAttribute("data-state", "error");
     await expect(notice(page)).toContainText(message);
+    // Refused once, and not asked again behind the visitor's back.
+    await page.waitForTimeout(800);
     expect([job.calls.post, job.calls.put, job.calls.start, job.calls.del]).toEqual([1, 0, 0, 0]);
   });
 
-  test("AC-1823: a file of another type and a file over 100 MB are refused before any upload", async ({ page }) => {
-    const job = await open(page);
+  test("AC-1823: a file of another type and a file over 100 MB are refused before any upload, and start nothing", async ({ page }) => {
+    const job = await open(page, { hold: "queue" });
     await page.getByTestId("file-input").setInputFiles(fx("three-pages.pdf"));
     await expect(notice(page)).toContainText("three-pages.pdf isn't a Word document, so it was skipped. This tool accepts DOCX, DOC, ODT and RTF files.");
     await expect(flow(page)).toHaveAttribute("data-state", "empty");
@@ -189,12 +290,35 @@ test.describe("Word to PDF", () => {
     await expect(flow(page)).toHaveAttribute("data-state", "empty");
     await expect(primary(page)).toHaveCount(0);
     expect([job.calls.post, job.calls.put]).toEqual([0, 0]);
-    // The other formats it takes are let in by their extension.
-    for (const name of ["old.doc", "notes.odt", "memo.rtf"]) {
+    // The other formats it takes are let in by their extension, and each starts its own conversion.
+    for (const [i, name] of ["old.doc", "notes.odt", "memo.rtf"].entries()) {
       await page.getByTestId("file-input").first().setInputFiles({ name, mimeType: "", buffer: Buffer.from("x") });
-      if (await page.getByRole("dialog", { name: /^Replace / }).isVisible()) await page.getByRole("dialog").getByRole("button", { name: "Replace", exact: true }).click();
+      // (From the second on, the file before it is still in, its run cancelled: the toolbar's picker replaces it.)
       await expect(page.getByTestId("file-card")).toContainText(name);
+      await expect(page.getByTestId("queue-position")).toHaveText("#3");
+      expect(job.calls.post).toBe(i + 1);
+      await cancelRun(page);
     }
+  });
+
+  test("AC-1827: a file that takes another's place in the same moment as Cancel is the one shown and converted", async ({ page }) => {
+    const job = await open(page, { hold: "queue" });
+    await pickLetter(page);
+    await expect(page.getByTestId("queue-position")).toHaveText("#3");
+    // Cancel and the new pick in one task: the pages are still held from the cancelled run when the file arrives.
+    await page.evaluate((type) => {
+      document.querySelector<HTMLButtonElement>("[data-testid=cancel]")!.click();
+      const input = document.querySelector<HTMLInputElement>("[data-testid=file-input]")!;
+      const dt = new DataTransfer();
+      dt.items.add(new File(["x"], "second.docx", { type }));
+      input.files = dt.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, DOCX);
+    await expect(page.getByTestId("queue-position")).toHaveText("#3");
+    await expect(page.getByTestId("file-card")).toHaveCount(1);
+    await expect(page.getByTestId("file-card")).toContainText("second.docx");
+    await expect.poll(() => job.calls.post).toBe(2);
+    expect(job.calls.created).toMatchObject({ files: [{ name: "second.docx" }] });
   });
 
   test("AC-1824: the privacy lines say the file is uploaded and deleted, never that nothing is uploaded; no serious axe finding in any state", async ({ page }) => {
@@ -205,10 +329,13 @@ test.describe("Word to PDF", () => {
     for (const lie of ["nothing is uploaded", "never uploaded", "stay on this device", "stays on this device", "never leave your device"]) expect(all, lie).not.toContain(lie);
     await expectNoSeriousAxeViolations(page, "empty");
     await pickLetter(page);
+    await expect(page.getByTestId("queue-position")).toHaveText("#3");
+    await expectNoSeriousAxeViolations(page, "in the queue");
+    // At rest with the file in (after Cancel), then converted by the button.
+    await cancelRun(page);
     await expectNoSeriousAxeViolations(page, "file picked");
     await primary(page).click();
     await expect(page.getByTestId("queue-position")).toHaveText("#3");
-    await expectNoSeriousAxeViolations(page, "in the queue");
     job.release();
     await expect(page.getByTestId("result")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("privacy-result")).toHaveText("Deleted from our server in 2 hours.");
@@ -238,16 +365,19 @@ test.describe("Word to PDF", () => {
       };
       await fits("empty", page.getByTestId("drop-card").getByRole("button").first());
       await fits("empty", page.getByTestId("privacy-intro"));
+      // The conversion starts on the file: the queue comes first, and Cancel shows the file at rest with Convert.
       await pickLetter(page);
+      await expect(page.getByTestId("queue-position")).toHaveText("#3");
       await expect(page.locator("[data-ip-dock]")).toHaveAttribute("data-ip-dock", width >= 1024 ? "row" : "bar");
+      await fits("queue", pill(page));
+      const working = (await page.getByTestId("action-slot").boundingBox())!;
+      await cancelRun(page);
       await fits("file picked", page.getByTestId("file-card"));
       await fits("file picked");
       const slot = (await page.getByTestId("action-slot").boundingBox())!;
+      for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(working[k] - slot[k]), `the pill takes the button's box (${k})`).toBeLessThanOrEqual(0.5);
       await primary(page).click();
       await expect(page.getByTestId("queue-position")).toHaveText("#3");
-      await fits("queue", pill(page));
-      const working = (await page.getByTestId("action-slot").boundingBox())!;
-      for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(working[k] - slot[k]), `the pill takes the button's box (${k})`).toBeLessThanOrEqual(0.5);
       job.release();
       await expect(page.getByTestId("result")).toBeVisible({ timeout: 15_000 });
       await page.getByTestId("result").evaluate((r) => Promise.all(r.getAnimations({ subtree: true }).map((a) => a.finished)));
@@ -273,7 +403,6 @@ test.describe("Word to PDF", () => {
   async function convert(page: Page) {
     await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
     await pickLetter(page);
-    await primary(page).click();
     await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
   }
 
@@ -328,8 +457,9 @@ test.describe("Word to PDF", () => {
   });
 
   test("AC-1808: with a file picked, Leave in the \"Leave this tool?\" dialog is a full load too, and a link within the page keeps the file", async ({ page }) => {
-    await open(page);
+    await open(page, { hold: "queue" });
     await pickLetter(page);
+    await cancelRun(page);
     // A link within the page (the skip link's target): no reload, the file is still there.
     await page.evaluate(() => {
       const a = Object.assign(document.createElement("a"), { href: "#main", textContent: "to main" });

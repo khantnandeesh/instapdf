@@ -33,7 +33,7 @@ import type { PageActionsRenderer, PageKeyHandler, TileActivate } from "./PageGr
 import type { PreviewTarget } from "./PagePreviewDialog";
 import { createVisibilityWatcher, ThumbContext } from "./thumb-context";
 import { ToolIntro } from "./ToolIntro";
-import type { FlowApi, FlowContext, FlowState, LoadedFile, PageDecoration, PreviewItem, ProcessFn, ReadyFile, ToolOutput, WorkspaceContext } from "./types";
+import type { FlowApi, FlowContext, FlowState, LoadedFile, PageDecoration, PreviewItem, ProcessError, ProcessFn, ReadyFile, ToolOutput, WorkspaceContext } from "./types";
 import { onIntent } from "./intent";
 import { exit, settle } from "@/lib/motion";
 import { enter } from "@/lib/motion/flow";
@@ -301,6 +301,8 @@ export function ToolFlow({
   const errorNotice = useRef<string | null>(null);
   /** A processing error meant for the user (the job said what to do), shown instead of the generic one. */
   const [processMessage, setProcessMessage] = useState<string | null>(null);
+  /** The run failed on the file itself (`ProcessError.otherFile`, a one-file tool): the slot offers another file, not the same run again. Set before the error state is. */
+  const otherFile = useRef(false);
   const [notices, setNotices] = useState<FlowNotice[]>([]);
   const [message, setMessage] = useState("");
   const announce = useCallback((m: string) => setMessage((prev) => (prev === m ? `${m} ` : m)), []);
@@ -661,6 +663,9 @@ export function ToolFlow({
       if (opts.replace) for (const f of filesRef.current) removeFile(f.id);
       intakeTrigger.current = trigger;
       if (phaseRef.current === "error") setPhase("idle");
+      // In the frame after Cancel the pages are still held as they were (their wake is put off a frame): wake
+      // them now, or a file that arrives then, and starts its run at once, is never drawn (F14 AC-1827).
+      setPagesDim(false);
       // Info notices last until the next intake; errors stay until dismissed.
       setNotices((prev) => prev.filter((n) => n.tone === "danger" || n.sticky));
 
@@ -853,13 +858,18 @@ export function ToolFlow({
       }
       console.error(`[${tool.slug}] processing failed:`, shown === null ? message : "user-facing error");
       setProcessMessage(shown);
+      otherFile.current = !!(error as ProcessError).otherFile;
       setPagesDim(false);
       setPhase("error");
       // "It can still be repaired" is no longer true of a file the repair just gave up on.
       for (const id of damagedNotices.current) dismissNotice(id);
       damagedNotices.current = [];
       // The full reason and what to do go in NoticeStack (assertive, never auto-dismissed), with Start over.
-      errorNotice.current = pushNotice({ tone: "danger", title: shown ?? copy.errorProcess(tool.flow.progressLabel), action: { label: copy.startOver, onClick: () => startOverRef.current() } });
+      const title = shown ?? copy.errorProcess(tool.flow.progressLabel);
+      errorNotice.current = pushNotice({ tone: "danger", title, action: { label: copy.startOver, onClick: () => startOverRef.current() } });
+      // The notice says what happened, once. The status is emptied, so the last progress words ("1st in line")
+      // do not linger beside it (key checks F14 G-6).
+      announce("");
     }
   }, [announce, dismissNotice, processFiles, pushNotice, sayProgress, toRest, tool.flow.progressLabel, tool.runtime, tool.slug]);
   const submitRef = useRef<() => void>(() => {});
@@ -1183,9 +1193,11 @@ export function ToolFlow({
     <C.SlotError
       ref={retryButton}
       line={C.shortError(processMessage ?? copy.errorProcess(flow.progressLabel))}
-      // A repair that failed fails the same way again: the button starts over instead.
-      onRetry={flow.acceptDamaged ? startOver : run}
-      retryLabel={flow.acceptDamaged ? copy.startOver : undefined}
+      // A repair that failed fails the same way again: the button starts over instead. A file a server
+      // tool cannot convert as it is (password, unreadable) would too: the button opens the toolbar's picker
+      // ("Replace file": the file chosen takes this one's place).
+      onRetry={flow.acceptDamaged ? startOver : otherFile.current ? api.openPicker : run}
+      retryLabel={flow.acceptDamaged ? copy.startOver : otherFile.current ? copy.replaceFile : undefined}
       fix={fix ? { label: fix.name, onClick: () => continueWithFiles(fix) } : undefined}
     />
   ) : state === "done" && output ? (
@@ -1224,7 +1236,7 @@ export function ToolFlow({
       ref={picker}
       accept={accept}
       multiple={flow.multiFile}
-      label={flow.multiFile ? "Add files" : "Replace file"}
+      label={flow.multiFile ? "Add files" : copy.replaceFile}
       variant="tool"
       size="sm"
       // Without an Add menu, a multi-file tool's picker drops its word below 400 px (a 44 px icon button,

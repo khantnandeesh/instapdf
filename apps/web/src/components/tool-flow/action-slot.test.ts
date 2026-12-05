@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ProgressPill, shortError, SlotError } from "./ActionSlot";
+import { copy } from "./copy";
 import { PrivacyNote, privacyText } from "./notes";
 import { ordinal, slotCopy } from "./slot-copy";
 
@@ -46,6 +47,28 @@ describe("ProgressPill (F25 §6)", () => {
     expect(html).not.toContain('data-testid="pill-spinner"');
   });
 
+  it("G-5: the server's estimate is shown as it is: seconds under a minute, whole minutes from there, nothing when there is none", () => {
+    const first = pill({ phase: "queue", position: 1, etaSeconds: 20, verb: "Converting" });
+    expect(first).toContain("About 20 sec. Keep this tab open.");
+    expect(first).toContain('aria-valuetext="1st in line, about 20 seconds"');
+    expect(first).not.toContain(" min");
+    expect(pill({ phase: "queue", position: 3, etaSeconds: 59, verb: "Converting" })).toContain("About 59 sec.");
+    const minute = pill({ phase: "queue", position: 3, etaSeconds: 60, verb: "Converting" });
+    expect(minute).toContain("About 1 min. Keep this tab open.");
+    expect(minute).toContain('aria-valuetext="3rd in line, about 1 minute"');
+    expect(pill({ phase: "queue", position: 9, etaSeconds: 100, verb: "Converting" })).toContain("About 2 min.");
+    expect(slotCopy.queueText(2, 1)).toBe("2nd in line, about 1 second");
+    // Rounded once, then worded: never "60 sec", and the two wordings always agree.
+    expect(slotCopy.queueEta(59.6)).toBe("About 1 min. Keep this tab open.");
+    expect(slotCopy.queueText(2, 59.6)).toBe("2nd in line, about 1 minute");
+    for (const etaSeconds of [undefined, 0, 0.4]) {
+      const none = pill({ phase: "queue", position: 1, etaSeconds, verb: "Converting" });
+      expect(none).not.toContain("About");
+      expect(none).toContain("Keep this tab open.");
+      expect(none).toContain('aria-valuetext="1st in line"');
+    }
+  });
+
   it("done: the tick, no Cancel, no progressbar", () => {
     const html = pill({ phase: "done", verb: "Deleting" });
     expect(html).toContain('data-progress="done"');
@@ -59,6 +82,11 @@ describe("the slot's error", () => {
   it("keeps a short first sentence, else the generic line", () => {
     expect(shortError("This PDF is damaged. Repair it, then try again.")).toBe("This PDF is damaged.");
     expect(shortError("Something long went wrong while making the file you asked for.")).toBe(slotCopy.errorShort);
+  });
+  it("G-6: where the same file would fail again, the main button is the label given (Replace file), not Try again", () => {
+    const html = renderToStaticMarkup(createElement(SlotError, { line: slotCopy.errorShort, onRetry: () => {}, retryLabel: copy.replaceFile }));
+    expect(html).toContain("Replace file");
+    expect(html).not.toContain("Try again");
   });
   it("shows Try again and, when given, the fixing tool", () => {
     const html = renderToStaticMarkup(createElement(SlotError, { line: "This PDF is damaged.", onRetry: () => {}, fix: { label: "Repair", onClick: () => {} } }));

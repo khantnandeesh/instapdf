@@ -1,4 +1,4 @@
-import { formatCount } from "@/lib/format-count";
+import { formatCount, plural } from "@/lib/format-count";
 /**
  * The action slot's and the progress pill's words (F25 §6, §7). Their own module so they ship with the
  * loaded chrome (loaded-chrome.ts), the result and the editor, never in a tool's first load.
@@ -6,7 +6,8 @@ import { formatCount } from "@/lib/format-count";
 export const slotCopy = {
   cancel: "Cancel",
   keepTabOpen: "Keep this tab open.",
-  queueEta: (minutes: number) => `About ${minutes} min. Keep this tab open.`,
+  /** The server's own estimate of the wait (key checks F14 G-5): seconds under a minute, whole minutes from there. */
+  queueEta: (seconds: number) => `About ${waitFor(seconds).short}. Keep this tab open.`,
   inLine: "in line",
   uploading: "Uploading",
   done: "Done",
@@ -15,10 +16,17 @@ export const slotCopy = {
   backToEditing: "Back to editing",
   startOver: "Start over",
   pillGroup: (action: string) => `${action} progress`,
-  queueText: (n: number, minutes?: number) => `${ordinal(n)} in line${minutes ? `, about ${minutes} ${minutes === 1 ? "minute" : "minutes"}` : ""}`,
+  queueText: (n: number, seconds?: number) => `${ordinal(n)} in line${seconds ? `, about ${waitFor(seconds).long}` : ""}`,
   partsCounter: (n: number, at = 1) => `${formatCount(at)} / ${formatCount(n)} files`,
   progress: (verb: string, percent: number) => `${verb}… ${percent}%`,
 };
+
+/** One estimate, two wordings: "20 sec" for the pill's second line, "20 seconds" for the progressbar's value text. Minutes from 60 seconds. */
+function waitFor(seconds: number): { short: string; long: string } {
+  const s = Math.round(seconds);
+  const n = s < 60 ? s : Math.round(s / 60);
+  return s < 60 ? { short: `${n} sec`, long: plural(n, "second") } : { short: `${n} min`, long: plural(n, "minute") };
+}
 
 /** 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st... */
 export function ordinal(n: number): string {
