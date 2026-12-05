@@ -707,3 +707,57 @@
     background-size: 9px 8px;
   }
 }
+
+/*
+ * The Options trigger in the bottom bar as a 44 px icon (ControlDock): from 390 px beside Undo│Redo
+ * (data-tight="390", screen fit, eval G-9), and at every phone width beside a one-file tool's add button
+ * (data-tight="all"). Its name stays for assistive tech, the count tag goes and a dot says options changed.
+ * Outside the layers, so the button's own padding and width utilities give way.
+ */
+.ip-opt__dot {
+  display: none;
+}
+@media (width < 40rem) {
+  .ip-opt[data-tight="all"] {
+    flex: none;
+    width: 2.75rem;
+    padding-inline: 0;
+  }
+  .ip-opt[data-tight="all"] .ip-opt__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .ip-opt[data-tight="all"] .ip-opt__tag {
+    display: none;
+  }
+  .ip-opt[data-tight="all"] .ip-opt__dot {
+    display: block;
+  }
+}
+@media (width >= 390px) and (width < 40rem) {
+  .ip-opt[data-tight="390"] {
+    flex: none;
+    width: 2.75rem;
+    padding-inline: 0;
+  }
+  .ip-opt[data-tight="390"] .ip-opt__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .ip-opt[data-tight="390"] .ip-opt__tag {
+    display: none;
+  }
+  .ip-opt[data-tight="390"] .ip-opt__dot {
+    display: block;
+  }
+}

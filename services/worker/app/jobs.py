@@ -118,8 +118,9 @@ class _Job:
             self.blobs.delete(self.output)
         return "cancelled" if status == "cancelled" else fields["state"]
 
-    def fail(self, code: str) -> str:
-        return self.finish({"state": "failed", "error": {"code": code, "message": MESSAGES[code]}})
+    def fail(self, code: str, converter: Converter | None = None) -> str:
+        message = getattr(converter, "messages", {}).get(code, MESSAGES[code])
+        return self.finish({"state": "failed", "error": {"code": code, "message": message}})
 
     def convert(self, job: Mapping[str, Any], converter: Converter) -> str:
         name = str(job["input"]["name"])
@@ -133,7 +134,8 @@ class _Job:
                     raise RuntimeError("the upload is missing")
             except TooLarge:  # the web app refuses these, so this upload went around it
                 raise ConversionError("internal") from None
-            result = converter.convert(src, workdir, self.check)
+            options = job.get("options")
+            result = converter.convert(src, workdir, self.check, options if isinstance(options, Mapping) else {})
             self.check()
             size = result.stat().st_size
             self.blobs.upload(result, self.output, converter.content_type)
@@ -158,16 +160,18 @@ def run_job(
     job = _Job(store, blobs, env, job_id, attempt)
     claimed = job.claim()
     code = None
+    converter = None
     if claimed is None:
         outcome = "skipped"
     else:
         try:
-            outcome = job.convert(claimed, converters[claimed["tool"]])
+            converter = converters[claimed["tool"]]
+            outcome = job.convert(claimed, converter)
         except _Stopped:
             outcome = job.finish({"state": "cancelled"})  # writes nothing: the job is not ours
         except ConversionError as error:
             code = error.code
-            outcome = job.fail(code)
+            outcome = job.fail(code, converter)
         except Exception:
             if attempt < FINAL_ATTEMPT:
                 raise

@@ -23,6 +23,8 @@ export type ServerToolSpec = {
   units: number;
   /** A fair guess at one job's time, for the estimate shown in the queue. */
   secondsPerJob: number;
+  /** The tool's options and the values each may take. A tool without options has none. */
+  options?: Readonly<Record<string, readonly string[]>>;
 };
 
 export type JobDeps = {
@@ -70,6 +72,22 @@ function cleanName(name: unknown): string | null {
   return base.length > 0 && base.length <= 255 ? base : null;
 }
 
+/**
+ * A job's options as we keep them: only the tool's own, only with a value the tool lists. Null when
+ * one of the tool's options carries anything else. What the tool does not know is dropped.
+ */
+function cleanOptions(sent: unknown, allowed: ServerToolSpec["options"] = {}): Record<string, string> | null {
+  const given = sent && typeof sent === "object" && !Array.isArray(sent) ? (sent as Record<string, unknown>) : {};
+  const kept: Record<string, string> = {};
+  for (const [key, values] of Object.entries(allowed)) {
+    const value = given[key];
+    if (value === undefined) continue;
+    if (typeof value !== "string" || !values.includes(value)) return null;
+    kept[key] = value;
+  }
+  return kept;
+}
+
 const megabytes = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 
 export function jobService({ store, files, queue, tool, admit, now = () => new Date(), newId = () => randomBytes(16).toString("base64url"), log = console.error }: JobDeps) {
@@ -91,7 +109,7 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
   const service = {
     /** `POST /api/jobs`: the gate, a job document and an upload session for the one file. */
     async create(body: unknown, origin: string): Promise<Answer> {
-      const input = body as { tool?: unknown; files?: unknown } | null;
+      const input = body as { tool?: unknown; files?: unknown; options?: unknown } | null;
       const spec = input && typeof input === "object" && typeof input.tool === "string" ? tool(input.tool) : null;
       if (!spec) return refuse(400, "invalid", "This tool is not available.");
       const list = Array.isArray(input?.files) ? (input.files as { name?: unknown; size?: unknown }[]) : [];
@@ -101,6 +119,8 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
       if (!name || typeof size !== "number" || !Number.isInteger(size) || size < 1) return refuse(400, "invalid", "This file couldn't be read. Pick it again.");
       if (!spec.extensions.some((ext) => name.toLowerCase().endsWith(ext))) return refuse(415, "type", `${spec.name} takes ${listed(spec.extensions)} files.`);
       if (size > spec.maxBytes) return refuse(413, "too-large", `This file is larger than ${megabytes(spec.maxBytes)}.`);
+      const options = cleanOptions(input?.options, spec.options);
+      if (!options) return refuse(400, "invalid", "These options couldn't be read. Reload the page and try again.");
 
       // Only a request that could run is counted against the visitor's and the site's limits.
       const admission = await admit(spec.units);
@@ -115,6 +135,7 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
         state: "uploading",
         createdAt: at.toISOString(),
         input: { object: objects(id).input, name, size },
+        ...(Object.keys(options).length > 0 ? { options } : {}),
         deleteAt: new Date(at.getTime() + DELETE_AFTER_MS).toISOString(),
         expireAt: new Date(at.getTime() + DOC_TTL_MS).toISOString(),
         upload,
