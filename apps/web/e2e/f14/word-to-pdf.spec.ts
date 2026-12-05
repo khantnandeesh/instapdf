@@ -96,6 +96,13 @@ test.describe("Word to PDF", () => {
     page.on("console", (m) => {
       if (/content security policy/i.test(m.text())) blocked.push(m.text());
     });
+    // Every write to `document.cookie` is recorded: our pages say they set no cookies, not even for an instant.
+    await page.addInitScript(() => {
+      const w = window as unknown as { __cookieWrites: string[] };
+      w.__cookieWrites = [];
+      const own = Object.getOwnPropertyDescriptor(Document.prototype, "cookie")!;
+      Object.defineProperty(document, "cookie", { configurable: true, get: () => own.get!.call(document), set: (value: string) => (w.__cookieWrites.push(value), own.set!.call(document, value)) });
+    });
     const job = await open(page);
     await pickLetter(page);
     await page.waitForLoadState("networkidle");
@@ -118,6 +125,7 @@ test.describe("Word to PDF", () => {
     const ours = [new URL(page.url()).origin, new URL(BUCKET_UPLOAD).origin];
     expect(requested.filter((url) => /^https?:$/.test(url.protocol) && !ours.includes(url.origin)).map(String), "nothing is sent to any other origin").toEqual([]);
     expect(blocked, "the library runs within the page's policy").toEqual([]);
+    expect(await page.evaluate(() => (window as unknown as { __cookieWrites: string[] }).__cookieWrites), "no cookie is written, even a passing one").toEqual([]);
     expect(JSON.stringify(await stored()), "the key is not stored on the device").not.toContain(job.calls.keys[0]);
   });
 

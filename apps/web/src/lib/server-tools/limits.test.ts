@@ -70,6 +70,11 @@ describe("people behind one shared address (Q3 AC-1719)", () => {
     const gate = createGate(store, shared, quiet);
     for (let i = 0; i < 50; i++) await gate.admit(v(college, key(1)), now);
     expect([...store.counters].find(([id]) => id.startsWith("nethour-"))?.[1]).toBe(2);
+    // Past its day too, in a new hour: still nothing more from the network's hour or day.
+    await gate.admit(v(college, key(1)), new Date("2026-12-04T13:00:00Z"));
+    for (let i = 0; i < 50; i++) expect(await gate.admit(v(college, key(1)), new Date("2026-12-04T14:00:00Z"))).toMatchObject({ code: "visitor-day" });
+    expect([...store.counters].filter(([id]) => id.startsWith("nethour-")).map(([, n]) => n)).toEqual([2, 1]);
+    expect([...store.counters].find(([id]) => id.startsWith("netday-"))?.[1]).toBe(3);
   });
 
   it("the defaults: a network gets several browsers' worth, and one network cannot take the site's whole day", () => {

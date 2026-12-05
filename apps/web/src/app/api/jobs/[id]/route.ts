@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 type Context = { params: Promise<{ id: string }> };
 
 export async function GET(request: Request, { params }: Context) {
-  const jobs = jobsOr(request);
+  const jobs = jobsOr(request, process.env, "status");
   return jobs instanceof Response ? jobs : respond(await jobs.status((await params).id));
 }
 

@@ -15,7 +15,7 @@
  * `SERVER_JOBS_PER_NETWORK_DAY`, `SERVER_JOBS_PER_NETWORK_HOUR`, and `TRUSTED_PROXY_HOPS` (see client-ip.ts).
  */
 import { DEFAULT_STOP_AT } from "./budget";
-import { BROWSER_KEY_HEADER } from "@/lib/jobs/browser-key";
+import { BROWSER_KEY_HEADER } from "@/lib/jobs/browser-key-header";
 import { clientKey } from "./client-ip";
 import { firestoreStore } from "./firestore-store";
 import { gcp } from "./gcp";

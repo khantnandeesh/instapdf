@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { CALLS_PER_MINUTE, callMeter, countingMisses, minuteMeter, NETWORK_CALLS_PER_MINUTE, ownOrigin, pausedResponse, readSmallJson, rememberMisses, respond, workerUrlFrom } from "./job-api";
+import { CALLS_PER_MINUTE, countingMisses, minuteMeter, STATUS_CALLS_PER_MINUTE, STATUS_KEEP_MS, statusKeeper, ownOrigin, pausedResponse, readSmallJson, rememberMisses, respond, workerUrlFrom } from "./job-api";
 
 const request = (headers: Record<string, string>) => new Request("https://web.example/api/jobs", { method: "POST", headers });
 
@@ -102,26 +102,43 @@ describe("minuteMeter: one visitor's calls to the job routes in a minute", () =>
   });
 });
 
-describe("callMeter: calls are counted per browser and per network (Q3 AC-1721)", () => {
-  it("a browser that fills its minute is refused; the next browser on the same address is not", () => {
-    const tooMany = callMeter(() => 0);
-    for (let i = 0; i < CALLS_PER_MINUTE; i++) expect(tooMany("1.1.1.1", "a".repeat(32))).toBe(false);
-    expect(tooMany("1.1.1.1", "a".repeat(32))).toBe(true);
-    expect(tooMany("1.1.1.1", "b".repeat(32))).toBe(false);
-    // Browsers that send no key share one count on their address, and only there.
-    for (let i = 0; i < CALLS_PER_MINUTE; i++) expect(tooMany("1.1.1.1", null)).toBe(false);
-    expect(tooMany("1.1.1.1", null)).toBe(true);
-    expect(tooMany("2.2.2.2", null)).toBe(false);
+describe("statusKeeper: where-is-my-job is read once a second per job, however many ask (Q3 AC-1721)", () => {
+  const answer = (n: number) => ({ status: 200, body: { state: "queued", position: n } });
+
+  it("a thousand calls for one job in a second, with any headers, are one read; the next second is one more", async () => {
+    let t = 0;
+    let reads = 0;
+    const keep = statusKeeper({ now: () => t });
+    const ask = async () => answer(++reads);
+    for (let i = 0; i < 1000; i++) expect(await keep("job-a", ask)).toEqual(answer(1));
+    expect(reads).toBe(1);
+    // Another job is its own read.
+    expect(await keep("job-b", ask)).toEqual(answer(2));
+    t = STATUS_KEEP_MS;
+    expect(await keep("job-a", ask)).toEqual(answer(3));
+    expect(reads).toBe(3);
   });
 
-  it("made-up keys do not get past the address's own limit", () => {
-    let t = 0;
-    const tooMany = callMeter(() => t);
-    for (let i = 0; i < NETWORK_CALLS_PER_MINUTE; i++) expect(tooMany("1.1.1.1", i.toString(16).padStart(32, "0"))).toBe(false);
-    expect(tooMany("1.1.1.1", "f".repeat(32))).toBe(true);
-    expect(tooMany("2.2.2.2", "f".repeat(32))).toBe(false);
-    t = 60_000;
-    expect(tooMany("1.1.1.1", "f".repeat(32))).toBe(false);
+  it("calls that arrive together share the read in flight; a failed read is not kept", async () => {
+    let reads = 0;
+    const keep = statusKeeper({ now: () => 0 });
+    const slow = () => new Promise<ReturnType<typeof answer>>((resolve) => setTimeout(() => resolve(answer(++reads)), 5));
+    expect(await Promise.all([keep("a", slow), keep("a", slow), keep("a", slow)])).toEqual([answer(1), answer(1), answer(1)]);
+    await expect(keep("b", () => Promise.reject(new Error("store down")))).rejects.toThrow("store down");
+    expect(await keep("b", async () => answer(7))).toEqual(answer(7));
+  });
+
+  it("keeps at most `max` jobs", async () => {
+    let reads = 0;
+    const keep = statusKeeper({ max: 2, now: () => 0 });
+    const ask = async () => answer(++reads);
+    for (const id of ["a", "b", "c", "a"]) await keep(id, ask);
+    expect(reads).toBe(4);
+  });
+
+  it("the limits a caller cannot raise: the status limit is the only higher one, and it is per address", () => {
+    expect(CALLS_PER_MINUTE).toBe(240);
+    expect(STATUS_CALLS_PER_MINUTE).toBeGreaterThanOrEqual(30 * 40);
   });
 });
 

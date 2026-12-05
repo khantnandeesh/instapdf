@@ -139,13 +139,13 @@ export function createGate(store: ServerToolsStore, limits: Limits = DEFAULT_LIM
         if (now.getTime() < known.until) return known.refusal(now);
         refused.delete(key);
       }
-      // One count at a time, smallest window first and the browser before its network, and a refusal
-      // stops there: an attempt refused for the hour does not use up the day, a browser past its own
-      // limit does not use up its network's, and neither uses up the site's.
+      // One count at a time, and a refusal stops there. The browser's own windows come first, so a
+      // browser past its hour or its day never uses up its network's allowance, and neither uses up the
+      // site's. (A browser stopped by its network has used one of its own: the price of that order.)
       const counts = [
         { id: `hour-${hour}-${who}`, key: who, limit: limits.perVisitorHour, until: hourEnd, refusal: forHour("visitor-hour", `You've used this hour's ${jobs(limits.perVisitorHour)}.`) },
-        { id: `nethour-${hour}-${net}`, key: net, limit: limits.perNetworkHour, until: hourEnd, refusal: forHour("network-hour", "Your network has used this hour's free server jobs.") },
         { id: `day-${day}-${who}`, key: who, limit: limits.perVisitorDay, until: dayEnd, refusal: forDay("visitor-day", `You've used today's ${jobs(limits.perVisitorDay)}.`) },
+        { id: `nethour-${hour}-${net}`, key: net, limit: limits.perNetworkHour, until: hourEnd, refusal: forHour("network-hour", "Your network has used this hour's free server jobs.") },
         { id: `netday-${day}-${net}`, key: net, limit: limits.perNetworkDay, until: dayEnd, refusal: forDay("network-day", "Your network has used today's free server jobs.") },
       ];
       for (const count of counts) {

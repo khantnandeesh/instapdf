@@ -6,14 +6,15 @@
  * - Worked out only when a server job starts, never on page load: the library is its own chunk.
  * - Only the code leaves the browser, with our own job calls; the details it is made from never do.
  *   The server keeps it only inside a keyed hash that is replaced daily (lib/server-tools/limits.ts).
- * - Nothing is stored on the device, and the library's own usage ping is off (`monitoring: false`;
- *   the page's connect-src would block it too).
+ * - Nothing is stored on the device, not even for an instant: the library's `cookiesEnabled` source
+ *   sets a test cookie and removes it, and our pages say we set no cookies, so that source is left
+ *   out. That is why the sources are loaded here and not through the library's `load()`; this path
+ *   also never reaches its usage ping (the page's connect-src would block that too).
  * - It is a convenience, not a lock: a job is never held up or refused for the lack of one. Without
  *   a key the visitor shares the allowance of everyone on their address who has none.
  */
 
-/** The header every job call carries the key in. */
-export const BROWSER_KEY_HEADER = "X-Browser-Key";
+import { BROWSER_KEY_HEADER } from "./browser-key-header";
 
 /** The longest a job waits for the key. A slow device goes on without one, and has it for the next call. */
 const WAIT_MS = 1500;
@@ -21,10 +22,12 @@ const WAIT_MS = 1500;
 let made: Promise<string | null> | undefined;
 
 async function make(): Promise<string | null> {
-  const { load } = await import("@fingerprintjs/fingerprintjs");
-  const agent = await load({ monitoring: false });
-  const { visitorId } = await agent.get();
-  return /^[0-9a-f]{32}$/.test(visitorId) ? visitorId : null;
+  // What `load()` does (5.3.0, pinned: these are the library's less public exports), without the ping and the cookie source.
+  const { hashComponents, loadSources, prepareForSources, sources } = await import("@fingerprintjs/fingerprintjs");
+  await prepareForSources();
+  const components = await loadSources(sources, { cache: {}, debug: false }, ["cookiesEnabled"])();
+  const key = hashComponents(components);
+  return /^[0-9a-f]{32}$/.test(key) ? key : null;
 }
 
 /** This browser's key, or null when it cannot be made (in time). Made once per page. */
