@@ -23,7 +23,7 @@ function facts(): string[] {
     `Price: free. No sign-up, no watermark on files, no ads. No daily task limit on browser tools.`,
     `Privacy: every listed tool runs in the web browser${server.length ? `, except ${server}` : ""}. On browser tools, files are processed on the user's device and never uploaded; each of those pages' Content Security Policy (connect-src 'self') makes the browser block any upload. How to verify: ${absoluteUrl("/privacy")}.`,
     ...(server.length
-      ? [`Server tools: ${server} ${liveServerTools().length === 1 ? "uploads its file" : "upload their files"} to BerryPDF's server, and the page says so. The upload is deleted when the result is ready and the result within 2 hours. One file per task, up to ${serverLimits.perHour} tasks an hour and ${serverLimits.perDay} a day per visitor.`]
+      ? [`Server tools: ${server} ${liveServerTools().length === 1 ? "uploads its file" : "upload their files"} to BerryPDF's server, and the page says so. The upload is deleted when the result is ready and the result within 2 hours. One file per task, up to ${serverLimits.perHour} tasks an hour and ${serverLimits.perDay} a day per browser.`]
       : []),
     `Limits per task on most tools: up to ${d.maxFiles} files, ${d.maxFileBytes / MB} MB per file, ${d.maxTotalBytes / MB} MB and ${d.maxTotalPages.toLocaleString("en-US")} pages in total. Merge PDF takes up to ${tools.find((t) => t.slug === "merge-pdf")!.flow!.maxFiles} files.`,
     `Devices: any current browser (Chrome, Edge, Firefox, Safari) on Windows, macOS, Linux, Android, iPhone and iPad. Nothing to install.`,

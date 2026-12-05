@@ -121,7 +121,7 @@ describe("httpJobApi.cancel", () => {
     vi.stubGlobal("fetch", fetchMock);
     try {
       expect(await httpJobApi("/api/jobs").cancel("j 1")).toBe(true);
-      expect(fetchMock).toHaveBeenCalledWith("/api/jobs/j%201", { method: "DELETE", keepalive: true });
+      expect(fetchMock).toHaveBeenCalledWith("/api/jobs/j%201", { method: "DELETE", keepalive: true, headers: {} });
       fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
       expect(await httpJobApi().cancel("j2")).toBe(false);
       fetchMock.mockRejectedValueOnce(new TypeError("offline"));
@@ -286,6 +286,45 @@ describe("httpJobApi.create (F14 §3: create, upload to the bucket, start)", () 
     await settle();
     expect(FakeXhr.sent).toHaveLength(0);
     expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(1);
+  });
+});
+
+describe("the browser's key on job calls (Q3 AC-1722)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    FakeXhr.sent = [];
+  });
+
+  it("every call to our own routes carries the key, asked for once; the upload to the bucket does not", async () => {
+    const seen: [string, string | undefined][] = [];
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        seen.push([`${init.method ?? "GET"} ${url}`, (init.headers as Record<string, string>)["X-Browser-Key"]]);
+        if (url === "/api/jobs") return new Response(JSON.stringify({ id: "j1", uploads: [{ url: "https://bucket.test/u1" }] }), { status: 201 });
+        return url.endsWith("/j1") && !init.method ? new Response(JSON.stringify({ state: "working" })) : new Response(null, { status: 204 });
+      }),
+    );
+    const key = vi.fn(async () => "0123456789abcdef0123456789abcdef");
+    const api = httpJobApi("/api/jobs", key);
+    const signal = new AbortController().signal;
+    await api.create({ ...twoFiles, files: twoFiles.files.slice(0, 1) }, () => {}, signal);
+    await api.status("j1", signal);
+    await api.result("/api/jobs/j1/result", signal);
+    await api.cancel("j1");
+    expect(seen).toEqual(["POST /api/jobs", "POST /api/jobs/j1/start", "GET /api/jobs/j1", "GET /api/jobs/j1/result", "DELETE /api/jobs/j1"].map((call) => [call, "0123456789abcdef0123456789abcdef"]));
+    expect(key).toHaveBeenCalledTimes(1);
+    expect(FakeXhr.sent[0].headers).toEqual({ "Content-Type": "application/octet-stream" });
+  });
+
+  it("without a key (it could not be made, or making it failed) the job goes on, with no header", async () => {
+    for (const key of [async () => null, async () => Promise.reject(new Error("blocked"))]) {
+      const fetchMock = vi.fn(async (...[]: [string, RequestInit?]) => new Response(JSON.stringify({ state: "working" })));
+      vi.stubGlobal("fetch", fetchMock);
+      expect(await httpJobApi("/api/jobs", key).status("j1", new AbortController().signal)).toEqual({ state: "working" });
+      expect(fetchMock.mock.calls[0][1]?.headers).toEqual({});
+    }
   });
 });
 

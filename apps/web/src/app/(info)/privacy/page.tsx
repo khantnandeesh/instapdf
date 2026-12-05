@@ -91,9 +91,16 @@ export default function PrivacyPage() {
           whether it worked. The record holds nothing from inside the file.
         </p>
         <p>
-          Running servers costs money, so these tools have limits: {serverLimits.perHour} tasks an hour and {serverLimits.perDay} a day for each visitor, and a
-          daily total for the whole site. To count them we keep a scrambled form of your IP address, made with a key that is replaced every day and deleted with
-          the counts a day or two later. After that the counts can&apos;t be traced back to an address.
+          Running servers costs money, so these tools have limits: {serverLimits.perHour} tasks an hour and {serverLimits.perDay} a day for each browser, a
+          higher limit for everyone on one network together, and a daily total for the whole site. People on a shared connection, such as a college or an
+          office, are told apart so that one person can&apos;t use up everyone&apos;s tasks. To do that, when you start a task your browser works out a short
+          code from technical details of your browser and device, such as its screen size, time zone, fonts and how it draws a test image. Only the code is
+          sent to us, never the details. This happens only on these tools and only when you start a task. The code is not stored on your device, and it is
+          used for counting tasks and nothing else: not for ads, not to follow you around the web, and it is never shared.
+        </p>
+        <p>
+          To count, we keep a scrambled form of that code and of your IP address, made with a key that is replaced every day and deleted with the counts a
+          day or two later. After that the counts can&apos;t be traced back to a device or an address.
         </p>
         <p>
           On these pages only, the policy described above allows one more connection: to the upload storage, so your browser can send the file there. Every

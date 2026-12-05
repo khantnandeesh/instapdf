@@ -4,7 +4,7 @@
  * know its environment, or infra not applied yet) every call that would start work answers "paused":
  * nothing is accepted that could not be converted.
  */
-import { admitServerJob, serverTools, visitorKey } from "./index";
+import { admitServerJob, browserKeyOf, serverTools, visitorKey } from "./index";
 import { firestore, jobsDatabase } from "./firestore";
 import { gcp } from "./gcp";
 import { bucketFiles } from "./job-files";
@@ -57,11 +57,16 @@ export function rememberMisses<S extends Pick<JobStore, "get">>(store: S, { ms =
 }
 
 /**
- * How many calls one visitor may make to the job routes in a minute, on one instance. A page that is
+ * How many calls one browser may make to the job routes in a minute, on one instance. A page that is
  * following a job asks every 1.5 s (40 a minute); this leaves room for a few tabs and stops a script
  * from running up document reads, which the budget stop cannot switch off.
  */
 export const CALLS_PER_MINUTE = 240;
+/**
+ * The same for everything from one address together: room for a classroom following its jobs, and
+ * the ceiling for a script that makes up browser keys.
+ */
+export const NETWORK_CALLS_PER_MINUTE = 1200;
 /**
  * How many ids that are not jobs one visitor may ask about in a minute. Our own page never asks for
  * one (at most once, for a job the sweep took); a script trying ids gets this many document reads a
@@ -91,7 +96,22 @@ export function minuteMeter(limit: number, now: () => number = Date.now) {
   };
 }
 
-const calls = minuteMeter(CALLS_PER_MINUTE);
+/**
+ * Calls counted in two layers, like jobs (limits.ts): each browser on an address, and the address as
+ * a whole. A browser that sends no key shares one count with the others on its address that send none.
+ */
+export function callMeter(now: () => number = Date.now) {
+  const browsers = minuteMeter(CALLS_PER_MINUTE, now);
+  const networks = minuteMeter(NETWORK_CALLS_PER_MINUTE, now);
+  /** Counts one call; true when it is one too many for this browser or its network. */
+  return (network: string, browser: string | null): boolean => {
+    // Both are counted every time, so calls a browser makes past its own limit still fill its network's.
+    const browserOver = browsers.add(JSON.stringify([network, browser]));
+    return networks.add(network) || browserOver;
+  };
+}
+
+const tooManyCalls = callMeter();
 const misses = minuteMeter(MISSES_PER_MINUTE);
 const TOO_MANY = { code: "too-many", message: "Too many requests. Wait a minute, then try again." };
 
@@ -117,13 +137,13 @@ export function jobsFor(request: Request, env: Env = process.env): JobService | 
 
 /**
  * Every job route starts here: the answer to give at once (paused, or too many calls from this
- * visitor), or the service to ask.
+ * browser or its network), or the service to ask.
  */
 export function jobsOr(request: Request, env: Env = process.env): JobService | Response {
   const jobs = jobsFor(request, env);
   if (!jobs) return pausedResponse();
   const visitor = visitorKey(request, env);
-  if (calls.add(visitor) || misses.full(visitor)) return Response.json(TOO_MANY, { status: 429, headers: { ...NO_STORE, "Retry-After": "60" } });
+  if (tooManyCalls(visitor, browserKeyOf(request)) || misses.full(visitor)) return Response.json(TOO_MANY, { status: 429, headers: { ...NO_STORE, "Retry-After": "60" } });
   return jobs;
 }
 

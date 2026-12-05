@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { countingMisses, minuteMeter, ownOrigin, pausedResponse, readSmallJson, rememberMisses, respond, workerUrlFrom } from "./job-api";
+import { CALLS_PER_MINUTE, callMeter, countingMisses, minuteMeter, NETWORK_CALLS_PER_MINUTE, ownOrigin, pausedResponse, readSmallJson, rememberMisses, respond, workerUrlFrom } from "./job-api";
 
 const request = (headers: Record<string, string>) => new Request("https://web.example/api/jobs", { method: "POST", headers });
 
@@ -99,6 +99,29 @@ describe("minuteMeter: one visitor's calls to the job routes in a minute", () =>
     expect(meter.full("a")).toBe(true);
     time = 60_000;
     expect(meter.full("a")).toBe(false);
+  });
+});
+
+describe("callMeter: calls are counted per browser and per network (Q3 AC-1721)", () => {
+  it("a browser that fills its minute is refused; the next browser on the same address is not", () => {
+    const tooMany = callMeter(() => 0);
+    for (let i = 0; i < CALLS_PER_MINUTE; i++) expect(tooMany("1.1.1.1", "a".repeat(32))).toBe(false);
+    expect(tooMany("1.1.1.1", "a".repeat(32))).toBe(true);
+    expect(tooMany("1.1.1.1", "b".repeat(32))).toBe(false);
+    // Browsers that send no key share one count on their address, and only there.
+    for (let i = 0; i < CALLS_PER_MINUTE; i++) expect(tooMany("1.1.1.1", null)).toBe(false);
+    expect(tooMany("1.1.1.1", null)).toBe(true);
+    expect(tooMany("2.2.2.2", null)).toBe(false);
+  });
+
+  it("made-up keys do not get past the address's own limit", () => {
+    let t = 0;
+    const tooMany = callMeter(() => t);
+    for (let i = 0; i < NETWORK_CALLS_PER_MINUTE; i++) expect(tooMany("1.1.1.1", i.toString(16).padStart(32, "0"))).toBe(false);
+    expect(tooMany("1.1.1.1", "f".repeat(32))).toBe(true);
+    expect(tooMany("2.2.2.2", "f".repeat(32))).toBe(false);
+    t = 60_000;
+    expect(tooMany("1.1.1.1", "f".repeat(32))).toBe(false);
   });
 });
 

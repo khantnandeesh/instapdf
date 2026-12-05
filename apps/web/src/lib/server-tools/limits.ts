@@ -1,13 +1,18 @@
 /**
  * The gate every server job passes before any upload is accepted (backlog Q3): the budget stop first,
- * then three counters on the UTC clock: this visitor's jobs today, this visitor's jobs this hour, and
- * every job on the site today. Each count is an atomic add that returns the new total, so two
- * instances can't both hand out the last job.
+ * then the counters on the UTC clock: this browser's jobs this hour and today, its network's jobs this
+ * hour and today, and every job on the site today. Each count is an atomic add that returns the new
+ * total, so two instances can't both hand out the last job.
+ *
+ * Two layers, because many people can sit behind one address (a college, an office, a phone network):
+ * each browser on an address has its own allowance, and the address as a whole has a higher ceiling.
+ * The browser's key is something the browser sends, so a script can make up as many as it likes; the
+ * network ceiling is what holds then, and the site's day behind it.
  *
  * The budget stop works on billing data that is hours old. The daily site-wide cap is what bounds the
  * spend in between: at most `perDay` jobs can run before the next reading arrives.
  *
- * Visitors are counted by a keyed hash of their address. The key is made fresh each UTC day and marked
+ * Browsers and networks are counted by keyed hashes of the address and the browser's key. The key is made fresh each UTC day and marked
  * to expire, with that day's counters, one day after the day ends; Firestore's TTL then deletes them,
  * typically within another day. After that the hashes cannot be traced back.
  *
@@ -19,15 +24,25 @@ import { createHmac } from "node:crypto";
 import { decide, type ToolsState } from "./budget";
 import type { ServerToolsStore } from "./store";
 
-export type Limits = { perDay: number; perVisitorDay: number; perVisitorHour: number; stopAt?: number; off?: boolean };
+export type Limits = { perDay: number; perVisitorDay: number; perVisitorHour: number; perNetworkDay: number; perNetworkHour: number; stopAt?: number; off?: boolean };
 
-/** The reference's free tier allows 3 tasks an hour; ours must stay above it (docs/process/mission.md). */
-export const DEFAULT_LIMITS: Limits = { perDay: 150, perVisitorDay: 20, perVisitorHour: 6 };
+/**
+ * The reference's free tier allows 3 tasks an hour; ours must stay above it (docs/process/mission.md).
+ * One network may take five browsers' worth an hour, and well under half of the site's day.
+ */
+export const DEFAULT_LIMITS: Limits = { perDay: 150, perVisitorDay: 20, perVisitorHour: 6, perNetworkDay: 60, perNetworkHour: 30 };
+
+/**
+ * Who a job is counted against: the address it came from (client-ip.ts) and, when the page sent one,
+ * the browser's own key (lib/jobs/browser-key.ts). Without a key, everyone on the address who sent
+ * none shares one browser's allowance.
+ */
+export type Visitor = { network: string; browser: string | null };
 
 export type Refusal = {
   ok: false;
   status: 429 | 503;
-  code: "budget" | "paused" | "site-day" | "visitor-day" | "visitor-hour";
+  code: "budget" | "paused" | "site-day" | "visitor-day" | "visitor-hour" | "network-day" | "network-hour";
   /** Our own words, shown to the visitor as they are. */
   message: string;
   /** When trying again can work, when we know it. */
@@ -68,7 +83,7 @@ export function createGate(store: ServerToolsStore, limits: Limits = DEFAULT_LIM
   /** Once the site's day is spent, further requests that day are refused without a write. */
   let siteDaySpent: string | undefined;
   let salt: { day: string; value: string } | undefined;
-  /** Visitor (hashed) -> the refusal they keep getting, until it runs out. */
+  /** Browser or network (hashed) -> the refusal they keep getting, until it runs out. */
   const refused = new Map<string, { until: number; refusal: (now: Date) => Refusal }>();
 
   function remember(who: string, until: Date, refusal: (now: Date) => Refusal) {
@@ -90,7 +105,7 @@ export function createGate(store: ServerToolsStore, limits: Limits = DEFAULT_LIM
   }
 
   /** `units`: how many jobs this one counts as against the site's day (a heavy tool may count double). */
-  async function admit(visitor: string, now = new Date(), units = 1): Promise<Admission> {
+  async function admit(visitor: Visitor, now = new Date(), units = 1): Promise<Admission> {
     if (!Number.isInteger(units) || units < 1 || units > MAX_UNITS) throw new RangeError(`server-tools: a job counts as 1 to ${MAX_UNITS} whole jobs, not ${units}`);
     const current = await state(now);
     if (!current.available) return refusalForState(current);
@@ -102,46 +117,52 @@ export function createGate(store: ServerToolsStore, limits: Limits = DEFAULT_LIM
     const siteDay: Refusal = { ok: false, status: 429, code: "site-day", retryAt: dayEnd.toISOString(), message: `Today's free server jobs are all used. They come back tomorrow. ${BROWSER_TOOLS}` };
     if (siteDaySpent === day) return siteDay;
 
-    const hourRefusal = (at: Date): Refusal => {
+    const forHour = (code: "visitor-hour" | "network-hour", used: string) => (at: Date): Refusal => {
       const minutes = Math.max(1, Math.ceil((hourEnd.getTime() - at.getTime()) / 60_000));
-      return { ok: false, status: 429, code: "visitor-hour", retryAt: hourEnd.toISOString(), message: `You've used this hour's ${jobs(limits.perVisitorHour)}. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.` };
+      return { ok: false, status: 429, code, retryAt: hourEnd.toISOString(), message: `${used} Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.` };
     };
-    const dayRefusal = (): Refusal => ({ ok: false, status: 429, code: "visitor-day", retryAt: dayEnd.toISOString(), message: `You've used today's ${jobs(limits.perVisitorDay)}. They come back tomorrow. ${BROWSER_TOOLS}` });
+    const forDay = (code: "visitor-day" | "network-day", used: string) => (): Refusal => ({ ok: false, status: 429, code, retryAt: dayEnd.toISOString(), message: `${used} They come back tomorrow. ${BROWSER_TOOLS}` });
 
-    // One count at a time, smallest window first, and a refusal stops there: an attempt refused for the
-    // hour does not use up the visitor's day, and a visitor past their own limit does not use up the site's.
-    let who: string;
-    let visitorHour: number, visitorDay: number | undefined, site: number | undefined;
     try {
       const expireAt = new Date(dayEnd.getTime() + KEEP_MS);
       if (salt?.day !== day) {
         salt = { day, value: await store.daySalt(day, expireAt) };
         refused.clear();
       }
-      who = createHmac("sha256", salt.value).update(visitor).digest("hex").slice(0, 32);
-      const known = refused.get(who);
-      if (known) {
+      // JSON keeps the parts apart: no address and key can run together into another pair's name.
+      const hash = (...parts: string[]) => createHmac("sha256", salt!.value).update(JSON.stringify(parts)).digest("hex").slice(0, 32);
+      const who = hash("browser", visitor.network, visitor.browser ?? "");
+      const net = hash("network", visitor.network);
+      for (const key of [who, net]) {
+        const known = refused.get(key);
+        if (!known) continue;
         if (now.getTime() < known.until) return known.refusal(now);
-        refused.delete(who);
+        refused.delete(key);
       }
-      [visitorHour] = await store.bump([{ id: `hour-${hour}-${who}`, by: 1, expireAt }]);
-      if (visitorHour <= limits.perVisitorHour) [visitorDay] = await store.bump([{ id: `day-${day}-${who}`, by: 1, expireAt }]);
-      if (visitorDay !== undefined && visitorDay <= limits.perVisitorDay) [site] = await store.bump([{ id: `site-${day}`, by: units, expireAt }]);
+      // One count at a time, smallest window first and the browser before its network, and a refusal
+      // stops there: an attempt refused for the hour does not use up the day, a browser past its own
+      // limit does not use up its network's, and neither uses up the site's.
+      const counts = [
+        { id: `hour-${hour}-${who}`, key: who, limit: limits.perVisitorHour, until: hourEnd, refusal: forHour("visitor-hour", `You've used this hour's ${jobs(limits.perVisitorHour)}.`) },
+        { id: `nethour-${hour}-${net}`, key: net, limit: limits.perNetworkHour, until: hourEnd, refusal: forHour("network-hour", "Your network has used this hour's free server jobs.") },
+        { id: `day-${day}-${who}`, key: who, limit: limits.perVisitorDay, until: dayEnd, refusal: forDay("visitor-day", `You've used today's ${jobs(limits.perVisitorDay)}.`) },
+        { id: `netday-${day}-${net}`, key: net, limit: limits.perNetworkDay, until: dayEnd, refusal: forDay("network-day", "Your network has used today's free server jobs.") },
+      ];
+      for (const count of counts) {
+        const [total] = await store.bump([{ id: count.id, by: 1, expireAt }]);
+        if (total > count.limit) {
+          remember(count.key, count.until, count.refusal);
+          return count.refusal(now);
+        }
+      }
+      const [site] = await store.bump([{ id: `site-${day}`, by: units, expireAt }]);
+      if (site > limits.perDay) {
+        siteDaySpent = day;
+        return siteDay;
+      }
     } catch (error) {
       log("server-tools: the job counters could not be written; the job is refused", error);
       return refusalForState({ available: false, reason: "paused", detail: "store-error" });
-    }
-    if (visitorHour > limits.perVisitorHour) {
-      remember(who, hourEnd, hourRefusal);
-      return hourRefusal(now);
-    }
-    if (visitorDay !== undefined && visitorDay > limits.perVisitorDay) {
-      remember(who, dayEnd, dayRefusal);
-      return dayRefusal();
-    }
-    if (site !== undefined && site > limits.perDay) {
-      siteDaySpent = day;
-      return siteDay;
     }
     return { ok: true };
   }
