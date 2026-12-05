@@ -445,7 +445,9 @@ test("AC-1305: a form taller than the screen scrolls inside the dialog; the titl
     // The new field takes the focus (G-17).
     await expect(box.locator(`#meta-own-name-${i}-more`)).toBeFocused();
   }
-  await box.evaluate((d) => Promise.all(d.getAnimations({ subtree: true }).filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished)));
+  // Settled either way: a hover transition that is cut short (the Add button moves from under the pointer
+  // as fields arrive) rejects `finished`, and is over all the same.
+  await box.evaluate((d) => Promise.all(d.getAnimations({ subtree: true }).filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
   const m = await box.evaluate((d) => {
     const r = (el: Element) => el.getBoundingClientRect();
     const body = d.querySelector("[data-testid=dialog-body]")!;
