@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { CALLS_PER_MINUTE, countingMisses, minuteMeter, STATUS_CALLS_PER_MINUTE, STATUS_KEEP_MS, statusKeeper, ownOrigin, pausedResponse, readSmallJson, rememberMisses, respond, workerUrlFrom } from "./job-api";
+import { CALLS_PER_MINUTE, countingMisses, minuteMeter, DONE_KEEP_MS, keepFor, OVER_KEEP_MS, STATUS_CALLS_PER_MINUTE, STATUS_KEEP_MS, statusKeeper, ownOrigin, pausedResponse, readSmallJson, rememberMisses, respond, workerUrlFrom } from "./job-api";
 
 const request = (headers: Record<string, string>) => new Request("https://web.example/api/jobs", { method: "POST", headers });
 
@@ -126,6 +126,28 @@ describe("statusKeeper: where-is-my-job is read once a second per job, however m
     expect(await Promise.all([keep("a", slow), keep("a", slow), keep("a", slow)])).toEqual([answer(1), answer(1), answer(1)]);
     await expect(keep("b", () => Promise.reject(new Error("store down")))).rejects.toThrow("store down");
     expect(await keep("b", async () => answer(7))).toEqual(answer(7));
+  });
+
+  it("a job that is over stops costing reads: gone and failed are read once an hour, done once a minute", async () => {
+    for (const [final, keepMs] of [
+      [{ status: 404, body: { code: "gone", message: "gone" } }, OVER_KEEP_MS],
+      [{ status: 200, body: { state: "failed", message: "failed" } }, OVER_KEEP_MS],
+      [{ status: 200, body: { state: "done", url: "/api/jobs/j/result", name: "a.pdf" } }, DONE_KEEP_MS],
+    ] as const) {
+      let t = 0;
+      let reads = 0;
+      const keep = statusKeeper({ now: () => t });
+      const ask = async () => (reads++, final);
+      // Asked every second for the whole time it is kept: one read.
+      for (; t < keepMs; t += 1000) expect(await keep("j", ask)).toBe(final);
+      expect(reads).toBe(1);
+      expect(await keep("j", ask)).toBe(final);
+      expect(reads).toBe(2);
+    }
+    expect(keepFor({ status: 200, body: { state: "queued", position: 1 } })).toBe(STATUS_KEEP_MS);
+    expect(keepFor({ status: 200, body: { state: "working" } })).toBe(STATUS_KEEP_MS);
+    // An answer that is not one of ours (a 500, say) is never kept long.
+    expect(keepFor({ status: 500 })).toBe(STATUS_KEEP_MS);
   });
 
   it("keeps at most `max` jobs", async () => {

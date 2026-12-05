@@ -203,6 +203,17 @@ describe("start (AC-1802)", () => {
     expect(s.store.jobs.get(id)!.state).toBe("cancelled");
   });
 
+  it("asked about after those 30 minutes, a job never started is ended and its upload deleted (Q3 AC-1721)", async () => {
+    const s = setup();
+    const id = await s.uploaded();
+    s.tick(START_WITHIN_MS);
+    expect(await s.jobs.status(id)).toMatchObject({ status: 200, body: { state: "queued", position: 1 } });
+    s.tick(1);
+    expect((await s.jobs.status(id)).status).toBe(404);
+    expect(s.objects.has(`jobs/${id}/in`)).toBe(false);
+    expect(s.store.jobs.get(id)!.state).toBe("cancelled");
+  });
+
   it("an unknown, malformed or cancelled id is 404", async () => {
     const s = setup();
     const id = await s.uploaded();

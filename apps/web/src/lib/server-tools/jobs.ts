@@ -181,6 +181,11 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
       const queued = (position: number): Answer => ({ status: 200, body: { state: "queued", position, etaSeconds: Math.ceil(position / POOL) * (spec?.secondsPerJob ?? 20) } });
       switch (job.state) {
         case "uploading":
+          // Made and never started: over, as `start` would say. Left as it is, asking about it would cost a read a second for 2 hours.
+          if (olderThan(job.createdAt, START_WITHIN_MS)) {
+            await service.cancel(id);
+            return GONE;
+          }
           return queued(1);
         case "queued":
           if (olderThan(job.queuedAt, LOST_MS)) return fail(job, "queued");
