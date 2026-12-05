@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GLIDE } from "./tokens";
 
-type Fake = { options: { virtualScroll: () => boolean }; isScrolling: false | "smooth"; animatedScroll: number; reset: () => void; destroy: () => void; wheel?: () => void };
+type Fake = { options: { virtualScroll: (d: { deltaX: number; deltaY: number }) => boolean; prevent: (n: Element) => boolean }; isScrolling: false | "smooth"; animatedScroll: number; reset: () => void; destroy: () => void; wheel?: () => void };
 const made: Fake[] = [];
 
 vi.mock("lenis", () => ({
@@ -65,13 +65,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const start = async () => (stop = (await import("./glide")).startGlide());
+const MEDIA = "(pointer: fine)";
+const start = async () => (stop = (await import("./glide")).startGlide(MEDIA));
 const frame = () => vi.advanceTimersToNextFrame();
 
 describe("wheel glide", () => {
-  it("asks for a mouse or trackpad with motion allowed", async () => {
-    expect(GLIDE.media).toContain("(pointer: fine)");
-    expect(GLIDE.media).toContain("(prefers-reduced-motion: no-preference)");
+  it("starts for a visitor its media query matches", async () => {
     await start();
     expect(made).toHaveLength(1);
   });
@@ -88,11 +87,24 @@ describe("wheel glide", () => {
     expect(made[0].destroy).toHaveBeenCalled();
   });
 
-  it("leaves the wheel alone while the page is locked", async () => {
+  it("leaves the wheel alone while the page is locked, and a sideways gesture", async () => {
     await start();
-    expect(made[0].options.virtualScroll()).toBe(true);
+    const { virtualScroll } = made[0].options;
+    expect(virtualScroll({ deltaX: 0, deltaY: 100 })).toBe(true);
+    expect(virtualScroll({ deltaX: -60, deltaY: 2 })).toBe(false);
     document.documentElement.style.overflowY = "hidden";
-    expect(made[0].options.virtualScroll()).toBe(false);
+    expect(virtualScroll({ deltaX: 0, deltaY: 100 })).toBe(false);
+  });
+
+  it("never takes the wheel over an overlay", async () => {
+    await start();
+    const { prevent } = made[0].options;
+    const el = (html: string) => Object.assign(document.createElement("div"), { innerHTML: html }).firstElementChild!;
+    expect(prevent(el("<dialog></dialog>"))).toBe(true);
+    expect(prevent(el("<div popover></div>"))).toBe(true);
+    expect(prevent(el('<div data-ip-scroll="overlay"></div>'))).toBe(true);
+    expect(prevent(el('<div data-ip-scroll="pages"></div>'))).toBe(false);
+    expect(prevent(el("<main></main>"))).toBe(false);
   });
 
   it("steps aside on a long task and comes back once the main thread is calm", async () => {
@@ -107,7 +119,7 @@ describe("wheel glide", () => {
     expect(made).toHaveLength(2);
   });
 
-  it("ends a glide when something else moves the page, and on a press or a key", async () => {
+  it("ends a glide when something else moves the page, and on a press, a key or a click", async () => {
     await start();
     const lenis = made[0];
     const glide = (at: number) => {
@@ -130,6 +142,8 @@ describe("wheel glide", () => {
     expect(lenis.reset).toHaveBeenCalledTimes(2);
     window.dispatchEvent(new Event("keydown"));
     expect(lenis.reset).toHaveBeenCalledTimes(3);
+    window.dispatchEvent(new Event("click"));
+    expect(lenis.reset).toHaveBeenCalledTimes(4);
   });
 
   it("cleans up", async () => {

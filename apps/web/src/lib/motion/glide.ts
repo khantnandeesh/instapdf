@@ -1,24 +1,33 @@
 /**
  * Wheel glide (docs/design/motion.md §2, "Wheel glide"): a mouse wheel or trackpad eases the page to
  * where it is going instead of stepping there. The only file that imports lenis, and a lazy chunk:
- * components/site/WheelGlide fetches it after hydration, and only for a mouse or trackpad with motion
- * allowed (GLIDE.media). Touch, the keyboard, the scrollbar and anchor jumps stay the browser's own.
+ * glide-load.ts fetches it after hydration, and only for a mouse or trackpad with motion allowed
+ * (GLIDE_MEDIA). Touch, the keyboard, the scrollbar and anchor jumps stay the browser's own.
  *
  * It only ever eases the page itself, and only while that is the smoothest thing to do:
- * - a region that scrolls on its own (data-ip-scroll, a text box) keeps the browser's scrolling;
- * - while the page is locked (the editor, the open tool menu) the wheel is left alone;
- * - any scroll that is not the glide's own (scrollTo, scrollIntoView, a new page, a key) ends the glide
- *   where it is, as does a press or a key, so nothing carries the page away from where the app put it;
- * - while the main thread is busy (long tasks: opening or rendering a big file) the glide steps aside,
- *   because the browser scrolls off the main thread and stays smooth when a script-driven scroll could not.
+ * - a region that scrolls on its own (data-ip-scroll, a text box) keeps the browser's scrolling, and an
+ *   overlay (a dialog, a popover, the tool menu) keeps the wheel even when its content fits;
+ * - while the page is locked (the editor, the phone tool menu) the wheel is left alone, as is a mostly
+ *   sideways gesture (a trackpad's back and forward swipe);
+ * - an instant scroll that is not the glide's own (scrollTo, scrollIntoView, a new page) ends the glide
+ *   where it is, as does a press, a click or a key (which is what starts every smooth scroll the app
+ *   makes), so nothing carries the page away from where the app put it;
+ * - after a long task (opening or rendering a big file) the glide steps aside until the main thread is
+ *   calm, because the browser scrolls off the main thread and a script-driven scroll cannot.
  */
 import Lenis from "lenis";
 import { GLIDE } from "./tokens";
 
-/** Starts the glide and keeps it in step with the visitor's settings; returns a cleanup. */
-export function startGlide(): () => void {
+/** What the visitor does that ends a glide in flight (a click too: assistive tech clicks without a press). */
+const REST = ["pointerdown", "click", "keydown"] as const;
+
+/** Overlays: the wheel over one never reaches the page (they contain their scroll). */
+const OVERLAY = 'dialog, [popover], [data-ip-scroll="overlay"]';
+
+/** Starts the glide for visitors `media` matches and keeps it in step with their settings; returns a cleanup. */
+export function startGlide(media: string): () => void {
   const root = document.documentElement;
-  const allowed = matchMedia(GLIDE.media);
+  const allowed = matchMedia(media);
   let lenis: Lenis | undefined;
   let calm: ReturnType<typeof setTimeout> | undefined;
 
@@ -33,7 +42,13 @@ export function startGlide(): () => void {
     calm = undefined;
     if (!allowed.matches) off();
     else if (!lenis) {
-      lenis = new Lenis({ lerp: GLIDE.lerp, autoRaf: true, allowNestedScroll: true, virtualScroll: () => !locked() });
+      lenis = new Lenis({
+        lerp: GLIDE.lerp,
+        autoRaf: true,
+        allowNestedScroll: true,
+        prevent: (node) => node.matches(OVERLAY),
+        virtualScroll: ({ deltaX, deltaY }) => !locked() && Math.abs(deltaY) >= Math.abs(deltaX),
+      });
       lenis.on("virtual-scroll", wheel);
     }
   };
@@ -66,16 +81,14 @@ export function startGlide(): () => void {
   const tasks = typeof PerformanceObserver === "function" && PerformanceObserver.supportedEntryTypes.includes("longtask") ? new PerformanceObserver(busy) : undefined;
   tasks?.observe({ type: "longtask" });
   allowed.addEventListener("change", sync);
-  window.addEventListener("pointerdown", rest, true);
-  window.addEventListener("keydown", rest, true);
+  for (const e of REST) window.addEventListener(e, rest, true);
   sync();
 
   return () => {
     tasks?.disconnect();
     clearTimeout(calm);
     allowed.removeEventListener("change", sync);
-    window.removeEventListener("pointerdown", rest, true);
-    window.removeEventListener("keydown", rest, true);
+    for (const e of REST) window.removeEventListener(e, rest, true);
     off();
   };
 }

@@ -36,11 +36,6 @@ export const EASE = {
 /**
  * The wheel glide (lib/motion/glide.ts). `lerp` is how much of the remaining distance the page covers
  * per frame at 60 fps (a wheel notch settles in about half a second); `calm` is how long, in seconds, the
- * main thread must be free of long tasks before the glide comes back; `media` is who gets it: a mouse or
- * trackpad, with motion allowed.
+ * main thread must be free of long tasks before the glide comes back.
  */
-export const GLIDE = {
-  lerp: 0.12,
-  calm: 1,
-  media: "(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)",
-} as const;
+export const GLIDE = { lerp: 0.12, calm: 1 } as const;

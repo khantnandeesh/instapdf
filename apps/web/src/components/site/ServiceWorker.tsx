@@ -17,9 +17,8 @@
  * - Kill switch: a build with IP_SW=off unregisters any worker (and sw.js then removes itself).
  */
 import { useEffect } from "react";
+import { frugal } from "@/lib/perf/connection";
 import { swFilePaths } from "@/lib/perf/sw-client";
-
-type Conn = { saveData?: boolean; effectiveType?: string };
 
 /** The webpack runtime this page loaded: names the release its lazy files belong to. */
 function runtime(): string | undefined {
@@ -80,11 +79,9 @@ export function ServiceWorker() {
             return;
           }
           const reg = await sw.ready;
-          const c = (navigator as Navigator & { connection?: Conn }).connection;
-          const frugal = !!c && (c.saveData || /(^|-)2g$/.test(c.effectiveType ?? ""));
           reg.active?.postMessage({
             type: "ip:keep",
-            page: frugal || location.search ? null : location.pathname,
+            page: frugal() || location.search ? null : location.pathname,
             paths: swFilePaths(performance.getEntriesByType("resource").map((e) => e.name), location.origin),
           });
         })

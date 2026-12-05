@@ -1,8 +1,8 @@
 /**
  * Loads the motion engine (GSAP core + Flip, ~38 kB gzip) as its own lazy chunk. Never part of a
- * route's first load: components/site/MotionPrime calls primeMotion() after hydration, on the first
+ * route's first load: components/site/SiteExtras calls primeMotion() after hydration, on the first
  * sign of intent or when idle (docs/design/motion.md §2, rule 2). Until it has arrived, lib/motion
- * falls back to instant. Only MotionPrime imports this file, so the import() lives in one chunk.
+ * falls back to instant. Only SiteExtras imports this file, so the import() lives in one chunk.
  */
 import { setMotion } from "./state";
 

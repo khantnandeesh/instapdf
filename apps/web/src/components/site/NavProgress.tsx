@@ -47,7 +47,7 @@ export function NavProgress() {
       );
     };
     const onClick = (e: MouseEvent) => {
-      if (inAppHref(e, new URL(window.location.href))) begin();
+      if (inAppHref(e, location)) begin();
     };
     // Bubble phase on window: after next/link took the click, and never for one the leave guard stopped.
     window.addEventListener("click", onClick);

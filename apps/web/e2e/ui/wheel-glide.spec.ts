@@ -2,8 +2,10 @@
  * Wheel glide guards (docs/design/motion.md §2 "Wheel glide", lib/motion/glide.ts):
  *
  * 1. With a mouse, a wheel turn eases the page to exactly where the browser would have put it.
- * 2. An instant scroll by the app, and a key press, end a glide in flight: the page stays where it was put.
- * 3. A locked page (the editor, the phone tool menu) does not move under the wheel.
+ * 2. An instant scroll by the app, a key press and a click on an in-page link end a glide in flight: the
+ *    page stays, or goes, where it was put.
+ * 3. A locked page (the editor, the phone tool menu) does not move under the wheel, and neither does the
+ *    page behind the open tool menu, whether the menu's content fits or scrolls.
  * 4. A phone, and a visitor who asked for reduced motion, never download the glide.
  * 5. No securitypolicyviolation event fires.
  */
@@ -23,6 +25,8 @@ function watchGlide(page: Page) {
 }
 
 const glideOn = (page: Page) => page.waitForFunction(() => document.documentElement.classList.contains("lenis"));
+/** SiteExtras (which decides whether to fetch the glide) has mounted: its progress bar is in the page. */
+const extrasUp = (page: Page) => page.getByTestId("nav-progress").waitFor({ state: "attached" });
 const scrollY = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
 
 /** Every distinct scroll position painted in the next `ms`. */
@@ -105,13 +109,54 @@ test.describe("with a mouse", () => {
     expect(await scrollY(page)).toBe(0);
   });
 
+  test("a click on an in-page link mid-glide goes where the link points", async ({ page }) => {
+    await page.goto("/");
+    await glideOn(page);
+    // A click with no press before it, as assistive tech makes one.
+    const jump = () => page.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>('a[href^="#cat-"]')].at(-1)!.click());
+    const settled = async () => {
+      let last = -1;
+      await expect.poll(async () => { const y = await scrollY(page); const same = y === last; last = y; return same; }, { intervals: [300] }).toBe(true);
+      return last;
+    };
+    await jump();
+    const target = await settled();
+    expect(target).toBeGreaterThan(0);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await page.mouse.move(640, 360);
+    for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 100);
+    await expect.poll(() => scrollY(page)).toBeGreaterThan(40);
+    await jump();
+    expect(Math.abs((await settled()) - target)).toBeLessThanOrEqual(2);
+  });
+
+  for (const height of [720, 360]) {
+    test(`the page stays put behind the open tool menu (${height}px tall)`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height });
+      await page.goto("/");
+      await glideOn(page);
+      await page.getByRole("banner").getByRole("button", { name: "All tools" }).click();
+      const menu = page.getByTestId("tool-menu");
+      await expect(menu).toBeVisible();
+      const box = (await menu.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      const scrolls = await menu.evaluate((el) => el.scrollHeight > el.clientHeight + 1);
+      expect(scrolls, "the menu scrolls only when it is taller than the window").toBe(height === 360);
+      for (let i = 0; i < 8; i++) await page.mouse.wheel(0, 100);
+      await page.waitForTimeout(600);
+      expect(await scrollY(page)).toBe(0);
+      if (scrolls) expect(await menu.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    });
+  }
+
   test("reduced motion never downloads the glide", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const urls = watchGlide(page);
     await page.goto("/");
     await page.mouse.move(640, 360);
+    await extrasUp(page);
     await page.mouse.wheel(0, 300);
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(1500);
     expect(urls).toEqual([]);
     expect(await scrollY(page)).toBe(300);
   });
@@ -128,7 +173,8 @@ test("a phone never downloads the glide", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile", "phone only");
   const urls = watchGlide(page);
   await page.goto("/");
-  await page.waitForTimeout(3000);
+  await extrasUp(page);
+  await page.waitForTimeout(1500);
   expect(urls).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.classList.contains("lenis"))).toBe(false);
 });

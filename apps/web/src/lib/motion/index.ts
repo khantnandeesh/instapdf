@@ -7,7 +7,7 @@
  * The API is split by where it is used, so a route's first load carries only what it calls:
  * - index.ts (overlays, in first loads): exit, settle, motionReady;
  * - flow.ts (lists and swaps, in lazy chunks): enter, flip, swap;
- * - load.ts: primeMotion (MotionPrime only); react.ts: usePresence.
+ * - load.ts: primeMotion (SiteExtras only); react.ts: usePresence.
  */
 import type { Preset } from "./presets";
 import { motion } from "./state";
