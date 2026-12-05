@@ -7,40 +7,24 @@ import "./progress.css";
  * - `value` 0-100 set: the fill grows from the left with a transform (never its width), 200ms per update.
  * - No `value` (the queue, a server that sends no fraction): a soft-edged highlight sweeps along the
  *   track. Under reduced motion it rests as a still, soft glow.
- * - `variant="line"` is a slim rounded track; `variant="wash"` fills its positioned parent (the pill)
- *   with a pale tint and keeps the line along the bottom edge.
+ * - By default a slim rounded track; `wash` fills its positioned parent (the pill) with a pale tint
+ *   and keeps the line along the bottom edge.
  * `role="progressbar"`, named by `label`; put the number in text beside it.
  */
-export function ProgressBar({
-  label,
-  value,
-  valueText,
-  variant = "line",
-  className,
-  testId,
-}: {
-  label: string;
-  value?: number;
-  valueText?: string;
-  variant?: "line" | "wash";
-  className?: string;
-  testId?: string;
-}) {
-  const determinate = typeof value === "number";
-  const v = determinate ? Math.max(0, Math.min(100, Math.round(value))) : 0;
+export function ProgressBar({ label, value, valueText, wash, className }: { label: string; /** A whole number, 0-100. */ value?: number; valueText?: string; wash?: boolean; className?: string }) {
+  const known = value !== undefined;
   return (
     <span
       role="progressbar"
       aria-label={label}
-      aria-valuemin={determinate ? 0 : undefined}
-      aria-valuemax={determinate ? 100 : undefined}
-      aria-valuenow={determinate ? v : undefined}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={value}
       aria-valuetext={valueText}
-      className={cx("mp-bar", variant === "wash" && "mp-bar--wash", !determinate && "mp-bar--sweep", className)}
-      data-testid={testId}
+      className={cx("mp-bar", wash && "mp-bar--wash", !known && "mp-bar--sweep", className)}
     >
       {/* The fill's scale is set after hydration through the CSSOM (never in server HTML). */}
-      <i style={determinate ? { transform: `scaleX(${v / 100})` } : undefined} />
+      <i style={known ? { transform: `scaleX(${value / 100})` } : undefined} />
     </span>
   );
 }

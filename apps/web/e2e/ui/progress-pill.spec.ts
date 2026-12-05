@@ -47,7 +47,7 @@ async function watchPill(page: Page) {
       const p = document.querySelector("[data-testid=processing]");
       const phase = p?.getAttribute("data-progress");
       if (phase && w.__pill.phases.at(-1) !== phase) w.__pill.phases.push(phase);
-      const fill = p?.querySelector<HTMLElement>("[data-testid=pill-bar] > i");
+      const fill = p?.querySelector<HTMLElement>("[role=progressbar] > i");
       const m = fill?.style.transform.match(/scaleX\(([\d.]+)\)/);
       if (m) w.__pill.fills.push(parseFloat(m[1]));
       box();
@@ -146,7 +146,7 @@ test("AC-634 AC-640: the label reads '<verb>… n%', the fill tracks n and never
   // One read of the label, the ARIA values and the fill's target scale (the inline transform).
   const snap = await pill.evaluate((p) => {
     const b = p.querySelector("[role=progressbar]")!;
-    const m = (p.querySelector("[data-testid=pill-bar] > i") as HTMLElement).style.transform.match(/scaleX\(([\d.]+)\)/);
+    const m = (p.querySelector("[role=progressbar] > i") as HTMLElement).style.transform.match(/scaleX\(([\d.]+)\)/);
     return { now: Number(b.getAttribute("aria-valuenow")), text: b.getAttribute("aria-valuetext"), label: p.querySelector(".ip-pill__label")!.textContent, scale: m ? parseFloat(m[1]) : -1 };
   });
   expect(snap.text).toBe(`${snap.now}%`);
@@ -206,8 +206,8 @@ test("AC-641: reduced motion: the spinner pulses instead of turning, the glide s
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
   await primary(page).click();
   await expect(page.getByTestId("queue-position")).toHaveText("#25");
-  await expect(page.getByTestId("pill-bar")).toHaveClass(/mp-bar--sweep/);
-  const glide = await page.getByTestId("pill-bar").locator("i").evaluate((i) => i.getAnimations().filter((a) => a.playState === "running").length);
+  await expect(page.getByTestId("processing").getByRole("progressbar")).toHaveClass(/mp-bar--sweep/);
+  const glide = await page.getByTestId("processing").getByRole("progressbar").locator("i").evaluate((i) => i.getAnimations().filter((a) => a.playState === "running").length);
   expect(glide, "the glide is not running").toBe(0);
   job.release();
   await expect(page.getByTestId("processing")).toHaveAttribute("data-progress", "work");

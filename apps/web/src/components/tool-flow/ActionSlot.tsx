@@ -141,7 +141,7 @@ export const ProgressPill = forwardRef(function ProgressPill(
           </span>
         ))}
       {phase !== "done" && (
-        <ProgressBar variant="wash" label={note ?? (phase === "upload" ? slotCopy.uploading : verb)} value={determinate ? pct! : undefined} valueText={valueText} testId="pill-bar" />
+        <ProgressBar wash label={note ?? (phase === "upload" ? slotCopy.uploading : verb)} value={determinate ? pct! : undefined} valueText={valueText} />
       )}
     </div>
   );
