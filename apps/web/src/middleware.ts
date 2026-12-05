@@ -1,5 +1,6 @@
 /**
  * Sends each page its Content-Security-Policy (backlog Q1). See src/lib/security/csp.ts.
+ * A server tool's page (F14) may also upload to our jobs bucket; no other page may.
  *
  * Runs on the Node.js runtime so it can read `.next/csp-manifest.json`, which
  * scripts/csp-manifest.mjs writes after `next build` (it is not known at bundle
@@ -13,8 +14,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
-import { cloudPolicy, cloudRouteOf, contentSecurityPolicy, hashesFor, type CspManifest } from "@/lib/security/csp";
+import { cloudPolicy, cloudRouteOf, contentSecurityPolicy, hashesFor, uploadSource, type CspManifest } from "@/lib/security/csp";
 import { canonicalHostRedirect, isIndexable } from "@/lib/seo/site";
+import { tools } from "@/tools/registry";
 
 export const config = {
   runtime: "nodejs",
@@ -22,6 +24,10 @@ export const config = {
 };
 
 const dev = process.env.NODE_ENV === "development";
+/** Pages of server tools that are built: only these may upload to the jobs bucket (F14). */
+const serverToolPaths = new Set(tools.filter((t) => t.runtime === "server" && t.status !== "planned").map((t) => `/${t.slug}`));
+/** Off Cloud Run there is no bucket; the e2e suite's mocked uploads go to a bucket named "test". */
+const upload = uploadSource(process.env.JOBS_BUCKET ?? (process.env.K_SERVICE ? undefined : "test"));
 let manifest: CspManifest | null | undefined;
 
 function loadManifest(): CspManifest | null {
@@ -47,9 +53,10 @@ export function middleware(request: NextRequest) {
   const cloud = cloudRouteOf(path);
   const policy = cloud
     ? cloudPolicy(cloud, dev ? { dev } : { scriptHashes: hashesFor(loadManifest(), path) })
-    : dev
-      ? contentSecurityPolicy({ dev })
-      : contentSecurityPolicy({ scriptHashes: hashesFor(loadManifest(), path) });
+    : contentSecurityPolicy({
+        ...(dev ? { dev } : { scriptHashes: hashesFor(loadManifest(), path) }),
+        connect: upload && serverToolPaths.has(path.replace(/\/$/, "")) ? [upload] : [],
+      });
   const response = NextResponse.next();
   response.headers.set("Content-Security-Policy", policy);
   // Only prod on the canonical host may be indexed (src/lib/seo/site.ts): staging and raw Cloud Run URLs never are.

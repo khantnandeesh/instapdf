@@ -19,7 +19,7 @@ import { absoluteUrl, SITE_NAME, SITE_ORIGIN } from "./site";
 type Thing = Record<string, unknown>;
 
 /** One sentence about the site, the same wherever it is described (home schema, llms.txt): engines build one entity from it. */
-export const SITE_DESCRIPTION = "Free online PDF tools that run in your browser. Files are processed on your device and never uploaded. No sign-up, no watermark, no ads.";
+export const SITE_DESCRIPTION = "Free online PDF tools. Most run in your browser, where files are processed on your device and never uploaded. No sign-up, no watermark, no ads.";
 
 const ORG_ID = `${SITE_ORIGIN}/#organization`;
 const SITE_ID = `${SITE_ORIGIN}/#website`;

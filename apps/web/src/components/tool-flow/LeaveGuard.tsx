@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { inOwnDocument } from "@/lib/jobs/own-document";
 import { leavingHref } from "@/lib/perf/nav-links";
 import { startNavProgress } from "@/lib/perf/nav-progress";
 import { siteCopy } from "../site/copy";
@@ -16,7 +17,7 @@ import { useLeaveGuard } from "./useLeaveGuard";
  * capture phase so it fires before next/link and the tool menu.
  */
 export function LeaveGuard({ active }: { active: boolean }) {
-  useLeaveGuard(active);
+  const release = useLeaveGuard(active);
   const router = useRouter();
   const [pending, setPending] = useState<URL | null>(null);
   const stay = useRef<HTMLButtonElement>(null);
@@ -38,8 +39,16 @@ export function LeaveGuard({ active }: { active: boolean }) {
     const url = pending;
     setPending(null);
     if (!url) return;
-    startNavProgress();
-    router.push(url.pathname + url.search + url.hash);
+    const href = url.pathname + url.search + url.hash;
+    if (inOwnDocument()) {
+      // From a server tool's page this is a full load: the next page must not inherit its upload
+      // policy. The visitor has just said Leave, so the browser's own prompt is not shown as well.
+      release();
+      location.assign(href);
+    } else {
+      startNavProgress();
+      router.push(href);
+    }
   };
 
   return (

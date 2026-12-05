@@ -543,3 +543,281 @@ resource "google_service_account_iam_member" "fonts_publisher_wif" {
   role               = "roles/iam.workloadIdentityUser"
   member             = local.deployer_principal["staging"]
 }
+
+# ---------------------------------------------------------------------------
+# Server tools (F14): worker, job queue, sweep. Spec: docs/specs/f14-word-to-pdf.md
+# ---------------------------------------------------------------------------
+# web-<env>  -> Cloud Tasks queue jobs-<env> (at most var.worker_pool at a time)
+#            -> worker-<env> (private, one job per instance, scale to zero)
+# Cloud Scheduler -> web-<env> /api/internal/jobs/sweep every 15 minutes.
+# Everything here costs nothing while idle.
+
+# Job documents live in a database of their own per env, so the worker, the one
+# process that opens strangers' files, can be given that database and nothing
+# else: not the budget reading, the limit counters or the other env's jobs.
+# A named database has no free tier; at the site's daily job limit this is a
+# few thousand operations a day, well under ₹1 a month.
+resource "google_firestore_database" "jobs" {
+  for_each = local.environments
+
+  name        = "jobs-${each.key}"
+  location_id = var.region
+  type        = "FIRESTORE_NATIVE"
+
+  point_in_time_recovery_enablement = "POINT_IN_TIME_RECOVERY_DISABLED"
+  delete_protection_state           = "DELETE_PROTECTION_DISABLED"
+}
+
+resource "google_firestore_field" "jobs_ttl" {
+  for_each = local.environments
+
+  database   = google_firestore_database.jobs[each.key].name
+  collection = "jobs"
+  field      = "expireAt"
+
+  # Job documents delete themselves a day after they were made.
+  ttl_config {}
+  index_config {}
+}
+
+# The place in line: how many jobs are queued before this one.
+resource "google_firestore_index" "jobs_queue" {
+  for_each = local.environments
+
+  database   = google_firestore_database.jobs[each.key].name
+  collection = "jobs"
+
+  fields {
+    field_path = "state"
+    order      = "ASCENDING"
+  }
+  fields {
+    field_path = "queuedAt"
+    order      = "ASCENDING"
+  }
+}
+
+resource "google_service_account" "worker_runtime" {
+  for_each = local.environments
+
+  account_id   = "worker-runtime-${each.key}"
+  display_name = "InstaPDF worker ${each.key} (Cloud Run runtime)"
+}
+
+# The worker reads uploads and writes results in its env's jobs bucket only.
+resource "google_storage_bucket_iam_member" "worker_runtime_jobs" {
+  for_each = local.environments
+
+  bucket = google_storage_bucket.jobs[each.key].name
+  role   = "roles/storage.objectUser"
+  member = "serviceAccount:${google_service_account.worker_runtime[each.key].email}"
+}
+
+# Job documents: its own env's jobs database only (the condition), never the
+# default database with the budget reading and the limit counters.
+resource "google_project_iam_member" "worker_runtime_firestore" {
+  for_each = local.environments
+
+  project = var.project_id
+  role    = "roles/datastore.user"
+  member  = "serviceAccount:${google_service_account.worker_runtime[each.key].email}"
+
+  condition {
+    title       = "jobs-${each.key}-database-only"
+    description = "The worker reads and writes job documents in its env's database and nothing else."
+    expression  = "resource.name == \"projects/${var.project_id}/databases/${google_firestore_database.jobs[each.key].name}\""
+  }
+}
+
+resource "google_cloud_run_v2_service" "worker" {
+  for_each = local.environments
+
+  name     = "worker-${each.key}"
+  location = var.region
+  # Reachable only with an identity token of an allowed caller (the binding
+  # below): there is no allUsers here, so the public internet gets 403.
+  ingress             = "INGRESS_TRAFFIC_ALL"
+  deletion_protection = each.key == "prod"
+
+  scaling {
+    min_instance_count = 0
+  }
+
+  template {
+    service_account = google_service_account.worker_runtime[each.key].email
+    # One conversion per instance: LibreOffice gets the whole CPU and one
+    # stranger's file never shares a process with another's.
+    max_instance_request_concurrency = 1
+    # The conversion's own limit is 120 s; the rest is download, upload and start-up.
+    timeout = "300s"
+
+    scaling {
+      min_instance_count = 0
+      max_instance_count = var.worker_pool
+    }
+
+    containers {
+      # Placeholder; CI deploys own the real image (see ignore_changes).
+      image = "us-docker.pkg.dev/cloudrun/container/hello"
+
+      ports {
+        container_port = 8080
+      }
+
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "2Gi"
+        }
+        cpu_idle          = true # CPU only during requests
+        startup_cpu_boost = true # LibreOffice's first start is the slow part
+      }
+
+      env {
+        name  = "APP_ENV"
+        value = each.key
+      }
+      env {
+        name  = "JOBS_BUCKET"
+        value = local.jobs_bucket[each.key]
+      }
+
+      startup_probe {
+        http_get {
+          path = "/health"
+        }
+        initial_delay_seconds = 0
+        period_seconds        = 3
+        timeout_seconds       = 2
+        failure_threshold     = 20
+      }
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [
+      template[0].containers[0].image,
+      template[0].containers[0].env,
+      template[0].containers[0].startup_probe,
+      template[0].revision,
+      template[0].labels,
+      template[0].annotations,
+      traffic,
+      client,
+      client_version,
+    ]
+  }
+}
+
+# The one identity allowed to call the worker and the sweep: Cloud Tasks and
+# Cloud Scheduler sign their calls as it. It has no other role. The name is
+# fixed in apps/web/src/lib/server-tools/job-queue.ts.
+resource "google_service_account" "jobs_invoker" {
+  account_id   = "jobs-invoker"
+  display_name = "Signs job deliveries to the workers and the sweep calls"
+}
+
+resource "google_cloud_run_v2_service_iam_member" "worker_invoker" {
+  for_each = google_cloud_run_v2_service.worker
+
+  name     = each.value.name
+  location = each.value.location
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.jobs_invoker.email}"
+}
+
+resource "google_cloud_tasks_queue" "jobs" {
+  for_each = local.environments
+
+  name     = "jobs-${each.key}"
+  location = var.region
+
+  rate_limits {
+    # The pool: never more jobs at once than the worker has instances.
+    max_concurrent_dispatches = var.worker_pool
+    max_dispatches_per_second = 5
+  }
+
+  retry_config {
+    # The worker answers 200 for a document it cannot convert. Only our own
+    # faults are retried, and on the third try the worker fails the job.
+    max_attempts  = 3
+    min_backoff   = "5s"
+    max_backoff   = "30s"
+    max_doublings = 2
+  }
+}
+
+# The web service adds tasks to its env's queue and takes them out on Cancel.
+resource "google_cloud_tasks_queue_iam_member" "web_enqueue" {
+  for_each = local.environments
+
+  name     = google_cloud_tasks_queue.jobs[each.key].name
+  location = var.region
+  role     = "roles/cloudtasks.enqueuer"
+  member   = "serviceAccount:${google_service_account.web_runtime[each.key].email}"
+}
+
+resource "google_cloud_tasks_queue_iam_member" "web_dequeue" {
+  for_each = local.environments
+
+  name     = google_cloud_tasks_queue.jobs[each.key].name
+  location = var.region
+  role     = "roles/cloudtasks.taskDeleter"
+  member   = "serviceAccount:${google_service_account.web_runtime[each.key].email}"
+}
+
+# A task that carries the invoker's identity may only be created by someone
+# allowed to act as the invoker.
+resource "google_service_account_iam_member" "web_acts_as_invoker" {
+  for_each = local.environments
+
+  service_account_id = google_service_account.jobs_invoker.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.web_runtime[each.key].email}"
+}
+
+# Charter rule 5: nothing a visitor uploaded lives past 2 hours. Every 15
+# minutes the web service deletes the files of jobs older than 1 h 45 min.
+resource "google_cloud_scheduler_job" "jobs_sweep" {
+  for_each = local.environments
+
+  name             = "jobs-sweep-${each.key}"
+  region           = var.region
+  schedule         = "*/15 * * * *"
+  time_zone        = "Etc/UTC"
+  attempt_deadline = "60s"
+
+  retry_config {
+    retry_count = 1
+  }
+
+  http_target {
+    http_method = "POST"
+    uri         = "${google_cloud_run_v2_service.web[each.key].uri}/api/internal/jobs/sweep"
+
+    oidc_token {
+      service_account_email = google_service_account.jobs_invoker.email
+      # Checked by the web service (apps/web/src/app/api/internal/jobs/sweep/route.ts).
+      audience = "instapdf-jobs-${each.key}"
+    }
+  }
+}
+
+# CI deploys the worker like it deploys the web service.
+resource "google_cloud_run_v2_service_iam_member" "deployer_run_worker" {
+  for_each = local.environments
+
+  name     = google_cloud_run_v2_service.worker[each.key].name
+  location = google_cloud_run_v2_service.worker[each.key].location
+  role     = "roles/run.developer"
+  member   = "serviceAccount:${google_service_account.deployer[each.key].email}"
+}
+
+resource "google_service_account_iam_member" "deployer_acts_as_worker" {
+  for_each = local.environments
+
+  service_account_id = google_service_account.worker_runtime[each.key].name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.deployer[each.key].email}"
+}

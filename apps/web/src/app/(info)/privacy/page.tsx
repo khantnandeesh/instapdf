@@ -10,6 +10,7 @@ import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { Code, Contact, Fill, LegalPage, List, Section, Sub, Summary, TextLink } from "@/components/legal/Legal";
 import { legalFacts as f } from "@/components/legal/facts";
+import { listed, liveServerTools, serverLimits } from "@/components/legal/server-tools";
 import { configuredProviders } from "@/lib/cloud/providers";
 
 export const metadata: Metadata = pageMetadata({
@@ -22,6 +23,7 @@ export default function PrivacyPage() {
   // F23: the clouds this build offers (none without cloud sources: the page stays as it was).
   const providers = configuredProviders();
   const cloud = providers.length > 0;
+  const serverNames = listed(liveServerTools().map((t) => t.name));
   return (
     <LegalPage
       title="Privacy"
@@ -36,17 +38,18 @@ export default function PrivacyPage() {
         <li>Tools that run in your browser process your files on your device. The files are never uploaded.</li>
         <li>There are no accounts, no analytics, no ads and no cookies.</li>
         <li>The only thing we keep on your device is a short list of tools you used recently, and you can clear it.</li>
-        <li>Tools that need our servers are not available yet. When they are, files sent to them will be deleted within {f.serverFileHours} hours.</li>
+        <li>A few tools need our servers ({serverNames}). Their pages say so, and files sent to them are deleted within {f.serverFileHours} hours.</li>
       </Summary>
 
       <Section id="files" title="Your files stay on your device">
         <p>
-          Every tool available today runs entirely in your web browser. When you add a PDF, your browser reads it, processes it and creates the result on your own
-          device. The file is not sent to us or to anyone else, and the result is saved straight from your browser.
+          Almost every tool runs entirely in your web browser. When you add a PDF, your browser reads it, processes it and creates the result on your own
+          device. The file is not sent to us or to anyone else, and the result is saved straight from your browser. The few tools that upload are listed in the
+          next section.
         </p>
         <p>
-          Your browser enforces this, so you don&apos;t have to take our word for it. Every page is sent with a Content Security Policy, a security header your
-          browser obeys, that only allows network connections back to our own site (<Code>{"connect-src 'self'"}</Code>). Our pages contain no code that sends your
+          Your browser enforces this, so you don&apos;t have to take our word for it. Every browser tool&apos;s page is sent with a Content Security Policy, a security header your
+          browser obeys, that only allows network connections back to our own site (<Code>{"connect-src 'self'"}</Code>). These pages contain no code that sends your
           files anywhere, not even to our own site, and the policy also blocks the usual ways a page could send data to another site (network requests, form posts,
           and loading scripts, images or frames from elsewhere).
         </p>
@@ -71,16 +74,30 @@ export default function PrivacyPage() {
           </ol>
         </Sub>
         <p>
-          Some tools that are still being built, such as Office conversions, can&apos;t run in a browser and will need our servers. They will be clearly marked, and
-          the next section explains what will happen when they launch.
+          Some jobs, such as Office conversions, can&apos;t be done well in a browser and need our servers. Those tools are clearly marked, and the next section
+          explains what happens to the files you send them. More of them are coming later.
         </p>
       </Section>
 
-      <Section id="server-tools" title="Tools that will use our servers (coming later)">
+      <Section id="server-tools" title="Tools that use our servers">
         <p>
-          None of these tools are live yet. When the first one launches, files you choose to process with it will be uploaded over an encrypted connection to
-          temporary storage on {f.hosting} in {f.region}, processed there, and deleted automatically within {f.serverFileHours} hours, together with the result.
-          We will not look at, share or keep them. Those tool pages will say clearly that they upload, and we will update this page before they launch.
+          Today: {serverNames}. The page says that it uploads before you add a file. When you start a task, the file you chose is uploaded over an
+          encrypted connection to temporary storage on {f.hosting} in {f.region} and processed there. Your upload is deleted as soon as the result is ready, and
+          the result is deleted automatically within {f.serverFileHours} hours. Cancel a task and its files are deleted at once. We don&apos;t look at, share or keep
+          your files, and nobody else can fetch them: the result comes back through our own site, to the tab that asked for it.
+        </p>
+        <p>
+          For each task we keep a short record for a day or two so the tab can follow it: the file&apos;s name and size, the times it was queued and finished, and
+          whether it worked. The record holds nothing from inside the file.
+        </p>
+        <p>
+          Running servers costs money, so these tools have limits: {serverLimits.perHour} tasks an hour and {serverLimits.perDay} a day for each visitor, and a
+          daily total for the whole site. To count them we keep a scrambled form of your IP address, made with a key that is replaced every day and deleted with
+          the counts a day or two later. After that the counts can&apos;t be traced back to an address.
+        </p>
+        <p>
+          On these pages only, the policy described above allows one more connection: to the upload storage, so your browser can send the file there. Every
+          other connection is still blocked.
         </p>
       </Section>
 

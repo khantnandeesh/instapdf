@@ -1,7 +1,7 @@
 /** Site-wide strings (spec F2 H-8). Our own wording. */
 export const siteCopy = {
   homeTitle: "Free PDF Tools Online, Private and Fast | BerryPDF",
-  homeDescription: "Free online PDF tools that run in your browser: no sign-up, no watermark, nothing to install. Your files stay on your device.",
+  homeDescription: "Free online PDF tools that run in your browser: no sign-up, no watermark, nothing to install. Most tools keep your files on your device.",
   logoLabel: "BerryPDF home",
   skip: "Skip to main content",
   menuButton: "All tools",

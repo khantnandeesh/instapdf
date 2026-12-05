@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { ToolLink } from "../site/ToolLink";
 import type { ReactNode } from "react";
 import { splitAt, type Range } from "@/lib/catalogue/search";
 import { Badge } from "../ui/Badge";
@@ -90,7 +90,7 @@ export function ToolCard({ item, idPrefix = "cat", nameRange, summaryRange }: { 
   const base = `${idPrefix}-${item.slug}`;
   // The name comes from the content, in DOM order: name, summary, badge, marker (AC-56).
   return (
-    <Link href={`/${item.slug}`} prefetch={false} title={item.summary} className={cardClass(item)} data-planned={usable(item) ? undefined : ""}>
+    <ToolLink tool={item} prefetch={false} title={item.summary} className={cardClass(item)} data-planned={usable(item) ? undefined : ""}>
       <Halo item={item} />
       <span id={`${base}-name`} className="mp-card__name">
         <Highlighted text={item.name} range={nameRange} />
@@ -100,7 +100,7 @@ export function ToolCard({ item, idPrefix = "cat", nameRange, summaryRange }: { 
         <Highlighted text={item.summary} range={summaryRange} />
       </span>
       <Meta item={item} />
-    </Link>
+    </ToolLink>
   );
 }
 
@@ -112,10 +112,10 @@ export function ToolTile({ item, idPrefix = "pop" }: { item: ToolIndexItem; idPr
 /** Recent-tools chip (usable tools only, so no badges): the BerryPDF nav chip, icon in its category colour. */
 export function ToolChip({ item, children }: { item: ToolIndexItem; children?: ReactNode }) {
   return (
-    <Link href={`/${item.slug}`} className={cx("mp-navlink mp-navlink--chip gap-2", `ip-cat-${item.category}`)}>
+    <ToolLink tool={item} className={cx("mp-navlink mp-navlink--chip gap-2", `ip-cat-${item.category}`)}>
       <span className="text-(--c) [&_svg]:size-[18px]">{item.icon}</span>
       {item.name}
       {children}
-    </Link>
+    </ToolLink>
   );
 }

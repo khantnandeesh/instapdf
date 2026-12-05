@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ToolLink } from "./ToolLink";
 import { tools } from "@/tools/registry";
 import { Wordmark } from "./BrandMark";
 import { infoPages, siteCopy } from "./copy";
@@ -40,12 +41,12 @@ export function SiteFooter() {
           <ul className="mt-2 columns-2 gap-6 sm:columns-4 lg:columns-6" data-testid="footer-az">
             {az.map((t) => (
               <li key={t.slug} className="break-inside-avoid">
-                <Link href={`/${t.slug}`} prefetch={false} className={linkClass}>
+                <ToolLink tool={t} prefetch={false} className={linkClass}>
                   <span>
                     {t.name}
                     {t.status === "planned" && <span className="sr-only">, coming soon</span>}
                   </span>
-                </Link>
+                </ToolLink>
               </li>
             ))}
           </ul>

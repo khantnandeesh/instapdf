@@ -56,6 +56,22 @@ jobs:
             exit 1
           fi
 
+      # The worker goes first: the web revision that follows is told its address. It is private (only
+      # the job queue may call it) and takes jobs only from the web service, so it has no traffic to
+      # split; a job already running finishes on the old revision.
+      - name: Require the worker image for this commit
+        env:
+          WORKER_IMAGE: us-central1-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/instapdf/worker:${{ github.sha }}
+        run: |
+          if ! gcloud artifacts docker images describe "$WORKER_IMAGE" >/dev/null 2>&1; then
+            echo "::error::${WORKER_IMAGE} not found. Let deploy-staging finish for ${GITHUB_SHA} first, then re-run."
+            exit 1
+          fi
+          echo "WORKER_IMAGE=${WORKER_IMAGE}" >> "$GITHUB_ENV"
+
+      - name: Deploy the worker
+        run: .github/scripts/deploy-worker.sh worker-prod "$WORKER_IMAGE" "$GITHUB_SHA"
+
       - name: Record current live revision
         id: prev
         run: |
@@ -73,7 +89,7 @@ jobs:
           gcloud run deploy "$SERVICE" \
             --image "$IMAGE" \
             --region "$REGION" \
-            --update-env-vars "APP_VERSION=${GITHUB_SHA},SITE_INDEXABLE=1" \
+            --update-env-vars "APP_VERSION=${GITHUB_SHA},SITE_INDEXABLE=1,WORKER_URL=${WORKER_URL}" \
             --no-traffic \
             --tag candidate \
             --quiet

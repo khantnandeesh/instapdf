@@ -283,8 +283,8 @@ export const toolSeo: Record<string, ToolSeo> = {
   "word-to-pdf": {
     keyword: "word to pdf",
     title: "Word to PDF Converter: DOCX to PDF Free",
-    description: `Convert Word DOC and DOCX files to PDF that look exactly like the original. Free, no sign-up, no watermark. ${serverNote}`,
-    also: ["docx to pdf", "doc to pdf", "convert word to pdf"],
+    description: `Convert Word to PDF: DOCX, DOC, ODT and RTF, with line and page breaks kept. Free, no sign-up. ${serverNote}`,
+    also: ["docx to pdf", "doc to pdf", "convert word to pdf", "odt to pdf", "rtf to pdf"],
   },
   "html-to-pdf": {
     keyword: "html to pdf",
@@ -2267,6 +2267,57 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
     ],
     related: ["pdf-to-jpg", "jpg-to-pdf", "grayscale-pdf", "extract-pdf-pages", "ocr-pdf", "merge-pdf"],
+  },
+  "word-to-pdf": {
+    lead: "Convert Word to PDF when a document has to look the same on every screen and printer: a CV, an invoice, a contract or coursework. Add a DOCX, DOC, ODT or RTF file and it is converted on our server with LibreOffice, the open office suite, then handed back as a PDF you can preview and download. The upload is deleted as soon as the conversion ends.",
+    featuresTitle: "Word to PDF with line and page breaks kept",
+    features: [
+      { title: "Lines and pages break where Word broke them", text: "The converter carries open fonts with the same letter widths as the usual Office faces: Carlito for Calibri, Caladea for Cambria, and Liberation for Arial, Times New Roman and Courier New. Text takes up the same room, so a two page letter stays a two page letter." },
+      { title: "DOCX, DOC, ODT and RTF", text: "Besides current Word files it takes the older DOC format, OpenDocument text from LibreOffice and similar apps, and Rich Text. One document per conversion, up to 100 MB. Noto fonts cover writing beyond the Latin alphabet, such as Arabic, Devanagari, Chinese and Japanese." },
+      { title: "Your place in line, live", text: "Two conversions run at a time. When both are busy your document waits its turn, and the button shows your place in line with an estimate of the wait. Cancel at any point to leave the line: your upload is deleted at once." },
+      { title: "Macros never run", text: "Every document is opened with macros switched off, and pictures or links that point to the internet are not fetched. Each conversion runs on its own in a fresh workspace with a two minute limit, so one document never meets another." },
+    ],
+    howTo: "How to convert Word to PDF",
+    steps: [
+      { name: "Add your document", text: "Drop a DOCX, DOC, ODT or RTF file on the page, or choose it from your device. One document at a time, up to 100 MB." },
+      { name: "Convert", text: "Select Convert to PDF. The document is uploaded and converted on our server. If others are ahead of you, the button shows your place in line." },
+      { name: "Download", text: "Preview the PDF and download it. It has the document's name with .pdf at the end." },
+    ],
+    faq: [
+      {
+        q: "Is my document uploaded?",
+        a: "Yes. A browser cannot lay out a Word document faithfully, so this tool sends the file to our server over an encrypted connection and converts it there. Most BerryPDF tools work inside your browser and upload nothing. This one does upload, and says so.",
+      },
+      {
+        q: "When is my file deleted?",
+        a: "The document you upload is deleted as soon as it has been converted. The PDF stays ready for you to download and is deleted within 2 hours. If you cancel, everything is deleted at once.",
+      },
+      {
+        q: "Which formats can I convert to PDF?",
+        a: "DOCX and DOC from Word, ODT from LibreOffice and other OpenDocument apps, and RTF. Spreadsheets and slides are not converted by this tool.",
+      },
+      {
+        q: "How large a document can I convert?",
+        a: "Up to 100 MB, one document at a time. A conversion that takes longer than two minutes is stopped, and you are asked to try a smaller file.",
+      },
+      {
+        q: "How many documents can I convert for free?",
+        a: "6 an hour and 20 a day, with no sign-up and no payment. The servers run on a fixed monthly budget. When it is used up, this tool pauses and the page says when it is back, before you upload anything.",
+      },
+      {
+        q: "Will the PDF look like my Word document?",
+        a: "In most cases, yes. For Calibri, Cambria, Arial, Times New Roman and Courier New the server uses open fonts with matching letter widths, so the layout holds even where letter shapes differ a little. Any other font the server does not have is replaced with a similar one, which can move a line break.",
+      },
+      {
+        q: "Do macros in my document run?",
+        a: "No. Macros are switched off for every conversion, and content the document links to on the internet is not fetched. Only what is inside the file ends up in the PDF.",
+      },
+      {
+        q: "Can I convert a password-protected document?",
+        a: "Not as it is. Remove the password in Word first, then convert the copy without one. A file that Word itself cannot open cannot be converted either.",
+      },
+    ],
+    related: ["jpg-to-pdf", "merge-pdf", "compress-pdf", "protect-pdf", "add-page-numbers", "watermark-pdf"],
   },
 };
 

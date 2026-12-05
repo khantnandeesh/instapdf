@@ -210,10 +210,60 @@ jobs:
           path: apps/web/e2e/timings.json
           key: e2e-timings-${{ steps.base.outputs.h }}-${{ github.run_id }}
 
+  # The server worker (services/worker, F14): its tests against a real LibreOffice, then the image
+  # itself converting a document with no network. Runs when the worker or this workflow changed,
+  # and every night; otherwise its one step says "unchanged" and the job passes.
+  worker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Did the worker change?
+        id: changed
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) range="origin/${BASE_REF}...HEAD" ;;
+            push) range="${BEFORE}..HEAD"; git cat-file -e "${BEFORE}^{commit}" 2>/dev/null || range="" ;;
+            *) range="" ;;
+          esac
+          if [ -z "$range" ] || git diff --name-only "$range" | grep -qE '^(services/worker/|\.github/workflows/ci\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::services/worker unchanged: nothing to test."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.changed.outputs.run == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/worker/requirements*.txt
+      - name: Install LibreOffice and the worker's fonts
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libreoffice-writer fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-dejavu-core
+      - name: Tests
+        if: steps.changed.outputs.run == 'true'
+        working-directory: services/worker
+        run: |
+          pip install --quiet -r requirements.txt -r requirements-dev.txt
+          python -m pytest -q
+      # AC-1816: the image as it will run, converting a document with the network off.
+      - name: Image builds and converts
+        if: steps.changed.outputs.run == 'true'
+        run: services/worker/smoke.sh
+
   # The one check other things wait for: passes only if every job the plan asked for passed.
   web:
     if: always()
-    needs: [plan, checks, e2e]
+    needs: [plan, checks, e2e, worker]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -225,9 +275,11 @@ jobs:
           CHECKS_PLANNED: ${{ needs.plan.outputs.checks }}
           E2E: ${{ needs.e2e.result }}
           E2E_PLANNED: ${{ needs.plan.outputs.e2e }}
+          WORKER: ${{ needs.worker.result }}
         run: |
           echo "Scope: $SCOPE. plan=$PLAN checks=$CHECKS (planned $CHECKS_PLANNED) e2e=$E2E (planned $E2E_PLANNED)"
           [ "$PLAN" = "success" ] || { echo "::error::The plan job ended as $PLAN"; exit 1; }
           ok() { [ "$1" = "success" ] || { [ "$1" = "skipped" ] && [ "$2" = "skip" ]; }; }
           ok "$CHECKS" "$CHECKS_PLANNED" || { echo "::error::checks ended as $CHECKS"; exit 1; }
           ok "$E2E" "$E2E_PLANNED" || { echo "::error::e2e ended as $E2E"; exit 1; }
+          [ "$WORKER" = "success" ] || { echo "::error::worker ended as $WORKER"; exit 1; }
