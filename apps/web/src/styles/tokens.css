@@ -99,7 +99,6 @@
   --mp-alert-info-bg: #eceffd;
   --mp-alert-info-ink: #2c3fa8;
   --mp-alert-info-border: #c9d1f7;
-  --mp-jam-border: #f1c9cf;
   --mp-backdrop: rgba(58, 20, 30, 0.34);
 
   --space-1: 4px;
@@ -129,8 +128,7 @@
   --motion-shake: 240ms; /* invalid input */
   --motion-spin: 0.8s; /* one spinner turn */
   --motion-pulse: 1.6s; /* one busy pulse */
-  --motion-glide: 1.6s; /* one indeterminate progress glide */
-  --motion-flow: 2.4s; /* one cycle of the jam's stripes */
+  --motion-glide: 1.6s; /* one indeterminate progress sweep */
   --motion-ring: 2.4s; /* the drop card's one-time ring */
   --motion-creep: 10s; /* a wait, not motion: the navigation bar creeping towards 90% while a page is on its way */
 

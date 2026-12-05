@@ -102,7 +102,7 @@ test("AC-635: Cancel mid-run (progress under way) stops the worker, the job neve
       }
     });
     const mo = new MutationObserver(() => {
-      const now = Number(document.querySelector("[data-testid=pill-bar]")?.getAttribute("aria-valuenow") ?? 0);
+      const now = Number(document.querySelector("[data-testid=processing] [role=progressbar]")?.getAttribute("aria-valuenow") ?? 0);
       if (now > 0) {
         mo.disconnect();
         w.__cancelAt = now;

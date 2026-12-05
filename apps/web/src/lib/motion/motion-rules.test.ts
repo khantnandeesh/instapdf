@@ -43,9 +43,9 @@ const FORBIDDEN = /^(all|width|height|min-width|max-width|min-height|max-height|
 const TRANSITION_OK = new Set(["border-color", "outline-color"]);
 const forbiddenInTransition = (prop: string) => FORBIDDEN.test(prop) && !TRANSITION_OK.has(prop);
 
-/** Repeating loops that carry state (the busy pulse, spinners, the jam while work runs) and one-shot
+/** Repeating loops that carry state (the busy pulse, spinners, the progress sweep while work runs) and one-shot
  *  decorations that are allowed to outlast the cap (they stop within 5s, WCAG 2.2.2). */
-const LOOPS = new Set(["ip-jam-flow", "ip-jam-glide", "ip-pulse", "ip-spin"]);
+const LOOPS = new Set(["ip-pulse", "ip-spin", "ip-sweep"]);
 const LONG_ONCE = new Set(["ip-levitate", "ip-ring-once"]);
 /** The berry loader is a loader (it runs only while work runs); its timings are per element. */
 const LOADER_FILES = new Set(["components/berry/berry-loader.css"]);

@@ -1,50 +1,67 @@
 /*
- * BerryPDF jam progress (ProgressBar). Imported by ProgressBar, so it ships only where a progress bar
- * can show (tool routes, the editor, cloud windows) and stays out of the site-wide stylesheet
+ * The one progress bar (ProgressBar). Imported by ProgressBar, so it ships only where progress can
+ * show (tool routes, the editor, cloud windows) and stays out of the site-wide stylesheet
  * (e2e/f2/home.spec.ts AC-55). In the components layer, so utilities still win.
  */
 @layer components {
-  /* ---- Progress: jam (known amounts, or a gliding segment) -------------------------- */
-  .mp-progress--fixed {
-    position: fixed;
-    top: var(--ip-header-h);
-    left: 0;
-    right: 0;
-    z-index: var(--z-progress);
-    pointer-events: none;
-  }
-  .mp-jam {
+  /* ---- Line: a slim rounded track ------------------------------------------------------------ */
+  .mp-bar {
     position: relative;
-    height: 18px;
+    display: block;
     width: 100%;
-    border-radius: 10px;
-    background: var(--cream);
-    border: 1.5px solid var(--mp-jam-border);
+    height: 6px;
     overflow: hidden;
+    border-radius: var(--radius-pill);
+    background: var(--brand-tint);
   }
-  .mp-jam > i {
+  .mp-bar > i {
     position: absolute;
-    inset: 0 auto 0 0;
-    border-radius: 10px;
-    background: var(--jam)
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='40'%3E%3Cg fill='%23a80d28'%3E%3Cellipse cx='9' cy='7' rx='3.6' ry='4.2'/%3E%3Cellipse cx='27' cy='27' rx='3.6' ry='4.2'/%3E%3C/g%3E%3Cg fill='%23ffe9a6'%3E%3Cellipse cx='9' cy='8.5' rx='1.8' ry='2.6'/%3E%3Cellipse cx='27' cy='28.5' rx='1.8' ry='2.6'/%3E%3C/g%3E%3C/svg%3E");
-    background-size: 24px 27px;
-    box-shadow:
-      inset 0 3px 0 rgba(255, 255, 255, 0.35),
-      inset 0 -3px 0 rgba(0, 0, 0, 0.12);
-    width: 100%;
-    transform: translateX(calc(var(--p, 0) * 1% - 100%));
+    inset: 0;
+    border-radius: inherit;
+    background: var(--brand);
+    transform: scaleX(0);
+    transform-origin: left center;
     transition: transform var(--motion-quick) var(--ease-out);
-    animation: ip-jam-flow var(--motion-flow) linear infinite;
+  }
+  /* No fraction: a highlight with soft edges sweeps along the track (no block with hard corners). */
+  .mp-bar--sweep > i {
+    border-radius: 0;
+    background: linear-gradient(90deg, transparent 15%, var(--brand) 50%, transparent 85%);
+    transform: none;
+    animation: ip-sweep var(--motion-glide) var(--ease-move) infinite;
   }
 
-  /* Indeterminate jam: a short segment glides across the track. */
-  .mp-jam--indeterminate > i {
-    width: 34%;
-    transform: none;
-    animation:
-      ip-jam-flow var(--motion-flow) linear infinite,
-      ip-jam-glide var(--motion-glide) var(--ease-move) infinite;
+  /* ---- Wash: fills its positioned parent (the progress pill), the line along the bottom edge -- */
+  .mp-bar--wash {
+    position: absolute;
+    inset: 0;
+    height: auto;
+    border-radius: 0;
+    background: linear-gradient(var(--brand-tint), var(--brand-tint)) bottom / 100% 3px no-repeat;
+  }
+  .mp-bar--wash > i {
+    /* The tint builds towards the leading edge, so the fill reads as a glow, not a block. */
+    background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 3%, var(--surface)), color-mix(in srgb, var(--brand) 14%, var(--surface)));
+    box-shadow: inset 0 -3px 0 var(--brand);
+  }
+  .mp-bar--wash.mp-bar--sweep > i {
+    background:
+      linear-gradient(90deg, transparent 15%, var(--brand) 50%, transparent 85%) bottom / 100% 3px no-repeat,
+      linear-gradient(90deg, transparent 5%, color-mix(in srgb, var(--brand) 9%, transparent) 50%, transparent 95%);
+    box-shadow: none;
+  }
+
+  /* Reduced motion: the global rule stops the sweep, which rests centred as a soft glow; the pill's
+     spinner carries the busy state by pulsing (deviation 7, F1 U-4). */
+  @media (forced-colors: active) {
+    .mp-bar {
+      border: 1px solid ButtonText;
+    }
+    .mp-bar--wash {
+      border: 0;
+    }
+    .mp-bar > i {
+      background: Highlight;
+    }
   }
 }
-
