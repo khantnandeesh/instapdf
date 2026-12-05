@@ -1,8 +1,8 @@
 /**
- * The reference product's slug for each tool, where it differs from ours: used only by the parity
- * evaluator and the tests. No page imports this file, so none of it reaches a browser.
+ * The reference product's slug for each tool, where it differs from ours: for the parity evaluator, and
+ * read in code by the tests only. No page imports this file, so none of it reaches a browser.
  */
-const refs: Record<string, string> = {
+export const refs: Record<string, string> = {
   "rotate-pdf": "rotate-pdf-pages",
   "combine-reorder-pdf": "visually-combine-reorder-pdf",
   "split-pdf-by-bookmarks": "split-pdf-by-outline",

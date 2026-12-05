@@ -4,7 +4,7 @@ Status: step 1 (Analyze) done; §8 decisions resolved by the orchestrator; step 
 Reference observed: `merge-pdf` on the live reference site, 2026-11-23, desktop 1280×900 and mobile 375 px. We uploaded synthetic fixtures only (two small PDFs, one PNG, and one more PDF through the page picker) and did **not** run a merge, so the result screen and the contents of the merged file are not observed. Anything about the output that we could not see is marked *unverified* and is our decision; the evaluator should confirm it on its first real Merge task.
 Internal screenshots: `docs/specs/assets/f3-merge/` (reference only, never ship). Index in §9.
 
-Our route: **`/merge-pdf`** (registry slug `merge-pdf`, `ref` `merge-pdf`, category Organize pages, `runtime: "client"`). The tool runs entirely in the browser (pdf-lib for writing, pdf.js for thumbnails), so nothing is uploaded (CLAUDE.md rule 4).
+Our route: **`/merge-pdf`** (registry slug `merge-pdf`, the same slug on the reference, category Organize pages, `runtime: "client"`). The tool runs entirely in the browser (pdf-lib for writing, pdf.js for thumbnails), so nothing is uploaded (CLAUDE.md rule 4).
 
 ## 0. What Merge reuses from F1 and F2
 

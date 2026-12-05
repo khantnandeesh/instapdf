@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { categories, featured, isUsable, popularTools, shortcutTools, toolBySlug, tools } from "./registry";
-import { refOf } from "./refs";
+import { refOf, refs } from "./refs";
 import { toolIconNames } from "./tool-icon-names";
 
 describe("tool registry", () => {
   it("has unique slugs and unique reference slugs", () => {
     expect(new Set(tools.map((t) => t.slug)).size).toBe(tools.length);
     expect(new Set(tools.map((t) => refOf(t.slug))).size).toBe(tools.length);
+  });
+  it("lists a reference slug only for a tool it has", () => {
+    for (const slug of Object.keys(refs)) expect(toolBySlug(slug), slug).toBeDefined();
   });
   it("uses url-safe slugs", () => {
     for (const t of tools) expect(t.slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
