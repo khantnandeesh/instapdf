@@ -1,0 +1,70 @@
+{
+  "feature": "f14-html-to-pdf",
+  "captured": "2026-12-05T20:31:00Z/20:38:00Z",
+  "expires": "2027-01-04",
+  "raw_evidence": "/mnt/project-files/evals-cache/f14-html-to-pdf/ (reference captures, network log and task log at the top level; ours/ our outputs, captures, logs and renders; lighthouse/). Scripts and fixtures are in /mnt/project-files/evals-cache/f14-word-to-pdf/. Not in git.",
+  "comparisons": "/mnt/project-files/comparisons/f14-html-to-pdf/",
+  "reference_tasks_used": 0,
+  "reference_tasks_attempted": 1,
+  "reference_tasks_note": "At 2026-12-05T20:34:10Z the task call for the uploaded file was answered with HTTP 430 and a human-check page. Reference side stopped there; no request was made to it afterwards. It was the third task call in two minutes (two on the Word tool).",
+  "reference_page_loads": 3,
+  "harness": "Playwright headless Chromium, 1280x632.",
+  "input": {
+    "file": "order-summary.html",
+    "bytes": 5953,
+    "sha256": "2e05ad1bcdfd75d0f4a5d15871ad1526c37184587e4365a48c21b72417512724",
+    "content": "heading, coloured band, 6-row table, page background colour, 300x150 data: picture, a screen-only line, a forced page break, a picture linked from the internet, a box filled by a script"
+  },
+  "reference": {
+    "flow": [
+      "Landing: heading, subtitle, two promotion links, three source tabs (web addresses, HTML files, HTML code), a text box, a convert button and an options link. Stated free limits: 20 links a task, 3 tasks an hour.",
+      "File tab: an upload button with a cloud menu; the file field accepts .html. Choosing a file uploads it (check, then upload, done about 0.9 s after choosing) and shows the options with the convert button; the page scrolls to them. Unlike its Word tool, the task does not start by itself.",
+      "Options: page size (one long page by default, A4, A3, A2, Letter, Legal), orientation (auto by default, portrait, landscape), viewport width in px, margin as a number with a unit (px, in, cm, mm; 0 by default), start delay 0-5 s, region (2), language (53), hide cookie notices (on), use print styles (off), address and date on the page (off)."
+    ],
+    "actions_file_to_download": "3 expected (choose, convert, download); not completed",
+    "landing_load_ms": {
+      "1280": 765
+    },
+    "output": null,
+    "not_captured": "Any output or timing, the processing and result screens, anything at 390, error states."
+  },
+  "ours_2026-12-05": {
+    "staging_version": "d2804f3 at 20:30 UTC, ee8e30f at 21:43 UTC (redeployed during the run)",
+    "convert_to_download_ms": {
+      "order-summary.html A4 portrait small, 1280": 8713,
+      "order-summary.html Letter landscape large, 390": 4832,
+      "scripts-test.html, 1280": 10113
+    },
+    "outputs": {
+      "order-summary.pdf A4": {
+        "bytes": 45938,
+        "sha256": "167a9b8a24839ab06289bbb65fd3147b71c419ebcc5050a0779477337c9ea0ed",
+        "pages": 2,
+        "page_pt": "595x842"
+      },
+      "order-summary.pdf Letter landscape": {
+        "bytes": 46425,
+        "sha256": "7c3a97dba07e37b9bb6b90edfccf8db4daaa354399238dd6b8e113f3b2ddd530",
+        "pages": 2,
+        "page_pt": "792x612"
+      },
+      "scripts-test.pdf": {
+        "bytes": 63611,
+        "sha256": "eebc097ebc54da5aab0154cc84221e154df870fff4e584ea7afff84ecdd87dac",
+        "pages": 1
+      }
+    },
+    "output_observations": [
+      "Table, band, background, embedded picture, print rules and page break all right; qpdf clean; tagged; title kept.",
+      "Linked picture absent and script text absent, as the spec intends.",
+      "Chinese, Japanese and Korean drawn as empty boxes (characters kept in the text layer); other scripts right."
+    ],
+    "lighthouse_mobile_performance": [
+      95,
+      99,
+      97
+    ],
+    "axe_violations": 0
+  },
+  "verdict": "FAIL: M2, M6 and M8 lose; M3, M7 and the reference half of M8 not compared"
+}

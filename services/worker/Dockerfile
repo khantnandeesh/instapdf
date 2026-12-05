@@ -18,7 +18,8 @@ FROM base
 
 # LibreOffice Writer only, and the fonts the spec names: metric-compatible faces
 # for Calibri (Carlito), Cambria (Caladea), Arial / Times New Roman / Courier New
-# (Liberation), Noto for other scripts, DejaVu as the last fallback.
+# (Liberation), Noto for other scripts (Noto CJK for Chinese, Japanese and Korean),
+# DejaVu as the last fallback.
 # Font licences: OFL-1.1 (Carlito, Caladea, Liberation 2, Noto), Bitstream Vera
 # (DejaVu). /usr/share/doc/*/copyright stays in the image.
 #
@@ -44,6 +45,7 @@ RUN apt-get update \
       fonts-crosextra-caladea \
       fonts-liberation2 \
       fonts-noto-core \
+      fonts-noto-cjk \
       fonts-dejavu-core \
       tini \
  && dpkg --purge --force-depends \
