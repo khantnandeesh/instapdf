@@ -110,14 +110,9 @@ export function ControlDock({
     };
   }, [layout]);
   const dim = dimmed ? { "data-dim": "", inert: true } : {};
-  // Where the Options trigger is a 44 px icon in the bar: from 390 px beside Undo│Redo, and at every phone
-  // width beside the add button of a one-file tool (HTML to PDF), where the primary takes the rest of the row.
-  // (Whole class names, so the stylesheet has them.)
-  const tight = start
-    ? { box: "relative min-w-0 flex-1 min-[390px]:max-sm:w-11 min-[390px]:max-sm:flex-none min-[390px]:max-sm:px-0", label: "min-[390px]:max-sm:sr-only", tag: " min-[390px]:max-sm:hidden", dot: "min-[390px]:max-sm:block" }
-    : gMore
-      ? { box: "relative sm:flex-1 max-sm:w-11 max-sm:flex-none max-sm:px-0", label: "max-sm:sr-only", tag: " max-sm:hidden", dot: "max-sm:block" }
-      : null;
+  // Where the Options trigger is a 44 px icon in the bar (layout.css, .ip-opt): from 390 px beside Undo│Redo,
+  // and at every phone width beside the add button of a one-file tool, where the primary takes the rest of the row.
+  const tight = start ? "390" : gMore ? "all" : undefined;
   const optionsTrigger = gSheet && (
     <Button
       ref={optionsButton}
@@ -125,9 +120,10 @@ export function ControlDock({
       // Beside Undo│Redo on a phone (390-639 px) the trigger is a 44 px icon, so options, Undo│Redo and the
       // primary share one row and the pages get the height (screen fit, eval G-9).
       className={
-        (bar ? (tight?.box ?? "sm:flex-1") : "ip-more-trigger ip-dimmable relative h-11 shrink-0") +
+        (bar ? (start ? "ip-opt relative min-w-0 flex-1" : "ip-opt relative sm:flex-1") : "ip-more-trigger ip-dimmable relative h-11 shrink-0") +
         ghostCls
       }
+      data-tight={bar ? tight : undefined}
       aria-haspopup="dialog"
       aria-expanded={sheetOpen}
       aria-label={`${bar ? "Options" : "More options"}${sheet?.badge ? `, ${sheet.badge}` : ""}`}
@@ -144,14 +140,14 @@ export function ControlDock({
       }
     >
       {/* 1024-1279: icon only, its name in the tooltip (spec §3.1). */}
-      <span className={bar ? tight?.label : "max-xl:sr-only"}>{bar ? "Options" : "More options"}</span>
+      <span className={bar ? "ip-opt__label" : "max-xl:sr-only"}>{bar ? "Options" : "More options"}</span>
       {bar ? (
-        <span className={`inline-flex min-w-[84px] justify-start${tight?.tag ?? ""}`} aria-hidden="true">
+        <span className="ip-opt__tag inline-flex min-w-[84px] justify-start" aria-hidden="true">
           {sheet?.badge && <span className="mp-tag mp-tag--sm">{sheet.badge}</span>}
         </span>
       ) : null}
       {/* Icon only: a dot says some options changed (the count is in the button's name). */}
-      {bar && tight && sheet?.badge && <span aria-hidden="true" className={`absolute top-1.5 right-1.5 hidden size-2.5 rounded-full bg-brand ring-2 ring-surface ${tight.dot}`} />}
+      {bar && tight && sheet?.badge && <span aria-hidden="true" className="ip-opt__dot absolute top-1.5 right-1.5 size-2.5 rounded-full bg-brand ring-2 ring-surface" />}
       {/* The row: the same dot, at every width. A tag with the count would push every control after it
           each time an option changed (key checks F12 G-13); the count is in the button's name. */}
       {!bar && sheet?.badge && <span aria-hidden="true" data-testid="options-dot" className="absolute top-1.5 right-1.5 size-2.5 rounded-full bg-brand ring-2 ring-surface" />}

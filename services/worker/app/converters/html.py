@@ -9,6 +9,7 @@ Chromium's own print-to-PDF then writes the pages.
 """
 
 import os
+import re
 import secrets
 import shutil
 import tempfile
@@ -21,6 +22,7 @@ from .. import proc
 from ..errors import ConversionError
 
 TIME_LIMIT_SECONDS = 60.0
+MAX_BYTES = 10 * 1024 * 1024
 BINARIES = ("chromium-headless-shell", "chromium", "google-chrome")
 
 # Scripts never run (`sandbox` without allow-scripts, and no script source), nothing is fetched
@@ -43,18 +45,19 @@ def _pick(options: Mapping[str, object], key: str, allowed) -> str:
     return value if isinstance(value, str) and value in allowed else next(iter(allowed))
 
 
-def page_css(raw: bytes, options: Mapping[str, object]) -> str:
-    """The CSS added to the file: backgrounds are printed, and the page is the one the visitor chose.
-
-    A file that sets its own page in CSS (`@page`) keeps it: a rule added here would override it.
-    """
-    css = "*,*::before,*::after{-webkit-print-color-adjust:exact;print-color-adjust:exact}"
-    if b"@page" in raw:
-        return css
+def page_css(options: Mapping[str, object]) -> str:
+    """The CSS put ahead of the file's own: backgrounds are printed, on the page the visitor chose."""
     width, height = SIZES[_pick(options, "size", SIZES)].split()
     if _pick(options, "orientation", ORIENTATIONS) == "landscape":
         width, height = height, width
-    return f"@page{{size:{width} {height};margin:{MARGINS[_pick(options, 'margin', MARGINS)]}}}{css}"
+    return (
+        f"@page{{size:{width} {height};margin:{MARGINS[_pick(options, 'margin', MARGINS)]}}}"
+        "*,*::before,*::after{-webkit-print-color-adjust:exact;print-color-adjust:exact}"
+    )
+
+
+# What may come before our style: a byte-order mark, white space, comments and the doctype.
+_PROLOGUE = re.compile(rb"\A(?:\xef\xbb\xbf)?(?:\s+|<!--.*?-->)*(?:<!doctype[^>]*>)?", re.IGNORECASE | re.DOTALL)
 
 
 def prepare(raw: bytes, options: Mapping[str, object]) -> tuple[bytes, str]:
@@ -71,8 +74,11 @@ def prepare(raw: bytes, options: Mapping[str, object]) -> tuple[bytes, str]:
         content_type = "text/html; charset=utf-8"
     except UnicodeDecodeError:
         content_type = "text/html"  # an older encoding: Chromium reads the file's own <meta charset>
-    # After the document, so a doctype stays first and the page keeps its layout mode.
-    return raw + f"\n<style>{page_css(raw, options)}</style>".encode("ascii"), content_type
+    # Our style is the first thing in the document (a doctype stays ahead of it, so the page keeps its
+    # layout mode). Nothing in the file can swallow it there, and being first it loses to the file's own
+    # CSS: a file that sets its page size or margin with @page keeps what it sets.
+    at = _PROLOGUE.match(raw).end()
+    return raw[:at] + f"<style>{page_css(options)}</style>".encode("ascii") + raw[at:], content_type
 
 
 class _OneFile(ThreadingHTTPServer):
@@ -129,6 +135,9 @@ def chromium_args(binary: str, url: str, port: int, profile: Path, pdf: Path) ->
         "--proxy-server=http://127.0.0.1:9",
         f"--proxy-bypass-list=<-loopback>;127.0.0.1:{port}",
         "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+        # The proxy carries no UDP, so nothing may go around it that way either.
+        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+        "--webrtc-ip-handling-policy=disable_non_proxied_udp",
         "--no-pdf-header-footer",
         f"--print-to-pdf={pdf}",
         url,
@@ -158,6 +167,8 @@ class HtmlToPdf:
         self.poll = poll
 
     def convert(self, src: Path, workdir: Path, check: Callable[[], None], options: Mapping[str, object] | None = None) -> Path:
+        if src.stat().st_size > MAX_BYTES:  # the web app refuses these: a page this long would not print in time
+            raise ConversionError("timeout")
         body, content_type = prepare(src.read_bytes(), options or {})
         binary = find_chromium()
         if binary is None:
@@ -166,12 +177,12 @@ class HtmlToPdf:
         profile, home, pdf = workdir / "profile", workdir / "home", workdir / "out.pdf"
         for directory in (profile, home):
             directory.mkdir()
+        server = _OneFile(body, content_type)
         # Chromium keeps a socket under TMPDIR, and a socket's path may be 107 bytes at most: a short one of its own.
         scratch = Path(tempfile.mkdtemp(prefix="cr-", dir="/tmp"))  # noqa: S108 - the worker's only writable place
-        server = _OneFile(body, content_type)
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
-        thread.start()
         try:
+            thread.start()
             code = proc.run(
                 chromium_args(binary, server.url, server.server_address[1], profile, pdf),
                 cwd=workdir,
@@ -182,9 +193,10 @@ class HtmlToPdf:
                 poll=self.poll,
             )
         finally:
-            server.shutdown()
+            if thread.is_alive():
+                server.shutdown()
+                thread.join(2)
             server.server_close()
-            thread.join(2)
             shutil.rmtree(scratch, ignore_errors=True)
         if code != 0 or not pdf.is_file():
             raise ConversionError("unreadable")

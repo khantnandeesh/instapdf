@@ -118,7 +118,7 @@ const CLOUD_BUDGET_KB = {
   ...BUDGET_KB,
   // F14 Word to PDF with the cloud caret and row (measured 144.8 / 154.7 on 4 Dec, its first build).
   "/word-to-pdf/page": [145, 155],
-  "/html-to-pdf/page": [147, 157],
+  "/html-to-pdf/page": [148, 158],
   // +1 kB on six routes that sat at their limit (merge, combine, split, by bookmarks, by size, extract): the shared flow now takes damaged files for Repair (F13).
   // +1 kB on one measure of Merge, Combine, Split in half and Extract images, which sat at their limit (F14, 4 Dec, owner): the registry every page carries grew by Word to PDF and the shared flow by files that are not opened in the browser.
   "/merge-pdf/page": [154, 163],

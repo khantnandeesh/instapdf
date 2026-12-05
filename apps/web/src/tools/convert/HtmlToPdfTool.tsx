@@ -1,5 +1,6 @@
 "use client";
 import { useRemembered } from "@/components/page-select/hooks";
+import { OptionFields } from "@/components/tool-flow/OptionFields";
 import { Select } from "@/components/ui/Select";
 import { fromImageCopy as pageCopy } from "@/tools/from-image/copy";
 import { mergeCopy } from "@/tools/merge/copy";
@@ -38,7 +39,7 @@ const check = (stored: Record<string, unknown>): Partial<HtmlPageOptions> =>
 export function HtmlToPdfTool() {
   const [opts, setOpts, optsLive] = useRemembered(tool.slug, HTML_PAGE_DEFAULTS, check);
   const changed = KEYS.filter((key) => opts[key] !== HTML_PAGE_DEFAULTS[key]).length;
-  // The same three fields twice: one row from 1280 px, labelled and stacked behind Options below it.
+  // The same three fields twice (OptionFields): compact in the row, labelled behind Options.
   const selects = (id: string, compact: boolean) =>
     KEYS.map((key) => <Select key={key} id={`${id}-${key}`} label={LABELS[key]} hideLabel={compact} value={opts[key]} options={CHOICES[key]} onChange={(value) => setOpts({ [key]: value } as Partial<HtmlPageOptions>)} />);
   return (
@@ -47,8 +48,8 @@ export function HtmlToPdfTool() {
       copy={copy}
       options={() => ({ ...optsLive.current })}
       optionsBadge={changed ? mergeCopy.changed(changed) : undefined}
-      rowOptions={() => <div className="flex items-center gap-2 [&>div]:w-[164px]">{selects("h2p-row", true)}</div>}
-      renderOptions={() => <div className="flex flex-col gap-3.5">{selects("h2p", false)}</div>}
+      rowOptions={() => <OptionFields row>{selects("h2p-row", true)}</OptionFields>}
+      renderOptions={() => <OptionFields>{selects("h2p", false)}</OptionFields>}
     />
   );
 }

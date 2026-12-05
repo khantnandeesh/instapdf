@@ -1,8 +1,8 @@
 """The HTML converter: real Chromium runs, what a page may load (nothing) and the page options."""
 
 import base64
-import http.server
 import io
+import socket
 import threading
 import time
 from pathlib import Path
@@ -89,15 +89,35 @@ def test_page_options(tmp_path, options, size):
 
 
 def test_only_known_option_values_reach_the_css():
-    assert page_css(b"<p>", {}) == page_css(b"<p>", {"size": "a4", "orientation": "portrait", "margin": "small"})
-    assert "size:210mm 297mm;margin:10mm" in page_css(b"<p>", {"size": "</style><script>", "margin": "1px}x{"})
-    assert "size:11in 8.5in;margin:0" in page_css(b"<p>", {"size": "letter", "orientation": "landscape", "margin": "none"})
+    assert page_css({}) == page_css({"size": "a4", "orientation": "portrait", "margin": "small"})
+    assert "size:210mm 297mm;margin:10mm" in page_css({"size": "</style><script>", "margin": "1px}x{"})
+    assert "size:11in 8.5in;margin:0" in page_css({"size": "letter", "orientation": "landscape", "margin": "none"})
+
+
+A3_LANDSCAPE = (1191, 842)
 
 
 @needs_chromium
-def test_a_file_that_sets_its_own_page_keeps_it(tmp_path):
-    out = convert(tmp_path, PAGE.format("<style>@page { size: A5 }</style><p>Own page</p>"), size="a3")
-    assert page_sizes(out) == [(420, 595)]
+@pytest.mark.parametrize(
+    ("body", "size"),
+    [
+        ("<style>@page { size: A5 }</style><p>x</p>", (420, 595)),  # the file's own size wins
+        ("<style>@PAGE{size:A5}</style><p>x</p>", (420, 595)),
+        ("<style>@page { margin: 2in }</style><p>x</p>", A3_LANDSCAPE),  # only a margin: the chosen size stays
+        ("<p>mail bob@pageone.com</p>", A3_LANDSCAPE),  # the word in the text changes nothing
+        ("<style>@media screen { @page { size: A5 } }</style><p>x</p>", A3_LANDSCAPE),
+    ],
+)
+def test_the_files_own_page_rule_wins_for_what_it_sets(tmp_path, body, size):
+    assert page_sizes(convert(tmp_path, PAGE.format(body), size="a3", orientation="landscape", margin="none")) == [size]
+
+
+@needs_chromium
+@pytest.mark.parametrize("ending", ["<textarea>", "<xmp>", "<plaintext>", "<!--", "<script>", "<style>", "<title>", "<iframe>", "<p title='"])
+def test_a_file_that_ends_inside_an_element_still_gets_the_chosen_page(tmp_path, ending):
+    out = convert(tmp_path, f"<!doctype html><p>Kept</p>{ending}", size="letter")
+    assert page_sizes(out) == [LETTER]
+    assert "print-color-adjust" not in pdf_pages(out)[0]
 
 
 @needs_chromium
@@ -160,52 +180,101 @@ def test_scripts_do_not_run(tmp_path, monkeypatch, policy):
     assert ("SCRIPT RAN" in text) is not policy
 
 
+class Listener:
+    """Counts every TCP connection made to a loopback port, and those that went on to send anything."""
+
+    def __init__(self) -> None:
+        self.socket = socket.create_server(("127.0.0.1", 0))
+        self.port = self.socket.getsockname()[1]
+        self.connections = 0
+        self.requests = 0
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self) -> None:
+        while True:
+            try:
+                connection, _ = self.socket.accept()
+            except OSError:
+                return
+            self.connections += 1
+            connection.settimeout(0.5)
+            try:
+                self.requests += bool(connection.recv(1))
+            except OSError:
+                pass
+            connection.close()
+
+    def close(self) -> None:
+        self.socket.close()
+
+
+def reaching(port: int) -> str:
+    """A page that tries every way we know to reach a port on this machine."""
+    parts = []
+    for host in ("127.0.0.1", "localhost", "127.1", "0.0.0.0"):  # noqa: S104 - an address to try, not to bind
+        there = f"http://{host}:{port}"
+        parts.append(
+            f"<link rel='preconnect' href='{there}'><link rel='prefetch' href='{there}/prefetch'>"
+            f"<link rel='dns-prefetch' href='{there}'><link rel='preload' as='image' href='{there}/preload'>"
+            f"<link rel='stylesheet' href='{there}/style.css'><style>@import url('{there}/import.css');"
+            f"@font-face{{font-family:f;src:url('{there}/font')}}p{{font-family:f}}</style>"
+            f"<img src='{there}/img.png'><img srcset='{there}/set.png 2x'><picture><source srcset='{there}/source'><img></picture>"
+            f"<iframe src='{there}/frame'></iframe><object data='{there}/object'></object><embed src='{there}/embed'>"
+            f"<video src='{there}/video' autoplay poster='{there}/poster'></video><audio src='{there}/audio' autoplay></audio>"
+            f"<svg><image href='{there}/svg-image'/><use href='{there}/use#a'/></svg>"
+            f"<div style=\"background:url('{there}/background.png')\">x</div>"
+            f"<form id='f' action='{there}/form' method='post'></form><a href='{there}/ping' ping='{there}/ping'>a</a>"
+            f"<script src='{there}/script.js'></script>"
+            f"<script>fetch('{there}/fetch'); new Image().src='{there}/pixel'; new WebSocket('ws://{host}:{port}/ws');"
+            f"navigator.sendBeacon('{there}/beacon'); document.getElementById('f').submit()</script>"
+        )
+    parts.append(f"<meta http-equiv='refresh' content='0;url=http://127.0.0.1:{port}/refresh'>")
+    return PAGE.format("<p>x</p>" + "".join(parts))
+
+
 @needs_chromium
 @pytest.mark.parametrize("layers", ["both", "policy", "proxy", "none"])
 def test_nothing_is_fetched(tmp_path, monkeypatch, layers):
-    """Each layer alone stops every fetch; "none" is the control that shows the page does try."""
-    requests = []
-
-    class Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):
-            requests.append(self.path)
-            self.send_response(200)
-            self.send_header("Content-Type", "image/png")
-            self.end_headers()
-            self.wfile.write(png())
-
-        do_HEAD = do_POST = do_OPTIONS = do_GET
-
-        def log_message(self, *args):
-            pass
-
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    there = f"http://127.0.0.1:{server.server_address[1]}"
+    """Together, and with the proxy alone, no connection is made. The policy alone stops every request;
+    a browser may still open a bare connection for `rel=preconnect`, which no policy governs and which
+    carries nothing. "none" is the control that shows the page does try."""
+    listener = Listener()
     if layers in ("proxy", "none"):
         monkeypatch.setattr(html, "POLICY", "")
     if layers in ("policy", "none"):
         without_proxy(monkeypatch)
-    page = PAGE.format(
-        f"<img src='{there}/img.png'><link rel='stylesheet' href='{there}/style.css'>"
-        f"<iframe src='{there}/frame'></iframe><object data='{there}/object'></object>"
-        f"<video src='{there}/video' autoplay></video><script src='{there}/script.js'></script>"
-        f"<div style=\"background:url('{there}/background.png')\">x</div>"
-        f"<meta http-equiv='refresh' content='0;url={there}/refresh'>"
-        f"<script>fetch('{there}/fetch'); new Image().src = '{there}/pixel'</script>"
-    )
     try:
-        convert(tmp_path, page)
+        convert(tmp_path, reaching(listener.port))
     except ConversionError:
-        # Without the policy the refresh leaves the page, and some Chromium builds then print nothing.
+        # Without the policy the refresh or the form leaves the page, and Chromium then prints nothing.
         assert layers in ("proxy", "none")
     finally:
-        server.shutdown()
-        server.server_close()
+        listener.close()
     if layers == "none":
-        assert {"/img.png", "/style.css", "/frame"} <= set(requests)
+        assert listener.requests > 10
+    elif layers == "policy":
+        assert listener.requests == 0
     else:
-        assert requests == []
+        assert listener.connections == 0
+
+
+@needs_chromium
+def test_no_udp_goes_around_the_proxy(tmp_path, monkeypatch):
+    """With the policy lost and scripts running, a WebRTC lookup still sends nothing."""
+    monkeypatch.setattr(html, "POLICY", "")
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    udp.bind(("127.0.0.1", 0))
+    udp.settimeout(1.5)
+    script = (
+        "<script>const c = new RTCPeerConnection({iceServers: [{urls: 'stun:127.0.0.1:%d'}]});"
+        "c.createDataChannel('x'); c.createOffer().then((o) => c.setLocalDescription(o))</script>" % udp.getsockname()[1]
+    )
+    try:
+        convert(tmp_path, PAGE.format("<p>x</p>" + script))
+        with pytest.raises(TimeoutError):
+            udp.recvfrom(100)
+    finally:
+        udp.close()
 
 
 def red_pixels(data: bytes) -> int:
@@ -236,7 +305,6 @@ def test_files_on_the_worker_are_not_loaded_and_embedded_pictures_are(tmp_path):
     assert shown["embedded"] > 1000
 
 
-@needs_chromium
 def test_the_server_gives_out_one_address_only():
     import urllib.error
     import urllib.request
@@ -256,11 +324,31 @@ def test_the_server_gives_out_one_address_only():
         server.server_close()
 
 
-def test_the_added_css_goes_after_the_document():
-    body, content_type = prepare(b"<!doctype html><p>x", {})
-    assert body.startswith(b"<!doctype html><p>x\n<style>@page{")
+@pytest.mark.parametrize(
+    ("start", "rest"),
+    [
+        (b"<!doctype html>", b"<p>x"),
+        (b"\xef\xbb\xbf \n<!-- saved --><!DOCTYPE HTML PUBLIC '-//W3C//DTD HTML 4.01//EN'>", b"<html>"),
+        (b"", b"<p>no doctype"),
+        (b"<!-- a comment -->", b"<html><!doctype html>"),
+    ],
+)
+def test_the_added_css_goes_first_and_a_doctype_stays_ahead_of_it(start, rest):
+    body, content_type = prepare(start + rest, {})
+    assert body == start + f"<style>{page_css({})}</style>".encode() + rest
     assert content_type == "text/html; charset=utf-8"
+
+
+def test_an_older_encoding_is_left_for_chromium_to_read():
     assert prepare(b"<p>caf\xe9", {})[1] == "text/html"
+
+
+def test_a_file_over_the_size_limit_is_not_read(tmp_path, monkeypatch):
+    monkeypatch.setattr(html, "MAX_BYTES", 5)
+    monkeypatch.setattr(html, "prepare", lambda *a: pytest.fail("the file was read"))
+    with pytest.raises(ConversionError) as caught:
+        convert(tmp_path, "<p>too long</p>")
+    assert caught.value.code == "timeout"
 
 
 # --- AC-1843: the time limit and a stop request kill Chromium ---

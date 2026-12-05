@@ -164,16 +164,6 @@ const PDF_AND_IMAGES = {
   extensions: [".pdf", ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff"],
 };
 
-/** Word to PDF (spec F14 §1): what LibreOffice on the worker converts. */
-const DOCUMENTS = {
-  // No MIME types: the worker decides by the name's extension, so a document named without one is turned away here, in words.
-  mime: [],
-  extensions: [".docx", ".doc", ".odt", ".rtf"],
-};
-
-/** HTML to PDF (spec f14-html-to-pdf.md §1): one saved page. Named by extension for the same reason as DOCUMENTS. */
-const WEB_PAGES = { mime: [], extensions: [".html", ".htm"] };
-
 /** Pictures only (Image to PDF, spec F12 §3). */
 const IMAGES_ONLY = { mime: PDF_AND_IMAGES.mime.slice(1), extensions: PDF_AND_IMAGES.extensions.slice(1) };
 
@@ -204,200 +194,133 @@ const ownPages: Record<string, { status: Tool["status"]; preview?: true }> = {
   "sign-pdf": { status: "beta", preview: true },
 };
 
-/** Tools that run on the shared flow, by slug. */
-const flows: Record<string, { status: Tool["status"]; flow: ToolFlowConfig }> = {
-  "rotate-pdf": {
-    status: "beta",
-    flow: clientPdfFlow("rotate-pdf", { title: "Rotate PDF", actionLabel: "Rotate PDF", progressLabel: "Rotating" }),
-  },
-  "merge-pdf": {
-    status: "beta",
-    flow: clientPdfFlow(
-      "merge-pdf",
-      { title: "Merge PDF", actionLabel: "Merge PDFs", progressLabel: "Merging" },
-      {
-        accept: PDF_AND_IMAGES,
-        maxFiles: 50,
-        defaultView: "files",
-        optionsDensity: "full",
-        // Always one PDF, named after the first file in the output (spec F3 §6).
-        outputName: (inputs) => mergedName(inputs[0]),
-      },
-    ),
-  },
+/** A flow tool as listed below: its labels and what it changes from the shared defaults. */
+type FlowEntry = [labels: Pick<ToolFlowConfig, "title" | "actionLabel" | "progressLabel">, overrides?: Partial<ToolFlowConfig>];
+
+/**
+ * A server tool that turns one file into a PDF (F14). The file is not opened in the browser, and it is
+ * accepted by its name's extension alone: the worker decides by it, so a file named without one is turned
+ * away here, in words.
+ */
+const serverPdf = (title: string, extensions: string[], megabytes: number, overrides: Partial<ToolFlowConfig> = {}): FlowEntry => [
+  { title, actionLabel: "Convert to PDF", progressLabel: "Converting" },
+  { accept: { mime: [], extensions }, multiFile: false, maxFiles: 1, maxFileBytes: megabytes * MB, maxTotalBytes: megabytes * MB, defaultView: "files", pageless: true, ...overrides },
+];
+
+/** Tools that run on the shared flow, by slug. Every one is in beta. */
+const flowEntries: Record<string, FlowEntry> = {
+  "rotate-pdf": [{ title: "Rotate PDF", actionLabel: "Rotate PDF", progressLabel: "Rotating" }],
+  "merge-pdf": [
+    { title: "Merge PDF", actionLabel: "Merge PDFs", progressLabel: "Merging" },
+    {
+      accept: PDF_AND_IMAGES,
+      maxFiles: 50,
+      defaultView: "files",
+      optionsDensity: "full",
+      // Always one PDF, named after the first file in the output (spec F3 §6).
+      outputName: (inputs) => mergedName(inputs[0]),
+    },
+  ],
   // F5 page tools (spec F4/F5 §0d): PDFs and images, 50 files, the F1 size and page caps.
-  "organize-pdf": {
-    status: "beta",
-    flow: clientPdfFlow(
-      "organize-pdf",
-      // "Save PDF": the output is one edited copy (spec P-11 #10).
-      { title: "Organize PDF", actionLabel: "Save PDF", progressLabel: "Saving" },
-      { accept: PDF_AND_IMAGES, maxFiles: 50, defaultView: "pages", outputName: (inputs) => organizedName(inputs[0]) },
-    ),
-  },
-  "combine-reorder-pdf": {
-    status: "beta",
-    flow: clientPdfFlow(
-      "combine-reorder-pdf",
-      { title: "Combine & reorder PDF pages", actionLabel: "Combine PDF", progressLabel: "Combining" },
-      { accept: PDF_AND_IMAGES, maxFiles: 50, defaultView: "pages", optionsDensity: "full", outputName: (inputs) => mergedName(inputs[0]) },
-    ),
-  },
-  "alternate-mix-pdf": {
-    status: "beta",
-    flow: clientPdfFlow(
-      "alternate-mix-pdf",
-      { title: "Alternate & mix PDF", actionLabel: "Mix PDFs", progressLabel: "Mixing" },
-      { accept: PDF_AND_IMAGES, maxFiles: 50, defaultView: "files", outputName: (inputs) => mixedName(inputs[0]) },
-    ),
-  },
+  "organize-pdf": [
+    // "Save PDF": the output is one edited copy (spec P-11 #10).
+    { title: "Organize PDF", actionLabel: "Save PDF", progressLabel: "Saving" },
+    { accept: PDF_AND_IMAGES, maxFiles: 50, defaultView: "pages", outputName: (inputs) => organizedName(inputs[0]) },
+  ],
+  "combine-reorder-pdf": [
+    { title: "Combine & reorder PDF pages", actionLabel: "Combine PDF", progressLabel: "Combining" },
+    { accept: PDF_AND_IMAGES, maxFiles: 50, defaultView: "pages", optionsDensity: "full", outputName: (inputs) => mergedName(inputs[0]) },
+  ],
+  "alternate-mix-pdf": [
+    { title: "Alternate & mix PDF", actionLabel: "Mix PDFs", progressLabel: "Mixing" },
+    { accept: PDF_AND_IMAGES, maxFiles: 50, defaultView: "files", outputName: (inputs) => mixedName(inputs[0]) },
+  ],
   // F4 page tools (spec F4/F5 §0d, §6): PDF only, 20 files, pages view. Split's options fold into one
   // bar row (UI P-3), so it uses the compact dock too; its parts list lives in More options.
-  "split-pdf": {
-    status: "beta",
-    flow: clientPdfFlow(
-      "split-pdf",
-      { title: "Split PDF", actionLabel: "Split PDF", progressLabel: "Splitting" },
-      // A single part downloads as that PDF (named by the plan); several as `<base>-split.zip` or `berrypdf-split.zip`.
-      { outputName: splitZipName },
-    ),
-  },
+  "split-pdf": [
+    { title: "Split PDF", actionLabel: "Split PDF", progressLabel: "Splitting" },
+    // A single part downloads as that PDF (named by the plan); several as `<base>-split.zip` or `berrypdf-split.zip`.
+    { outputName: splitZipName },
+  ],
   // F7 (spec f7-split-variants.md): Split's workspace with the parts worked out from the bookmarks.
-  "split-pdf-by-bookmarks": {
-    status: "beta",
-    flow: clientPdfFlow(
-      "split-pdf-by-bookmarks",
-      { title: "Split PDF by bookmarks", actionLabel: "Split PDF", progressLabel: "Splitting" },
-      { outputName: splitZipName },
-    ),
-  },
-  "split-pdf-by-size": {
-    status: "beta",
-    flow: clientPdfFlow(
-      "split-pdf-by-size",
-      { title: "Split PDF by size", actionLabel: "Split PDF", progressLabel: "Splitting" },
-      { outputName: splitZipName },
-    ),
-  },
+  "split-pdf-by-bookmarks": [
+    { title: "Split PDF by bookmarks", actionLabel: "Split PDF", progressLabel: "Splitting" },
+    { outputName: splitZipName },
+  ],
+  "split-pdf-by-size": [
+    { title: "Split PDF by size", actionLabel: "Split PDF", progressLabel: "Splitting" },
+    { outputName: splitZipName },
+  ],
   // Split's workspace again, with the parts worked out from the text inside one area of the page.
-  "split-pdf-by-text": {
-    status: "beta",
-    flow: clientPdfFlow(
-      "split-pdf-by-text",
-      { title: "Split PDF by text", actionLabel: "Split PDF", progressLabel: "Splitting" },
-      { outputName: splitZipName },
-    ),
-  },
-  "split-pdf-in-half": {
-    status: "beta",
-    flow: clientPdfFlow("split-pdf-in-half", { title: "Split PDF pages in half", actionLabel: "Split in half", progressLabel: "Splitting" }),
-  },
+  "split-pdf-by-text": [
+    { title: "Split PDF by text", actionLabel: "Split PDF", progressLabel: "Splitting" },
+    { outputName: splitZipName },
+  ],
+  "split-pdf-in-half": [{ title: "Split PDF pages in half", actionLabel: "Split in half", progressLabel: "Splitting" }],
   // F8 (spec f8-page-shape.md): Flip and Resize on the pick-pages flow; Crop and N-up on whole files.
-  "crop-pdf": { status: "beta", flow: clientPdfFlow("crop-pdf", { title: "Crop PDF", actionLabel: "Crop PDF", progressLabel: "Cropping" }) },
-  "resize-pdf": { status: "beta", flow: clientPdfFlow("resize-pdf", { title: "Resize PDF", actionLabel: "Resize PDF", progressLabel: "Resizing" }) },
-  "flip-pdf": { status: "beta", flow: clientPdfFlow("flip-pdf", { title: "Flip PDF", actionLabel: "Flip PDF", progressLabel: "Flipping" }) },
-  "n-up-pdf": { status: "beta", flow: clientPdfFlow("n-up-pdf", { title: "N-up PDF", actionLabel: "Arrange pages", progressLabel: "Arranging" }) },
+  "crop-pdf": [{ title: "Crop PDF", actionLabel: "Crop PDF", progressLabel: "Cropping" }],
+  "resize-pdf": [{ title: "Resize PDF", actionLabel: "Resize PDF", progressLabel: "Resizing" }],
+  "flip-pdf": [{ title: "Flip PDF", actionLabel: "Flip PDF", progressLabel: "Flipping" }],
+  "n-up-pdf": [{ title: "N-up PDF", actionLabel: "Arrange pages", progressLabel: "Arranging" }],
   // F9. Stamping tools: settings tools (F25 §4), drawn by the editor's build.
-  "add-page-numbers": { status: "beta", flow: clientPdfFlow("add-page-numbers", { title: "Add page numbers", actionLabel: "Add page numbers", progressLabel: "Numbering" }) },
-  "pdf-header-footer": { status: "beta", flow: clientPdfFlow("pdf-header-footer", { title: "Header and footer", actionLabel: "Add header and footer", progressLabel: "Adding" }) },
-  "bates-numbering": { status: "beta", flow: clientPdfFlow("bates-numbering", { title: "Bates numbering", actionLabel: "Add Bates numbers", progressLabel: "Numbering" }) },
-  "watermark-pdf": { status: "beta", flow: clientPdfFlow("watermark-pdf", { title: "Watermark PDF", actionLabel: "Add watermark", progressLabel: "Watermarking" }) },
+  "add-page-numbers": [{ title: "Add page numbers", actionLabel: "Add page numbers", progressLabel: "Numbering" }],
+  "pdf-header-footer": [{ title: "Header and footer", actionLabel: "Add header and footer", progressLabel: "Adding" }],
+  "bates-numbering": [{ title: "Bates numbering", actionLabel: "Add Bates numbers", progressLabel: "Numbering" }],
+  "watermark-pdf": [{ title: "Watermark PDF", actionLabel: "Add watermark", progressLabel: "Watermarking" }],
   // F10. Document tools.
-  "remove-pdf-annotations": { status: "beta", flow: clientPdfFlow("remove-pdf-annotations", { title: "Clear annotations", actionLabel: "Clear annotations", progressLabel: "Removing" }) },
-  "flatten-pdf": { status: "beta", flow: clientPdfFlow("flatten-pdf", { title: "Flatten PDF", actionLabel: "Flatten PDF", progressLabel: "Flattening" }) },
+  "remove-pdf-annotations": [{ title: "Clear annotations", actionLabel: "Clear annotations", progressLabel: "Removing" }],
+  "flatten-pdf": [{ title: "Flatten PDF", actionLabel: "Flatten PDF", progressLabel: "Flattening" }],
   // F6 (spec f6-compress.md): pictures are scaled and packed again in the tab; nothing is uploaded.
-  "compress-pdf": { status: "beta", flow: clientPdfFlow("compress-pdf", { title: "Compress PDF", actionLabel: "Compress", progressLabel: "Compressing" }) },
-  "grayscale-pdf": { status: "beta", flow: clientPdfFlow("grayscale-pdf", { title: "Grayscale PDF", actionLabel: "Convert to grayscale", progressLabel: "Converting" }) },
-  "repair-pdf": { status: "beta", flow: clientPdfFlow("repair-pdf", { title: "Repair PDF", actionLabel: "Repair PDF", progressLabel: "Repairing" }, { defaultView: "files", acceptDamaged: true }) },
+  "compress-pdf": [{ title: "Compress PDF", actionLabel: "Compress", progressLabel: "Compressing" }],
+  "grayscale-pdf": [{ title: "Grayscale PDF", actionLabel: "Convert to grayscale", progressLabel: "Converting" }],
+  "repair-pdf": [{ title: "Repair PDF", actionLabel: "Repair PDF", progressLabel: "Repairing" }, { defaultView: "files", acceptDamaged: true }],
   // F15 (spec f15-deskew-ocr.md): Deskew measures each page in the tab and turns its content in place.
-  "deskew-pdf": { status: "beta", flow: clientPdfFlow("deskew-pdf", { title: "Deskew PDF", actionLabel: "Straighten", progressLabel: "Straightening" }) },
+  "deskew-pdf": [{ title: "Deskew PDF", actionLabel: "Straighten", progressLabel: "Straightening" }],
   // OCR reads the pages in the tab (Tesseract as WebAssembly, served from this site) and lays the text over them.
-  "ocr-pdf": { status: "beta", flow: clientPdfFlow("ocr-pdf", { title: "OCR PDF", actionLabel: "Read text", progressLabel: "Reading" }) },
-  "pdf-bookmarks": { status: "beta", flow: clientPdfFlow("pdf-bookmarks", { title: "Edit PDF bookmarks", actionLabel: "Save bookmarks", progressLabel: "Saving" }, { multiFile: false, maxFiles: 1 }) },
-  "rename-pdf": { status: "beta", flow: clientPdfFlow("rename-pdf", { title: "Rename PDF by content", actionLabel: "Rename", progressLabel: "Renaming" }) },
-  "edit-pdf-metadata": { status: "beta", flow: clientPdfFlow("edit-pdf-metadata", { title: "Edit PDF metadata", actionLabel: "Save metadata", progressLabel: "Saving" }) },
-  "extract-pdf-pages": {
-    status: "beta",
-    flow: clientPdfFlow(
-      "extract-pdf-pages",
-      { title: "Extract PDF pages", actionLabel: "Extract pages", progressLabel: "Extracting" },
-      { outputName: (inputs) => (inputs.length === 1 ? pdfOutputName(inputs[0]) : EXTRACT_ZIP) },
-    ),
-  },
-  "delete-pdf-pages": {
-    status: "beta",
-    flow: clientPdfFlow(
-      "delete-pdf-pages",
-      { title: "Delete PDF pages", actionLabel: "Delete pages", progressLabel: "Deleting" },
-      { outputName: (inputs) => (inputs.length === 1 ? pdfOutputName(inputs[0]) : DELETE_ZIP) },
-    ),
-  },
+  "ocr-pdf": [{ title: "OCR PDF", actionLabel: "Read text", progressLabel: "Reading" }],
+  "pdf-bookmarks": [{ title: "Edit PDF bookmarks", actionLabel: "Save bookmarks", progressLabel: "Saving" }, { multiFile: false, maxFiles: 1 }],
+  "rename-pdf": [{ title: "Rename PDF by content", actionLabel: "Rename", progressLabel: "Renaming" }],
+  "edit-pdf-metadata": [{ title: "Edit PDF metadata", actionLabel: "Save metadata", progressLabel: "Saving" }],
+  "extract-pdf-pages": [
+    { title: "Extract PDF pages", actionLabel: "Extract pages", progressLabel: "Extracting" },
+    { outputName: (inputs) => (inputs.length === 1 ? pdfOutputName(inputs[0]) : EXTRACT_ZIP) },
+  ],
+  "delete-pdf-pages": [
+    { title: "Delete PDF pages", actionLabel: "Delete pages", progressLabel: "Deleting" },
+    { outputName: (inputs) => (inputs.length === 1 ? pdfOutputName(inputs[0]) : DELETE_ZIP) },
+  ],
   // F12 (spec f12-image-text-tools.md): the job names its output (lib/pdf/page-images, page-text; Image to PDF
   // uses the first image's name), so these flows carry no outputName.
-  "pdf-to-jpg": {
-    status: "beta",
-    flow: clientPdfFlow(
-      "pdf-to-jpg",
-      { title: "PDF to JPG", actionLabel: "Convert to JPG", progressLabel: "Converting" },
-      { outputName: undefined },
-    ),
-  },
+  "pdf-to-jpg": [
+    { title: "PDF to JPG", actionLabel: "Convert to JPG", progressLabel: "Converting" },
+    { outputName: undefined },
+  ],
   // F11. Protect.
-  "protect-pdf": {
-    status: "beta",
-    flow: clientPdfFlow("protect-pdf", { title: "Protect PDF", actionLabel: "Protect PDF", progressLabel: "Protecting" }),
-  },
-  "unlock-pdf": {
-    status: "beta",
-    flow: clientPdfFlow("unlock-pdf", { title: "Unlock PDF", actionLabel: "Unlock PDF", progressLabel: "Unlocking" }),
-  },
-  "extract-images": {
-    status: "beta",
-    flow: clientPdfFlow(
-      "extract-images",
-      { title: "Extract images", actionLabel: "Extract images", progressLabel: "Extracting" },
-      { requiredPermissions: ["copy"], outputName: undefined },
-    ),
-  },
+  "protect-pdf": [{ title: "Protect PDF", actionLabel: "Protect PDF", progressLabel: "Protecting" }],
+  "unlock-pdf": [{ title: "Unlock PDF", actionLabel: "Unlock PDF", progressLabel: "Unlocking" }],
+  "extract-images": [
+    { title: "Extract images", actionLabel: "Extract images", progressLabel: "Extracting" },
+    { requiredPermissions: ["copy"], outputName: undefined },
+  ],
   // Image to PDF: Organize's workspace for pictures only; the PDF is named after the first image.
-  "jpg-to-pdf": {
-    status: "beta",
-    flow: clientPdfFlow(
-      "jpg-to-pdf",
-      { title: "JPG to PDF", actionLabel: "Convert to PDF", progressLabel: "Converting" },
-      { accept: IMAGES_ONLY, maxFiles: 50, defaultView: "pages", optionsDensity: "full", outputName: undefined },
-    ),
-  },
-  // F14 (spec f14-word-to-pdf.md): the first server tool. One document goes up, LibreOffice converts it on
-  // the worker and `<name>.pdf` comes back (the job names it; the flow's default output name is the same).
-  "word-to-pdf": {
-    status: "beta",
-    flow: clientPdfFlow(
-      "word-to-pdf",
-      { title: "Word to PDF", actionLabel: "Convert to PDF", progressLabel: "Converting" },
-      { accept: DOCUMENTS, multiFile: false, maxFiles: 1, maxTotalBytes: 100 * MB, defaultView: "files", pageless: true },
-    ),
-  },
-  // F14 (spec f14-html-to-pdf.md): the second server tool, on the same job API and worker. One HTML file
-  // goes up and Chromium prints it to `<name>.pdf` on the chosen page.
-  "html-to-pdf": {
-    status: "beta",
-    flow: clientPdfFlow(
-      "html-to-pdf",
-      { title: "HTML to PDF", actionLabel: "Convert to PDF", progressLabel: "Converting" },
-      { accept: WEB_PAGES, multiFile: false, maxFiles: 1, maxFileBytes: 25 * MB, maxTotalBytes: 25 * MB, defaultView: "files", pageless: true, optionsDensity: "full" },
-    ),
-  },
+  "jpg-to-pdf": [
+    { title: "JPG to PDF", actionLabel: "Convert to PDF", progressLabel: "Converting" },
+    { accept: IMAGES_ONLY, maxFiles: 50, defaultView: "pages", optionsDensity: "full", outputName: undefined },
+  ],
+  // F14 (specs f14-word-to-pdf.md, f14-html-to-pdf.md): the server tools. One file goes up, the worker
+  // converts it and `<name>.pdf` comes back (the job names it; the flow's default output name is the same).
+  "word-to-pdf": serverPdf("Word to PDF", [".docx", ".doc", ".odt", ".rtf"], 100),
+  "html-to-pdf": serverPdf("HTML to PDF", [".html", ".htm"], 10, { optionsDensity: "full" }),
   // PDF to text: one .txt per PDF, read in the browser; "copy" must be allowed by the file's permissions.
-  "pdf-to-text": {
-    status: "beta",
-    flow: clientPdfFlow(
-      "pdf-to-text",
-      { title: "PDF to text", actionLabel: "Extract text", progressLabel: "Reading" },
-      { requiredPermissions: ["copy"], outputName: undefined },
-    ),
-  },
+  "pdf-to-text": [
+    { title: "PDF to text", actionLabel: "Extract text", progressLabel: "Reading" },
+    { requiredPermissions: ["copy"], outputName: undefined },
+  ],
 };
+
+const flows: Record<string, { status: Tool["status"]; flow: ToolFlowConfig }> = Object.fromEntries(
+  Object.entries(flowEntries).map(([slug, [labels, overrides]]) => [slug, { status: "beta", flow: clientPdfFlow(slug, labels, overrides) }]),
+);
 
 const t = (
   slug: string,

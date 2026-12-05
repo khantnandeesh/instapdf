@@ -47,5 +47,7 @@ with tempfile.TemporaryDirectory() as tmp:
 ' > "$html"
 [ "$(head -c 5 "$html")" = "%PDF-" ] || { echo "smoke: HTML to PDF made no PDF" >&2; exit 1; }
 [ "$(wc -c < "$html")" -gt 1000 ] || { echo "smoke: the PDF from HTML is too small" >&2; exit 1; }
+# The default page is A4 (595 x 842 pt): the image's own Chromium took our page rule.
+grep -aqE '/MediaBox \[0 0 59[45](\.[0-9]+)? 84[12](\.[0-9]+)?\]' "$html" || { echo "smoke: the PDF from HTML is not A4" >&2; exit 1; }
 
 echo "smoke: ok ($(wc -c < "$out") bytes of PDF, uid $uid, image $(docker image inspect -f '{{.Size}}' "$image") bytes)"

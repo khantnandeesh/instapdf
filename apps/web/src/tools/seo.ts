@@ -2324,13 +2324,13 @@ export const seoContent: Record<string, ToolSeoContent> = {
     featuresTitle: "HTML to PDF with your styles and colours kept",
     features: [
       { title: "Drawn by a real browser engine", text: "The file is laid out by Chromium, so modern CSS works as it does on screen: flexbox, grid, web colours, tables and print rules such as page breaks. Background colours and pictures are printed too, which a browser's own print dialog leaves out unless you ask." },
-      { title: "A4, Letter, A3 or Legal", text: "Choose the page size, portrait or landscape, and no margin, a small one or a large one. If your file sets its own page with a CSS @page rule, that rule is kept and the choices here step aside, so a template made for one paper size prints on it." },
+      { title: "A4, Letter, A3 or Legal", text: "Choose the page size, portrait or landscape, and no margin, a small one or a large one. If your file sets its own page size or margin with a CSS @page rule, the file wins for what it sets, so a template made for one paper size prints on it." },
       { title: "Nothing is fetched and no script runs", text: "The converter reads the one file you upload and nothing else. It does not go to the internet for pictures, fonts or style sheets, and JavaScript in the file is not run. Pictures and fonts embedded in the file as data URIs are drawn as usual." },
       { title: "Your place in line, live", text: "Two conversions run at a time. When both are busy your file waits its turn, and the button shows your place in line with an estimate of the wait. Cancel at any point to leave the line: your upload is deleted at once." },
     ],
     howTo: "How to convert HTML to PDF",
     steps: [
-      { name: "Add your HTML file", text: "Drop an .html or .htm file on the page, or choose it from your device. One file at a time, up to 25 MB." },
+      { name: "Add your HTML file", text: "Drop an .html or .htm file on the page, or choose it from your device. One file at a time, up to 10 MB." },
       { name: "Choose the page", text: "Pick the page size, the orientation and the margin. The choices are remembered for next time." },
       { name: "Convert", text: "Select Convert to PDF. The file is uploaded and printed to PDF on our server. If others are ahead of you, the button shows your place in line." },
       { name: "Download", text: "Preview the PDF and download it. It has the file's name with .pdf at the end." },
@@ -2346,7 +2346,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "Can I convert a web address?",
-        a: "Not yet. This tool converts an HTML file, not a URL. To convert a page from the web, save it from your browser as a single HTML file with its pictures inside, then add that file here.",
+        a: "Not yet. This tool converts an HTML file, not a URL. For a page that is live on the web, your browser's own Print, then Save as PDF, is the direct way. A page saved from a browser as HTML only links to its pictures and styles, so it would come back here without them.",
       },
       {
         q: "Why are some pictures or styles missing from my PDF?",

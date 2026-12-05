@@ -12,7 +12,7 @@ Runs server jobs for the tools a browser cannot do. Today: `word-to-pdf` (LibreO
 6. A file that cannot be converted: `state: failed`, `error {code, message}`, upload deleted, HTTP 200. Codes: `unreadable`, `password`, `timeout`, `internal`; the words are in `app/errors.py`, and a converter may give its own for a code (`messages`).
 7. A fault of ours: HTTP 500, the job stays `working`, the upload stays, Cloud Tasks retries. A retry (`X-CloudTasks-TaskRetryCount` above the stored `attempt`) takes the job over.
 8. A fault on the third try (retry count 2): `failed` with the `internal` words, upload deleted, HTTP 200.
-9. Limits: 100 MB upload (measured in the bucket before download), 120 s of LibreOffice or 60 s of Chromium (the whole process group is killed). The job's `options` reach its converter, which takes the values it knows and its default for the rest.
+9. Limits: 100 MB upload (measured in the bucket before download), 120 s of LibreOffice or 60 s of Chromium (an HTML file over 10 MB is not read) (the whole process group is killed). The job's `options` reach its converter, which takes the values it knows and its default for the rest.
 10. Logs carry an outcome, a code, a duration and a digest of the id. Never a file name, the id itself or file contents.
 
 `attempt` is the one field the worker adds to the spec's job document.

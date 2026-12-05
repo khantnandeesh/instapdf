@@ -37,7 +37,7 @@ test.describe("HTML to PDF", () => {
     const job = await open(page);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("HTML to PDF");
     await expect(page.getByTestId("drop-card").getByRole("button").first()).toHaveAccessibleName("Choose HTML file");
-    await expect(page.getByTestId("limits")).toContainText("One HTML file, up to 25 MB");
+    await expect(page.getByTestId("limits")).toContainText("One HTML file, up to 10 MB");
     await pickPage(page);
     await expect(page.getByTestId("file-card")).toHaveCount(1);
     await expect(page.getByTestId("file-card")).toContainText("page.html");
@@ -75,17 +75,17 @@ test.describe("HTML to PDF", () => {
     expect(again.calls.created).toMatchObject({ options: { size: "letter", orientation: "landscape", margin: "none" } });
   });
 
-  test("AC-1852: a file of another type and a file over 25 MB are refused before any upload", async ({ page }) => {
+  test("AC-1852: a file of another type and a file over 10 MB are refused before any upload", async ({ page }) => {
     const job = await open(page);
     await page.getByTestId("file-input").setInputFiles(fx("three-pages.pdf"));
     await expect(notice(page)).toContainText("three-pages.pdf isn't an HTML file, so it was skipped. This tool accepts .html and .htm files.");
     await expect(flow(page)).toHaveAttribute("data-state", "empty");
     await page.evaluate(() => {
       const dt = new DataTransfer();
-      dt.items.add(new File([new Uint8Array(25 * 1024 * 1024 + 1)], "site.html", { type: "text/html" }));
+      dt.items.add(new File([new Uint8Array(10 * 1024 * 1024 + 1)], "site.html", { type: "text/html" }));
       for (const event of ["dragenter", "dragover", "drop"]) document.body.dispatchEvent(new DragEvent(event, { dataTransfer: dt, bubbles: true, cancelable: true }));
     });
-    await expect(notice(page).filter({ hasText: "site.html" })).toContainText("site.html is larger than 25 MB, the limit for this tool.");
+    await expect(notice(page).filter({ hasText: "site.html" })).toContainText("site.html is larger than 10 MB, the limit for this tool.");
     await expect(flow(page)).toHaveAttribute("data-state", "empty");
     expect([job.calls.post, job.calls.put]).toEqual([0, 0]);
     // The short extension is let in too.

@@ -7,7 +7,7 @@ import type { Admission } from "./limits";
 
 const MB = 1024 * 1024;
 const word: ServerToolSpec = { name: "Word to PDF", extensions: [".docx", ".doc", ".odt", ".rtf"], maxBytes: 100 * MB, units: 1, secondsPerJob: 20 };
-const html: ServerToolSpec = { name: "HTML to PDF", extensions: [".html", ".htm"], maxBytes: 25 * MB, units: 1, secondsPerJob: 10, options: { size: ["a4", "letter"], orientation: ["portrait", "landscape"] } };
+const html: ServerToolSpec = { name: "HTML to PDF", extensions: [".html", ".htm"], maxBytes: 10 * MB, units: 1, secondsPerJob: 10, options: { size: ["a4", "letter"], orientation: ["portrait", "landscape"] } };
 const ORIGIN = "https://web.example";
 const T0 = Date.parse("2026-12-04T12:00:00Z");
 
