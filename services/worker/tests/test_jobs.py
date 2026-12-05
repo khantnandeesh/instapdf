@@ -35,7 +35,8 @@ class StubConverter:
         self.action = action
         self.calls = 0
 
-    def convert(self, src, workdir, check):
+    def convert(self, src, workdir, check, options):
+        self.options = options
         self.calls += 1
         self.action(check)
         out = workdir / "out.pdf"

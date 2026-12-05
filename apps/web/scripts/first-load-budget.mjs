@@ -106,6 +106,8 @@ const BUDGET_KB = {
   "/jpg-to-pdf/page": [156, 165],
   // F14 Word to PDF: the bare flow with no page pictures; the job client and the server-tools notice are its own.
   "/word-to-pdf/page": [144, 154],
+  // HTML to PDF: the bare server flow plus three selects and their remembered choices.
+  "/html-to-pdf/page": [147, 157],
   // The editor's landing (F16 AC-86), measured 124 / 140 on 26 Nov plus ~2 kB (the landing tool cap is 150);
   // its shell, pdf.js and engine are the editor JS budget below.
   "/edit-pdf/page": [126, 142],
@@ -116,6 +118,7 @@ const CLOUD_BUDGET_KB = {
   ...BUDGET_KB,
   // F14 Word to PDF with the cloud caret and row (measured 144.8 / 154.7 on 4 Dec, its first build).
   "/word-to-pdf/page": [145, 155],
+  "/html-to-pdf/page": [148, 158],
   // +1 kB on six routes that sat at their limit (merge, combine, split, by bookmarks, by size, extract): the shared flow now takes damaged files for Repair (F13).
   // +1 kB on one measure of Merge, Combine, Split in half and Extract images, which sat at their limit (F14, 4 Dec, owner): the registry every page carries grew by Word to PDF and the shared flow by files that are not opened in the browser.
   "/merge-pdf/page": [154, 163],

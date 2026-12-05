@@ -8,7 +8,7 @@ link updates and network access switched off.
 import os
 import shutil
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
@@ -127,7 +127,7 @@ class WordToPdf:
         self.time_limit = time_limit
         self.poll = poll
 
-    def convert(self, src: Path, workdir: Path, check: Callable[[], None]) -> Path:
+    def convert(self, src: Path, workdir: Path, check: Callable[[], None], options: Mapping[str, object] | None = None) -> Path:
         kind = sniff(src)
         soffice = shutil.which(os.environ.get("SOFFICE_BIN", "soffice"))
         if soffice is None:
