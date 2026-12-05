@@ -52,3 +52,14 @@ The HTML tests use the first of `chromium-headless-shell`, `chromium` and `googl
 ## Image
 
 `docker build -t instapdf-worker services/worker` (the build context is this directory). Debian trixie, Python 3.12, LibreOffice Writer without GUI or Java, Chromium's headless shell, the fonts the spec names, user 10001, one Python process under tini (which collects ended child processes). It needs a writable `/tmp` and nothing else.
+
+## Licences in the image
+
+Checked on 5 Dec 2026 against charter rule 3, by listing the packages whose libraries LibreOffice, Chromium and Python load (`ldd` over their binaries) and reading each one's `/usr/share/doc/<package>/copyright`.
+
+- What our converters load is permissive, LGPL, MPL or offered under a choice that includes one of those (LibreOffice MPL-2.0, Chromium BSD-3-Clause, the import filters MPL/LGPL, GnuTLS, nettle and GMP LGPL).
+- `libxnvctrl0`, which Chromium needs, reads "GPL-2" at the top of its copyright file, but that is the NVIDIA settings program; the library's own files (`src/libXNVCtrl/*`) are Expat (MIT).
+- Taken out because they are GPL: Poppler, GnuPG, JBIG-KIT (replaced by `stubs/jbig.c`, our own stand-in, so libtiff still loads; a JBIG-compressed TIFF picture in a document is not drawn), GNU readline and gdbm with the two Python modules that load them. The Dockerfile fails the build if one comes back.
+- Still GPL, and accepted: Debian's base system (bash, coreutils, dpkg, apt, tar, sed, grep and the like). They are separate programs present in every Debian image; nothing of ours links to them, and the image is run, not handed out.
+
+Run the check again when a package is added to the Dockerfile.
