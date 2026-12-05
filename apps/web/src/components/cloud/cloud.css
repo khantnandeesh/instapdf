@@ -249,8 +249,7 @@
     color: var(--ink);
     font-variant-numeric: tabular-nums;
   }
-  .ip-dl__bar .mp-jam {
-    height: 12px;
+  .ip-dl__bar .mp-bar {
     flex: 1;
   }
   .ip-dl__name {
@@ -397,9 +396,8 @@
     gap: 6px 12px;
     align-items: center;
   }
-  .ip-cw__row .mp-jam {
+  .ip-cw__row .mp-bar {
     grid-column: 1 / -1;
-    height: 12px;
   }
   .ip-cw__name {
     font: 600 15px/20px var(--font-display);

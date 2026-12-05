@@ -3,6 +3,7 @@ import "./layout.css";
 import { Fragment, forwardRef, useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import { cx } from "../ui/cx";
 import { CheckIcon, ErrorIcon } from "../ui/icons";
+import { ProgressBar } from "../ui/ProgressBar";
 import type { PillProgress } from "./announce";
 import { slotCopy } from "./slot-copy";
 
@@ -67,8 +68,8 @@ export type PillState = PillProgress & {
 
 /**
  * The progress pill (F25 §6): a ring spinner (the queue position in its place while waiting in line;
- * a leaf tick when done), "Deleting… 42%", an optional second line for the server phases, Cancel, and a
- * 6px jam bar along the bottom edge. A `role="group"` named after the action, holding the progressbar.
+ * a leaf tick when done), "Deleting… 42%", an optional second line for the server phases, Cancel, and the
+ * shared ProgressBar washing through it (a soft sweep while there is no fraction). A `role="group"` named after the action, holding the progressbar.
  * It takes focus when a run starts; Tab reaches Cancel; Escape on it cancels.
  */
 export const ProgressPill = forwardRef(function ProgressPill(
@@ -140,19 +141,7 @@ export const ProgressPill = forwardRef(function ProgressPill(
           </span>
         ))}
       {phase !== "done" && (
-        <span
-          role="progressbar"
-          aria-label={note ?? (phase === "upload" ? slotCopy.uploading : verb)}
-          aria-valuemin={determinate ? 0 : undefined}
-          aria-valuemax={determinate ? 100 : undefined}
-          aria-valuenow={determinate ? pct! : undefined}
-          aria-valuetext={valueText}
-          className={cx("ip-pill__bar", !determinate && "ip-pill__bar--glide")}
-          data-testid="pill-bar"
-        >
-          {/* The fill's scale is set after hydration through the CSSOM (never in server HTML). */}
-          <i style={determinate ? { transform: `scaleX(${pct! / 100})` } : undefined} />
-        </span>
+        <ProgressBar variant="wash" label={note ?? (phase === "upload" ? slotCopy.uploading : verb)} value={determinate ? pct! : undefined} valueText={valueText} testId="pill-bar" />
       )}
     </div>
   );

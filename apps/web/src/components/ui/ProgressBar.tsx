@@ -2,29 +2,45 @@ import { cx } from "./cx";
 import "./progress.css";
 
 /**
- * BerryPDF progress.
- * - Determinate (`value` 0-100 set): JamProgress, an 18px cream track filling with strawberry jam
- *   whose seeds drift sideways. The fill slides in from the left with a transform (never its width),
- *   200ms per update (docs/design/motion.md T11). Show the number in text beside it.
- * - Indeterminate: the same jam track with a short jam segment gliding across it.
- * Both are `role="progressbar"` with the same ARIA as before (F1 U-4).
+ * The one progress bar (docs/design/motion.md T11). Every tool's progress pill, the cloud download
+ * cards and the cloud window draw this, so progress looks and moves the same everywhere.
+ * - `value` 0-100 set: the fill grows from the left with a transform (never its width), 200ms per update.
+ * - No `value` (the queue, a server that sends no fraction): a soft-edged highlight sweeps along the
+ *   track. Under reduced motion it rests as a still, soft glow.
+ * - `variant="line"` is a slim rounded track; `variant="wash"` fills its positioned parent (the pill)
+ *   with a pale tint and keeps the line along the bottom edge.
+ * `role="progressbar"`, named by `label`; put the number in text beside it.
  */
-export function ProgressBar({ label, value, valueText, fixed, className }: { label: string; value?: number; valueText?: string; fixed?: boolean; className?: string }) {
+export function ProgressBar({
+  label,
+  value,
+  valueText,
+  variant = "line",
+  className,
+  testId,
+}: {
+  label: string;
+  value?: number;
+  valueText?: string;
+  variant?: "line" | "wash";
+  className?: string;
+  testId?: string;
+}) {
   const determinate = typeof value === "number";
-  const v = determinate ? Math.max(0, Math.min(100, value)) : 0;
+  const v = determinate ? Math.max(0, Math.min(100, Math.round(value))) : 0;
   return (
-    <div
+    <span
       role="progressbar"
       aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={determinate ? Math.round(v) : undefined}
+      aria-valuemin={determinate ? 0 : undefined}
+      aria-valuemax={determinate ? 100 : undefined}
+      aria-valuenow={determinate ? v : undefined}
       aria-valuetext={valueText}
-      className={cx("mp-jam", !determinate && "mp-jam--indeterminate", fixed && "mp-progress--fixed", className)}
+      className={cx("mp-bar", variant === "wash" && "mp-bar--wash", !determinate && "mp-bar--sweep", className)}
+      data-testid={testId}
     >
-      {/* The fill's amount (--p, 0-100) is set after hydration through the CSSOM (never in server HTML). */}
-      {determinate ? <i style={{ "--p": v } as React.CSSProperties} /> : <i />}
-    </div>
+      {/* The fill's scale is set after hydration through the CSSOM (never in server HTML). */}
+      <i style={determinate ? { transform: `scaleX(${v / 100})` } : undefined} />
+    </span>
   );
 }
-

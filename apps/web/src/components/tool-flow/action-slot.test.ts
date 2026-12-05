@@ -22,10 +22,10 @@ describe("ProgressPill (F25 §6)", () => {
     expect(html).toContain('data-testid="pill-spinner"');
   });
 
-  it("glides without a fraction and leaves the value out", () => {
+  it("sweeps without a fraction and leaves the value out", () => {
     const html = pill({ phase: "work", verb: "Compressing" });
     expect(html).toContain("Compressing…");
-    expect(html).toContain("ip-pill__bar--glide");
+    expect(html).toContain("mp-bar--sweep");
     expect(html).not.toContain("aria-valuenow");
   });
 
