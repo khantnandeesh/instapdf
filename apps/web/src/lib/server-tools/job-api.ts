@@ -11,7 +11,7 @@ import { bucketFiles } from "./job-files";
 import { taskQueue } from "./job-queue";
 import { firestoreJobStore, type JobStore } from "./job-store";
 import { serverToolSpec } from "./job-tools";
-import { jobService, type Answer, type JobService } from "./jobs";
+import { isJobId, jobService, type Answer, type JobService } from "./jobs";
 import { refusalForState } from "./limits";
 
 type Env = Record<string, string | undefined>;
@@ -57,11 +57,36 @@ export function rememberMisses<S extends Pick<JobStore, "get">>(store: S, { ms =
 }
 
 /**
- * How many calls one visitor may make to the job routes in a minute, on one instance. A page that is
- * following a job asks every 1.5 s (40 a minute); this leaves room for a few tabs and stops a script
- * from running up document reads, which the budget stop cannot switch off.
+ * How many calls one visitor (address) may make to the job routes in a minute, on one instance,
+ * leaving out "where is my job" (below). Our page makes four of these per job (create, start, result,
+ * delete); the limit stops a script from running up document reads and writes, which the budget stop
+ * cannot switch off.
  */
 export const CALLS_PER_MINUTE = 240;
+/**
+ * The same for "where is my job" (`GET /api/jobs/{id}`), which a page following a job asks every
+ * 1.5 s (40 a minute): room for a classroom on one address, each following a job. It can be this high
+ * because the answer is kept (`statusKeeper`): for a second while the job is moving, so the store is
+ * read at most 60 times a minute for one job however many ask, and for far longer once it is over. A
+ * job is moving for 50 minutes at the very most (30 to start, 15 in line, 5 working), and how many
+ * jobs an address has is what the gate limits. The job's document outlives the job by a day, so
+ * without the long keep a finished job could be asked about, at a read a second, all that time.
+ * Nothing a caller sends raises either number: the browser's key plays no part here.
+ */
+export const STATUS_CALLS_PER_MINUTE = 1200;
+export const STATUS_KEEP_MS = 1000;
+/** A finished job's answer changes only when the sweep takes its result (then the download says so). */
+export const DONE_KEEP_MS = 60_000;
+/** Gone and failed never change. */
+export const OVER_KEEP_MS = 60 * 60_000;
+
+/** How long an answer to "where is my job" stays true enough to give again. */
+export function keepFor(answer: Answer): number {
+  const state = answer.status === 200 ? (answer.body as { state?: unknown } | undefined)?.state : undefined;
+  if (answer.status === 404 || state === "failed") return OVER_KEEP_MS;
+  return state === "done" ? DONE_KEEP_MS : STATUS_KEEP_MS;
+}
+
 /**
  * How many ids that are not jobs one visitor may ask about in a minute. Our own page never asks for
  * one (at most once, for a job the sweep took); a script trying ids gets this many document reads a
@@ -92,7 +117,36 @@ export function minuteMeter(limit: number, now: () => number = Date.now) {
 }
 
 const calls = minuteMeter(CALLS_PER_MINUTE);
+const statusCalls = minuteMeter(STATUS_CALLS_PER_MINUTE);
 const misses = minuteMeter(MISSES_PER_MINUTE);
+
+/**
+ * "Where is my job" answered from memory: asked again while the answer is kept (`keepFor`), a job's
+ * answer is the one just given (or still being fetched), so reads grow with jobs that are moving,
+ * never with callers or with time. At most `max` jobs are kept; past that the oldest is forgotten.
+ */
+export function statusKeeper({ max = 5000, now = Date.now }: { max?: number; now?: () => number } = {}) {
+  const kept = new Map<string, { until: number; answer: Promise<Answer> }>();
+  return (id: string, ask: () => Promise<Answer>): Promise<Answer> => {
+    const known = kept.get(id);
+    if (known && known.until > now()) return known.answer;
+    kept.delete(id);
+    if (kept.size >= max) kept.delete(kept.keys().next().value!);
+    const answer = ask();
+    const entry = { until: now() + STATUS_KEEP_MS, answer };
+    kept.set(id, entry);
+    answer.then(
+      (a) => void (entry.until = now() + keepFor(a)),
+      // A failed read is not an answer to keep.
+      () => kept.get(id) === entry && kept.delete(id),
+    );
+    return answer;
+  };
+}
+
+/** One kept answer per job for the whole instance, whoever asks. */
+const keptStatus = statusKeeper();
+
 const TOO_MANY = { code: "too-many", message: "Too many requests. Wait a minute, then try again." };
 
 /** The store as one visitor sees it: every id of theirs that is not a job is counted against them. */
@@ -112,18 +166,21 @@ let shared: ReturnType<typeof backend> | undefined;
 /** The job service for one request (the gate counts against this request's visitor), or null when this server cannot run jobs. */
 export function jobsFor(request: Request, env: Env = process.env): JobService | null {
   shared = shared === undefined ? backend(env) : shared;
-  return shared && jobService({ ...shared, store: countingMisses(shared.store, visitorKey(request, env)), tool: serverToolSpec, admit: (units) => admitServerJob(request, units, env) });
+  if (!shared) return null;
+  const jobs = jobService({ ...shared, store: countingMisses(shared.store, visitorKey(request, env)), tool: serverToolSpec, admit: (units) => admitServerJob(request, units, env) });
+  // Only something shaped like a job's id is kept: anything else is answered without a read anyway, and takes no place.
+  return { ...jobs, status: (id) => (isJobId(id) ? keptStatus(id, () => jobs.status(id)) : jobs.status(id)) };
 }
 
 /**
  * Every job route starts here: the answer to give at once (paused, or too many calls from this
- * visitor), or the service to ask.
+ * visitor), or the service to ask. `kind`: "status" for where-is-my-job, which has its own, higher limit.
  */
-export function jobsOr(request: Request, env: Env = process.env): JobService | Response {
+export function jobsOr(request: Request, env: Env = process.env, kind: "status" | "other" = "other"): JobService | Response {
   const jobs = jobsFor(request, env);
   if (!jobs) return pausedResponse();
   const visitor = visitorKey(request, env);
-  if (calls.add(visitor) || misses.full(visitor)) return Response.json(TOO_MANY, { status: 429, headers: { ...NO_STORE, "Retry-After": "60" } });
+  if ((kind === "status" ? statusCalls : calls).add(visitor) || misses.full(visitor)) return Response.json(TOO_MANY, { status: 429, headers: { ...NO_STORE, "Retry-After": "60" } });
   return jobs;
 }
 

@@ -39,7 +39,8 @@ export type MockJobOpts = {
  */
 export async function mockJobs(page: Page, { queue = [25, 3, 1], eta, hold, deleteStatus = 204, fail, refuse, holdCreate, holdUpload, holdDelete, uploadUrl = "/api/jobs/j1/upload", name = "three-pages-compressed.pdf", result = "three-pages.pdf" }: MockJobOpts = {}) {
   const pdf = await readFile(fx(result));
-  const calls = { post: 0, put: 0, start: 0, get: 0, del: 0, result: 0, created: null as unknown, putType: "" };
+  /** `keys`: the `X-Browser-Key` header of each call to the job API, in order ("" when there is none); `putKey`: the same for the upload. */
+  const calls = { post: 0, put: 0, start: 0, get: 0, del: 0, result: 0, created: null as unknown, putType: "", keys: [] as string[], putKey: "" };
   let step = 0;
   let held = !!hold;
   const steps = [...queue.map((position) => ({ state: "queued", position, ...(eta ? { etaSeconds: eta } : {}) })), { state: "working" }, fail ? { state: "failed", message: fail } : { state: "done", url: "/api/jobs/j1/result", name }];
@@ -50,6 +51,7 @@ export async function mockJobs(page: Page, { queue = [25, 3, 1], eta, hold, dele
     calls.put++;
     // (A Blob body is not handed to the interceptor, so its bytes are checked in server-job.test.ts.)
     calls.putType = req.headers()["content-type"] ?? "";
+    calls.putKey = req.headers()["x-browser-key"] ?? "";
     if (holdUpload) await holdUpload;
     // The page may have aborted the upload meanwhile (Cancel): the request is gone then.
     return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, body: "" }).catch(() => undefined);
@@ -61,11 +63,13 @@ export async function mockJobs(page: Page, { queue = [25, 3, 1], eta, hold, dele
     const path = new URL(req.url()).pathname;
     if (req.method() === "POST" && path === "/api/jobs") {
       calls.post++;
+      calls.keys.push(req.headers()["x-browser-key"] ?? "");
       calls.created = req.postDataJSON();
       if (holdCreate) await holdCreate;
       return refuse ? json(route, refuse.status, refuse.body) : json(route, 201, { id: "j1", uploads: [{ url: uploadUrl }] });
     }
     if (path === upstream.pathname) return upload(route);
+    calls.keys.push(req.headers()["x-browser-key"] ?? "");
     if (req.method() === "POST" && path === "/api/jobs/j1/start") {
       calls.start++;
       return route.fulfill({ status: 204, body: "" }).catch(() => undefined);

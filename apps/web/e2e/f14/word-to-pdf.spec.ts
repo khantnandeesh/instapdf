@@ -81,6 +81,54 @@ test.describe("Word to PDF", () => {
     expect(await pageCountOf(bytes)).toBe(3);
   });
 
+  test("Q3 AC-1722: the browser's key is made only when a job starts, goes with every job call and nowhere else", async ({ page }) => {
+    // What marks the fingerprint library's chunk: the names of two of its sources, kept in the built code.
+    const isKeyChunk = (js: string) => js.includes("fontPreferences") && js.includes("audioBaseLatency");
+    const scripts: { url: string; body: Promise<string> }[] = [];
+    const requested: URL[] = [];
+    const blocked: string[] = [];
+    page.on("response", (r) => {
+      if (r.request().resourceType() === "script") scripts.push({ url: r.url(), body: r.text().catch(() => "") });
+    });
+    page.on("request", (r) => {
+      requested.push(new URL(r.url()));
+    });
+    page.on("console", (m) => {
+      if (/content security policy/i.test(m.text())) blocked.push(m.text());
+    });
+    // Every write to `document.cookie` is recorded: our pages say they set no cookies, not even for an instant.
+    await page.addInitScript(() => {
+      const w = window as unknown as { __cookieWrites: string[] };
+      w.__cookieWrites = [];
+      const own = Object.getOwnPropertyDescriptor(Document.prototype, "cookie")!;
+      Object.defineProperty(document, "cookie", { configurable: true, get: () => own.get!.call(document), set: (value: string) => (w.__cookieWrites.push(value), own.set!.call(document, value)) });
+    });
+    const job = await open(page);
+    await pickLetter(page);
+    await page.waitForLoadState("networkidle");
+    const before = await Promise.all(scripts.map((s) => s.body));
+    expect(before.some(isKeyChunk), "the library is not fetched before a job starts").toBe(false);
+
+    const stored = () => page.evaluate(() => [document.cookie, Object.keys(localStorage).sort(), Object.keys(sessionStorage).sort()]);
+    const storedBefore = await stored();
+    await primary(page).click();
+    await expect(pill(page)).toBeVisible();
+    await expect.poll(() => job.calls.post).toBe(1);
+    expect(await stored(), "the key is not stored on the device").toEqual(storedBefore);
+    await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
+    expect((await Promise.all(scripts.map((s) => s.body))).filter(isKeyChunk)).toHaveLength(1);
+    // One key, the same on the create, the start, every status call and the result; the upload carries none.
+    expect(job.calls.keys.length).toBeGreaterThanOrEqual(4);
+    expect(job.calls.keys[0]).toMatch(/^[0-9a-f]{32}$/);
+    expect(new Set(job.calls.keys).size).toBe(1);
+    expect(job.calls.putKey).toBe("");
+    const ours = [new URL(page.url()).origin, new URL(BUCKET_UPLOAD).origin];
+    expect(requested.filter((url) => /^https?:$/.test(url.protocol) && !ours.includes(url.origin)).map(String), "nothing is sent to any other origin").toEqual([]);
+    expect(blocked, "the library runs within the page's policy").toEqual([]);
+    expect(await page.evaluate(() => (window as unknown as { __cookieWrites: string[] }).__cookieWrites), "no cookie is written, even a passing one").toEqual([]);
+    expect(JSON.stringify(await stored()), "the key is not stored on the device").not.toContain(job.calls.keys[0]);
+  });
+
   test("AC-1821: Cancel in the queue sends one DELETE, says the upload was deleted and stops asking", async ({ page }) => {
     const job = await open(page, { hold: "queue", eta: 60 });
     await pickLetter(page);

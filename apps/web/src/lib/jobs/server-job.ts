@@ -13,10 +13,12 @@
  * A refusal answers `{ code, message, retryAt? }`; its `message` is in our words and shown as it is.
  * The flow sees only phases (`onPhase`) and a cancel hook (`onCancel`), so the action pill is the same
  * for browser and server tools. The job calls go to our own origin; only the upload goes to the bucket,
- * which a server tool's page alone may reach (lib/security/csp.ts).
+ * which a server tool's page alone may reach (lib/security/csp.ts). Every call to our origin carries
+ * the browser's key for the limits (browser-key.ts); the upload does not.
  */
 import type { PillProgress } from "@/components/tool-flow/announce";
 import { USER_ERROR } from "@/lib/pdf/user-error";
+import { browserKey, browserKeyHeader } from "./browser-key";
 
 export type JobStatus =
   | { state: "queued"; position: number; etaSeconds?: number }
@@ -89,12 +91,17 @@ function putBytes(url: string, blob: Blob, onLoaded: (bytes: number) => void, si
   });
 }
 
-export function httpJobApi(base = "/api/jobs"): JobApi {
+export function httpJobApi(base = "/api/jobs", key: () => Promise<string | null> = browserKey): JobApi {
   const at = (id: string) => `${base}/${encodeURIComponent(id)}`;
+  /** The browser's key as a header: asked for once, so one job is one visitor from its first call to its last. */
+  let keyHeader: Record<string, string> | undefined;
+  /** A call to our own job routes, with the browser's key. */
+  const call = async (url: string, init: RequestInit = {}) => fetch(url, { ...init, headers: { ...init.headers, ...(keyHeader ??= await browserKeyHeader(key)) } });
   const cancel = async (id: string) => {
     try {
       // keepalive: the DELETE still goes out when Cancel is the page closing or the visitor leaving.
-      const r = await fetch(at(id), { method: "DELETE", keepalive: true });
+      // Sent without waiting for anything (the key is there from the job's first call): a closing page gets no second turn.
+      const r = await fetch(at(id), { method: "DELETE", keepalive: true, headers: keyHeader ?? {} });
       return r.ok;
     } catch {
       return false;
@@ -102,7 +109,7 @@ export function httpJobApi(base = "/api/jobs"): JobApi {
   };
   return {
     async create(input, onUpload, signal) {
-      const r = await fetch(base, {
+      const r = await call(base, {
         method: "POST",
         signal,
         headers: { "Content-Type": "application/json" },
@@ -122,7 +129,7 @@ export function httpJobApi(base = "/api/jobs"): JobApi {
           await putBytes(urls[i], f.blob, (bytes) => onUpload(total ? Math.min(1, (sent + bytes) / total) : 1), signal);
           sent += f.blob.size;
         }
-        const started = await fetch(`${at(id)}/start`, { method: "POST", signal });
+        const started = await call(`${at(id)}/start`, { method: "POST", signal });
         if (!started.ok) throw await refusal(started, new Error(`Start failed (${started.status})`));
       } catch (error) {
         // The job exists but will never run (the upload or the start failed, or Cancel came mid-upload):
@@ -133,14 +140,14 @@ export function httpJobApi(base = "/api/jobs"): JobApi {
       return { id };
     },
     async status(id, signal) {
-      const r = await fetch(at(id), { signal, cache: "no-store" });
+      const r = await call(at(id), { signal, cache: "no-store" });
       // Cancelled elsewhere, or past its 2 hours: the job and its files are gone.
       if (r.status === 404) throw userError(jobCopy.gone);
       if (!r.ok) throw new Error(`Status failed (${r.status})`);
       return (await r.json()) as JobStatus;
     },
     async result(url, signal) {
-      const r = await fetch(url, { signal });
+      const r = await call(url, { signal });
       if (r.status === 404) throw userError(jobCopy.gone);
       if (!r.ok) throw new Error(`Download failed (${r.status})`);
       return r.blob();

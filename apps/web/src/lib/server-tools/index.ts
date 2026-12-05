@@ -11,14 +11,15 @@
  *
  * Settings, all optional: `SERVER_TOOLS=off` (stop at once, needs a deploy; for a stop without one set
  * `manualPause` on the budget document), `SERVER_TOOLS_STOP_AT` (share of the budget, default 0.9),
- * `SERVER_JOBS_PER_DAY`, `SERVER_JOBS_PER_VISITOR_DAY`, `SERVER_JOBS_PER_VISITOR_HOUR`, and
- * `TRUSTED_PROXY_HOPS` (see client-ip.ts).
+ * `SERVER_JOBS_PER_DAY`, `SERVER_JOBS_PER_VISITOR_DAY`, `SERVER_JOBS_PER_VISITOR_HOUR`,
+ * `SERVER_JOBS_PER_NETWORK_DAY`, `SERVER_JOBS_PER_NETWORK_HOUR`, and `TRUSTED_PROXY_HOPS` (see client-ip.ts).
  */
 import { DEFAULT_STOP_AT } from "./budget";
+import { BROWSER_KEY_HEADER } from "@/lib/jobs/browser-key-header";
 import { clientKey } from "./client-ip";
 import { firestoreStore } from "./firestore-store";
 import { gcp } from "./gcp";
-import { createGate, DEFAULT_LIMITS, type Admission, type Gate, type Limits } from "./limits";
+import { createGate, DEFAULT_LIMITS, type Admission, type Gate, type Limits, type Visitor } from "./limits";
 import { memoryStore, type ServerToolsStore } from "./store";
 
 type Env = Record<string, string | undefined>;
@@ -38,6 +39,8 @@ export function limitsFrom(env: Env): Limits {
     perDay: setting(env.SERVER_JOBS_PER_DAY, DEFAULT_LIMITS.perDay, 0, MAX_PER_DAY),
     perVisitorDay: setting(env.SERVER_JOBS_PER_VISITOR_DAY, DEFAULT_LIMITS.perVisitorDay, 0, MAX_PER_DAY),
     perVisitorHour: setting(env.SERVER_JOBS_PER_VISITOR_HOUR, DEFAULT_LIMITS.perVisitorHour, 0, MAX_PER_DAY),
+    perNetworkDay: setting(env.SERVER_JOBS_PER_NETWORK_DAY, DEFAULT_LIMITS.perNetworkDay, 0, MAX_PER_DAY),
+    perNetworkHour: setting(env.SERVER_JOBS_PER_NETWORK_HOUR, DEFAULT_LIMITS.perNetworkHour, 0, MAX_PER_DAY),
     stopAt: setting(env.SERVER_TOOLS_STOP_AT, DEFAULT_STOP_AT, 0, 1, false),
     off: env.SERVER_TOOLS === "off",
   };
@@ -81,14 +84,23 @@ export function serverTools(env: Env = process.env) {
   return shared;
 }
 
-/** Who is asking, as the limits count them: the visitor's address as Cloud Run reports it (client-ip.ts). */
+/** The address a request came from, as Cloud Run reports it (client-ip.ts): the network the limits count. */
 export function visitorKey(request: Request, env: Env = process.env): string {
   return clientKey(request.headers.get("x-forwarded-for"), setting(env.TRUSTED_PROXY_HOPS, 0, 0, 5));
 }
 
+/** The browser's key as our pages send it with every job call, only if it has the shape ours has; anything else counts as no key. */
+export function browserKeyOf(request: Request): string | null {
+  const key = request.headers.get(BROWSER_KEY_HEADER);
+  return key && /^[0-9a-f]{32}$/.test(key) ? key : null;
+}
+
+/** Who is asking, as the limits count them: the network, and the browser on it. */
+export const visitorOf = (request: Request, env: Env = process.env): Visitor => ({ network: visitorKey(request, env), browser: browserKeyOf(request) });
+
 /** Call before accepting a server job's upload. A refusal carries the status and the words to show. */
 export function admitServerJob(request: Request, units = 1, env: Env = process.env): Promise<Admission> {
-  return serverTools(env).gate.admit(visitorKey(request, env), new Date(), units);
+  return serverTools(env).gate.admit(visitorOf(request, env), new Date(), units);
 }
 
 /** A refusal as the response the job API sends (`{ code, message, retryAt }`, with Retry-After when known). */

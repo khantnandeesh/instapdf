@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { countingMisses, minuteMeter, ownOrigin, pausedResponse, readSmallJson, rememberMisses, respond, workerUrlFrom } from "./job-api";
+import { CALLS_PER_MINUTE, countingMisses, minuteMeter, DONE_KEEP_MS, keepFor, OVER_KEEP_MS, STATUS_CALLS_PER_MINUTE, STATUS_KEEP_MS, statusKeeper, ownOrigin, pausedResponse, readSmallJson, rememberMisses, respond, workerUrlFrom } from "./job-api";
 
 const request = (headers: Record<string, string>) => new Request("https://web.example/api/jobs", { method: "POST", headers });
 
@@ -99,6 +99,68 @@ describe("minuteMeter: one visitor's calls to the job routes in a minute", () =>
     expect(meter.full("a")).toBe(true);
     time = 60_000;
     expect(meter.full("a")).toBe(false);
+  });
+});
+
+describe("statusKeeper: where-is-my-job is read once a second per job, however many ask (Q3 AC-1721)", () => {
+  const answer = (n: number) => ({ status: 200, body: { state: "queued", position: n } });
+
+  it("a thousand calls for one job in a second, with any headers, are one read; the next second is one more", async () => {
+    let t = 0;
+    let reads = 0;
+    const keep = statusKeeper({ now: () => t });
+    const ask = async () => answer(++reads);
+    for (let i = 0; i < 1000; i++) expect(await keep("job-a", ask)).toEqual(answer(1));
+    expect(reads).toBe(1);
+    // Another job is its own read.
+    expect(await keep("job-b", ask)).toEqual(answer(2));
+    t = STATUS_KEEP_MS;
+    expect(await keep("job-a", ask)).toEqual(answer(3));
+    expect(reads).toBe(3);
+  });
+
+  it("calls that arrive together share the read in flight; a failed read is not kept", async () => {
+    let reads = 0;
+    const keep = statusKeeper({ now: () => 0 });
+    const slow = () => new Promise<ReturnType<typeof answer>>((resolve) => setTimeout(() => resolve(answer(++reads)), 5));
+    expect(await Promise.all([keep("a", slow), keep("a", slow), keep("a", slow)])).toEqual([answer(1), answer(1), answer(1)]);
+    await expect(keep("b", () => Promise.reject(new Error("store down")))).rejects.toThrow("store down");
+    expect(await keep("b", async () => answer(7))).toEqual(answer(7));
+  });
+
+  it("a job that is over stops costing reads: gone and failed are read once an hour, done once a minute", async () => {
+    for (const [final, keepMs] of [
+      [{ status: 404, body: { code: "gone", message: "gone" } }, OVER_KEEP_MS],
+      [{ status: 200, body: { state: "failed", message: "failed" } }, OVER_KEEP_MS],
+      [{ status: 200, body: { state: "done", url: "/api/jobs/j/result", name: "a.pdf" } }, DONE_KEEP_MS],
+    ] as const) {
+      let t = 0;
+      let reads = 0;
+      const keep = statusKeeper({ now: () => t });
+      const ask = async () => (reads++, final);
+      // Asked every second for the whole time it is kept: one read.
+      for (; t < keepMs; t += 1000) expect(await keep("j", ask)).toBe(final);
+      expect(reads).toBe(1);
+      expect(await keep("j", ask)).toBe(final);
+      expect(reads).toBe(2);
+    }
+    expect(keepFor({ status: 200, body: { state: "queued", position: 1 } })).toBe(STATUS_KEEP_MS);
+    expect(keepFor({ status: 200, body: { state: "working" } })).toBe(STATUS_KEEP_MS);
+    // An answer that is not one of ours (a 500, say) is never kept long.
+    expect(keepFor({ status: 500 })).toBe(STATUS_KEEP_MS);
+  });
+
+  it("keeps at most `max` jobs", async () => {
+    let reads = 0;
+    const keep = statusKeeper({ max: 2, now: () => 0 });
+    const ask = async () => answer(++reads);
+    for (const id of ["a", "b", "c", "a"]) await keep(id, ask);
+    expect(reads).toBe(4);
+  });
+
+  it("the limits a caller cannot raise: the status limit is the only higher one, and it is per address", () => {
+    expect(CALLS_PER_MINUTE).toBe(240);
+    expect(STATUS_CALLS_PER_MINUTE).toBeGreaterThanOrEqual(30 * 40);
   });
 });
 

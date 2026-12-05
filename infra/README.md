@@ -194,14 +194,16 @@ budget ── spend, several times a day ──> Pub/Sub topic `budget`
 - From 90% of the budget every server job is refused until the next month's reading. No reading at
   all, or none for 48 hours, also means paused: **server tools stay off until the budget exists and
   is attached to the topic**, so `billing_account_id` must be set for any server tool to work.
-- The same gate counts jobs: 6 an hour and 20 a day for one visitor, 150 a day for the site
+- The same gate counts jobs: 6 an hour and 20 a day for one browser, 30 an hour and 60 a day for
+  everyone on one address together, 150 a day for the site
   (documents under `env/<env>/limits/`, deleted by a TTL on `expireAt`).
 - **Stop everything now, without a deploy:** in the Firestore console open `env/<env>/ops/budget` and
   add the boolean field `manualPause = true`. To resume, remove the field (or set it to the boolean
   `false`): any other value, of any type, pauses. Both take effect within 30 seconds.
 - Settings on the web service (all optional): `SERVER_TOOLS=off`, `SERVER_TOOLS_STOP_AT` (default
-  `0.9`), `SERVER_JOBS_PER_DAY`, `SERVER_JOBS_PER_VISITOR_DAY`, `SERVER_JOBS_PER_VISITOR_HOUR` (none
-  above 500) and `TRUSTED_PROXY_HOPS`.
+  `0.9`), `SERVER_JOBS_PER_DAY`, `SERVER_JOBS_PER_VISITOR_DAY`, `SERVER_JOBS_PER_VISITOR_HOUR`,
+  `SERVER_JOBS_PER_NETWORK_DAY`, `SERVER_JOBS_PER_NETWORK_HOUR` (none above 500) and
+  `TRUSTED_PROXY_HOPS`.
   - Set them with `gcloud run services update <svc> --update-env-vars KEY=VALUE`. **Never
     `--set-env-vars`**: it replaces the whole set and removes `APP_ENV`. The service then no longer
     knows its environment and refuses every server job until `APP_ENV` is put back (it fails closed).
