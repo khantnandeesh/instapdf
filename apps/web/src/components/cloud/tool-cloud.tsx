@@ -39,7 +39,7 @@ export type CloudDownload = {
 /** What the intake needs from the tool page: ToolFlow sets it on every render. */
 export type CloudDeps = {
   /** The tool page's flow config (the editor's landing passes its own subset, editor-flow.ts). */
-  tool: { flow: CloudFlow };
+  tool: { flow: CloudFlow; /** "server": the tool uploads its file for the work, so the menu and the window say so (F14 key checks G-7). */ runtime?: "client" | "server" };
   announce: (m: string) => void;
   intake: (files: File[], trigger: HTMLElement | null, opts: { tag?: unknown; replace?: boolean }) => Promise<void>;
   pushNotice: (n: Omit<FlowNoticeInput, "id">) => string;

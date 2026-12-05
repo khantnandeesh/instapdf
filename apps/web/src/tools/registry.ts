@@ -43,6 +43,11 @@ export type ToolFlowConfig = {
    * no page picture, the files view is the only view and nothing counts pages.
    */
   pageless?: true;
+  /**
+   * A server tool with nothing to choose before the work (no options): the run starts as soon as a file is
+   * accepted, with no press (F14 §1, key checks M5; `lib/jobs/auto-start.ts` has the rules).
+   */
+  autoStart?: true;
   requiredPermissions: Permission[];
   /** Primary button label, e.g. "Rotate PDF". */
   actionLabel: string;
@@ -311,7 +316,7 @@ const flowEntries: Record<string, FlowEntry> = {
   ],
   // F14 (specs f14-word-to-pdf.md, f14-html-to-pdf.md): the server tools. One file goes up, the worker
   // converts it and `<name>.pdf` comes back (the job names it; the flow's default output name is the same).
-  "word-to-pdf": serverPdf("Word to PDF", [".docx", ".doc", ".odt", ".rtf"], 100),
+  "word-to-pdf": serverPdf("Word to PDF", [".docx", ".doc", ".odt", ".rtf"], 100, { autoStart: true }),
   "html-to-pdf": serverPdf("HTML to PDF", [".html", ".htm"], 10, { optionsDensity: "full" }),
   // PDF to text: one .txt per PDF, read in the browser; "copy" must be allowed by the file's permissions.
   "pdf-to-text": [

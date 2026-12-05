@@ -95,6 +95,15 @@ describe("window URL", () => {
     expect(parseWindowParams("google", `req=${REQ}&accept=.pdf&multiple=0&max=10&tool=Rotate&mode=save`)).toMatchObject({ provider: "google", mode: "save", multiple: false });
     expect(channelName(REQ)).toBe(`cloud:${REQ}`);
   });
+  it("F14 G-7: a pick for a server tool says so in the URL, and only then", () => {
+    const base = { req: REQ, accept: [".docx"], multiple: false, max: 10, tool: "Word to PDF" };
+    const url = windowUrl("google", { ...base, server: true });
+    expect(url).toMatch(/&server=1$/);
+    expect(parseWindowParams("google", url.split("?")[1])).toMatchObject({ server: true });
+    expect(windowUrl("google", { ...base, server: false })).not.toContain("server");
+    expect(parseWindowParams("google", windowUrl("google", base).split("?")[1])).not.toHaveProperty("server");
+    expect(parseWindowParams("google", `${windowUrl("google", base).split("?")[1]}&server=yes`)).not.toHaveProperty("server");
+  });
   it("rejects anything malformed", () => {
     expect(parseWindowParams("google", "req=nope&accept=.pdf&max=10")).toBeNull();
     expect(parseWindowParams("google", `req=${REQ}&accept=pdf&max=10`)).toBeNull();

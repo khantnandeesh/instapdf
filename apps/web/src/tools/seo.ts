@@ -2280,7 +2280,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     howTo: "How to convert Word to PDF",
     steps: [
       { name: "Add your document", text: "Drop a DOCX, DOC, ODT or RTF file on the page, or choose it from your device. One document at a time, up to 100 MB." },
-      { name: "Convert", text: "Select Convert to PDF. The document is uploaded and converted on our server. If others are ahead of you, the button shows your place in line." },
+      { name: "Wait while it converts", text: "There is nothing to press: the document is uploaded as soon as you add it and converted on our server. If others are ahead of you, the button shows your place in line. Cancel stops it and deletes the upload." },
       { name: "Download", text: "Preview the PDF and download it. It has the document's name with .pdf at the end." },
     ],
     faq: [

@@ -1,13 +1,17 @@
 "use client";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
-import type { FlowApi } from "@/components/tool-flow/types";
-import { serverProcess } from "@/lib/jobs/server-process";
+import { onIntent } from "@/components/tool-flow/intent";
+import type { FlowApi, ProcessFn } from "@/components/tool-flow/types";
+import { autoStart } from "@/lib/jobs/auto-start";
 import { useServerToolsPause } from "@/lib/jobs/use-server-tools";
 import type { FlowTool } from "@/tools/registry";
 
-// Nothing to fetch ahead of the click: the work happens on our server, not in the processing worker.
-const warm = () => {};
+// The work happens on our server, not in the processing worker. What the page needs for it (the job
+// client: upload, status calls, the result) stays out of the first load: it is fetched at the first sign
+// that the visitor is about to add a file, and a run that starts before it is here waits for it.
+const loadRun = () => import("@/lib/jobs/server-process");
+const warm = () => void loadRun().catch(() => {});
 const noOptions = () => null;
 
 /** What a server tool's picker card and wrong-type error say in place of the shared copy (which says "PDF"). */
@@ -18,7 +22,11 @@ type Props = {
   copy: ServerConvertCopy;
   /** The tool's options as they stand at the click, sent with the job. Read once per run, so it must read live state (a ref). */
   options?: () => Record<string, string>;
-  /** The options behind the Options button, and the same in one row from 1280 px. */
+  /**
+   * The options behind the Options button, and the same in one row from 1280 px. A tool with none has
+   * nothing to ask before the work: its registry entry says `autoStart`, and it starts converting as soon
+   * as a file is accepted.
+   */
   renderOptions?: () => ReactNode;
   rowOptions?: () => ReactNode;
   optionsBadge?: string;
@@ -32,6 +40,11 @@ type Props = {
 export function ServerConvertTool({ tool, copy, options, renderOptions = noOptions, rowOptions, optionsBadge }: Props) {
   const api = useRef<FlowApi | null>(null);
   const pause = useServerToolsPause(api);
-  const [process] = useState(() => serverProcess(tool.slug, options));
-  return <ToolFlow tool={tool} process={process} warm={warm} renderOptions={renderOptions} rowOptions={rowOptions} rowOptionsComplete={rowOptions !== undefined} optionsBadge={optionsBadge} copyOverrides={copy} apiRef={api} canRun={pause.canRun} onReset={pause.onReset} />;
+  const canRun = useRef(pause.canRun);
+  canRun.current = pause.canRun;
+  const [process] = useState<ProcessFn>(() => async (...run: Parameters<ProcessFn>) => (await loadRun()).serverProcess(tool.slug, options)(...run));
+  useEffect(() => onIntent(warm), []);
+  // Made once, so the flow sees the same two listeners on every render.
+  const [auto] = useState(() => (tool.flow.autoStart ? autoStart(() => api.current?.submit(), () => canRun.current()) : undefined));
+  return <ToolFlow tool={tool} process={process} warm={warm} renderOptions={renderOptions} rowOptions={rowOptions} rowOptionsComplete={rowOptions !== undefined} optionsBadge={optionsBadge} copyOverrides={copy} apiRef={api} canRun={pause.canRun} {...auto} onReset={pause.onReset} />;
 }

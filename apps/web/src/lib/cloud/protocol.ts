@@ -210,5 +210,5 @@ export function parseWindowParams(route: string, search: string): (WindowParams 
   const mode = q.get("mode") === "save" ? "save" : "pick";
   const p = q.get("p");
   if (route === "mock" && !isProvider(p)) return null;
-  return { route, req, accept, multiple, max, tool, mode, provider: route === "mock" ? (p as CloudProvider) : (route as CloudProvider) };
+  return { route, req, accept, multiple, max, tool, mode, provider: route === "mock" ? (p as CloudProvider) : (route as CloudProvider), ...(q.get("server") === "1" ? { server: true } : {}) };
 }

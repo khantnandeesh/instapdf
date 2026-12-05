@@ -68,6 +68,8 @@ export const copy = {
   cancelledServerLater: "Cancelled. Your upload will be deleted within 2 hours.",
   done: "Done",
   startOver: "Start over",
+  /** A one-file tool's toolbar picker, and the slot's main button after a failure this same file would repeat. */
+  replaceFile: "Replace file",
 };
 
 export const permissionLabels: Record<Permission, string> = {

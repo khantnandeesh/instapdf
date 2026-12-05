@@ -1,6 +1,7 @@
 /** Copy for the /cloud/<provider> window only (F23 spec U-6), kept out of the tool pages' bundle. */
 import { providerName, providerShort, type CloudProvider } from "@/lib/cloud/providers";
 import { formatCount } from "@/lib/format-count";
+import { copy } from "../../tool-flow/copy";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`;
 
@@ -11,6 +12,8 @@ export const windowCopy = {
   signingIn: "Signing in…",
   finishInGoogle: "Finish in the Google window.",
   windowPrivacy: (p: CloudProvider) => `Files go from ${providerName[p]} straight to this browser. We never see them or your sign‑in.`,
+  /** For a server tool, which uploads the file once it is here: the tool page's own privacy line, and what stays true of the sign-in. */
+  windowPrivacyServer: (p: CloudProvider) => `${copy.privacyIntroServer} We never see your ${providerName[p]} sign‑in.`,
   getting: (n: number) => `Getting ${plural(n, "file")}`,
   done: "Done",
   overSize: (maxMb: number) => `Over ${maxMb} MB, skipped`,

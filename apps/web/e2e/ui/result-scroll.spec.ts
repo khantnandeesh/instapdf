@@ -6,8 +6,8 @@
  */
 import { expect, test } from "@playwright/test";
 import { isUsable, tools } from "../../src/tools/registry";
-import { makeRunnable, toolFixtures } from "../support/flow";
-import { mockServerRun } from "../support/jobs";
+import { makeRunnable } from "../support/flow";
+import { loadTool, mockServerRun } from "../support/jobs";
 
 const usable = tools.filter((t) => isUsable(t) && t.flow);
 
@@ -18,7 +18,7 @@ for (const tool of usable) {
     await mockServerRun(page, tool);
     await page.goto(`/${tool.slug}`);
     await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
-    await page.getByTestId("file-input").setInputFiles(toolFixtures(tool.slug));
+    await loadTool(page, tool.slug);
     await expect(page.getByTestId("tool-flow")).toHaveAttribute("data-state", "ready");
     // The moment the flow reports "done", start a smooth scroll down (what a late wheel or an anchor jump does).
     await page.evaluate(() => {

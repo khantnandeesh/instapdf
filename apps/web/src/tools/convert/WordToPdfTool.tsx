@@ -14,7 +14,7 @@ const copy: ServerConvertCopy = {
   errorType: (name: string) => `${name} isn't a Word document, so it was skipped. This tool accepts DOCX, DOC, ODT and RTF files.`,
 };
 
-/** Word to PDF (spec F14): no options. */
+/** Word to PDF (spec F14): no options, so the conversion starts as soon as a document is accepted (`autoStart` in its registry entry). */
 export function WordToPdfTool() {
   return <ServerConvertTool tool={tool} copy={copy} />;
 }

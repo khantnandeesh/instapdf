@@ -6,7 +6,8 @@ import { formatCount } from "@/lib/format-count";
 export const slotCopy = {
   cancel: "Cancel",
   keepTabOpen: "Keep this tab open.",
-  queueEta: (minutes: number) => `About ${minutes} min. Keep this tab open.`,
+  /** The server's own estimate of the wait (key checks F14 G-5): seconds under a minute, whole minutes from there. */
+  queueEta: (seconds: number) => `About ${seconds < 60 ? `${Math.round(seconds)} sec` : `${Math.round(seconds / 60)} min`}. Keep this tab open.`,
   inLine: "in line",
   uploading: "Uploading",
   done: "Done",
@@ -15,10 +16,12 @@ export const slotCopy = {
   backToEditing: "Back to editing",
   startOver: "Start over",
   pillGroup: (action: string) => `${action} progress`,
-  queueText: (n: number, minutes?: number) => `${ordinal(n)} in line${minutes ? `, about ${minutes} ${minutes === 1 ? "minute" : "minutes"}` : ""}`,
+  queueText: (n: number, seconds?: number) => `${ordinal(n)} in line${seconds ? `, about ${seconds < 60 ? units(Math.round(seconds), "second") : units(Math.round(seconds / 60), "minute")}` : ""}`,
   partsCounter: (n: number, at = 1) => `${formatCount(at)} / ${formatCount(n)} files`,
   progress: (verb: string, percent: number) => `${verb}… ${percent}%`,
 };
+
+const units = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
 
 /** 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st... */
 export function ordinal(n: number): string {

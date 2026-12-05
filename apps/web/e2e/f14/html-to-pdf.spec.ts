@@ -44,6 +44,9 @@ test.describe("HTML to PDF", () => {
     await expect(page.getByTestId("file-sheet")).toContainText("HTML");
     await expect(page.getByTestId("page-tile")).toHaveCount(0);
     await expect(primary(page)).toHaveText("Convert to PDF");
+    // This tool has options to choose first, so it waits for Convert (Word to PDF, with none, starts on the file).
+    await page.waitForTimeout(800);
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
     expect(job.calls.post, "nothing is sent before Convert").toBe(0);
 
     await primary(page).click();

@@ -436,7 +436,7 @@ export function CloudWindow({ route, toolTitles }: { route: CloudRoute; /** Ever
   const privacy = provider && (
     <p className="ip-cw__privacy" data-testid="cloud-privacy">
       <ShieldIcon size={18} />
-      {params?.mode === "save" ? windowCopy.savingPrivacy(provider) : windowCopy.windowPrivacy(provider)}
+      {params?.mode === "save" ? windowCopy.savingPrivacy(provider) : params?.server ? windowCopy.windowPrivacyServer(provider) : windowCopy.windowPrivacy(provider)}
     </p>
   );
   const mark = provider && <ProviderArt provider={provider} size={56} />;

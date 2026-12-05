@@ -79,15 +79,16 @@ export const ProgressPill = forwardRef(function ProgressPill(
   const { phase, fraction, position, etaSeconds, verb, note } = state;
   const pct = typeof fraction === "number" ? Math.max(0, Math.min(100, Math.round(fraction * 100))) : null;
   const determinate = pct !== null && !note && phase !== "queue";
-  const minutes = typeof etaSeconds === "number" && etaSeconds > 0 ? Math.max(1, Math.round(etaSeconds / 60)) : undefined;
+  // The estimate as the server gives it (rounded there to a whole job's time): not shown at all under a second.
+  const eta = typeof etaSeconds === "number" && etaSeconds >= 1 ? etaSeconds : undefined;
   const label =
     phase === "done"
       ? slotCopy.done
       : phase === "queue"
         ? slotCopy.inLine
         : note ?? (phase === "upload" ? slotCopy.progress(slotCopy.uploading, pct ?? 0) : pct === null ? `${verb}…` : slotCopy.progress(verb, pct));
-  const second = phase === "upload" ? slotCopy.keepTabOpen : phase === "queue" ? (minutes ? slotCopy.queueEta(minutes) : slotCopy.keepTabOpen) : null;
-  const valueText = phase === "queue" && position ? slotCopy.queueText(position, minutes) : determinate ? `${pct}%` : undefined;
+  const second = phase === "upload" ? slotCopy.keepTabOpen : phase === "queue" ? (eta ? slotCopy.queueEta(eta) : slotCopy.keepTabOpen) : null;
+  const valueText = phase === "queue" && position ? slotCopy.queueText(position, eta) : determinate ? `${pct}%` : undefined;
   return (
     <div
       ref={ref}

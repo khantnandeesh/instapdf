@@ -11,7 +11,8 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import { isUsable, tools } from "../../src/tools/registry";
-import { cloudOn, fx, toolFixtures } from "../support/flow";
+import { cloudOn, fx } from "../support/flow";
+import { loadTool } from "../support/jobs";
 import { FIXTURES_OFF, fixturesServed } from "../support/fixtures";
 
 const usable = tools.filter((t) => isUsable(t) && t.flow);
@@ -155,7 +156,7 @@ for (const [project, sizes] of [
           await expectClean(page, "empty state, scrolled to the end");
           await page.evaluate(() => window.scrollTo(0, 0));
 
-          await page.getByTestId("file-input").setInputFiles(toolFixtures(tool.slug));
+          await loadTool(page, tool.slug);
           await expect(page.getByTestId("tool-flow")).toHaveAttribute("data-state", "ready");
           await expectClean(page, "loaded");
           const pagesView = page.getByRole("radio", { name: "Pages", exact: true });
