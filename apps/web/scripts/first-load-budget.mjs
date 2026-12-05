@@ -276,6 +276,36 @@ if (!engineChunks.length || !noticed.length) {
   );
 
 /**
+ * The wheel glide (Lenis, docs/design/motion.md §2 "Wheel glide") is never in any route's first load
+ * either, and is one lazy chunk of at most 8 kB gzip.
+ */
+const GLIDE_MARK = /lenis-smooth/;
+const GLIDE_MAX = 8000;
+const glides = (f) => GLIDE_MARK.test(readFileSync(join(dir, ".next", f), "utf8"));
+for (const route of Object.keys(pages)) {
+  const entry = [...new Set(pages[route])].filter((f) => f.endsWith(".js"));
+  let extra = [];
+  try {
+    extra = scriptsInHtml(readFileSync(htmlOf(route), "utf8"));
+  } catch {
+    // Not prerendered: its entry is still checked.
+  }
+  const hits = [...new Set([...entry, ...extra])].filter(glides);
+  if (hits.length) {
+    console.error(`OVER ${route}: the wheel glide is in its first load (${hits.join(", ")})`);
+    failed++;
+  }
+}
+const glideChunks = readdirSync(chunksDir, { recursive: true })
+  .filter((f) => String(f).endsWith(".js"))
+  .map((f) => `static/chunks/${f}`)
+  .filter(glides);
+if (glideChunks.length !== 1 || sum(glideChunks) > GLIDE_MAX) {
+  console.error(`wheel glide: expected one lazy chunk of at most ${GLIDE_MAX} B gz, found ${glideChunks.length} (${sum(glideChunks)} B gz)`);
+  failed++;
+} else console.log(`ok   wheel glide is lazy only: ${glideChunks[0].replace("static/chunks/", "")} ${sum(glideChunks)} B gz (not in any route's first load)`);
+
+/**
  * The editor's JS (F16 AC-51, U-E13): what /edit-pdf fetches beyond its first load, from the idle
  * prefetch through opening a file and the first edits, excluding pdf.js, fonts and WASM, is at
  * most 250 kB gzip. It is the async chunk groups below (react-loadable-manifest.json, the build's

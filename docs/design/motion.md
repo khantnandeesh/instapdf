@@ -125,6 +125,17 @@ So: retime every menu with one token, change how every card arrives in one keyfr
 
 The move onto this (28 Nov) folded 36 keyframes into 17 and put every one-off time on the scale. A few things moved slightly: editor popovers 140 → 120ms (exit 100 → 120ms), editor handle fade 80 → 120ms, the Forms bits 150 → 120ms, the forms peek and editor hint drop by the nudge and rise distances (6 → 8px, 3 → 4px), hero lines 24ms apart instead of 20, the pulse 1.4 → 1.6s, the spinner 0.9 → 0.8s, and colour transitions that ran 300–400ms now take 200ms (rule 1 caps colour changes at 200ms).
 
+### Wheel glide
+
+Owner request (2026-12-05): scrolling "smooth like butter". A mouse wheel or trackpad eases the page to where it is going instead of stepping there. Anchor jumps (S5) stay CSS.
+
+- **Package:** `lenis` (MIT), pinned exactly (1.3.30 when written), about 6.6 kB gzip as **one lazy chunk**. `lib/motion/glide.ts` is the only file that imports it; `components/site/WheelGlide` (in the lazy `SiteExtras` chunk) is the only caller, through `import()`. Its two numbers and its media query are `GLIDE` in `lib/motion/tokens.ts`.
+- **Who gets it:** `(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)`. A phone, a tablet or a reduced-motion visitor never downloads it, so the phone JS budget is untouched. Touch, the keyboard, the scrollbar and anchor jumps always stay the browser's own.
+- **Only the page.** A region that scrolls on its own (`data-ip-scroll`, a text box, a dialog's content) keeps native scrolling. While the page is locked (`overflow: hidden` on the root: the editor, the phone tool menu) the wheel is left alone.
+- **The app wins.** A scroll the glide did not make (`scrollTo`, `scrollIntoView`, a route change), a press and a key each end a glide in flight where the page is, so the glide never carries the page away from where the app put it (the result screen's reset to the top, rule 3).
+- **Native when native is smoother.** The browser scrolls off the main thread; a script-driven scroll cannot. On a long task (opening or rendering a big file) the glide switches itself off, and comes back after 1s without one. Scrolling never waits on our JavaScript while a tool is working.
+- **Not a scroll effect.** Rule 5 stands: no scroll-triggered reveals and no parallax. Nothing listens to the glide. The 400ms cap is for interactions the app starts; a wheel turn is the visitor's own movement and settles in about half a second.
+
 ### CSS still covers first paint
 
 Everything visible on arrival animates with CSS keyframes, as today: hero, tool title, tile rise, drop card. Nothing is hidden waiting for JavaScript, so a slow or blocked chunk never leaves an empty page. GSAP takes over interactions after hydration. Hovers, presses and focus rings stay CSS transitions, because they must react in the first frame on any device.
@@ -270,11 +281,13 @@ Distances: we use small translates, opacity, and scale close to 1.
 - **`src/lib/motion/motion-rules.test.ts`** (source scan, modelled on `scroll-rules.test.ts`):
   - no `transition` or `@keyframes` on a layout property (the list in rule 1) in any CSS, TSX class or inline style;
   - no `import … from "gsap"` outside `lib/motion/engine.ts`;
+  - no `lenis` import outside `lib/motion/glide.ts`, and no caller of it but `WheelGlide`, through `import()`;
   - no `element.animate(` or `requestAnimationFrame` animation loops outside `lib/motion`;
   - every keyframe animation sits inside a `prefers-reduced-motion: no-preference` block or is covered by the global kill switch;
   - CSS duration values of 400ms or less, except the listed loops;
   - `tokens.ts` matches `tokens.css`.
-- **`scripts/first-load-budget.mjs`**: fail if any file in any route's entry + preloads contains GreenSock's banner (`GreenSock` / `gsap`). Route budgets are unchanged.
+- **`scripts/first-load-budget.mjs`**: fail if any file in any route's entry + preloads contains GreenSock's banner (`GreenSock` / `gsap`). Route budgets are unchanged. The same for the wheel glide: one lazy chunk of at most 8 kB gzip, in no route's first load.
+- **`e2e/ui/wheel-glide.spec.ts`**: with a mouse a wheel turn eases the page and lands where the browser would; an instant scroll by the app and a key end a glide in flight; a locked page does not move; a phone and a reduced-motion visitor never download it; no CSP violation. `src/lib/motion/glide.test.ts` covers stepping aside on long tasks.
 - **`e2e/ui/motion.spec.ts`** at 1280x720 and 390x844:
   1. No motion chunk is requested before the first pointer, key or focus event, or 4s. One is requested afterwards, once.
   2. With `reducedMotion: "reduce"`: after any open, close or filter, no element has a non-identity inline transform, and only opacity tweens ran.
