@@ -25,8 +25,9 @@ const BUDGET_KB = {
   // F5 page tools (spec F4/F5 UI P-12).
   // +1 kB on four routes that sat at their limit: the registry every page carries grew by Grayscale and Repair (F13).
   // +1 kB (F10 key checks, 29 Nov): a run that finds nothing to do ends in a note and the tool at rest (shared flow).
-  // +1 kB on Organize (entry + preloads), Header and footer (both measures) and Watermark (both), which sat at their limit (F14, 4 Dec, owner): the registry every page carries grew by Word to PDF and the shared flow by files that are not opened in the browser.
-  "/organize-pdf/page": [152, 162],
+  // Organize, Header and footer and Watermark were raised 1 kB for Word to PDF (F14, 4 Dec) and are back at their old
+  // limits (5 Dec): the registry every page carries lost the reference slugs and lists each tool more briefly.
+  "/organize-pdf/page": [152, 161],
   "/combine-reorder-pdf/page": [152, 162],
   // +1 kB entry (F12, 27 Nov), as Extract below.
   "/alternate-mix-pdf/page": [151, 161],
@@ -62,10 +63,9 @@ const BUDGET_KB = {
   // every line tool, and a watermark's own angle, strength and nine places.
   "/bates-numbering/page": [152, 162],
   // +1 kB with Bates numbering: the pick-pages flow tells a page its place across files, and the stamp tokens grew.
-  "/pdf-header-footer/page": [152, 162],
+  "/pdf-header-footer/page": [151, 161],
   // +2 kB: up to three marks in a run, a spot of the reader's own with the pad to drag on, any typed size (key checks run 2, G-20).
-  // Both measures +1 kB (F14, 4 Dec, owner): besides the registry, tool links became the shared ToolLink (a server tool's page loads whole).
-  "/watermark-pdf/page": [155, 165],
+  "/watermark-pdf/page": [154, 164],
   // +1 kB entry on Extract (F12, 27 Nov): three more tools in the registry every route loads, and the shared
   // LinkButton / IconButton variants.
   "/extract-pdf-pages/page": [146, 156],
@@ -120,12 +120,12 @@ const CLOUD_BUDGET_KB = {
   "/word-to-pdf/page": [145, 155],
   "/html-to-pdf/page": [148, 158],
   // +1 kB on six routes that sat at their limit (merge, combine, split, by bookmarks, by size, extract): the shared flow now takes damaged files for Repair (F13).
-  // +1 kB on one measure of Merge, Combine, Split in half and Extract images, which sat at their limit (F14, 4 Dec, owner): the registry every page carries grew by Word to PDF and the shared flow by files that are not opened in the browser.
-  "/merge-pdf/page": [154, 163],
+  // Merge, Combine, Split in half and Extract images are back at their limits from before Word to PDF (5 Dec), as above.
+  "/merge-pdf/page": [153, 163],
   "/rotate-pdf/page": [144, 154],
   "/organize-pdf/page": [153, 163],
   // +1 kB (F10 key checks, 29 Nov): a run that finds nothing to do ends in a note and the tool at rest (shared flow).
-  "/combine-reorder-pdf/page": [154, 164],
+  "/combine-reorder-pdf/page": [154, 163],
   // Alternate shares every first-load chunk with Organize but its page chunk (150.6 vs 150.8 kB after the
   // F4 + main tile-rule merge); 1 kB over its F5 budget, still under Organize's and Combine's 152.
   "/alternate-mix-pdf/page": [152, 162],
@@ -139,7 +139,7 @@ const CLOUD_BUDGET_KB = {
   // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
   "/split-pdf-by-text/page": [152, 162],
   // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/split-pdf-in-half/page": [148, 158],
+  "/split-pdf-in-half/page": [148, 157],
   "/crop-pdf/page": [147, 157],
   "/deskew-pdf/page": [149, 159],
   "/ocr-pdf/page": [147, 157],
@@ -176,7 +176,7 @@ const CLOUD_BUDGET_KB = {
   // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
   "/pdf-to-jpg/page": [149, 159],
   // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/extract-images/page": [145, 155],
+  "/extract-images/page": [145, 154],
   "/pdf-to-text/page": [142, 152],
   "/jpg-to-pdf/page": [157, 167],
   // The editor's landing with the F23 caret, row and intake (E6): measured 128 / 144 on 26 Nov plus ~2 kB.

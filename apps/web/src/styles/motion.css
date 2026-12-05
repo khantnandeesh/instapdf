@@ -157,18 +157,12 @@
     transform: rotate(360deg);
   }
 }
-/* Progress with no fraction: a short segment glides along the bar. */
-@keyframes ip-jam-glide {
+/* Progress with no fraction: a soft highlight sweeps along the bar (ProgressBar). */
+@keyframes ip-sweep {
   from {
     transform: translateX(-100%);
   }
   to {
-    transform: translateX(300%);
-  }
-}
-/* The jam's stripes flow while it fills. */
-@keyframes ip-jam-flow {
-  to {
-    background-position: 24px 0;
+    transform: translateX(100%);
   }
 }

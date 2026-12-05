@@ -23,7 +23,6 @@ export const fixtureTool: FlowTool = {
   runtime: "client",
   status: "beta",
   icon: "arrows-in",
-  ref: "",
   keywords: [],
   flow: {
     title: "Compress PDF",

@@ -1085,8 +1085,7 @@
   /* ---- Berry kit: the one background ------------------------------------------------------------
      Grid paper only (24px squares, 7% berry red, on #fffdfb), carried by html/body above. No waves,
      glows, patterns or coloured bands behind sections; white surfaces stay solid white. */
-  /* ---- Berry kit: jam (the drip and scallop dividers were never placed; removed for the home CSS budget).
-     The jam progress bar lives in components/ui/progress.css (ProgressBar). ---- */
+  /* ---- Progress: the one bar lives in components/ui/progress.css (ProgressBar). ---- */
   /* ---- Berry kit: small parts ----------------------------------------------------------------- */
   /* Seed list: yellow seed teardrops with a berry-red outline. */
   .mp-seedlist {

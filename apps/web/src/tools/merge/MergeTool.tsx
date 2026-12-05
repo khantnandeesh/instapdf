@@ -46,11 +46,10 @@ export function MergeTool({ slug = "merge-pdf" }: { slug?: MergeSlug }) {
     const list = ws.pagesRef.current;
     ws.reorder(key === "reverse" ? reverseSegments(list) : sortPages(list, ws.sourcesRef.current, key), key === "reverse" ? "reverse" : "sort", c.sorted[key]);
   };
-  const keys = ["name-asc", "name-desc", "date-asc", "date-desc"] as const;
-  const sortItems: MenuEntry[] =
-    ws.fileRuns < 2
-      ? [{ note: c.sortNeedsMore }, ...keys.map((k) => ({ id: k, label: c.sortItems[k], disabled: true, onSelect: () => {} })), { separator: true as const }, { id: "reverse", label: c.sortItems.reverse, disabled: true, onSelect: () => {} }]
-      : [...keys.map((k) => ({ id: k, label: c.sortItems[k], onSelect: () => sortBy(k) })), { separator: true as const }, { id: "reverse", label: c.sortItems.reverse, onSelect: () => sortBy("reverse") }];
+  // With fewer than two files there is nothing to sort: the same items, disabled, under a note.
+  const idle = ws.fileRuns < 2;
+  const sortItem = (k: SortKey | "reverse") => ({ id: k, label: c.sortItems[k], disabled: idle, onSelect: () => sortBy(k) });
+  const sortItems: MenuEntry[] = [...(idle ? [{ note: c.sortNeedsMore }] : []), ...(["name-asc", "name-desc", "date-asc", "date-desc"] as const).map(sortItem), { separator: true }, sortItem("reverse")];
 
   const changed = changedCount(options);
   return (
