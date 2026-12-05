@@ -4,6 +4,7 @@
  * 1. With a mouse, a wheel turn eases the page to exactly where the browser would have put it.
  * 2. An instant scroll by the app, a key press and a click on an in-page link end a glide in flight: the
  *    page stays, or goes, where it was put.
+ *    A long task mid-glide lands the page where the wheel was taking it.
  * 3. A locked page (the editor, the phone tool menu) does not move under the wheel, and neither does the
  *    page behind the open tool menu, whether the menu's content fits or scrolls.
  * 4. A phone, and a visitor who asked for reduced motion, never download the glide.
@@ -83,6 +84,22 @@ test.describe("with a mouse", () => {
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await page.waitForTimeout(600);
     expect(await scrollY(page)).toBe(0);
+  });
+
+  test("a long task mid-glide does not cut the scroll short", async ({ page }) => {
+    await page.goto("/");
+    await glideOn(page);
+    await page.mouse.move(640, 360);
+    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 100);
+    await expect.poll(() => scrollY(page)).toBeGreaterThan(40);
+    await page.evaluate(() => {
+      setTimeout(() => {
+        const t = performance.now();
+        while (performance.now() - t < 150);
+      });
+    });
+    await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains("lenis"))).toBe(false);
+    expect(await scrollY(page)).toBe(600);
   });
 
   test("a key press ends a glide in flight", async ({ page }) => {

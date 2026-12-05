@@ -13,7 +13,8 @@
  *   where it is, as does a press, a click or a key (which is what starts every smooth scroll the app
  *   makes), so nothing carries the page away from where the app put it;
  * - after a long task (opening or rendering a big file) the glide steps aside until the main thread is
- *   calm, because the browser scrolls off the main thread and a script-driven scroll cannot.
+ *   calm, because the browser scrolls off the main thread and a script-driven scroll cannot; a glide in
+ *   flight then lands at once where it was going.
  */
 import Lenis from "lenis";
 import { GLIDE } from "./tokens";
@@ -26,6 +27,13 @@ const OVERLAY = 'dialog, [popover], [data-ip-scroll="overlay"]';
 
 /** Starts the glide for visitors `media` matches and keeps it in step with their settings; returns a cleanup. */
 export function startGlide(media: string): () => void {
+  // Once a page (React's strict mode runs the caller's effect twice in development).
+  return (running ??= start(media));
+}
+
+let running: (() => void) | undefined;
+
+function start(media: string): () => void {
   const root = document.documentElement;
   const allowed = matchMedia(media);
   let lenis: Lenis | undefined;
@@ -33,6 +41,9 @@ export function startGlide(media: string): () => void {
 
   const locked = () => /hidden|clip/.test(getComputedStyle(root).overflowY);
   const off = () => {
+    // A glide in flight lands where it was going (the browser would have got there), unless something
+    // else has moved the page since.
+    if (lenis?.isScrolling === "smooth" && Math.abs(window.scrollY - lenis.animatedScroll) <= 1) window.scrollTo({ top: lenis.targetScroll, behavior: "instant" });
     lenis?.destroy();
     lenis = undefined;
     cancelAnimationFrame(watch);
@@ -53,7 +64,7 @@ export function startGlide(media: string): () => void {
     }
   };
   /** Ends a glide in flight where the page is now. */
-  const rest = () => lenis?.reset();
+  const rest = () => void (lenis?.isScrolling === "smooth" && lenis.reset());
   /**
    * While a glide runs, each frame before it moves the page: a page that is not where the glide left it
    * (to within a pixel of rounding) was moved by something else, and the glide ends there.
@@ -85,6 +96,7 @@ export function startGlide(media: string): () => void {
   sync();
 
   return () => {
+    running = undefined;
     tasks?.disconnect();
     clearTimeout(calm);
     allowed.removeEventListener("change", sync);

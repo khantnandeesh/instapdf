@@ -6,13 +6,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GLIDE } from "./tokens";
 
-type Fake = { options: { virtualScroll: (d: { deltaX: number; deltaY: number }) => boolean; prevent: (n: Element) => boolean }; isScrolling: false | "smooth"; animatedScroll: number; reset: () => void; destroy: () => void; wheel?: () => void };
+type Fake = { options: { virtualScroll: (d: { deltaX: number; deltaY: number }) => boolean; prevent: (n: Element) => boolean }; isScrolling: false | "smooth"; animatedScroll: number; targetScroll: number; reset: () => void; destroy: () => void; wheel?: () => void };
 const made: Fake[] = [];
 
 vi.mock("lenis", () => ({
   default: class {
     isScrolling: false | "smooth" = false;
     animatedScroll = 0;
+    targetScroll = 0;
     reset = vi.fn(() => void (this.isScrolling = false));
     destroy = vi.fn();
     wheel?: () => void;
@@ -119,6 +120,28 @@ describe("wheel glide", () => {
     expect(made).toHaveLength(2);
   });
 
+  it("lands a glide in flight where it was going when it steps aside, unless the page was moved", async () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
+    await start();
+    Object.assign(made[0], { isScrolling: "smooth", animatedScroll: 120, targetScroll: 600 });
+    vi.stubGlobal("scrollY", 120);
+    longTask!();
+    expect(scrollTo).toHaveBeenCalledWith({ top: 600, behavior: "instant" });
+
+    vi.advanceTimersByTime(GLIDE.calm * 1000);
+    Object.assign(made[1], { isScrolling: "smooth", animatedScroll: 120, targetScroll: 600 });
+    vi.stubGlobal("scrollY", 0);
+    longTask!();
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts once, however often it is asked", async () => {
+    await start();
+    await start();
+    expect(made).toHaveLength(1);
+  });
+
   it("ends a glide when something else moves the page, and on a press, a key or a click", async () => {
     await start();
     const lenis = made[0];
@@ -140,8 +163,13 @@ describe("wheel glide", () => {
     glide(120);
     window.dispatchEvent(new Event("pointerdown"));
     expect(lenis.reset).toHaveBeenCalledTimes(2);
+    glide(120);
     window.dispatchEvent(new Event("keydown"));
     expect(lenis.reset).toHaveBeenCalledTimes(3);
+    glide(120);
+    window.dispatchEvent(new Event("click"));
+    expect(lenis.reset).toHaveBeenCalledTimes(4);
+    // Nothing to end when no glide is running.
     window.dispatchEvent(new Event("click"));
     expect(lenis.reset).toHaveBeenCalledTimes(4);
   });
