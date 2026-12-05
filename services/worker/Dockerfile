@@ -31,9 +31,10 @@ FROM base
 # Three GPL libraries go as well: JBIG-KIT (libtiff links it; our stand-in is copied in
 # below), and GNU readline and gdbm with the two Python modules that load them (the
 # interactive prompt's line editing and `dbm.gnu`), which the base image carries. Python's
-# `dbm.ndbm` module goes too, so that only LibreOffice still loads Berkeley DB (see the README).
+# `dbm.ndbm` module goes too, so that no code of ours can load Berkeley DB (see the README).
 # What stays under the GPL is Debian's own base system (the shell, coreutils, dpkg and the
-# like): separate programs that every Debian image has and nothing of ours links to.
+# like) and three small helper programs LibreOffice's packages bring (ucf, sensible-utils,
+# procps): separate programs that nothing of ours links to.
 RUN apt-get update \
  && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends \
