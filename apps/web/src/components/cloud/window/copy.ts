@@ -40,7 +40,8 @@ export const windowCopy = {
   closeWindow: "Close window",
   closeAria: "Cancel and close",
   savingTitle: (p: CloudProvider) => `Saving to ${providerName[p]}`,
-  savingPrivacy: (p: CloudProvider) => `Goes from this browser straight to your ${providerShort[p]}. We never see it.`,
+  /** A server tool made the file on our server, so its line makes no "we never see it" claim. */
+  savingPrivacy: (p: CloudProvider, server?: boolean) => `Goes from this browser straight to your ${providerShort[p]}.${server ? "" : " We never see it."}`,
   savedTitle: (p: CloudProvider) => `Saved to ${providerName[p]}`,
   waitingFile: "Waiting for the file…",
 };

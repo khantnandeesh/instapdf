@@ -23,6 +23,8 @@ import { pageHub, type CloudDeps } from "./tool-cloud";
 export type SaveToCloudProps = {
   file: File;
   toolName: string;
+  /** The file was made on our server (a server tool): the window does not claim we never saw it. */
+  server?: boolean;
   announce: (m: string) => void;
   /** The result's privacy line when a cloud is involved: the files came from one (AC-131), or a copy went to one. */
   onSaved: (privacyLine: string) => void;
@@ -37,7 +39,7 @@ export function originPrivacyLine(): string | null {
 /** Providers the result can save to in this build. */
 const providers = SAVE_PROVIDERS.filter((p) => configuredProviders().includes(p));
 
-export function SaveToCloud({ file, toolName, announce, onSaved }: SaveToCloudProps) {
+export function SaveToCloud({ file, toolName, server, announce, onSaved }: SaveToCloudProps) {
   const [busy, setBusy] = useState<{ p: CloudProvider; pct: number } | null>(null);
   const [saved, setSaved] = useState(false);
   const session = useRef<CloudSession | null>(null);
@@ -73,7 +75,7 @@ export function SaveToCloud({ file, toolName, announce, onSaved }: SaveToCloudPr
     let gaveUp = false;
     const s = openCloudWindow(
       routeFor(p),
-      { req: newRequestId(), accept: [`.${file.name.split(".").pop()?.toLowerCase() || "pdf"}`], multiple: false, max: Math.max(1, file.size), tool: toolName, provider: p, mode: "save" },
+      { req: newRequestId(), accept: [`.${file.name.split(".").pop()?.toLowerCase() || "pdf"}`], multiple: false, max: Math.max(1, file.size), tool: toolName, provider: p, mode: "save", server },
       {
         onSaveProgress: (loaded, total) => setBusy({ p, pct: total ? Math.round((loaded / total) * 100) : 0 }),
         onSaved: (name, link) => {
