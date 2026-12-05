@@ -202,14 +202,14 @@ test.describe("Word to PDF", () => {
     await expect(pill(page).getByRole("progressbar")).toHaveAttribute("aria-valuetext", "1st in line, about 20 seconds");
   });
 
-  test("AC-1829: a password-protected document says so in the status, and the main button replaces the file instead of sending it again", async ({ page }) => {
+  test("AC-1829: a password-protected document says so once, and the main button replaces the file instead of sending it again", async ({ page }) => {
     const message = "This document is password-protected. Remove the password in Word, then try again.";
     const job = await open(page, { queue: [1], fail: message, failCode: "password" });
     await pickLetter(page);
     await expect(flow(page)).toHaveAttribute("data-state", "error");
     await expect(notice(page)).toContainText(message);
-    // The status says what happened: no "1st in line" or "Converting" is left behind.
-    await expect.poll(() => said(page)).toContain(message);
+    // The failure is said once, and no "1st in line" or "Converting" is left behind.
+    await expect(page.getByText(message)).toHaveCount(1);
     for (const line of await said(page)) expect(line).not.toMatch(/in line|Converting|Uploading/);
     const main = page.getByTestId("process-error").getByRole("button");
     await expect(main).toHaveText("Replace file");
@@ -233,7 +233,8 @@ test.describe("Word to PDF", () => {
     const job = await open(page, { queue: [1], fail: message, failCode: "internal" });
     await pickLetter(page);
     await expect(flow(page)).toHaveAttribute("data-state", "error");
-    await expect.poll(() => said(page)).toContain(message);
+    await expect(notice(page)).toContainText(message);
+    await expect(page.getByText(message)).toHaveCount(1);
     const main = page.getByTestId("process-error").getByRole("button");
     await expect(main).toHaveText("Try again");
     expect(job.calls.post).toBe(1);

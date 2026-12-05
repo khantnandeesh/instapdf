@@ -867,8 +867,9 @@ export function ToolFlow({
       // The full reason and what to do go in NoticeStack (assertive, never auto-dismissed), with Start over.
       const title = shown ?? copy.errorProcess(tool.flow.progressLabel);
       errorNotice.current = pushNotice({ tone: "danger", title, action: { label: copy.startOver, onClick: () => startOverRef.current() } });
-      // The status says what happened too: the last progress words ("1st in line") must not linger (key checks F14 G-6).
-      announce(title);
+      // The notice says what happened, once. The status is emptied, so the last progress words ("1st in line")
+      // do not linger beside it (key checks F14 G-6).
+      announce("");
     }
   }, [announce, dismissNotice, processFiles, pushNotice, sayProgress, toRest, tool.flow.progressLabel, tool.runtime, tool.slug]);
   const submitRef = useRef<() => void>(() => {});
