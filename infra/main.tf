@@ -835,3 +835,148 @@ resource "google_service_account_iam_member" "deployer_acts_as_worker" {
   role               = "roles/iam.serviceAccountUser"
   member             = "serviceAccount:${google_service_account.deployer[each.key].email}"
 }
+
+# ---------------------------------------------------------------------------
+# The renderer (F14 HTML to PDF, a web address as the source).
+# Spec: docs/specs/f14-html-to-pdf.md §3.2
+# ---------------------------------------------------------------------------
+# worker-<env> -> render-<env> (private, one job per container life, scale to zero)
+#
+# The one place where a stranger's scripts run, in a Chromium without a sandbox.
+# So it is given nothing: its account is in NO role binding (not on the project,
+# not on the bucket, not on a database), the service has no VPC access (there is
+# no private network behind it), and its environment holds no bucket and no
+# database name. Its identity token opens nothing of ours.
+# No NAT, no VPC connector and no fixed address: each would cost money every
+# month and adds nothing once the account has no role.
+# Cost: nothing while idle; a job is a few seconds of 1 vCPU and 2 GiB.
+
+# Never add this account as a `member` anywhere. infra/check_render.py (CI) fails if it is.
+resource "google_service_account" "render_runtime" {
+  for_each = local.environments
+
+  account_id   = "render-runtime-${each.key}"
+  display_name = "InstaPDF renderer ${each.key} (Cloud Run runtime, no roles)"
+}
+
+resource "google_cloud_run_v2_service" "render" {
+  for_each = local.environments
+
+  name     = "render-${each.key}"
+  location = var.region
+  # Reachable only with an identity token of an allowed caller (the bindings
+  # below): there is no allUsers here, so the public internet gets 403.
+  ingress             = "INGRESS_TRAFFIC_ALL"
+  deletion_protection = each.key == "prod"
+
+  scaling {
+    min_instance_count = 0
+  }
+
+  template {
+    service_account = google_service_account.render_runtime[each.key].email
+    # One page per container: the process ends after its one job
+    # (services/worker/app/render.py), and Cloud Run starts a fresh one.
+    max_instance_request_concurrency = 1
+    # The job's own limit is 60 s and the worker waits 75 s.
+    timeout = "90s"
+    # Second generation: a full Linux kernel. Whether Chromium's own sandbox can
+    # start there is tried on staging (spec AC-1885).
+    execution_environment = "EXECUTION_ENVIRONMENT_GEN2"
+
+    scaling {
+      min_instance_count = 0
+      max_instance_count = var.worker_pool
+    }
+
+    containers {
+      # Placeholder; CI deploys own the real image (see ignore_changes).
+      image = "us-docker.pkg.dev/cloudrun/container/hello"
+
+      ports {
+        container_port = 8080
+      }
+
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "2Gi"
+        }
+        cpu_idle          = true # CPU only during requests
+        startup_cpu_boost = true # every job is a cold start: Chromium's first run is the slow part
+      }
+
+      # The whole environment at creation. The deploy adds APP_VERSION and
+      # SITE_HOSTS (our own public host names): no bucket, no database, no key.
+      env {
+        name  = "APP_ENV"
+        value = each.key
+      }
+
+      startup_probe {
+        http_get {
+          path = "/health"
+        }
+        initial_delay_seconds = 0
+        period_seconds        = 3
+        timeout_seconds       = 2
+        failure_threshold     = 20
+      }
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [
+      template[0].containers[0].image,
+      template[0].containers[0].env,
+      template[0].containers[0].startup_probe,
+      template[0].revision,
+      template[0].labels,
+      template[0].annotations,
+      traffic,
+      client,
+      client_version,
+    ]
+  }
+}
+
+# The worker makes the one call a job needs (POST /render), as itself.
+resource "google_cloud_run_v2_service_iam_member" "render_invoker_worker" {
+  for_each = google_cloud_run_v2_service.render
+
+  name     = each.value.name
+  location = each.value.location
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.worker_runtime[each.key].email}"
+}
+
+# The wake: the web service starts its env's renderer when the address dialog
+# opens (GET /health, nothing of the visitor's). This also lets the web service
+# reach /render, which gives it nothing: what comes back is a public page.
+resource "google_cloud_run_v2_service_iam_member" "render_invoker_web" {
+  for_each = google_cloud_run_v2_service.render
+
+  name     = each.value.name
+  location = each.value.location
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.web_runtime[each.key].email}"
+}
+
+# CI deploys the renderer like it deploys the worker: revisions on this
+# service only, and leave to run them as the renderer's (role-less) account.
+resource "google_cloud_run_v2_service_iam_member" "deployer_run_render" {
+  for_each = local.environments
+
+  name     = google_cloud_run_v2_service.render[each.key].name
+  location = google_cloud_run_v2_service.render[each.key].location
+  role     = "roles/run.developer"
+  member   = "serviceAccount:${google_service_account.deployer[each.key].email}"
+}
+
+resource "google_service_account_iam_member" "deployer_acts_as_render" {
+  for_each = local.environments
+
+  service_account_id = google_service_account.render_runtime[each.key].name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.deployer[each.key].email}"
+}

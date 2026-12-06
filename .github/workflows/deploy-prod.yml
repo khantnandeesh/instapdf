@@ -69,6 +69,23 @@ jobs:
           fi
           echo "WORKER_IMAGE=${WORKER_IMAGE}" >> "$GITHUB_ENV"
 
+      # The renderer goes out before the worker, which is told its address. Like the worker it is
+      # private and takes no traffic of its own to split.
+      - name: Require the render image for this commit
+        env:
+          RENDER_IMAGE: us-central1-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/instapdf/render:${{ github.sha }}
+        run: |
+          if ! gcloud artifacts docker images describe "$RENDER_IMAGE" >/dev/null 2>&1; then
+            echo "::error::${RENDER_IMAGE} not found. Let deploy-staging finish for ${GITHUB_SHA} first, then re-run."
+            exit 1
+          fi
+          echo "RENDER_IMAGE=${RENDER_IMAGE}" >> "$GITHUB_ENV"
+
+      - name: Deploy the renderer
+        env:
+          SITE_HOST: ${{ vars.SITE_HOST_PROD }}
+        run: .github/scripts/deploy-render.sh render-prod "$RENDER_IMAGE" "$GITHUB_SHA" "$SERVICE"
+
       - name: Deploy the worker
         run: .github/scripts/deploy-worker.sh worker-prod "$WORKER_IMAGE" "$GITHUB_SHA"
 
@@ -89,7 +106,7 @@ jobs:
           gcloud run deploy "$SERVICE" \
             --image "$IMAGE" \
             --region "$REGION" \
-            --update-env-vars "APP_VERSION=${GITHUB_SHA},SITE_INDEXABLE=1,WORKER_URL=${WORKER_URL}" \
+            --update-env-vars "APP_VERSION=${GITHUB_SHA},SITE_INDEXABLE=1,WORKER_URL=${WORKER_URL},RENDER_URL=${RENDER_URL}" \
             --no-traffic \
             --tag candidate \
             --quiet

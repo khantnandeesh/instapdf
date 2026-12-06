@@ -5,4 +5,5 @@
  */
 export { ControlDock } from "./ControlDock";
 export { ProgressPill, SlotError, SlotStatus, shortError } from "./ActionSlot";
+export { retryOf } from "./retry";
 export { announcementFor } from "./announce";

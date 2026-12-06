@@ -43,12 +43,19 @@ class FakeStore:
             found = self.docs.get((env, job_id))
             return Snapshot(dict(found[0]), found[1]) if found else None
 
-    def update(self, env, job_id, fields, version):
+    def update(self, env, job_id, fields, version, remove=()):
         with self._lock:
             found = self.docs.get((env, job_id))
             if found is None or found[1] != version:
                 return False
-            self.docs[(env, job_id)] = ({**found[0], **fields}, next(self._versions))
+            data = {**found[0], **fields}
+            for path in remove:  # a dotted path names a field inside a map, as in Firestore
+                *maps, last = path.split(".")
+                inside = data
+                for name in maps:
+                    inside = inside[name] = dict(inside[name]) if isinstance(inside.get(name), dict) else {}
+                inside.pop(last, None)
+            self.docs[(env, job_id)] = (data, next(self._versions))
             return True
 
 

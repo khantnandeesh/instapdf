@@ -4,7 +4,7 @@ Imported on the first job, not at start-up: the Google clients are slow to load.
 """
 
 import os
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -29,9 +29,11 @@ class FirestoreJobs:
         snap = self._ref(env, job_id).get()
         return Snapshot(snap.to_dict() or {}, snap.update_time) if snap.exists else None
 
-    def update(self, env: str, job_id: str, fields: Mapping[str, Any], version: Any) -> bool:
+    def update(self, env: str, job_id: str, fields: Mapping[str, Any], version: Any, remove: Sequence[str] = ()) -> bool:
         try:
-            self._ref(env, job_id).update(dict(fields), option=self._db.write_option(last_update_time=version))
+            # A dotted path names a field inside a map (`input.address`); deleting one that is not there is not an error.
+            changes = {**fields, **{path: firestore.DELETE_FIELD for path in remove}}
+            self._ref(env, job_id).update(changes, option=self._db.write_option(last_update_time=version))
         except (exceptions.FailedPrecondition, exceptions.NotFound):
             return False
         return True

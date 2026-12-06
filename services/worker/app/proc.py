@@ -16,6 +16,10 @@ from .errors import ConversionError
 POLL_SECONDS = 2.0
 
 
+class Late(Exception):
+    """A wait on a `Pipe` passed the nearer limit its caller gave it (`until`); the run's own limit still stands."""
+
+
 @contextmanager
 def _started(args: Sequence[str], cwd: Path, env: Mapping[str, str], pass_fds: tuple[int, ...] = ()) -> Iterator[subprocess.Popen]:
     """The program, started. However the block ends, its whole process group is killed, and gone, on the way out."""
@@ -79,23 +83,30 @@ class Pipe:
         self._deadline, self._check, self._poll = deadline, check, poll
         self._next_check = time.monotonic() + poll
 
-    def _wait(self, fd: int, to_write: bool) -> None:
-        """Until `fd` is ready. Raises ConversionError("timeout") at the limit, or whatever `check` raises."""
+    def _wait(self, fd: int, to_write: bool, until: float | None = None) -> None:
+        """Until `fd` is ready. Raises ConversionError("timeout") at the limit, Late at `until`, or whatever `check` raises."""
         while True:
             now = time.monotonic()
             if now >= self._deadline:
                 raise ConversionError("timeout")
+            if until is not None and now >= until:
+                if select.select([] if to_write else [fd], [fd] if to_write else [], [], 0)[to_write]:
+                    return
+                raise Late
             if now >= self._next_check:  # also while the program keeps talking
                 self._next_check = now + self._poll
                 self._check()
-            wait = max(0.0, min(self._next_check, self._deadline) - now)
+            wait = max(0.0, min(self._next_check, self._deadline, until if until is not None else self._deadline) - now)
             ready = select.select([] if to_write else [fd], [fd] if to_write else [], [], wait)
             if ready[0] or ready[1]:
                 return
 
-    def read(self) -> bytes:
-        """What the program wrote next. Raises EOFError once it has closed its end (it ended, or was killed)."""
-        self._wait(self._reads, to_write=False)
+    def read(self, until: float | None = None) -> bytes:
+        """What the program wrote next. Raises EOFError once it has closed its end (it ended, or was killed).
+
+        `until` (a `time.monotonic()` value) is a nearer limit for this one wait: Late is raised when it passes with nothing to read.
+        """
+        self._wait(self._reads, to_write=False, until=until)
         data = os.read(self._reads, 1 << 16)
         if not data:
             raise EOFError

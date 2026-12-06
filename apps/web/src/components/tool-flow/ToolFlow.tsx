@@ -305,7 +305,7 @@ export function ToolFlow({
   /** A processing error meant for the user (the job said what to do), shown instead of the generic one. */
   const [processMessage, setProcessMessage] = useState<string | null>(null);
   /** The run failed on the file itself (`ProcessError.otherFile`, a one-file tool): the slot offers another file, not the same run again. Set before the error state is. */
-  const otherFile = useRef(false);
+  const otherFile = useRef<ProcessError["otherFile"]>(undefined);
   const [notices, setNotices] = useState<FlowNotice[]>([]);
   const [message, setMessage] = useState("");
   const announce = useCallback((m: string) => setMessage((prev) => (prev === m ? `${m} ` : m)), []);
@@ -865,7 +865,7 @@ export function ToolFlow({
       }
       console.error(`[${tool.slug}] processing failed:`, shown === null ? message : "user-facing error");
       setProcessMessage(shown);
-      otherFile.current = !!(error as ProcessError).otherFile;
+      otherFile.current = (error as ProcessError).otherFile;
       setPagesDim(false);
       setPhase("error");
       // "It can still be repaired" is no longer true of a file the repair just gave up on.
@@ -1203,9 +1203,8 @@ export function ToolFlow({
       line={C.shortError(processMessage ?? copy.errorProcess(flow.progressLabel))}
       // A repair that failed fails the same way again: the button starts over instead. A file a server
       // tool cannot convert as it is (password, unreadable) would too: the button opens the toolbar's picker
-      // ("Replace file": the file chosen takes this one's place).
-      onRetry={flow.acceptDamaged ? startOver : otherFile.current ? api.openPicker : run}
-      retryLabel={flow.acceptDamaged ? copy.startOver : otherFile.current ? copy.replaceFile : undefined}
+      // ("Replace file": the file chosen takes this one's place), or what the failure itself names (retry.ts).
+      {...C.retryOf(flow, otherFile.current, startOver, api, run)}
       fix={fix ? { label: fix.name, onClick: () => continueWithFiles(fix) } : undefined}
     />
   ) : state === "done" && output ? (

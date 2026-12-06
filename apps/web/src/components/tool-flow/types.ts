@@ -58,8 +58,10 @@ export type ToolOutput = {
 /**
  * What a `ProcessFn` may throw. `otherFile`: this same file will fail the same way again (a server tool's
  * password-protected or unreadable document), so the slot offers "Replace file" in place of "Try again".
+ * A source that is not a picked file (a web address) names its own way to another one: the button's
+ * label and what it opens ("Change address", the address dialog).
  */
-export type ProcessError = Error & { otherFile?: true };
+export type ProcessError = Error & { otherFile?: true | { label: string; open: () => void } };
 
 export type FlowState = "empty" | "loading" | "password" | "ready" | "processing" | "done" | "error";
 

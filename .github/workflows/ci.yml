@@ -211,11 +211,12 @@ jobs:
           key: e2e-timings-${{ steps.base.outputs.h }}-${{ github.run_id }}
 
   # The server worker (services/worker, F14): its tests against a real LibreOffice, then the image
-  # itself converting a document with no network. Runs when the worker or this workflow changed,
-  # and every night; otherwise its one step says "unchanged" and the job passes.
+  # itself converting a document with no network; the same for the renderer, its second image
+  # (a web address as the source), and the checks on its Terraform. Runs when the worker, infra/ or
+  # this workflow changed, and every night; otherwise its one step says "unchanged" and the job passes.
   worker:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -232,10 +233,10 @@ jobs:
             push) range="${BEFORE}..HEAD"; git cat-file -e "${BEFORE}^{commit}" 2>/dev/null || range="" ;;
             *) range="" ;;
           esac
-          if [ -z "$range" ] || git diff --name-only "$range" | grep -qE '^(services/worker/|\.github/workflows/ci\.yml$)'; then
+          if [ -z "$range" ] || git diff --name-only "$range" | grep -qE '^(services/worker/|infra/|\.github/workflows/ci\.yml$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::services/worker unchanged: nothing to test."
+            echo "::notice::services/worker and infra unchanged: nothing to test."
             echo "run=false" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-python@v5
@@ -262,6 +263,27 @@ jobs:
       - name: Image builds and converts
         if: steps.changed.outputs.run == 'true'
         run: services/worker/smoke.sh
+      # AC-1878: the renderer's image (no LibreOffice, no Google library) prints a page through the
+      # door with the network off, refuses a private address, answers one job and ends.
+      - name: Render image builds and converts
+        if: steps.changed.outputs.run == 'true'
+        run: services/worker/smoke-render.sh
+      # AC-1878: the renderer's account is in no binding and neither service has VPC access
+      # (read from the text: needs no provider and no credentials), and the configuration is valid.
+      - name: The renderer has no role and no private network
+        if: steps.changed.outputs.run == 'true'
+        run: python3 infra/check_render.py
+      - uses: hashicorp/setup-terraform@v3
+        if: steps.changed.outputs.run == 'true'
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+      - name: Terraform validates
+        if: steps.changed.outputs.run == 'true'
+        working-directory: infra
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
 
   # The one check other things wait for: passes only if every job the plan asked for passed.
   web:

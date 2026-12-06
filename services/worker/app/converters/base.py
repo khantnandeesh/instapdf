@@ -25,3 +25,6 @@ class Converter(Protocol):
         Raise ConversionError for a file that cannot be converted.
         """
         ...
+
+    # A converter that also takes a web address has `convert_address(address, workdir, check, options, begun)`
+    # and `address_messages`, its words for the codes such a job can fail with (see HtmlToPdf).

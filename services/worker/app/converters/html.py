@@ -30,13 +30,14 @@ import secrets
 import shutil
 import tempfile
 import threading
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .. import proc
-from ..devtools import READ_BYTES, DevTools, DevToolsError
+from ..devtools import CRASHED, READ_BYTES, DevTools, DevToolsError
 from ..errors import ConversionError
 
 TIME_LIMIT_SECONDS = 60.0
@@ -82,6 +83,10 @@ METHODS = frozenset(
         "IO.read",
     }
 )
+
+# A page fetched from its own address runs its scripts, so two more are sent for it and for nothing else
+# (docs/specs/f14-html-to-pdf.md §3.2): one switches downloads off, the other dismisses a dialog a script opened.
+ADDRESS_METHODS = METHODS | {"Browser.setDownloadBehavior", "Page.handleJavaScriptDialog"}
 
 _BINARY_STARTS = (b"%PDF-", b"PK\x03\x04", bytes.fromhex("d0cf11e0a1b11ae1"), b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"{\\rtf")
 
@@ -255,12 +260,14 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
 
-def chromium_args(binary: str, port: int, profile: Path) -> list[str]:
+def _common_args(binary: str, profile: Path) -> list[str]:
+    """What every Chromium of ours is started with, whatever it is to load."""
     return [
         binary,
         "--headless",
-        # The container gives Chromium no user namespaces to build its own sandbox from. The page
+        # The container gives Chromium no user namespaces to build its own sandbox from. A file's page
         # runs no script and loads nothing, and the worker itself runs unprivileged, one job at a time.
+        # An address's page does run script: it runs in a service of its own, whose account can do nothing.
         "--no-sandbox",
         "--disable-gpu",
         "--disable-dev-shm-usage",
@@ -276,17 +283,54 @@ def chromium_args(binary: str, port: int, profile: Path) -> list[str]:
         "--disable-breakpad",
         "--disable-crash-reporter",
         f"--user-data-dir={profile}",
+    ]
+
+
+_LAST_ARGS = [
+    # The proxy carries no UDP, so nothing may go around it that way either.
+    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+    "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+    # DevTools over the two pipes we hold (descriptors 3 and 4), and never over a port.
+    "--remote-debugging-pipe",
+    # An empty first page: full Chrome would open its new-tab page otherwise.
+    "about:blank",
+]
+
+
+def chromium_args(binary: str, port: int, profile: Path) -> list[str]:
+    """For a file: one loopback port is all Chromium can reach."""
+    return [
+        *_common_args(binary, profile),
         # Everything but the one loopback port goes to a closed proxy, and no name resolves.
         "--proxy-server=http://127.0.0.1:9",
         f"--proxy-bypass-list=<-loopback>;127.0.0.1:{port}",
         "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-        # The proxy carries no UDP, so nothing may go around it that way either.
-        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-        "--webrtc-ip-handling-policy=disable_non_proxied_udp",
-        # DevTools over the two pipes we hold (descriptors 3 and 4), and never over a port.
-        "--remote-debugging-pipe",
-        # An empty first page: full Chrome would open its new-tab page otherwise.
-        "about:blank",
+        *_LAST_ARGS,
+    ]
+
+
+V8_HEAP_MB = 512
+
+
+def address_args(binary: str, door: int, profile: Path, user_agent: str) -> list[str]:
+    """For a web address: the door (app/door.py) on loopback port `door` is Chromium's only route."""
+    return [
+        *_common_args(binary, profile),
+        f"--proxy-server=http://127.0.0.1:{door}",
+        # Nothing goes around the proxy: this takes loopback and link-local out of Chromium's own bypass
+        # list, so they reach the door like every other address and are refused there.
+        "--proxy-bypass-list=<-loopback>",
+        # Chromium resolves no name: the door looks each one up, once. The one number left alone is the
+        # door's own (the rule would otherwise hide the proxy too); a page asking for it still goes to the door.
+        "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+        "--disable-quic",  # HTTP/3 is UDP, which the door does not carry
+        "--block-new-web-contents",  # no pop-up, no new tab
+        # Nothing of the page is kept on disk beyond the job's own profile (which is memory in the container).
+        "--disk-cache-size=1",
+        "--media-cache-size=1",
+        f"--js-flags=--max-old-space-size={V8_HEAP_MB}",
+        f"--user-agent={user_agent}",
+        *_LAST_ARGS,
     ]
 
 
@@ -296,8 +340,76 @@ def _text(value: object) -> str:
     return value
 
 
-def print_page(tools: DevTools, url: str, layout: Layout, pdf: Path) -> None:
-    """Load `url` in the browser behind `tools` and write its PDF to `pdf`. No step runs script in the page."""
+@dataclass(frozen=True)
+class Visit:
+    """What differs when the page is fetched from its own address and runs its scripts (the renderer, app/render.py).
+
+    `quiet_for()` is how long the door has carried nothing; `shut()` closes it. Past a limit the visit ends
+    with a ConversionError whose code the renderer answers with: `unreachable`, `timeout` or `too-large`.
+    """
+
+    quiet_for: Callable[[], float]
+    shut: Callable[[], None]
+    load_seconds: float = 30.0  # until the page's `load`
+    quiet_seconds: float = 0.5  # printed once nothing has moved for this long after `load`...
+    settle_seconds: float = 5.0  # ...and at the latest this long after it
+    redirects: int = 5  # navigations a script may start after the first
+    pdf_bytes: int = 50 * 1024 * 1024
+    look_seconds: float = 0.05  # how often the settling wait looks at the door
+
+
+def dismiss_dialogs(method: str, _params: dict) -> tuple[str, dict] | None:
+    """The pipe client's reflex for an address job: a dialog is dismissed as it opens, its text unread."""
+    return ("Page.handleJavaScriptDialog", {"accept": False}) if method == "Page.javascriptDialogOpening" else None
+
+
+def _arrive(tools: DevTools, page: str, frame: str, loader: str, visit: Visit) -> None:
+    """Wait until the page from the web has loaded and then gone quiet, following where its scripts take it."""
+    current, loaded_at, hops = loader, None, 0
+    load_by = time.monotonic() + visit.load_seconds
+
+    def seen(method: str, params: dict) -> bool:
+        nonlocal current, loaded_at, hops, load_by
+        if method == CRASHED:
+            raise ConversionError("too-large")  # a page that ran out of memory took its renderer down
+        if method == "Page.frameNavigated":
+            went = params.get("frame")
+            if isinstance(went, dict) and went.get("id") == frame and not went.get("parentId"):
+                if went.get("mimeType") == "application/pdf":
+                    raise ConversionError("unreachable")  # a PDF is not a page (full Chrome would show it in its viewer)
+                if went.get("loaderId") != current:
+                    # A refresh or a script sent the page on: the newest load is the one to wait for.
+                    hops += 1
+                    if hops > visit.redirects:
+                        raise ConversionError("unreachable")
+                    current, loaded_at, load_by = went.get("loaderId"), None, time.monotonic() + visit.load_seconds
+        elif method == "Page.lifecycleEvent" and params.get("name") == "load" and params.get("frameId") == frame and params.get("loaderId") == current:
+            loaded_at = time.monotonic()
+        return True
+
+    while True:
+        now = time.monotonic()
+        if loaded_at is None:
+            until = load_by
+        elif min(now - loaded_at, visit.quiet_for()) >= visit.quiet_seconds or now - loaded_at >= visit.settle_seconds:
+            return
+        else:
+            until = now + visit.look_seconds
+        try:
+            tools.wait_for(seen, page, until=until)
+        except proc.Late:
+            if loaded_at is None:
+                raise ConversionError("timeout") from None
+
+
+def print_page(tools: DevTools, url: str, layout: Layout, pdf: Path, visit: Visit | None = None) -> None:
+    """Load `url` in the browser behind `tools` and write its PDF to `pdf`. No step runs script in the page.
+
+    With `visit` the page comes from the web through the door: downloads are switched off first, the wait
+    is for the page to load and go quiet, the door is shut before anything is printed, and the PDF has a size limit.
+    """
+    if visit:
+        tools.call("Browser.setDownloadBehavior", {"behavior": "deny"})
     # The headless shell and full Chrome both open the page named on the command line; a browser
     # that opened none gets one made.
     targets = tools.call("Target.getTargets").get("targetInfos")
@@ -316,11 +428,12 @@ def print_page(tools: DevTools, url: str, layout: Layout, pdf: Path) -> None:
 
     started = tools.call("Page.navigate", {"url": url}, page)
     if started.get("errorText"):
-        raise DevToolsError("the page did not load")
+        # From the web: no such host, a refusal at the door, a bad certificate, or a download (which is not a page).
+        raise ConversionError("unreachable") if visit else DevToolsError("the page did not load")
     frame, loader = _text(started.get("frameId")), _text(started.get("loaderId"))
 
     def loaded(method: str, params: dict) -> bool:
-        if method == "Inspector.targetCrashed":
+        if method == CRASHED:
             raise DevToolsError("the page crashed")
         if method == "Page.frameNavigated":
             went = params.get("frame")
@@ -330,7 +443,12 @@ def print_page(tools: DevTools, url: str, layout: Layout, pdf: Path) -> None:
         # This load, not an earlier one of the empty first page.
         return method == "Page.lifecycleEvent" and params.get("name") == "load" and params.get("frameId") == frame and params.get("loaderId") == loader
 
-    tools.wait_for(loaded, page)
+    if visit:
+        _arrive(tools, page, frame, loader, visit)
+        # Nothing more is fetched from here on: what is printed is what had arrived.
+        visit.shut()
+    else:
+        tools.wait_for(loaded, page)
 
     height = None
     if layout.long:
@@ -340,13 +458,16 @@ def print_page(tools: DevTools, url: str, layout: Layout, pdf: Path) -> None:
             raise DevToolsError("the page has no height")
     stream = _text(tools.call("Page.printToPDF", layout.paper(height), page).get("stream"))
     # Read back in pieces, so a long PDF is never one message held in memory.
+    written = 0
     with pdf.open("wb") as out:
         while True:
             piece = tools.call("IO.read", {"handle": stream, "size": READ_BYTES}, page)
             data = piece.get("data")
             if not isinstance(data, str):
                 raise DevToolsError("a piece of the PDF is missing")
-            out.write(base64.b64decode(data) if piece.get("base64Encoded") else data.encode())
+            written += out.write(base64.b64decode(data) if piece.get("base64Encoded") else data.encode())
+            if visit and written > visit.pdf_bytes:
+                raise ConversionError("too-large")
             if piece.get("eof"):
                 return
 
@@ -360,6 +481,43 @@ def find_chromium() -> str | None:
     return None
 
 
+def run_chromium[T](
+    args: Callable[[Path], list[str]],
+    workdir: Path,
+    *,
+    timeout: float,
+    check: Callable[[], None],
+    talk: Callable[[proc.Pipe], T],
+    poll: float = proc.POLL_SECONDS,
+) -> T:
+    """Start Chromium for one job and talk to it; `args(profile)` gives its command line.
+
+    A fresh profile and home under `workdir`, a clean environment, its own process group, killed however
+    this ends (`proc.converse`). The same for a file and for an address.
+    """
+    profile, home = workdir / "profile", workdir / "home"
+    for directory in (profile, home):
+        directory.mkdir()
+    scratch = None
+    try:
+        # Chromium keeps a socket under TMPDIR, and a socket's path may be 107 bytes at most: a short one of its own.
+        scratch = Path(tempfile.mkdtemp(prefix="cr-", dir="/tmp"))  # noqa: S108 - the worker's only writable place
+        # Chromium is not asked to leave when the PDF is written: the runner kills its whole process group.
+        return proc.converse(
+            args(profile),
+            cwd=workdir,
+            # A clean environment: no credentials or proxy settings reach Chromium.
+            env={"HOME": str(home), "TMPDIR": str(scratch), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+            timeout=timeout,
+            check=check,
+            talk=talk,
+            poll=poll,
+        )
+    finally:
+        if scratch:
+            shutil.rmtree(scratch, ignore_errors=True)
+
+
 class HtmlToPdf:
     extensions = frozenset({"html", "htm"})
     sample = b"<!doctype html><title>Warm-up</title><p>Warm-up page</p>"
@@ -370,9 +528,34 @@ class HtmlToPdf:
         "timeout": "This page took too long to convert. Try a smaller file.",
     }
 
+    # The words for a job made from a web address (docs/specs/f14-html-to-pdf.md §3.5): the renderer's codes.
+    address_messages = {
+        "blocked": "This address can't be converted. Only public web pages work, not private networks or this site.",
+        "unreachable": "We couldn't load a web page from that address. Check that it opens in your browser without signing in, then try again.",
+        "timeout": "This page took too long to load and convert. Try again in a moment.",
+        "too-large": "This page is too large to convert: it loads more than 60 MB or makes a PDF over 50 MB.",
+    }
+
     def __init__(self, time_limit: float = TIME_LIMIT_SECONDS, poll: float = proc.POLL_SECONDS) -> None:
         self.time_limit = time_limit
         self.poll = poll
+
+    def convert_address(
+        self, address: str, workdir: Path, check: Callable[[], None], options: Mapping[str, object], begun: Callable[[], None]
+    ) -> Path:
+        """A web address is not loaded here: the renderer, a service with nothing to lose, loads and prints it (app/render.py).
+
+        `begun()` is called just before the one call to it is sent. From then on every failure is the job's
+        (a ConversionError), never a fault of ours to try again.
+        """
+        from .. import remote  # lazy: only an address job needs it
+
+        url = remote.render_url()
+        if url is None:
+            raise RuntimeError("this worker has no renderer")
+        pdf = workdir / "out.pdf"
+        remote.fetch_pdf(url, address, options, pdf, check, begun, poll=self.poll)
+        return pdf
 
     def convert(self, src: Path, workdir: Path, check: Callable[[], None], options: Mapping[str, object] | None = None) -> Path:
         if src.stat().st_size > MAX_BYTES:  # the web app refuses these: a page this long would not print in time
@@ -384,22 +567,14 @@ class HtmlToPdf:
         if binary is None:
             raise RuntimeError("chromium is not installed")
 
-        profile, home, pdf = workdir / "profile", workdir / "home", workdir / "out.pdf"
-        for directory in (profile, home):
-            directory.mkdir()
+        pdf = workdir / "out.pdf"
         server = _OneFile(body, content_type)
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
-        scratch = None
         try:
-            # Chromium keeps a socket under TMPDIR, and a socket's path may be 107 bytes at most: a short one of its own.
-            scratch = Path(tempfile.mkdtemp(prefix="cr-", dir="/tmp"))  # noqa: S108 - the worker's only writable place
             thread.start()
-            # Chromium is not asked to leave when the PDF is written: the runner kills its whole process group.
-            proc.converse(
-                chromium_args(binary, server.server_address[1], profile),
-                cwd=workdir,
-                # A clean environment: no credentials or proxy settings reach Chromium.
-                env={"HOME": str(home), "TMPDIR": str(scratch), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+            run_chromium(
+                lambda profile: chromium_args(binary, server.server_address[1], profile),
+                workdir,
                 timeout=self.time_limit,
                 check=check,
                 talk=lambda pipe: print_page(DevTools(pipe, METHODS), server.url, layout, pdf),
@@ -413,8 +588,6 @@ class HtmlToPdf:
                 server.shutdown()
                 thread.join(2)
             server.server_close()
-            if scratch:
-                shutil.rmtree(scratch, ignore_errors=True)
         if not pdf.is_file():
             raise ConversionError("unreadable")
         with pdf.open("rb") as handle:

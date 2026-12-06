@@ -147,19 +147,46 @@ jobs:
             docker push "${repo}:tree-${tree}"
           fi
 
+      # The renderer (HTML to PDF from a web address): the second image from services/worker
+      # (`--target render`), rebuilt and reused by the same rule as the worker's. It goes out first:
+      # the worker and the web service that follow are told its address.
+      - name: Build and push the render image
+        if: steps.fresh.outputs.deploy == 'true'
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          repo="${REGION}-docker.pkg.dev/${PROJECT_ID}/instapdf/render"
+          tree="$(git rev-parse "${SHA}:services/worker")-$(date -u +%Gw%V)"
+          echo "RENDER_IMAGE=${repo}:${SHA}" >> "$GITHUB_ENV"
+          if gcloud artifacts docker images describe "${repo}:tree-${tree}" >/dev/null 2>&1; then
+            echo "::notice::services/worker unchanged this week (${tree}): reusing its render image."
+            gcloud artifacts docker tags add "${repo}:tree-${tree}" "${repo}:${SHA}" --quiet
+          else
+            docker build --target render -f services/worker/Dockerfile -t "${repo}:${SHA}" -t "${repo}:tree-${tree}" services/worker
+            docker push "${repo}:${SHA}"
+            docker push "${repo}:tree-${tree}"
+          fi
+
+      - name: Deploy the renderer
+        if: steps.fresh.outputs.deploy == 'true'
+        env:
+          SITE_HOST: ${{ vars.SITE_HOST_STAGING }}
+        run: .github/scripts/deploy-render.sh render-staging "$RENDER_IMAGE" "$SHA" "$SERVICE"
+
       - name: Deploy the worker
         if: steps.fresh.outputs.deploy == 'true'
         run: .github/scripts/deploy-worker.sh worker-staging "$WORKER_IMAGE" "$SHA"
 
       # WORKER_URL is where the web service sends jobs; empty until the worker exists, which keeps
-      # server tools off (apps/web/src/lib/server-tools/job-api.ts).
+      # server tools off (apps/web/src/lib/server-tools/job-api.ts). RENDER_URL is the renderer it
+      # wakes; empty until that exists, which keeps "a web address as the source" off.
       - name: Deploy to Cloud Run
         if: steps.fresh.outputs.deploy == 'true'
         run: |
           gcloud run deploy "$SERVICE" \
             --image "$IMAGE" \
             --region "$REGION" \
-            --update-env-vars "APP_VERSION=${SHA},WORKER_URL=${WORKER_URL}" \
+            --update-env-vars "APP_VERSION=${SHA},WORKER_URL=${WORKER_URL},RENDER_URL=${RENDER_URL}" \
             --quiet
 
       - name: Smoke test

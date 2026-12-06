@@ -16,9 +16,9 @@ Screens: the shared tool layout (F25), files view, five option fields (the same 
 - Limits: the Q3 gate's (6 an hour and 20 a day per visitor across server tools, and the site-wide daily cap).
 - Errors, in our words: not a page ("This file couldn't be read as a web page. Check that it opens in your browser, then try again."), over 60 s ("This page took too long to convert. Try a smaller file."), our fault (the shared words).
 
-Where we differ from the reference: its page takes web addresses and pasted code, runs scripts and fetches what the page links to, with a free tier of 3 tasks an hour. Ours takes a file or pasted code, in this version, and never fetches or runs anything: that keeps the worker from being used to reach other machines, and it is a real limit, said on the page. Ours never asks for payment, shows a live place in line, prints backgrounds by default and says when the upload is deleted.
+Where we differ from the reference: its page takes web addresses and pasted code, runs scripts and fetches what the page links to, with a free tier of 3 tasks an hour. Ours takes a file or pasted code and, for those, never fetches or runs anything: that keeps the worker from being used to reach other machines, and it is a real limit, said on the page. A web address is the third source, with its own rules (§3). Ours never asks for payment, shows a live place in line, prints backgrounds by default and says when the upload is deleted.
 
-Not in this version: a web address as the source (needs a fetcher that cannot reach private addresses, a spec of its own), scripts, linked resources, several files in one task, a custom paper size, a viewport width of the visitor's choosing.
+Not in this version: scripts and linked resources for a file or pasted code, several files in one task, a custom paper size, a viewport width of the visitor's choosing. A web address as the source is §3 (owner, 6 Dec 2026).
 
 ## 2. How it runs
 
@@ -39,6 +39,146 @@ The job is Word to PDF's, with two additions.
 
 **Cost.** One conversion is a few seconds of 1 vCPU and 2 GiB, under ₹0.02. It counts as one job against the same gate as Word to PDF.
 
+## 3. A web address as the source
+
+Owner, 6 Dec 2026: build it now. It closes key checks run 2, M2 (`docs/evals/f14-html-to-pdf.md`, gap 1). Sections 1 and 2 stay true for a file and for pasted code: nothing fetched, no script. Only a job made from an address is fetched, and it runs somewhere else.
+
+### 3.1 What the visitor gives and gets
+
+- **One address a task.** The reference takes up to 20. One job is one Chromium and one PDF inside 60 s and 2 GiB, so several addresses are either one job that loads them in turn (20 pages do not fit in 60 s) or one job each (20 is a visitor's whole day, and more than their hour of 6). One first: it is the whole fetcher, and the batch is a queue on top of it (§3.7). Our hour still gives 6 pages against the reference's 3 tasks.
+- **`http` and `https` only**, ports 80 and 443 only, at most 2,048 characters, no user name or password in it. An address typed without a scheme gets `https://`; a failed `https` is never tried again as `http`.
+- **The result's name** is made from the address by the web app before anything is fetched: the host without `www.`, then the last part of the path if there is one, kept to letters, digits, dots and dashes, 80 characters at most: `https://www.example.com/docs/pricing?x=1` gives `example.com-pricing.pdf`. Never the page's title, which is a stranger's text.
+- **The same options, the same remembered choices, the same defaults** (size, orientation, margin, styles, pages). No new option now. A viewport width is still wanted (eval gap 5), for files as much as addresses, and is its own small change. A wait is not an option but a rule: the page is printed when it has loaded and then gone quiet (§3.3), which is what a start delay is for.
+- **Options are the print command's alone here.** We cannot put a `<style>` into a page we do not serve, and we send no script to do it. Paged: the page's own `@page` still wins for what it sets (`preferCSSPageSize`), the chosen size and margin fill in the rest. One long page: the measured height as before; known limit: a forced page break in the page's own CSS still splits it.
+- **Scripts run on an address job**, because most real pages are drawn by them. A file and pasted code stay script-free. The page says both (§3.4).
+- An address that answers with an error page (404, a sign-in page) is printed as what it shows, as a browser's Print would. An address that is a download or a PDF is not a page and fails with the "couldn't load" words.
+
+### 3.2 Never reach anything private
+
+**Who we defend against.**
+
+| Who | Wants | What stops it |
+|---|---|---|
+| A visitor naming an address | our own machines, the cloud metadata address, our services | the door's address rule; the web app's first check |
+| The page and its third parties, running script | the same, by any kind of load, a redirect, a changing DNS answer, UDP, a local file, the DevTools pipe | the door is Chromium's only route; nothing resolves or sends UDP outside it; no DevTools port; we send no script |
+| A flaw in Chromium reached by a page's script (it runs with `--no-sandbox`) | the worker's identity, other visitors' files, the next job | it runs in a service whose account has no role at all, with no private network behind it, and the container ends after one job |
+| Anyone | a free relay, or a hammer for someone else's site, or our budget | the limits and the gate (§3.3) |
+
+**Where it runs: a second service, `render-<env>`.** Scripts from any site in a Chromium that has no sandbox must not sit beside an account that can read other visitors' uploads. A process that takes over Chromium can open its own sockets, so no proxy and no flag keeps it from the metadata address; only the account's roles decide what that is worth. So:
+
+- `render-<env>` is a private Cloud Run service whose service account has **no role on anything**. Its identity token opens nothing of ours. It has no bucket, no database, no Google client library, and nothing in its environment but `APP_ENV`. It has no VPC access, so behind it there is no private network of ours at all: what is left to refuse is loopback and the metadata address.
+- The worker stays as it is and stays the only one that touches the job's record and the bucket. For an address job its converter makes one call, `POST /render { address, options }`, signed as the worker, and gets the PDF back as a stream, or `{ code }`. The worker then stores the result exactly as for a file.
+- **One job per container life.** After it answers, the renderer's process ends and Cloud Run starts a fresh container for the next job. Nothing a page left behind (a process that slipped its group, a file, a changed profile) meets another visitor's address. The price is a cold start for every address job; the wake (below) hides most of it and staging measures the rest (AC-1885).
+- Same code base, second image (`services/worker`, a build target without LibreOffice and without the Google libraries): `proc.py`, `devtools.py`, `Layout` and `print_page` are shared, not copied. No new dependency; the door is standard library (`socket`, `socketserver`, `ipaddress`).
+- **Terraform** (additive, `infra/main.tf`): the service (1 vCPU, 2 GiB, one request at a time, at most `var.worker_pool` instances, scale to zero, 90 s timeout, second-generation environment, no `vpc_access`), its account with no binding, `roles/run.invoker` on it for the worker's account and for the web account (the wake), the deployer's two grants, and it joins the hard stop like the worker. CI builds and deploys the second image. No NAT, no VPC connector, no fixed address: each would cost money every month (a NAT address alone is about ₹300) and adds nothing once the account has no role. Nothing changes on the worker service or its account (still its own bucket and jobs database only).
+- The wake sent when the address dialog opens also starts the renderer (`{ target: "render" }`; still nothing of the visitor's, still inside the wake's own ceilings).
+
+**The door** (`app/door.py`): a small forward proxy started inside the renderer for the job, on a loopback port, and the only route Chromium has. It replaces the closed proxy for address jobs only.
+
+- **The rule is on the address we connect to, never on the text.** For each connection: take the host; refuse a name that is `localhost`, has one label, or ends in `.localhost`, `.local` or `.internal` (so `metadata.google.internal` and `metadata`), or is one of our own hosts (a setting); look the name up **once**, as a full name with a closing dot so the container's search list adds nothing, **IPv4 only**; refuse unless **every** answer is public; connect to the answer that was checked, by number. Chromium is never given the answer and never looks anything up itself, so a name whose answer changes between two lookups (DNS rebinding) has no second lookup to win.
+- **Public** means both of two tables agree: Python's `ipaddress.is_global`, and our own list of what is refused: `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10` (CGNAT), `127.0.0.0/8`, `169.254.0.0/16` (link-local, the metadata address), `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`, `192.88.99.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4`, `240.0.0.0/4`. A change in either cannot open the door alone.
+- **No IPv6 in this version.** An IPv6 literal is refused and a name with only IPv6 answers fails to load. That removes unique-local, link-local, mapped (`::ffff:`), NAT64 and 6to4 forms as a class instead of listing them. Cloud Run's default egress is IPv4.
+- **Odd spellings** (`2130706433`, `0x7f.1`, `0177.0.0.1`, `127.1`, full-width digits, a closing dot, capitals, `public@127.0.0.1`) all end as the address a socket would be opened to, and that is what is checked. The web app's parser turns the numeric ones into dotted form and refuses them before a job exists.
+- **Ports:** 80 for `http`, 443 for `CONNECT`. Nothing else, so the door is no port scanner and cannot be made to talk to a mail or database port.
+- **Redirects and every subresource** are new requests from Chromium, so each goes through the same rule. A refused subresource gets `403` and the page prints without it. The first address is also checked before Chromium starts, which is what gives the "refused" words.
+- **Plain `http`:** one request per connection (`Connection: close` both ways), so no second request can ride a checked connection to another host. The request head is at most 16 kB and is parsed strictly. A request carrying `Metadata-Flavor` is refused. The door adds no header: no `Via`, no `X-Forwarded-For` (it does not know the visitor's address; nobody past the web app does).
+- **`https` and WebSockets** are `CONNECT` tunnels to the checked address. Chromium checks the certificate against the name; a bad certificate fails the load. The door cannot see inside, so it counts bytes and time, not requests.
+
+**Chromium for an address job.** As today (clean environment, fresh profile and home, own process group, crash reporter off, DevTools over the pipe) with these differences: `--proxy-server` is the door; `--proxy-bypass-list=<-loopback>` alone, so loopback and link-local go to the door too and are refused there; `--host-resolver-rules=MAP * ~NOTFOUND`, so Chromium resolves nothing; the two WebRTC flags stay (no UDP outside the proxy, and the door carries none) and `--disable-quic` is added; `--block-new-web-contents` (no pop-up); the disk cache is kept to nothing (`/tmp` is memory); V8's heap is capped at 512 MB; the user agent is set (§3.3). The page is loaded from its real address, with no policy of ours on it.
+
+| Way round | What happens |
+|---|---|
+| `file:`, `chrome:`, `view-source:`, `ftp:`, `javascript:`, `about:`, `data:`, `blob:` as the address | refused by the web app and again by the renderer before Chromium starts |
+| The page reaching for `file:` or `chrome:` | Chromium's own rule for a page from the web (we never pass `--allow-file-access-from-files`). No second layer, so the image holds nothing secret: no key file, no credentials, a clean environment |
+| `data:` and `blob:` inside the page | allowed: they reach nothing |
+| WebSocket, EventSource, beacon, fetch, form, frame, worker, service worker, preconnect, prefetch | each is a connection through the door. A service worker lives in the job's profile and dies with the container |
+| WebRTC, QUIC, DNS, mDNS, any UDP | the flags above; Chromium resolves no name; a UDP listener in the tests hears nothing |
+| A download | `Browser.setDownloadBehavior { behavior: "deny" }`: nothing is written. As the first address it is "couldn't load" |
+| A pop-up or new tab | blocked; we attach to the one page only (`Target.setAutoAttach` is never sent) |
+| `alert`, `confirm`, `prompt`, a leave warning | dismissed as they open (`Page.handleJavaScriptDialog { accept: false }`), text unread |
+| A password dialog (HTTP 401) | headless has none: the 401 page is what is printed. The door never asks for a proxy password |
+| A permission (camera, place, clipboard, notices) | denied; `Browser.grantPermissions` is never sent |
+| The DevTools pipe | descriptors 3 and 4 of the browser process only; no port is opened and no page can name a pipe. What comes back over it is data: parsed as JSON under the existing size and count caps, never run, never used in a path or a command, never logged |
+
+**DevTools methods added to `METHODS`, for address jobs only: two.**
+
+1. `Browser.setDownloadBehavior` with `deny`, once, before the page loads. It turns a capability off.
+2. `Page.handleJavaScriptDialog` with `accept: false` and no text, when `Page.javascriptDialogOpening` arrives. Without it one `alert()` holds the page until the time limit. The page learns only that its dialog was dismissed, which is what a person pressing Escape tells it.
+
+Neither runs script, carries anything of ours into the page, or reads anything out. The allow-list is on what we send, and a page cannot make us send: the client sends from a fixed sequence and treats every event as data. Still never sent: anything in `Runtime`, `Fetch`, `Network`, `DOM`, `CSS`, `Debugger`, `Storage`; `Page.addScriptToEvaluateOnNewDocument`, `Page.setBypassCSP`, `Target.setAutoAttach`, `Browser.grantPermissions`. A script redirect after load is followed by waiting for the main frame's newest load, five at most. The file path's list is unchanged, and AC-1842's record of it still holds.
+
+**Safety, known limits.** Chromium has no sandbox here and now runs strangers' script, so a flaw in it is more reachable than for a file. What a takeover gets: the page it was given, a token for an account with no role, and outbound connections that no longer pass the door, from a container that ends within 60 s. It can read nothing of another visitor's. Whether Chromium's own sandbox starts in the second-generation environment is tried on staging (AC-1885); if it does, it is switched on for this service. The weekly image rebuild and the release rule matter more for this image than for any other.
+
+### 3.3 Limits
+
+| What | Limit | Past it |
+|---|---|---|
+| Fetched from the internet, a job | 60 MB | fails, "too large" |
+| Sent to the internet, a job | 2 MB | fails, "too large" |
+| Connections, a job | 500 in all, 32 at once | fails, "too large"; the 33rd waits |
+| One connection | 5 s to connect, 10 s of silence | closed |
+| Until the page's `load` | 30 s | fails, "too slow" |
+| Settling after `load` | until the door has carried nothing for 0.5 s, 5 s at most | printed then |
+| The whole job in the renderer | 60 s (the worker waits 75 s) | killed, "too slow" |
+| The PDF | 50 MB | fails, "too large" |
+
+- **The door shuts before printing.** After the settling wait it takes no new connection and closes the open ones, so nothing is fetched while the PDF is written.
+- **No page-count limit.** The time and the 50 MB bound the pages; the reference's free tier stops at 20.
+- **Nothing is printed in part.** A job past a byte or connection limit fails with words; it does not hand back a page with holes and no notice.
+- **A hostile page** can cost at most one job: 60 s of two instances (the worker waiting, the renderer working), about ₹0.30, the "heavy job" the site's day already assumes; an ordinary page is about ₹0.05. A page that eats memory takes its container down, which was ending anyway. The worker treats a renderer that died or answered nothing as a failed job, **not** as our fault: an address job is never retried once the render call has begun, so a page cannot cost three runs.
+- **Counting.** An address job is one job against the visitor's hour and day, the network's and the site's, like a file. A refused address (the web app's check) is no job and counts nothing; one the renderer refuses has used a job.
+- **As a relay.** What comes back is a picture of a page, six an hour, not the bytes and not a session: a poor proxy. The site sees a Google Cloud address shared with other customers. We cannot give a fixed one within the budget.
+- **As a hammer.** The pool is two jobs at a time for the whole environment and 150 a day. One job can ask a host for as much as one browser can in 30 s. That is less than the attacker's own laptop, so there is no per-host counter (it would need shared state and writes on every job).
+- **User agent: said honestly.** Chrome's own string for the installed version, without the word `Headless`, ending in our token and a link: `… BerryPDF/1 (+https://<our host>/html-to-pdf)`. Sites that treat an unknown browser as a robot still see a normal Chrome; a site owner can see who it is and block the token. Set with `--user-agent`, no DevTools call.
+- **`robots.txt`: not read.** It is for crawlers that pick their own pages. This is one page a person named, as their browser's Print would fetch it, and reading it would double the requests to every site. The token above is the site owner's way out, and a `FETCH_BLOCKED_HOSTS` setting on the web app refuses hosts we are asked to leave alone, before the gate.
+- **Logs.** The renderer logs one line a job: outcome, code, duration, connections, refusals, bytes each way. The worker logs what it logs today. **Never the address, the host, the result's name, the page's title or anything Chromium said.** The address travels in request bodies only, never in a URL of ours, so the request logs (the caller's address and the path, 30 days, as for every tool) do not hold it. The cost: if a site complains we cannot say who asked, only block the host.
+
+### 3.4 What is kept, and the words
+
+- The address is stored on the job's record (`input.address`) from Convert until the job ends; the worker removes it then, and the sweep removes it from any job past `deleteAt`, so never past 2 hours. The fetched page is held in the renderer's memory and gone with its container, seconds later. The PDF: within 2 hours, or at once on Cancel. The record keeps the result's name (which holds the site's host) for a day, as it keeps a file's name. The site we fetch from gets our server's address, our user agent and nothing about the visitor: no cookie, no referrer, no forwarded address.
+- **Privacy line** with an address added: "This tool sends the address to our server, which loads the page from there. The site sees our server, not you. The address is deleted when your PDF is ready and the PDF within 2 hours."
+- **Dialog hint:** "We load the page from our server, so it has to be public. Pages behind a sign-in won't work. Nothing is sent until you select Convert to PDF."
+- **Limits line** gains: "or a public web address". **Guide and FAQ** gain, in our words: scripts run on a web address and never in a file or pasted code; the page is loaded as a signed-out visitor from our server; what is kept and for how long; "Convert only pages you have the right to save"; and for site owners, the token to block.
+- Title, description, the registry's line and the JSON-LD say "a web page or an HTML file". No sentence is taken from the reference.
+
+### 3.5 The page
+
+- **A third button on the empty card: "Web address"**, beside "Choose HTML file" and "Paste HTML". Like Paste HTML it is offered on the empty card only.
+- **Shared parts, no tool-owned copy.** `PasteSource` gains a one-line form (`ui/TextInput`, `type="url"`, `inputmode="url"`) beside its text box, and a `make` step that turns the text into the file to hand over or the words to show. HTML to PDF uses it twice with two sets of words. The address check is one function (`lib/net/public-address.ts`) used by the dialog and by the job API.
+- **An address is a file to the flow**, as pasted code is: a file of type `text/uri-list` named `<result name>.url` holding the address. The tile, Remove, the result's name and the remembered options are the flow's. The shared server tool sends such a file's text as `address` and uploads nothing: `POST /api/jobs { tool, options, address }` → `201 { id, uploads: [] }`, then start. The job API runs the same check and refuses with `400 { code: "address", message }` before the gate. Only this tool takes `address`.
+- **The contract between the page and the server** (one place, so both sides build to it). *The check:* `checkPublicAddress(text, { ownHosts, blockedHosts })` in `lib/net/public-address.ts` answers `{ ok: true, address, host, name }` or `{ ok: false, reason: "empty" | "invalid" | "refused", message }`; the words are `ADDRESS_WORDS` there. The dialog passes `ownHosts: [location.host]`; the job API passes the request's host, the site's host and `FETCH_BLOCKED_HOSTS`. *The file:* type `ADDRESS_FILE_TYPE` (`text/uri-list`), name `name + ".url"`, text `address`. *The job:* the client half (`lib/jobs/server-job.ts`, page side) sends a job whose one file has that type as `{ tool, options, address }` with no `files` key, reads `201 { id, uploads: [] }`, sends no bytes and calls start. The server makes the result's name itself from the address (`name + ".pdf"`); a name sent by the page is not read. *Refusals:* `400 { code: "address", message }` from create; a failed job's status carries `code`: `blocked`, `unreachable`, `timeout`, `too-large` or `internal`, with the words of the table below as `message`. *The wake:* `POST /api/jobs/wake` with the JSON body `{ "target": "render" }` starts the renderer as well as the worker; any other body, or none, is the worker's wake as before (`wakeWorker(url, now, "render")` in `lib/jobs/wake.ts`).
+- **Bytes.** The first-load budgets (`first-load-budget.mjs`, 148 / 158 kB on the cloud build, within 30 bytes) are not raised. First load carries the second button and its label only. The dialog's body (both fields, the confirm step, the address check and each source's words) moves into one lazy chunk loaded on the first press of either button; taking the text box out of first load is what pays for the new button and the chunk's entry in the runtime map.
+
+| State | Where | Words |
+|---|---|---|
+| Empty | dialog | "Type or paste a web address first." |
+| Not an address | dialog | "That doesn't look like a web address. Try something like https://example.com/page." |
+| Refused (private, or not allowed) | dialog when the check sees it; else the failure notice (`blocked`) | "This address can't be converted. Only public web pages work, not private networks or this site." |
+| Fails to load | failure notice (`unreachable`) | "We couldn't load a web page from that address. Check that it opens in your browser without signing in, then try again." |
+| Too slow | failure notice (`timeout`) | "This page took too long to load and convert. Try again in a moment." |
+| Too large | failure notice (`too-large`) | "This page is too large to convert: it loads more than 60 MB or makes a PDF over 50 MB." |
+
+After "refused", "fails to load" and "too large" the main button is **Change address** (the dialog, with the address still in it); after "too slow" and our own faults it is "Try again".
+
+### 3.6 How it is tested
+
+- **The rule, alone:** a table of addresses and names through the pure function.
+- **The door, without Chromium:** a "public" site on `127.0.0.2` and a "private" listener (the canary) on `127.0.0.1`, with the rule handed in so the test can say which is which. Every refusal test has its **control**: the same request with the rule open reaches the canary, so a pass means the door refused and not that the test could not see.
+- **Chromium behind the door:** one page on the public site tries the canary by every kind of load, redirect and spelling; the control run with the rule open shows each of them arriving.
+- **The real rule end to end:** an address job for a loopback address is refused before Chromium starts.
+- **e2e** with the job API mocked, as for the rest of the tool.
+- **Only staging can show:** that the metadata address and name are refused from a real container (a probe page of ours in a public bucket that tries each private target and writes what happened into its own text, read from the PDF); that the renderer's account is in no binding; that IPv4-only egress loads real sites; what a cold and a warm address job take; whether Chromium's sandbox starts; how real pages come out (script-drawn, web fonts, pictures that load on scroll).
+
+### 3.7 Not in this version
+
+- **Several addresses a task** (the reference: 20). Needs a batch of jobs with one result (a ZIP or one merged PDF), and a decision on how a batch counts against 6 an hour. The fetcher above is the part it needs first.
+- **Hiding cookie notices.** It means running our script or our CSS in a stranger's page, which the DevTools list forbids today. Its own spec.
+- **Signed-in pages** (cookies, headers, a password). We would be holding a visitor's session on our server. Not planned; the way is to save the page from your own browser and add the file.
+- **A viewport width, a start delay of the visitor's choosing, region, language, the address and date printed on the page.** The first is a small change of its own; the settling rule stands in for the second.
+- **Scrolling the page first.** Pictures that a script loads only on scroll may be missing. Staging measures how often; a taller window before printing is the likely fix, with no script of ours.
+- **IPv6-only sites, ports other than 80 and 443, a fixed outbound address, reading `robots.txt`**: reasons above.
+- **Scripts or fetching for a file or pasted code**: unchanged.
+
 ## Acceptance criteria
 
 - AC-1840 (pytest, worker): an HTML file becomes a PDF with its text and its page breaks, on A4 by default; each option gives its page; an unknown option value is the default; a file's own `@page` wins for what it sets (a size, or only a margin), in any letter case, and the word in text or inside `@media screen` changes nothing; a file that ends inside an unclosed element still gets the chosen page; backgrounds are printed; UTF-8 without a declaration, a declared older encoding and UTF-16 all read right.
@@ -53,3 +193,19 @@ The job is Word to PDF's, with two additions.
 - AC-1850…1853 (e2e, job API mocked): pick a `.html`, the file tile shows HTML, Convert runs upload → queue → work → done and the result downloads `<name>.pdf`; the job is created with the three options as chosen, and a changed option is sent and remembered; a wrong type and a file over 10 MB are refused before upload; the limits line says pictures and styles must be inside the file; the privacy line says the file is uploaded and deleted; no serious axe finding; phone and desktop fit (F25 guards).
 - AC-1808 holds for this page as for Word to PDF (it is a server tool: plain links, its own document, no hand-over). Covered by the shared code and the unit tests; the e2e walk is Word to PDF's.
 - AC-1854 (staging, key checks): a real HTML file converts end to end on staging; a file that links to a picture on the internet comes back without it and the worker's logs show no outbound request.
+- AC-1867 (unit, web): the address check, one function for the dialog and the job API: a public `http` or `https` address passes and a bare one gets `https://`; refused are every other scheme (`file`, `data`, `blob`, `ftp`, `chrome`, `view-source`, `javascript`, `about`), a user name or password, a port other than 80 or 443, more than 2,048 characters, an IPv6 literal, a literal in each refused range under each odd spelling (decimal, hex, octal, short, closing dot, full-width digits), `localhost`, one-label, `.local` and `.internal` names, our own hosts and `FETCH_BLOCKED_HOSTS`; the result's name is the host and the last part of the path.
+- AC-1868 (unit, web): an address job is created with no upload and started without an object; a refused address is `400 address` before the gate and counts nothing; `address` with `files`, or for another tool, is refused; it counts as one job; the address is in no URL and no log line of ours; the sweep removes it past `deleteAt`.
+- AC-1869 (pytest, worker): the rule as a pure function: every listed range and its edges refused, a public address allowed, an address the two tables disagree on refused; names refused before any lookup; the lookup is IPv4 and of the full name; a name with one private answer among public ones is refused; IPv6-only fails.
+- AC-1870 (pytest, worker, the door alone): `CONNECT` and plain requests for the canary are answered 403 and the canary hears nothing (control: with the rule open it does); a resolver that answers public and then private never reaches the canary (control: a door that looks up twice does); other ports refused; a second request on a plain connection is not forwarded; an overlong or malformed head and `Metadata-Flavor` are refused; no header is added; each limit of §3.3 (bytes each way, connections, at once, connect, silence) ends as the table says; a shut door connects nothing.
+- AC-1871 (pytest, worker, Chromium behind the door): from a page on the public site, no connection reaches the canary by any of the kinds of load of AC-1842 plus fetch, XHR, beacon, WebSocket, EventSource, form, frame, worker, service worker, preconnect and prefetch, under each spelling of its address, nor by a 301, 302 or 307, a refresh or a script redirect, on the first address or on a subresource (control for each: with the rule open it arrives); a request for `169.254.169.254` and for loopback arrives at the door and is refused there.
+- AC-1872 (pytest, worker, Chromium): a WebRTC lookup and an advertised HTTP/3 send no UDP to a listener (control: without the flags the WebRTC one does); Chromium resolves no name itself; Chromium opens no listening port (control: with a debugging port it does).
+- AC-1873 (pytest, worker, Chromium): a file on the machine is not drawn by picture, frame, fetch, a change of location or a new window (control: the same page opened as a file draws it); each non-web scheme as the address is refused before Chromium starts; a download as the address or from the page writes nothing and the first fails as "couldn't load" (control: without `deny` a file appears); a pop-up makes no second page; `alert`, `confirm`, `prompt` and a leave warning do not hold the job (control: without the answer they do); a 401 is printed as its page with no credentials sent; a bad certificate fails the load.
+- AC-1874 (pytest, worker): the methods sent for an address job are `METHODS` and the two of §3.2, in each mode, and for a file job exactly `METHODS`; text from the page (title, address, dialog, error) is in no log line and no error; a flood of dialogs or events ends at the time limit with memory inside the client's caps.
+- AC-1875 (pytest, worker): on an address job a script's text is in the PDF and on a file job it is not; text added 300 ms after `load` is printed; a page that never goes quiet prints after 5 s; no `load` in 30 s is "too slow"; a script redirect is followed, a sixth is not; a fetch made while printing reaches nothing; each option gives its page through the print command, and a page's own `@page` wins.
+- AC-1876 (pytest, worker): over 60 MB fetched, over 2 MB sent, over 500 connections and a PDF over 50 MB each fail as "too large" with no partial PDF; an endless stream and a page that eats memory fail once; the time limit and Cancel leave no process.
+- AC-1877 (pytest, worker): the renderer answers one job and its process ends; it imports no Google library and reads no bucket or database setting; the worker calls it signed, maps each answer to this tool's words, does not retry once the call began, drops the call on Cancel, removes the address when the job ends, and its log line carries numbers only.
+- AC-1878 (CI): the render image builds without LibreOffice and without the Google libraries, and converts a page through the door inside the container with no outside network; the licence check of the README covers it; Terraform validates, the render account has no binding and neither service has VPC access.
+- AC-1879…1882 (e2e, job API mocked): "Web address" opens the shared dialog with a one-line field; a good address becomes a tile with the site's name and nothing is sent before Convert; Convert creates the job with `address` and the options, makes no upload, and the result downloads under the name of §3.1; empty, not an address and a refused address show their words in the dialog and Cancel keeps the text; `400 address` and each failed code show their words with Change address or Try again as §3.5 says; the privacy line, the hint and the limits line say what §3.4 says; no serious axe finding; phone and desktop fit.
+- AC-1883 (CI and e2e): no first-load budget is raised on either build; the dialog's chunk is asked for only at the first press of either button; `PasteSource` serves both sources and the one-off guard passes.
+- AC-1884 (staging, by hand after `terraform apply`): `render-<env>` exists, answers 403 without a token, and its account is in no IAM binding of the project, the bucket or the databases.
+- AC-1885 (staging, key checks): a plain article, a script-drawn page and a page with web fonts convert end to end; the probe page's PDF says every private target was refused (the metadata address and name, loopback, link-local) and the renderer's log shows the refusals as a number only; a sign-in page comes back as its sign-in page; cold and warm times are recorded; whether Chromium's sandbox starts there is recorded; M2 is compared again.

@@ -37,7 +37,8 @@ export type MockJobOpts = {
 };
 
 /**
- * Mocks the job API: POST answers `201 { id, uploads }`, the PUT takes the bytes, start answers 204, each
+ * Mocks the job API: POST answers `201 { id, uploads }` (no upload for a job made from a web address,
+ * f14-html-to-pdf.md §3.5), the PUT takes the bytes, start answers 204, each
  * GET steps through the queue positions, then working, then done with a result URL that serves a fixture
  * PDF. DELETE answers `deleteStatus` (default 204). Every call is counted, and the job request kept. The wake call
  * is answered here too (`wake`), and kept apart from the job calls.
@@ -72,7 +73,8 @@ export async function mockJobs(page: Page, { queue = [25, 3, 1], eta, hold, dele
       calls.keys.push(req.headers()["x-browser-key"] ?? "");
       calls.created = req.postDataJSON();
       if (holdCreate) await holdCreate;
-      return refuse ? json(route, refuse.status, refuse.body) : json(route, 201, { id: "j1", uploads: [{ url: uploadUrl }] });
+      const fromAddress = (calls.created as { address?: unknown } | null)?.address !== undefined;
+      return refuse ? json(route, refuse.status, refuse.body) : json(route, 201, { id: "j1", uploads: fromAddress ? [] : [{ url: uploadUrl }] });
     }
     if (path === upstream.pathname) return upload(route);
     if (path === "/api/jobs/wake") {

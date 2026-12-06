@@ -1,5 +1,6 @@
 # InstaPDF worker: FastAPI + LibreOffice Writer (headless build, no GUI, no Java) + headless Chromium.
 # Build context: this directory.   docker build -t instapdf-worker services/worker
+# A second image comes from the same file: the renderer.   docker build --target render -t instapdf-render services/worker
 # The base is pinned by digest, so a rebuild changes it only when this line is changed on purpose.
 # Security updates still arrive: every build upgrades the Debian packages, LibreOffice among them,
 # and the deploy workflow rebuilds the image at least once a week (deploy-staging.yml).
@@ -14,6 +15,59 @@ RUN apt-get update && apt-get install -y --no-install-recommends clang lld
 COPY stubs/jbig.c /src/jbig.c
 RUN clang -O2 -Wall -Wextra -Werror -fPIC -shared -nostdlib -fuse-ld=lld -Wl,-soname,libjbig.so.0 -o /libjbig.so.0 /src/jbig.c
 
+# The renderer (docs/specs/f14-html-to-pdf.md §3.2): the second image from this code base, for the
+# one service that loads pages from the web and runs their scripts.   docker build --target render ...
+# It holds Chromium's headless shell, the same fonts, and Python with no package installed: no
+# LibreOffice, no Google library, no web framework (app/render.py is standard library only).
+# The GPL libraries the base image carries go as below (GNU readline, gdbm and Python's modules for
+# them). Chromium alone brings no Poppler, no GnuPG and no JBIG-KIT, so no stand-in is needed here;
+# the build fails if one of them, LibreOffice or a Python package gets in.
+FROM base AS render
+RUN apt-get update \
+ && apt-get upgrade -y \
+ && apt-get install -y --no-install-recommends \
+      chromium-headless-shell \
+      fontconfig \
+      fonts-crosextra-carlito \
+      fonts-crosextra-caladea \
+      fonts-liberation2 \
+      fonts-noto-core \
+      fonts-noto-cjk \
+      fonts-dejavu-core \
+      tini \
+ && dpkg --purge --force-depends \
+      $(dpkg-query -W -f='${Package}\n' 'libpoppler*' 'gnupg*' gpg gpg-agent gpgsm gpgconf dirmngr 'pinentry*' \
+          'libjbig0*' 'libreadline8*' readline-common 'libgdbm6*') \
+ && rm -f /usr/local/lib/python3.12/lib-dynload/readline.*.so /usr/local/lib/python3.12/lib-dynload/_gdbm.*.so \
+      /usr/local/lib/python3.12/lib-dynload/_dbm.*.so \
+ && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* /var/log/apt /var/log/dpkg.log \
+ && fc-cache -f
+RUN [ -z "$(ls /usr/lib/x86_64-linux-gnu/libpoppler* /usr/lib/x86_64-linux-gnu/libreadline* /usr/lib/x86_64-linux-gnu/libgdbm* /usr/lib/x86_64-linux-gnu/libjbig* 2>/dev/null)" ] \
+ && ! dpkg-query -W -f='${Package} ${Status}\n' 'libjbig*' 'libpoppler*' 'libreadline*' 'libgdbm*' 'gnupg*' gpg 'libreoffice*' 2>/dev/null | grep -q ' installed' \
+ && ! command -v soffice \
+ && ldconfig \
+ && chromium-headless-shell --version
+
+WORKDIR /srv
+COPY app ./app
+# No `pip install` in this stage, and the check that it stays so: neither the Google clients nor the
+# worker's web framework can be imported here.
+RUN python -m compileall -q app \
+ && ! python -c "import google.auth" 2>/dev/null \
+ && ! python -c "import google.cloud" 2>/dev/null \
+ && ! python -c "import fastapi" 2>/dev/null \
+ && python -c "import app.render" \
+ && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin render
+
+USER 10001
+ENV PORT=8080 PYTHONUNBUFFERED=1
+EXPOSE 8080
+# tini collects what a killed Chromium leaves behind, for the seconds this container lives.
+ENTRYPOINT ["/usr/bin/tini", "--"]
+# One process, one job, and then it ends (Cloud Run starts a fresh container for the next).
+CMD ["python", "-m", "app.render"]
+
+# The worker: the default target (the last stage), so `docker build services/worker` builds it as before.
 FROM base
 
 # LibreOffice Writer only, and the fonts the spec names: metric-compatible faces

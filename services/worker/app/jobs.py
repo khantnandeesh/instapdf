@@ -5,6 +5,12 @@ are in docs/specs/f14-word-to-pdf.md §3. The worker adds one field of its own,
 `attempt`: the Cloud Tasks retry count of the delivery that holds the job. Every
 write is guarded by the document's update time, so the worker never overwrites a
 `cancelled` it has not seen, and an attempt that was taken over writes nothing.
+
+A job made from a web address (docs/specs/f14-html-to-pdf.md §3) has no upload:
+`input.address` is handed to the converter, which has the renderer load it. Such a
+job gets a second field, `rendering`, written just before the one call to the
+renderer: a job that has it is never run again, whatever became of the attempt
+that set it. When the job ends, the address and that field are removed.
 """
 
 import hashlib
@@ -12,7 +18,7 @@ import json
 import logging
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,6 +29,8 @@ from .errors import MESSAGES, ConversionError
 
 MAX_INPUT_BYTES = 100 * 1024 * 1024
 FINAL_ATTEMPT = 2  # retry count of the third try: a fault there ends the job as failed
+# What an address job must not keep once it has ended: the address itself, and the mark of its one call.
+ENDED_WITHOUT = ("input.address", "rendering")
 
 log = logging.getLogger("worker")
 
@@ -36,8 +44,8 @@ class Snapshot:
 class JobStore(Protocol):
     def get(self, env: str, job_id: str) -> Snapshot | None: ...
 
-    def update(self, env: str, job_id: str, fields: Mapping[str, Any], version: Any) -> bool:
-        """Write `fields` only if the document is still at `version`. False when it is not."""
+    def update(self, env: str, job_id: str, fields: Mapping[str, Any], version: Any, remove: Sequence[str] = ()) -> bool:
+        """Write `fields` and delete the fields at the dotted paths in `remove`, only if the document is still at `version`. False when it is not."""
         ...
 
 
@@ -109,7 +117,8 @@ class _Job:
         while True:
             snap = self._get()
             status = self._status(snap)
-            if status != "mine" or self.store.update(self.env, self.id, fields, snap.version):
+            # A file's job has neither of these fields; deleting what is not there changes nothing.
+            if status != "mine" or self.store.update(self.env, self.id, fields, snap.version, ENDED_WITHOUT):
                 break
         if status == "other":  # a retry holds the job now and needs the upload
             return "superseded"
@@ -118,11 +127,47 @@ class _Job:
             self.blobs.delete(self.output)
         return "cancelled" if status == "cancelled" else fields["state"]
 
-    def fail(self, code: str, converter: Converter | None = None) -> str:
-        message = getattr(converter, "messages", {}).get(code, MESSAGES[code])
-        return self.finish({"state": "failed", "error": {"code": code, "message": message}})
+    def fail(self, code: str, converter: Converter | None = None, from_address: bool = False) -> str:
+        words = getattr(converter, "address_messages" if from_address else "messages", {})
+        return self.finish({"state": "failed", "error": {"code": code, "message": words.get(code) or MESSAGES.get(code) or MESSAGES["internal"]}})
+
+    def begin_render(self) -> None:
+        """Mark the job, in a guarded write, as one whose call to the renderer has begun: it is never run a second time."""
+        snap = self._get()
+        if self._status(snap) != "mine" or not self.store.update(self.env, self.id, {"rendering": True}, snap.version):
+            raise _Stopped
+
+    def convert_address(self, job: Mapping[str, Any], converter: Converter, address: str) -> str:
+        """A job made from a web address: nothing to download, and the converter has it fetched somewhere else."""
+        render = getattr(converter, "convert_address", None)
+        if render is None:
+            raise ConversionError("internal")  # the web app only makes these for a tool that takes addresses
+        with tempfile.TemporaryDirectory(prefix="job-") as tmp:
+            workdir = Path(tmp)
+            options = job.get("options")
+            try:
+                result = render(address, workdir, self.check, options if isinstance(options, Mapping) else {}, self.begin_render)
+            except (_Stopped, ConversionError):
+                raise
+            except Exception:
+                # Once the call has begun nothing is our fault to try again: a page must not cost three runs.
+                if self._rendering():
+                    raise ConversionError("unreachable") from None
+                raise
+            self.check()
+            size = result.stat().st_size
+            self.blobs.upload(result, self.output, converter.content_type)
+        output = {"object": self.output, "name": _output_name(str(job["input"]["name"]), converter.output_extension), "size": size}
+        return self.finish({"state": "done", "output": output})
+
+    def _rendering(self) -> bool:
+        snap = self._get()
+        return snap is not None and bool(snap.data.get("rendering"))
 
     def convert(self, job: Mapping[str, Any], converter: Converter) -> str:
+        address = job["input"].get("address")
+        if isinstance(address, str):
+            return self.convert_address(job, converter, address)
         name = str(job["input"]["name"])
         if name.rpartition(".")[2].lower() not in converter.extensions:
             raise ConversionError("unreadable")
@@ -161,17 +206,22 @@ def run_job(
     claimed = job.claim()
     code = None
     converter = None
+    from_address = False
     if claimed is None:
         outcome = "skipped"
     else:
         try:
             converter = converters[claimed["tool"]]
+            from_address = isinstance(claimed.get("input", {}).get("address"), str)
+            if claimed.get("rendering"):
+                # Taken over from an attempt that died after its call to the renderer had begun: not run again.
+                raise ConversionError("timeout")
             outcome = job.convert(claimed, converter)
         except _Stopped:
             outcome = job.finish({"state": "cancelled"})  # writes nothing: the job is not ours
         except ConversionError as error:
             code = error.code
-            outcome = job.fail(code, converter)
+            outcome = job.fail(code, converter, from_address)
         except Exception:
             if attempt < FINAL_ATTEMPT:
                 raise

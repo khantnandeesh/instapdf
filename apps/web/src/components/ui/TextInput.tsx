@@ -1,8 +1,10 @@
+import type { Ref } from "react";
 import { cx } from "./cx";
 
 /**
  * BerryPDF text input: one line of free text in the shared field look (`ip-field`, 44px). The label is
  * always there for screen readers; `hideLabel` keeps it out of sight where a step heading already says it.
+ * `type="url"` with `inputMode="url"` is a web address: a phone offers its address keyboard.
  */
 export function TextInput({
   id,
@@ -19,6 +21,8 @@ export function TextInput({
   invalid,
   describedBy,
   dense,
+  type = "text",
+  ref,
 }: {
   id: string;
   label: string;
@@ -31,13 +35,16 @@ export function TextInput({
   onEnter?: () => void;
   className?: string;
   /** The on-screen keyboard to offer ("numeric" for a page number). */
-  inputMode?: "text" | "numeric" | "decimal";
+  inputMode?: "text" | "numeric" | "decimal" | "url";
   /** What is typed is not usable (the reason is said beside the field). */
   invalid?: boolean;
   /** The id of the text that says what the field takes. */
   describedBy?: string;
   /** A short value in a narrow field (a number beside a select): tight padding, centred, 14px. */
   dense?: boolean;
+  type?: "text" | "url";
+  /** The input itself (a dialog's first focus). */
+  ref?: Ref<HTMLInputElement>;
 }) {
   return (
     <div className={cx("flex min-w-0 flex-col gap-1.5", className)}>
@@ -45,8 +52,9 @@ export function TextInput({
         {label}
       </label>
       <input
+        ref={ref}
         id={id}
-        type="text"
+        type={type}
         value={value}
         placeholder={placeholder}
         disabled={disabled}
