@@ -1,6 +1,7 @@
 /** F5 page tools, shared checks on all three routes. Spec: docs/specs/f4-f5-page-tools.md §7 (AC-412 F5 part, AC-480, AC-481, AC-483), UI P-3, P-12. */
 import { expect, test } from "@playwright/test";
 import { f5fx, flow, open, pick, pickF5, rotateRight, run, toolbarOverflow } from "./support";
+import { continueTo, expectContinueOffers } from "../support/flow";
 
 const routes = [
   { slug: "organize-pdf", h1: /Organize PDF/i },
@@ -57,17 +58,17 @@ test("AC-412 (F5 part): Rotate continues to all six page tools; Organize, Combin
     await expect(flow(page)).toHaveAttribute("data-state", "ready");
     await rotateRight(page).click();
     await run(page);
-    return page.getByRole("heading", { name: "Keep going with this file" }).locator("..");
+    await expect(page.getByRole("heading", { name: "Keep going with this file" })).toBeVisible();
   };
-  let keep = await rotateThen();
-  for (const name of ["Split", "Extract pages", "Delete pages", "Organize", "Combine & reorder", "Alternate & mix"]) await expect(keep.getByRole("button", { name, exact: true })).toBeVisible();
+  await rotateThen();
+  await expectContinueOffers(page, ["Split", "Extract pages", "Delete pages", "Organize", "Combine & reorder", "Alternate & mix"]);
   for (const [name, slug] of [
     ["Organize", "organize-pdf"],
     ["Combine & reorder", "combine-reorder-pdf"],
     ["Alternate & mix", "alternate-mix-pdf"],
   ] as const) {
-    if (slug !== "organize-pdf") keep = await rotateThen();
-    await keep.getByRole("button", { name, exact: true }).click();
+    if (slug !== "organize-pdf") await rotateThen();
+    await continueTo(page, name);
     await expect(page).toHaveURL(new RegExp(`/${slug}$`));
     await expect(flow(page)).toHaveAttribute("data-state", "ready");
     if (slug === "alternate-mix-pdf") {

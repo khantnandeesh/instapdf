@@ -41,9 +41,6 @@ export const copy = {
   /** By the output's MIME type: a ZIP holds several files; an image or a text file is named as such. */
   resultTitle: (type: string) =>
     type === "application/zip" ? "Your files are ready" : type.startsWith("image/") ? "Your image is ready" : type === "text/plain" ? "Your text is ready" : "Your PDF is ready",
-  resultUnencrypted: "This copy has no password. Anyone who has the file can open it.",
-  resultContinue: "Keep going with this file",
-  resultContinueMore: (n: number) => `+${n} more`,
   reading: (name: string) => `Reading ${name}…`,
   readingCount: (n: number) => `Reading ${plural(n, "file")}`,
   fileReady: (name: string, pages: number) => `${name} ready, ${plural(pages, "page")}`,
@@ -51,11 +48,7 @@ export const copy = {
   fileAdded: (name: string) => `${name} ready`,
   pages: (n: number) => plural(n, "page"),
   files: (n: number) => plural(n, "file"),
-  /** ZIP result (spec F4/F5 UI P-13). */
-  showAll: (n: number) => `Show all ${formatCount(n)}`,
   download: "Download",
-  downloadEntry: (name: string) => `Download ${name}`,
-  downloadedEntry: (name: string) => `Downloaded ${name}`,
   errorImage: (name: string) => `${name} couldn't be read as an image.`,
   errorPixels: (name: string) => `${name} is larger than 50 megapixels, the limit for images.`,
   preparingFonts: "Preparing fonts…",

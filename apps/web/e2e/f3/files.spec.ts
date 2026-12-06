@@ -19,7 +19,7 @@ import {
   run,
   textsOf,
 } from "./support";
-import { cardAction } from "../support/flow";
+import { cardAction, continueTo, expectContinueOffers } from "../support/flow";
 
 test.beforeEach(async ({ page }) => {
   await openMerge(page);
@@ -292,9 +292,9 @@ test("F1 AC-12 adapted: the wrong-type message names PDFs and images", async ({ 
 test("F1 AC-43 adapted: the result offers Merge and Rotate; Rotate opens with the merged file", async ({ page }) => {
   await pickMerge(page, "alpha.pdf", "bravo.pdf");
   await run(page);
-  const keep = page.getByRole("heading", { name: "Keep going with this file" }).locator("..");
-  await expect(keep.getByRole("button", { name: "Merge" })).toBeVisible();
-  await keep.getByRole("button", { name: "Rotate" }).click();
+  await expect(page.getByRole("heading", { name: "Keep going with this file" })).toBeVisible();
+  await expectContinueOffers(page, ["Merge", "Rotate"]);
+  await continueTo(page, "Rotate");
   await expect(page).toHaveURL(/\/rotate-pdf$/);
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
   await expect(page.getByTestId("dock-status")).toContainText("5 pages");

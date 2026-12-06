@@ -47,13 +47,17 @@ for (const tool of usable) {
       const b = (await page.getByRole("button", { name }).boundingBox())!;
       expect(b.y + b.height, `${name} is on screen`).toBeLessThanOrEqual(657);
     }
-    // The chips past the first eight wait behind "More tools"; pressing it shows them and moves focus to the first.
+    // Three next steps are chips on one row; the rest are the "More tools" menu, which opens on its first item.
     if (tool.slug === "rotate-pdf") {
-      await expect(page.getByRole("button", { name: "Protect", exact: true })).toHaveCount(0);
+      const chips = page.getByRole("heading", { name: "Keep going with this file" }).locator("..").getByRole("button");
+      await expect(chips).toHaveText(["Compress", "Delete pages", "Merge", "More tools"]);
+      const tops = await chips.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+      expect(new Set(tops).size, "the next steps are one row").toBe(1);
       await page.getByTestId("continue-more").click();
-      await expect(page.getByRole("button", { name: "Protect", exact: true })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Split by bookmarks", exact: true })).toBeFocused();
-      await expect(page.getByTestId("continue-more")).toHaveCount(0);
+      await expect(page.getByRole("menuitem", { name: "Protect", exact: true })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: "Split", exact: true })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("continue-more")).toBeFocused();
     }
   });
 }

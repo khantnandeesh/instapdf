@@ -240,3 +240,21 @@ export async function makeRunnable(page: Page) {
   // each page's tilt): it enables itself. On a loaded CI runner that reading can pass the default 5 s.
   await expect(primary(page)).toBeEnabled({ timeout: 20_000 });
 }
+
+/**
+ * The result's next steps ("Keep going with this file"): the first few tools are chips, the rest are items
+ * of the "More tools" menu beside them. Opens `name` from wherever it is.
+ */
+export async function continueTo(page: Page, name: string) {
+  const chip = page.getByTestId("result").getByRole("button", { name, exact: true });
+  if (await chip.count()) return chip.click();
+  await page.getByTestId("continue-more").click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
+/** Every one of `names` is offered as a next step, as a chip or in "More tools". */
+export async function expectContinueOffers(page: Page, names: string[]) {
+  await page.getByTestId("continue-more").click();
+  for (const name of names) await expect(page.getByTestId("result").getByRole("button", { name, exact: true }).or(page.getByRole("menuitem", { name, exact: true })), name).toHaveCount(1);
+  await page.keyboard.press("Escape");
+}
