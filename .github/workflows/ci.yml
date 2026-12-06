@@ -254,8 +254,12 @@ jobs:
         if: steps.changed.outputs.run == 'true'
         working-directory: services/worker
         env:
-          # The runner's own Chrome draws the HTML tests. Set, so they fail and never skip if it is missing.
-          CHROMIUM_BIN: google-chrome
+          # The runner's own Chromium draws the HTML tests: the open build (BSD), a full browser where the
+          # images run the headless shell. Not the runner's Google Chrome: that one is a proprietary build
+          # (charter rule 3 covers test tools), and it asks accounts.google.com who is signed in at every
+          # start, which no switch stops, so a test that counts what reaches the door cannot pass on it.
+          # Set, so the tests fail and never skip if the browser is missing.
+          CHROMIUM_BIN: chromium
         run: |
           pip install --quiet -r requirements.txt -r requirements-dev.txt
           python -m pytest -q
@@ -269,8 +273,8 @@ jobs:
         if: steps.changed.outputs.run == 'true'
         run: services/worker/smoke-render.sh
       # The same renderer tests as above, inside that image: on the browser that will meet the web
-      # (Debian's headless shell, where the runner's Chrome is a full one), as the image's user. The
-      # few tests a full Chrome cannot run are run here. pytest comes from the runner's Python 3.12.
+      # (Debian's headless shell, where the runner's Chromium is a full browser), as the image's user. The
+      # few tests a full browser cannot run are run here. pytest comes from the runner's Python 3.12.
       - name: Renderer tests inside its image
         if: steps.changed.outputs.run == 'true'
         run: services/worker/test-render-image.sh instapdf-render:smoke "$(python -c 'import site; print(site.getsitepackages()[0])')"

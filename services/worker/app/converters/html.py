@@ -266,6 +266,18 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
 
+# What a full Chromium fetches for itself, on top of what the switches below stop. The headless shell (what
+# both images run) has none of these; a full Chromium or Chrome (a developer's, CI's) asked for each of them
+# through the door, counted as the page's own (measured on 158, with Chrome's own network log):
+QUIET_FEATURES = (
+    "NetworkTimeServiceQuerying",  # the time, from clients2.google.com, at every start
+    "SafeBrowsingHashPrefixRealTimeLookups",  # a key from www.gstatic.com, at every start
+    "PreconnectToSearch",  # a connection to the search engine at every start and for every frame a page makes
+    "AimEnabled",  # whether the search engine's AI mode is offered, from www.google.com, at every start
+    "AimServerRequestOnStartupEnabled",
+)
+
+
 def _common_args(binary: str, profile: Path) -> list[str]:
     """What every Chromium of ours is started with, whatever it is to load."""
     return [
@@ -283,6 +295,7 @@ def _common_args(binary: str, profile: Path) -> list[str]:
         "--disable-background-networking",
         "--disable-component-update",
         "--disable-default-apps",
+        f"--disable-features={','.join(QUIET_FEATURES)}",
         "--hide-scrollbars",
         # No crash reporter: full Chrome starts its handler in a session of its own, where the kill of
         # our process group would not reach it, and a crash report would hold parts of the document.
@@ -292,6 +305,7 @@ def _common_args(binary: str, profile: Path) -> list[str]:
     ]
 
 
+FIRST_PAGE = "about:blank"
 _LAST_ARGS = [
     # The proxy carries no UDP, so nothing may go around it that way either.
     "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
@@ -299,7 +313,7 @@ _LAST_ARGS = [
     # DevTools over the two pipes we hold (descriptors 3 and 4), and never over a port.
     "--remote-debugging-pipe",
     # An empty first page: full Chrome would open its new-tab page otherwise.
-    "about:blank",
+    FIRST_PAGE,
 ]
 
 
@@ -449,11 +463,13 @@ def print_page(tools: DevTools, url: str, layout: Layout, pdf: Path, visit: Visi
     """
     if visit and visit.downloads is not None:
         tools.call("Browser.setDownloadBehavior", dict(visit.downloads))
-    # The headless shell and full Chrome both open the page named on the command line; a browser
-    # that opened none gets one made.
+    # The headless shell and full Chrome both open the empty page named on the command line, and that is the
+    # page used. Without it one is made. A page the browser opened on its own account is never used: a full
+    # Chrome started with no address opens its new-tab page, which is still loading when we get here, and
+    # whose own arrival would then be mistaken for the document leaving.
     targets = tools.call("Target.getTargets").get("targetInfos")
-    pages = [target for target in targets if isinstance(target, dict) and target.get("type") == "page"] if isinstance(targets, list) else []
-    target = pages[0].get("targetId") if pages else tools.call("Target.createTarget", {"url": "about:blank"}).get("targetId")
+    ours = [t for t in targets if isinstance(t, dict) and t.get("type") == "page" and t.get("url") == FIRST_PAGE] if isinstance(targets, list) else []
+    target = ours[0].get("targetId") if ours else tools.call("Target.createTarget", {"url": FIRST_PAGE}).get("targetId")
     page = _text(tools.call("Target.attachToTarget", {"targetId": _text(target), "flatten": True}).get("sessionId"))
 
     tools.call("Page.enable", session=page)
@@ -471,14 +487,22 @@ def print_page(tools: DevTools, url: str, layout: Layout, pdf: Path, visit: Visi
         raise NotLoaded if visit else DevToolsError("the page did not load")
     frame, loader = _text(started.get("frameId")), _text(started.get("loaderId"))
 
+    arrived = False
+
     def loaded(method: str, params: dict) -> bool:
+        nonlocal arrived
         if method == CRASHED:
             raise DevToolsError("the page crashed")
         if method == "Page.frameNavigated":
             went = params.get("frame")
-            if isinstance(went, dict) and went.get("id") == frame and went.get("loaderId") != loader:
-                # Only without our policy: a refresh or a form took the page somewhere else.
-                raise DevToolsError("the page left")
+            if isinstance(went, dict) and went.get("id") == frame:
+                if went.get("loaderId") == loader:
+                    arrived = True
+                elif arrived:
+                    # Only without our policy: a refresh or a form took the page somewhere else.
+                    raise DevToolsError("the page left")
+                # Before ours has arrived, another arrival is the page that was there first, finishing late
+                # (Chromium reports it after our navigation has begun). Nothing of ours has left.
         # This load, not an earlier one of the empty first page.
         return method == "Page.lifecycleEvent" and params.get("name") == "load" and params.get("frameId") == frame and params.get("loaderId") == loader
 

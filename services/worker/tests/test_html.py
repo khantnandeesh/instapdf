@@ -2,6 +2,7 @@
 
 import base64
 import io
+import json
 import os
 import socket
 import threading
@@ -18,6 +19,7 @@ from app.errors import ConversionError
 from app.jobs import run_job
 
 from .conftest import ENV, JOB_ID, needs_chromium
+from .test_devtools import FakePipe, message
 from .test_word import pdf_pages, png
 
 A4, LETTER = (595, 842), (612, 792)
@@ -898,6 +900,47 @@ def test_a_browser_that_opens_no_page_of_its_own_gets_one(tmp_path, monkeypatch)
     real = html.chromium_args
     monkeypatch.setattr(html, "chromium_args", lambda *a: [x for x in real(*a) if x != "about:blank"])
     assert "Made" in pdf_pages(convert(tmp_path, PAGE.format("<p>Made</p>")))[0]
+
+
+def _talk(tmp_path, targets, *after_navigate):
+    """`print_page` against a browser that is a list of messages: these page targets, then what it says once asked to navigate."""
+    pipe = FakePipe(
+        message(id=1, result={"targetInfos": targets}),
+        *([] if any(target["url"] == "about:blank" for target in targets) else [message(id=2, result={"targetId": "MADE"})]),
+    )
+    start = len(pipe.chunks) + 1
+    pipe.chunks += [message(id=start, result={"sessionId": "S"}), message(id=start + 1, result={}), message(id=start + 2, result={})]
+    pipe.chunks += [*after_navigate, message(id=start + 4, result={"stream": "1"}), message(id=start + 5, result={"data": "%PDF-1.4", "eof": True})]
+    html.print_page(html.DevTools(pipe, html.METHODS), "http://127.0.0.1:1/x/", html.Layout.of({}), tmp_path / "out.pdf")
+    return [json.loads(part) for part in pipe.written.split(b"\0") if part]
+
+
+def _arrival(loader: str) -> bytes:
+    return message(method="Page.frameNavigated", params={"frame": {"id": "F", "loaderId": loader}}, sessionId="S")
+
+
+_LOAD = message(method="Page.lifecycleEvent", params={"name": "load", "frameId": "F", "loaderId": "OURS"}, sessionId="S")
+
+
+def test_a_page_the_browser_opened_for_itself_is_never_the_one_printed_on(tmp_path):
+    """A full Chrome started with no address has its new-tab page open (and the runner's Chrome lists a window part too)."""
+    theirs = [{"targetId": "UI", "type": "browser_ui", "url": "chrome://omnibox-popup.top-chrome/"}, {"targetId": "NTP", "type": "page", "url": "chrome://newtab/"}]
+    sent = _talk(tmp_path, theirs, message(id=6, result={"frameId": "F", "loaderId": "OURS"}), _arrival("OURS"), _LOAD)
+    assert [(call["method"], call["params"]) for call in sent[1:3]] == [("Target.createTarget", {"url": "about:blank"}), ("Target.attachToTarget", {"targetId": "MADE", "flatten": True})]
+    # The empty page named on the command line is used as it is: nothing is made.
+    ours = [*theirs, {"targetId": "BLANK", "type": "page", "url": "about:blank"}]
+    sent = _talk(tmp_path, ours, message(id=5, result={"frameId": "F", "loaderId": "OURS"}), _arrival("OURS"), _LOAD)
+    assert [(call["method"], call["params"]) for call in sent[1:2]] == [("Target.attachToTarget", {"targetId": "BLANK", "flatten": True})]
+
+
+def test_the_first_pages_late_arrival_is_not_the_document_leaving(tmp_path):
+    """As the runner's Chrome said it, one start in 120: the page that was there first arrives after our navigation has begun."""
+    blank = [{"targetId": "BLANK", "type": "page", "url": "about:blank"}]
+    _talk(tmp_path, blank, _arrival("FIRST"), message(id=5, result={"frameId": "F", "loaderId": "OURS"}), _arrival("OURS"), _LOAD)
+    assert (tmp_path / "out.pdf").read_bytes() == b"%PDF-1.4"
+    # The control: once ours has arrived, another arrival is the document leaving, and nothing is printed.
+    with pytest.raises(html.DevToolsError, match="the page left"):
+        _talk(tmp_path, blank, message(id=5, result={"frameId": "F", "loaderId": "OURS"}), _arrival("OURS"), _arrival("ELSEWHERE"), _LOAD)
 
 
 @needs_chromium

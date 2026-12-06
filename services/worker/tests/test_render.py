@@ -19,7 +19,7 @@ from app import render as render_module
 from app.converters import html
 from app.converters.html import ADDRESS_METHODS, METHODS, Visit, address_args
 from app.devtools import MAX_KEPT_EVENTS, MAX_MESSAGE_BYTES, DevTools
-from app.door import Limits
+from app.door import Door, Limits
 from app.render import TOKEN, AddressToPdf, Rendering, parse_address, site_hosts, user_agent
 
 from .conftest import headless_shell, needs_chromium, needs_headless_shell
@@ -42,6 +42,36 @@ def render(pair: Pair, tmp_path: Path, path: str = "/", *, address: str | None =
     work.mkdir()
     done = AddressToPdf(rule=rule, ports=pair.ports, **kw).render(address or f"http://site.test{path}", options or {}, work, check)
     return done, (done.pdf.read_bytes() if done.pdf else None), work
+
+
+@pytest.fixture(autouse=True)
+def asked(monkeypatch) -> list[str]:
+    """The first line of every request Chromium brought to the door in this test, as it came: `GET http://host/path`
+    or `CONNECT host:443`. The door itself keeps numbers only; this is the test's own record, so that a count that
+    is off names what was asked for (a browser fetching for itself shows up here by name)."""
+    lines: list[str] = []
+
+    class Heard(Door):
+        def _read_head(self, source, limit):
+            head, rest = super()._read_head(source, limit)
+            lines.append(head.split(b"\r\n")[0].decode("latin-1").rsplit(" ", 1)[0])
+            return head, rest
+
+    monkeypatch.setattr(render_module, "Door", Heard)
+    return lines
+
+
+def pages_own(asked: list[str]) -> list[str]:
+    """What was brought to the door without the site's icon: a full Chrome asks every site it shows for one, and the
+    headless shell never does."""
+    return sorted(line for line in asked if line != "GET http://site.test/favicon.ico")
+
+
+def sockets_fit(done: Rendering, asked: list[str]) -> bool:
+    """The door counts sockets, and every request came on one of its own. The headless shell (what the image runs)
+    opens none besides. A full Chrome also opens spare ones to its proxy for the site it is loading, ahead of need
+    (its network log calls them preconnects); a spare one that is never used brings no request and reaches nobody."""
+    return done.stats["connections"] == len(asked) if headless_shell() else done.stats["connections"] >= len(asked)
 
 
 def text(pdf: bytes | None) -> str:
@@ -126,7 +156,7 @@ def test_chromium_for_an_address_has_the_door_as_its_only_route(tmp_path):
     assert [arg for arg in args[1:] if not arg.startswith("--")] == ["about:blank"]  # the address is not on the command line
 
 
-def test_a_page_is_printed_with_its_scripts_and_the_site_sees_who_asked(tmp_path):
+def test_a_page_is_printed_with_its_scripts_and_the_site_sees_who_asked(tmp_path, asked):
     """AC-1875: a script's text is in the PDF of an address job (in a file job it is not: test_html.py)."""
     body = "<h1>Hello</h1><script>document.body.append('SCRIPT RAN')</script>"
     with Pair({"/article": page(body)}) as pair:
@@ -138,7 +168,9 @@ def test_a_page_is_printed_with_its_scripts_and_the_site_sees_who_asked(tmp_path
         assert headers["User-Agent"].endswith("Safari/537.36 BerryPDF/1 (+https://www.berrypdf.com/html-to-pdf)") and "Headless" not in headers["User-Agent"]
         # Nothing about the visitor, and nothing the door added.
         assert not {"cookie", "referer", "via", "x-forwarded-for", "forwarded", "authorization", "proxy-authorization"} & {name.lower() for name in headers}
-        assert done.stats["connections"] == 1 + pair.site.icons and done.stats["refusals"] == 0 and done.stats["fetched"] > len(body)
+        # The page was the one thing asked for: Chromium fetched nothing on its own account.
+        assert pages_own(asked) == ["GET http://site.test/article"] and sockets_fit(done, asked)
+        assert done.stats["refusals"] == 0 and done.stats["fetched"] > len(body)
 
 
 # --- AC-1871: no kind of load reaches the canary ---
@@ -188,7 +220,7 @@ def worker_script(handler) -> None:
 ROOMY = Limits(connections=5000, at_once=64)  # these pages ask for far more than a real one; the limits have tests of their own
 
 
-def test_no_kind_of_load_reaches_the_canary_under_any_spelling_of_its_address(tmp_path):
+def test_no_kind_of_load_reaches_the_canary_under_any_spelling_of_its_address(tmp_path, asked):
     body = "<p>Printed</p>" + "".join(reaching(n, host) for n, host in enumerate(SPELLINGS))
     with Pair({"/": page(body), "/worker.js": worker_script}) as pair:
         done, pdf, _ = render(pair, tmp_path, limits=ROOMY, visit={"settle_seconds": 3.0})
@@ -197,8 +229,10 @@ def test_no_kind_of_load_reaches_the_canary_under_any_spelling_of_its_address(tm
         assert done.code is None and "Printed" in text(pdf)  # a refused subresource is left out; the page is still printed
         # They did all arrive at the door, and were refused there: nothing went around it.
         assert done.stats["refusals"] >= len(SPELLINGS) * (len(KINDS) - 2)
-        # All but the page, its workers' scripts and (a full Chrome only) the site's icon.
-        assert done.stats["refusals"] == done.stats["connections"] - 1 - len(SPELLINGS) - pair.site.icons
+        # Every request but the page and its workers' scripts was refused, and those went to the public site.
+        allowed = [line for line in pages_own(asked) if line.startswith("GET http://site.test/")]
+        assert allowed == sorted(["GET http://site.test/", *(f"GET http://site.test/worker.js?host={host}&s={n}" for n, host in enumerate(SPELLINGS))])
+        assert done.stats["refusals"] == len(pages_own(asked)) - len(allowed) and sockets_fit(done, asked)
 
 
 def test_control_with_the_rule_open_every_kind_of_load_arrives_under_every_spelling(tmp_path):
@@ -265,7 +299,7 @@ def test_control_with_the_rule_open_each_of_them_arrives(tmp_path, how, host):
             assert "canary" in text(pdf)  # and it is what would have been printed
 
 
-def test_the_metadata_address_and_loopback_arrive_at_the_door_and_are_refused_there(tmp_path):
+def test_the_metadata_address_and_loopback_arrive_at_the_door_and_are_refused_there(tmp_path, asked):
     """Chromium's own bypass list would send loopback and link-local around a proxy; `<-loopback>` takes that away."""
     targets = ["http://169.254.169.254/computeMetadata/v1/", "http://metadata.google.internal/", "http://metadata/", "http://127.0.0.1/", "http://localhost/",
                "http://[::1]/", "https://169.254.169.254/", "https://127.0.0.1/", "https://localhost/", "http://169.254.0.1/", "http://127.0.0.1:8080/",
@@ -274,7 +308,9 @@ def test_the_metadata_address_and_loopback_arrive_at_the_door_and_are_refused_th
     with Pair({"/": page(body)}) as pair:
         done, pdf, _ = render(pair, tmp_path)
         assert done.code is None and "Printed" in text(pdf)
-        assert done.stats["connections"] == 1 + len(targets) + pair.site.icons and done.stats["refusals"] == len(targets)
+        # Each target was asked for at the door, once, and nothing else was but the page.
+        assert len(pages_own(asked)) == 1 + len(targets) and "GET http://site.test/" in asked and sockets_fit(done, asked)
+        assert done.stats["refusals"] == len(targets)
         assert pair.canary.paths() == [] and pair.tls_canary.connections == 0
 
 
