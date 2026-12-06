@@ -43,6 +43,8 @@ export type PasteDialogProps = {
   /** The text the field starts with. */
   initial?: string;
   returnFocusRef?: RefObject<HTMLElement | null>;
+  /** Where focus goes at closing when what opened the dialog is gone (the failure's button, once the file made here has replaced the failed one). */
+  fallbackFocus?: () => HTMLElement | null;
 };
 
 /** What `PasteSource` loads at the first press: this dialog and each of the tool's sources by name. */
@@ -59,7 +61,7 @@ const LINE_MAX = 8192;
  * (pasted code over the tool's size limit is still in the box to cut down). The text is never cleared
  * here: a file the flow takes ends the empty state, and the source's button goes with it.
  */
-export function PasteDialog({ words, open, onClose, onFile, initial = "", returnFocusRef }: PasteDialogProps) {
+export function PasteDialog({ words, open, onClose, onFile, initial = "", returnFocusRef, fallbackFocus }: PasteDialogProps) {
   const [text, setText] = useState(initial);
   const [problem, setProblem] = useState("");
   // Each opening starts with the hint: what was wrong last time is not said again before a new try.
@@ -92,7 +94,8 @@ export function PasteDialog({ words, open, onClose, onFile, initial = "", return
     placeholder: words.placeholder,
     value: text,
     invalid: !!problem,
-    describedBy: `${id}-${problem ? "problem" : "hint"}`,
+    // What is wrong takes the hint's place; where the text goes (a web address) is always read with the field.
+    describedBy: `${id}-${problem ? "problem" : "hint"}${words.privacy ? ` ${id}-privacy` : ""}`,
     onChange: (next: string) => {
       setText(next);
       setProblem("");
@@ -107,6 +110,7 @@ export function PasteDialog({ words, open, onClose, onFile, initial = "", return
       wide={!words.line}
       initialFocusRef={field}
       returnFocusRef={returnFocusRef}
+      fallbackFocus={fallbackFocus}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -130,7 +134,11 @@ export function PasteDialog({ words, open, onClose, onFile, initial = "", return
           </p>
         )}
       </div>
-      {words.privacy && <p className="text-sm text-muted">{words.privacy}</p>}
+      {words.privacy && (
+        <p id={`${id}-privacy`} className="text-sm text-muted">
+          {words.privacy}
+        </p>
+      )}
     </Dialog>
   );
 }
@@ -163,11 +171,11 @@ export const offerChangeFor =
       if (text === undefined) continue;
       const onFile = (next: File) => {
         flow.removeFiles(files.map((f) => f.id));
-        // The button that opened the dialog is gone with the failure: the flow puts focus on its own controls.
-        void flow.intake([next], document.activeElement as HTMLElement | null);
+        void flow.intake([next], null);
       };
       let tick = 0;
-      failure.otherFile = { label: words.change!, open: () => show(<PasteAgain tick={++tick} words={words} initial={text} onFile={onFile} />) };
+      // The button that opened the dialog goes with the failure once another address is in: focus then goes to the flow's own control (the toolbar's picker).
+      failure.otherFile = { label: words.change!, open: () => show(<PasteAgain tick={++tick} words={words} initial={text} onFile={onFile} fallbackFocus={flow.fallbackFocus} />) };
       return;
     }
   };

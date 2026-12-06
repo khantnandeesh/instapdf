@@ -77,14 +77,15 @@ const failed = (reason: AddressRefusal): AddressCheck => ({ ok: false, reason, m
  */
 export function addressResultName(url: URL): string {
   const clean = (text: string) => text.replace(/[^\p{L}\p{N}\p{M}.-]+/gu, "-").replace(/-{2,}/g, "-").replace(/^[-.]+|[-.]+$/g, "");
-  const host = clean(url.hostname.replace(/\.$/, "").replace(/^www\./, ""));
+  // The host is already letters, digits, dots and dashes, and is kept as the parser spells it (`xn--…` for a name in another script).
+  const host = url.hostname.replace(/\.$/, "").replace(/^www\./, "");
   let last = url.pathname.split("/").filter(Boolean).pop() ?? "";
   try {
     last = decodeURIComponent(last);
   } catch {}
   last = clean(last.replace(/\.html?$/i, ""));
   // Whole characters, so a name is never cut inside one.
-  return clean([...(last ? `${host}-${last}` : host)].slice(0, 80).join("")) || "page";
+  return [...(last ? `${host}-${last}` : host)].slice(0, 80).join("").replace(/^[-.]+|[-.]+$/g, "") || "page";
 }
 
 /**

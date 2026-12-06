@@ -218,7 +218,8 @@ export function pollDelay(status: JobStatus, sinceMs: number, pollMs: number): n
 
 /** Upload, wait in the queue, work, done: each step reported as a pill phase. Polling stops at once on abort. */
 export async function runServerJob(api: JobApi, input: JobInput, { signal, onPhase, onCancel, pollMs = 1500 }: JobHooks): Promise<{ blob: Blob; name: string }> {
-  onPhase({ phase: "upload", fraction: 0 });
+  // Nothing is uploaded for a web address: the pill says the tool's own verb ("Converting…") until the queue answers.
+  onPhase(input.address === undefined ? { phase: "upload", fraction: 0 } : { phase: "work" });
   const { id } = await api.create(input, (fraction) => onPhase({ phase: "upload", fraction }), signal);
   onCancel(() => api.cancel(id));
   if (signal.aborted) throw abortError();

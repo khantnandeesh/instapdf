@@ -64,6 +64,14 @@ describe("runServerJob (F25 §6 server phases)", () => {
     expect(SAME_ADDRESS).toEqual(["address", "blocked", "unreachable", "too-large"]);
   });
 
+  it("f14-html-to-pdf §3.5: a job from a web address never shows an upload: the tool's own verb until the queue answers", async () => {
+    const api: JobApi = { ...fakeApi([{ state: "queued", position: 2 }, { state: "working" }, { state: "done", url: "/r", name: "example.com.pdf" }]), create: async () => ({ id: "j1" }) };
+    const phases: PillProgress[] = [];
+    const out = await runServerJob(api, { tool: "html-to-pdf", files: [], options: {}, address: "https://example.com/" }, { signal: new AbortController().signal, onPhase: (p) => phases.push(p), onCancel: () => {}, pollMs: 0 });
+    expect(phases).toEqual([{ phase: "work" }, { phase: "queue", position: 2, etaSeconds: undefined }, { phase: "work", fraction: undefined }]);
+    expect(out.name).toBe("example.com.pdf");
+  });
+
   it("stops polling at once on abort", async () => {
     const api = fakeApi([{ state: "queued", position: 9 }]);
     const ac = new AbortController();

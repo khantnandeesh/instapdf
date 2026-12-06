@@ -5,6 +5,7 @@
  * its file, its words and its three options. Nothing reaches a real worker: AC-1854 is the staging check.
  * AC-1855…1857 (key checks run 1, G-2 and G-3): pasted code as the file, and the options added then
  * (a custom margin, print or screen styles, one long page).
+ * AC-1879…1883 (spec §3.5): a web address as the source, through the same shared dialog, with no upload.
  */
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousAxeViolations } from "../support/axe";
@@ -340,5 +341,398 @@ test.describe("HTML to PDF", () => {
     await expect(replace).toHaveCount(1);
     expect(await replace.boundingBox()).toEqual(at);
     expect(job.calls.post).toBe(1);
+  });
+});
+
+/** Spec §3.4 and §3.5: the words, as the page says them. */
+const WORDS = {
+  hint: "We load the page from our server, so it has to be public. Pages behind a sign-in won't work. Nothing is sent until you select Convert to PDF.",
+  privacy: "This tool sends the address to our server, which loads the page from there. The site sees our server, not you. The address is deleted when your PDF is ready and the PDF within 2 hours.",
+  empty: "Type or paste a web address first.",
+  invalid: "That doesn't look like a web address. Try something like https://example.com/page.",
+  refused: "This address can't be converted. Only public web pages work, not private networks or this site.",
+  unreachable: "We couldn't load a web page from that address. Check that it opens in your browser without signing in, then try again.",
+  timeout: "This page took too long to load and convert. Try again in a moment.",
+  tooLarge: "This page is too large to convert: it loads more than 60 MB or makes a PDF over 50 MB.",
+};
+const ADDRESS = "https://www.example.com/docs/pricing?x=1";
+const RENDER_WAKE = { method: "POST", body: JSON.stringify({ target: "render" }), key: "", postsBefore: 0 };
+const addressButton = (page: Page) => page.getByRole("button", { name: "Web address" });
+const addressBox = (page: Page) => page.getByRole("dialog", { name: "Web address" });
+const addressField = (page: Page) => addressBox(page).getByRole("textbox", { name: "Web address" });
+
+/** The address typed into the dialog and added: the tool is loaded with its one tile. */
+async function addAddress(page: Page, text = ADDRESS) {
+  await addressButton(page).click();
+  await addressField(page).fill(text);
+  await addressBox(page).getByRole("button", { name: "Add address" }).click();
+  await expect(addressBox(page)).toBeHidden();
+  await expect(flow(page)).toHaveAttribute("data-state", "ready");
+}
+
+test.describe("HTML to PDF: a web address as the source", () => {
+  test("AC-1879: Web address opens the shared dialog with a one-line field; a good address becomes a tile named after the site, and nothing is sent before Convert", async ({ page }) => {
+    const job = await open(page, { name: "example.com-pricing.pdf" });
+    // The third way in, beside the picker and Paste HTML, on the empty card.
+    await expect(page.getByTestId("drop-card").getByRole("button")).toHaveText(["Choose HTML file", "Paste HTML", "Web address"]);
+    await expect(page.getByTestId("limits")).toContainText("One HTML file, up to 10 MB, or a public web address");
+    await page.waitForLoadState("networkidle");
+    expect(job.calls.wakes).toEqual([]);
+
+    // Keyboard: the button opens the dialog on its one line; Escape closes it and focus is back on the button.
+    await addressButton(page).focus();
+    await page.keyboard.press("Enter");
+    const field = addressField(page);
+    await expect(field).toBeFocused();
+    expect(await field.evaluate((el) => [el.tagName, el.getAttribute("type"), el.getAttribute("inputmode"), el.getAttribute("autocomplete"), el.getAttribute("spellcheck")])).toEqual(["INPUT", "url", "url", "off", "false"]);
+    await expect(addressBox(page).getByRole("textbox")).toHaveCount(1);
+    await expect(addressBox(page)).toContainText(WORDS.hint);
+    await expect(addressBox(page)).toContainText(WORDS.privacy);
+    // The field is read with the hint and with where the address goes.
+    await expect(field).toHaveAccessibleDescription(`${WORDS.hint} ${WORDS.privacy}`);
+    // Opening the dialog starts the service that loads a page. Nothing of the visitor's goes with it: no address is typed yet.
+    await expect.poll(() => job.calls.wakes).toEqual([RENDER_WAKE]);
+    await page.keyboard.press("Escape");
+    await expect(addressBox(page)).toBeHidden();
+    await expect(addressButton(page)).toBeFocused();
+    await expect(flow(page)).toHaveAttribute("data-state", "empty");
+
+    // An address typed without a scheme gets https://. Enter adds it, as the Add address button does.
+    await addressButton(page).click();
+    await field.fill("  www.example.com/docs/pricing?x=1 ");
+    await page.waitForTimeout(300);
+    expect(job.calls.wakes, "typing an address sends nothing").toEqual([RENDER_WAKE]);
+    await page.keyboard.press("Enter");
+    await expect(addressBox(page)).toBeHidden();
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+    await expect(page.getByTestId("file-card")).toHaveCount(1);
+    await expect(page.getByTestId("file-card")).toContainText("example.com-pricing");
+    await expect(page.getByTestId("page-tile")).toHaveCount(0);
+    await expect(primary(page)).toHaveText("Convert to PDF");
+    // Focus did not fall to the page: it is on a control of the loaded tool.
+    expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+    await expectNoSeriousAxeViolations(page, "address added");
+    // The tool waits for Convert: the worker is woken as for a file, and no job call carries the address before the press.
+    await expect.poll(() => job.calls.wakes.length).toBe(2);
+    expect(job.calls.wakes[1]).toEqual({ method: "POST", body: null, key: "", postsBefore: 0 });
+    await page.waitForTimeout(500);
+    expect([job.calls.post, job.calls.put, job.calls.keys.length], "nothing is sent before Convert").toEqual([0, 0, 0]);
+  });
+
+  test("AC-1880: Convert creates the job with the address and the options and uploads nothing; the result is named after the site", async ({ page }) => {
+    let letCreate = () => {};
+    const job = await open(page, { name: "example.com-pricing.pdf", holdCreate: new Promise<void>((r) => (letCreate = r)) });
+    const sent: string[] = [];
+    page.on("request", (r) => sent.push(r.url()));
+    await addAddress(page);
+    await primary(page).click();
+    // While the job is being made the pill says the tool's own verb: there is no upload to count.
+    const pill = page.getByTestId("processing");
+    await expect(pill).toContainText("Converting…");
+    await expect(pill).not.toContainText("Uploading");
+    letCreate();
+    await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
+    // Exactly the tool, the options and the address: no `files` beside it, and no name of the page's making.
+    expect(job.calls.created).toEqual({ tool: "html-to-pdf", options: expect.objectContaining(DEFAULTS), address: ADDRESS });
+    expect([job.calls.post, job.calls.put, job.calls.start, job.calls.del]).toEqual([1, 0, 1, 0]);
+    // The address travels in that one body: it is in no URL the page asked for.
+    expect(sent.filter((url) => url.includes("example.com"))).toEqual([]);
+    await expect(page.getByTestId("result-name")).toHaveText("example.com-pricing.pdf");
+    expect((await downloadResult(page)).name).toBe("example.com-pricing.pdf");
+  });
+
+  test("AC-1880: the chosen options go with an address as with a file", async ({ page }, info) => {
+    const wide = isDesktop(info.project.name);
+    const job = await open(page, { name: "example.com.pdf" });
+    await addAddress(page, "example.com");
+    await expect(page.getByTestId("file-card")).toContainText("example.com");
+    await choose(page, wide, "size", "Letter");
+    await choose(page, wide, "orientation", "Landscape");
+    await primary(page).click();
+    await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
+    expect(job.calls.created).toMatchObject({ tool: "html-to-pdf", options: { size: "letter", orientation: "landscape" }, address: "https://example.com/" });
+    expect(job.calls.put).toBe(0);
+    await expect(page.getByTestId("result-name")).toHaveText("example.com.pdf");
+  });
+
+  test("AC-1881: an empty field, text that is no address and a refused address say why in the dialog and add nothing; Cancel keeps the text", async ({ page }) => {
+    const job = await open(page);
+    await addressButton(page).click();
+    const box = addressBox(page);
+    const field = addressField(page);
+    const add = box.getByRole("button", { name: "Add address" });
+    const problem = box.getByRole("alert");
+    await expect(problem).toHaveCount(0);
+
+    await add.click();
+    await expect(problem).toHaveText(WORDS.empty);
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAccessibleDescription(`${WORDS.empty} ${WORDS.privacy}`);
+    // Spaces are still an empty field.
+    await field.fill("   ");
+    await expect(problem).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(problem).toHaveText(WORDS.empty);
+
+    for (const text of ["not an address", "javascript:alert(1)", "file:///etc/passwd", "example"]) {
+      await field.fill(text);
+      // Typing takes the reason away until the next try.
+      await expect(problem, text).toHaveCount(0);
+      await expect(field).not.toHaveAttribute("aria-invalid", "true");
+      await add.click();
+      await expect(problem, text).toHaveText(WORDS.invalid);
+    }
+    await expectNoSeriousAxeViolations(page, "address dialog, not an address");
+
+    for (const text of ["http://169.254.169.254/computeMetadata/v1/", "http://127.0.0.1:3000/", "localhost", "http://2130706433/", "https://printer.local/status", "https://user:secret@example.com/", "https://example.com:8443/", "http://[::1]/"]) {
+      await field.fill(text);
+      await page.keyboard.press("Enter");
+      await expect(problem, text).toHaveText(WORDS.refused);
+      await expect(field).toHaveAttribute("aria-invalid", "true");
+      await expect(box).toBeVisible();
+    }
+    // This site's own pages are refused too.
+    await field.fill(page.url());
+    await add.click();
+    await expect(problem).toHaveText(WORDS.refused);
+
+    // Cancel keeps what was typed for the next opening, and says nothing about it until the next try.
+    await field.fill("https://printer.local/status");
+    await add.click();
+    await box.getByRole("button", { name: "Cancel" }).click();
+    await expect(box).toBeHidden();
+    await expect(flow(page)).toHaveAttribute("data-state", "empty");
+    await expect(page.getByTestId("file-card")).toHaveCount(0);
+    await expect(notice(page)).toHaveCount(0);
+    await addressButton(page).click();
+    await expect(field).toHaveValue("https://printer.local/status");
+    await expect(problem).toHaveCount(0);
+    await expect(box).toContainText(WORDS.hint);
+    // Code typed into the other dialog is its own: each source keeps its own text.
+    await page.keyboard.press("Escape");
+    await pasteButton(page).click();
+    await expect(pasteBox(page).getByRole("textbox", { name: "HTML code" })).toHaveValue("");
+    await page.keyboard.press("Escape");
+    expect([job.calls.post, job.calls.put, job.calls.keys.length], "a refused address is no job").toEqual([0, 0, 0]);
+  });
+
+  test("AC-1882: an address the job API refuses shows its words with Change address, which opens the dialog on that address; the new address takes its place", async ({ page }) => {
+    const job = await open(page, { refuse: { status: 400, body: { code: "address", message: WORDS.refused } } });
+    await addAddress(page, "https://intranet.example.com/wiki");
+    await primary(page).click();
+    await expect(flow(page)).toHaveAttribute("data-state", "error");
+    await expect(notice(page)).toContainText(WORDS.refused);
+    const change = page.getByTestId("process-error").getByRole("button");
+    await expect(change).toHaveText("Change address");
+    await expect(change).toBeFocused();
+    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+    expect([job.calls.post, job.calls.put, job.calls.start]).toEqual([1, 0, 0]);
+
+    // The dialog, with the address still in it. Cancel leaves the failure as it was, focus back on the button.
+    await change.click();
+    const field = addressField(page);
+    await expect(field).toHaveValue("https://intranet.example.com/wiki");
+    await expect(field).toBeFocused();
+    await expect(addressBox(page)).toContainText(WORDS.hint);
+    await page.keyboard.press("Escape");
+    await expect(addressBox(page)).toBeHidden();
+    await expect(flow(page)).toHaveAttribute("data-state", "error");
+    await expect(change).toBeFocused();
+
+    // An address that is none is still told so here; a good one takes the failed one's place without a question.
+    await change.click();
+    await expect(field).toHaveValue("https://intranet.example.com/wiki");
+    await field.fill("nope");
+    await page.keyboard.press("Enter");
+    await expect(addressBox(page).getByRole("alert")).toHaveText(WORDS.invalid);
+    await field.fill("https://example.org/open/page.html");
+    await page.keyboard.press("Enter");
+    await expect(addressBox(page)).toBeHidden();
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(page.getByTestId("file-card")).toHaveCount(1);
+    await expect(page.getByTestId("file-card")).toContainText("example.org-page");
+    await expect(page.getByTestId("file-card")).not.toContainText("intranet");
+    await expect(primary(page)).toHaveText("Convert to PDF");
+    // The button that opened the dialog went with the failure: focus is on a control of the loaded tool, not lost to the page.
+    expect(await page.evaluate(() => !!document.activeElement?.closest("[data-testid=tool-flow] button, [data-testid=tool-flow] label, [data-testid=tool-flow] input"))).toBe(true);
+    expect(job.calls.post, "the new address waits for Convert").toBe(1);
+    await primary(page).click();
+    await expect(flow(page)).toHaveAttribute("data-state", "error");
+    expect(job.calls.created).toEqual({ tool: "html-to-pdf", options: expect.objectContaining(DEFAULTS), address: "https://example.org/open/page.html" });
+  });
+
+  for (const [code, message] of [
+    ["blocked", WORDS.refused],
+    ["unreachable", WORDS.unreachable],
+    ["too-large", WORDS.tooLarge],
+  ] as const) {
+    test(`AC-1882: a job that failed as ${code} shows its words with Change address`, async ({ page }) => {
+      const job = await open(page, { queue: [1], fail: message, failCode: code });
+      await addAddress(page);
+      await primary(page).click();
+      await expect(flow(page)).toHaveAttribute("data-state", "error");
+      await expect(notice(page)).toContainText(message);
+      const change = page.getByTestId("process-error").getByRole("button");
+      await expect(change).toHaveText("Change address");
+      await expectNoSeriousAxeViolations(page, `failed: ${code}`);
+      await change.click();
+      await expect(addressField(page)).toHaveValue(ADDRESS);
+      // The same address again is the visitor's choice to make: it is sent as a new job.
+      await page.keyboard.press("Enter");
+      await expect(flow(page)).toHaveAttribute("data-state", "ready");
+      await expect(page.getByTestId("file-card")).toHaveCount(1);
+      await primary(page).click();
+      await expect(flow(page)).toHaveAttribute("data-state", "error");
+      expect([job.calls.post, job.calls.put]).toEqual([2, 0]);
+    });
+  }
+
+  for (const [code, message] of [
+    ["timeout", WORDS.timeout],
+    ["internal", "Something went wrong on our side. Please try again."],
+  ] as const) {
+    test(`AC-1882: a job that failed as ${code} shows its words with Try again, which sends the same address again`, async ({ page }) => {
+      const job = await open(page, { queue: [1], fail: message, failCode: code });
+      await addAddress(page);
+      await primary(page).click();
+      await expect(flow(page)).toHaveAttribute("data-state", "error");
+      await expect(notice(page)).toContainText(message);
+      const again = page.getByTestId("process-error").getByRole("button");
+      await expect(again).toHaveText("Try again");
+      await expect(page.getByRole("button", { name: "Change address" })).toHaveCount(0);
+      await again.click();
+      await expect(flow(page)).toHaveAttribute("data-state", "error");
+      expect([job.calls.post, job.calls.put]).toEqual([2, 0]);
+      expect(job.calls.created).toMatchObject({ address: ADDRESS });
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
+    });
+  }
+
+  test("AC-1882: Cancel on an address job deletes it; Remove takes the address out and the three ways in are back", async ({ page }) => {
+    const job = await open(page, { queue: [1], hold: "queue" });
+    await addAddress(page);
+    await primary(page).click();
+    await expect(page.getByTestId("queue-position")).toHaveText("#1");
+    await page.getByTestId("processing").getByRole("button", { name: "Cancel" }).click();
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+    await expect.poll(() => job.calls.del).toBe(1);
+    await expect(page.getByTestId("file-card")).toContainText("example.com-pricing");
+    await page.getByTestId("file-card").getByRole("button", { name: /Remove/ }).click();
+    await expect(flow(page)).toHaveAttribute("data-state", "empty");
+    await expect(page.getByTestId("drop-card").getByRole("button")).toHaveText(["Choose HTML file", "Paste HTML", "Web address"]);
+    // A new start: the field is empty again.
+    await addressButton(page).click();
+    await expect(addressField(page)).toHaveValue("");
+  });
+
+  test("AC-1882: the page says where an address goes, what runs and what is kept, and never that nothing is sent", async ({ page }) => {
+    await open(page);
+    await expect(page.getByTestId("limits")).toContainText("or a public web address");
+    const guide = page.getByTestId("tool-guide");
+    for (const words of [
+      "This tool sends the address to our server, which loads the page from there.",
+      "The site sees our server, not you",
+      "A page behind a sign-in comes back as its sign-in page",
+      "The address is deleted when your PDF is ready and the PDF within 2 hours.",
+      "On a web address, yes. Most pages are drawn by their scripts, so they run",
+      "In a file or pasted code, no.",
+      "Convert only pages you have the right to save.",
+      "a user agent that ends in BerryPDF/1",
+    ])
+      await expect(guide, words).toContainText(words);
+    await expect(page).toHaveTitle("HTML to PDF: Convert a Web Page or HTML File Free | BerryPDF");
+    expect(await page.locator('meta[name="description"]').getAttribute("content")).toContain("Convert a web page or an HTML file to PDF");
+    const all = (await page.locator("main").innerText()).toLowerCase();
+    for (const lie of ["nothing is uploaded", "never uploaded", "stay on this device", "stays on this device", "never leave your device"]) expect(all, lie).not.toContain(lie);
+  });
+
+  test("AC-1879: the dialog fits the screen, its field as wide as its words, and keeps its height when the reason shows", async ({ page }) => {
+    await open(page);
+    await addressButton(page).click();
+    const box = addressBox(page);
+    await expect(addressField(page)).toBeFocused();
+    await box.evaluate((d) => Promise.all(d.getAnimations().map((a) => a.finished)));
+    const view = page.viewportSize()!;
+    const before = (await box.boundingBox())!;
+    expect(before.x, "inside the screen").toBeGreaterThanOrEqual(0);
+    expect(before.x + before.width).toBeLessThanOrEqual(view.width);
+    expect(before.y).toBeGreaterThanOrEqual(0);
+    expect(before.y + before.height).toBeLessThanOrEqual(view.height);
+    expect(await box.evaluate((d) => d.scrollWidth <= d.clientWidth), "nothing is cut sideways").toBe(true);
+    for (const text of ["", "nope", "http://10.0.0.1/"]) {
+      await addressField(page).fill(text);
+      await box.getByRole("button", { name: "Add address" }).click();
+      await expect(box.getByRole("alert")).toBeVisible();
+      const after = (await box.boundingBox())!;
+      expect([after.y, after.height], `the dialog does not jump for "${text}"`).toEqual([before.y, before.height]);
+    }
+    // A long address stays on its one line and scrolls inside the field.
+    await addressField(page).fill(`https://example.com/${"a-long-path/".repeat(40)}`);
+    expect(await box.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
+    expect(((await box.boundingBox())!).height).toBe(before.height);
+  });
+
+  test("AC-1883: the dialog's part is asked for only at the first press of either button, once for both", async ({ page }) => {
+    // Each script the page loads that holds the address dialog's words.
+    const withDialog: string[] = [];
+    const reading: Promise<void>[] = [];
+    page.on("response", (r) => {
+      if (!/\/_next\/static\/.*\.js(\?|$)/.test(r.url())) return;
+      reading.push(
+        r.text().then(
+          (text) => void (text.includes("Pages behind a sign-in") && withDialog.push(r.url())),
+          () => undefined,
+        ),
+      );
+    });
+    const loaded = async () => {
+      await page.waitForLoadState("networkidle");
+      await Promise.all(reading);
+      return withDialog.length;
+    };
+    await open(page);
+    expect(await page.content(), "not in the page as served").not.toContain("Pages behind a sign-in");
+    // Pointing at a button, or tabbing to it, fetches nothing of the dialog.
+    await addressButton(page).hover();
+    await pasteButton(page).focus();
+    expect(await loaded(), "before any press").toBe(0);
+
+    await pasteButton(page).click();
+    await expect(pasteBox(page).getByRole("textbox", { name: "HTML code" })).toBeFocused();
+    expect(await loaded(), "the first press loads it").toBe(1);
+    await page.keyboard.press("Escape");
+    await addressButton(page).click();
+    await expect(addressField(page)).toBeFocused();
+    await expect(addressBox(page)).toContainText(WORDS.hint);
+    expect(await loaded(), "the other button uses the same part").toBe(1);
+  });
+
+  test("an internet shortcut dropped from a desktop is its address: no upload, and one that holds a private address is told so and never sent", async ({ page }) => {
+    const job = await open(page, { name: "example.com-a.pdf" });
+    await page.getByTestId("file-input").setInputFiles({ name: "Example site.url", mimeType: "", buffer: Buffer.from("[InternetShortcut]\r\nURL=https://example.com/a\r\nIconIndex=0\r\n") });
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+    await expect(page.getByTestId("file-card")).toContainText("Example site.url");
+    await primary(page).click();
+    await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
+    expect(job.calls.created).toEqual({ tool: "html-to-pdf", options: expect.objectContaining(DEFAULTS), address: "https://example.com/a" });
+    expect(job.calls.put).toBe(0);
+
+    // What a shortcut holds is checked as the dialog checks what is typed: a private address makes no job and
+    // is not sent. The failure offers the dialog (loaded then, for the first time on this page) on that text.
+    const refused = await open(page);
+    await page.getByTestId("file-input").setInputFiles({ name: "router.url", mimeType: "", buffer: Buffer.from("[InternetShortcut]\r\nURL=http://192.168.1.1/\r\n") });
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+    await primary(page).click();
+    await expect(flow(page)).toHaveAttribute("data-state", "error");
+    await expect(notice(page)).toContainText(WORDS.refused);
+    expect([refused.calls.post, refused.calls.put, refused.calls.keys.length]).toEqual([0, 0, 0]);
+    await page.getByTestId("process-error").getByRole("button", { name: "Change address" }).click();
+    await expect(addressField(page)).toHaveValue("http://192.168.1.1/");
+    await addressField(page).fill("example.com/b");
+    await page.keyboard.press("Enter");
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+    await expect(page.getByTestId("file-card")).toContainText("example.com-b");
   });
 });

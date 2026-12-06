@@ -30,7 +30,7 @@ export function PasteSource<K extends string>({ button, source, load, onFile }: 
           void load().then(setParts, () => setOpen(false));
         }}
         className="max-lg:min-h-(--ip-tap-min)"
-        data-testid="paste-source"
+        data-testid={`paste-source-${source}`}
       >
         {button}
       </Button>

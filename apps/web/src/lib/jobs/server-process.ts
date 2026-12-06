@@ -7,7 +7,8 @@
 import type { ReactNode } from "react";
 import type { FlowApi, ProcessError, ProcessFn, ReadyFile } from "@/components/tool-flow/types";
 import { openPdf } from "@/lib/pdf/pdfjs";
-import { addressIn, isAddressFile } from "./address-file";
+import { USER_ERROR } from "@/lib/pdf/user-error";
+import { addressIn, checkAddress, isAddressFile } from "./address-file";
 import { httpJobApi, runServerJob, type JobApi } from "./server-job";
 
 // With the job client, so it reaches the page in the same lazy part and no page carries it in its first load.
@@ -41,11 +42,22 @@ export type SourceChange = {
 export function serverProcess(tool: string, options: () => Record<string, unknown> = () => ({}), { api = httpJobApi, pollMs, change }: { api?: () => JobApi; pollMs?: number; change?: SourceChange } = {}): ProcessFn {
   return async (files, signal, _onProgress, job) => {
     // A web address in the flow is a small file that holds it (address-file.ts): its text is the job's `address`, and nothing is uploaded.
-    const address = files.length === 1 && isAddressFile({ name: files[0].name, type: files[0].source.type }) ? await addressIn(files[0].source) : undefined;
-    const input = { tool, files: address === undefined ? files.map((f) => ({ name: f.name, blob: f.source })) : [], options: options(), address };
-    const out = await runServerJob(api(), input, { signal, onPhase: job.onPhase, onCancel: job.onCancel, pollMs }).catch(async (error: unknown) => {
+    const fromAddress = files.length === 1 && isAddressFile({ name: files[0].name, type: files[0].source.type });
+    const send = async () => {
+      let address: string | undefined;
+      if (fromAddress) {
+        // The dialog checked what was typed; what a dropped shortcut holds is checked here, the same way.
+        // Text that is no public address is told so in the same words and is never sent.
+        const checked = checkAddress(await addressIn(files[0].source));
+        if (!checked.ok) throw Object.assign(new Error(USER_ERROR + checked.message), { otherFile: true as const });
+        address = checked.address;
+      }
+      const input = { tool, files: fromAddress ? [] : files.map((f) => ({ name: f.name, blob: f.source })), options: options(), address };
+      return runServerJob(api(), input, { signal, onPhase: job.onPhase, onCancel: job.onCancel, pollMs });
+    };
+    const out = await send().catch(async (error: unknown) => {
       // A part that does not arrive leaves the failure as it is: "Replace file".
-      if (change && address !== undefined && (error as ProcessError | null)?.otherFile) await change.load().then((m) => m.offerChange(error, files, change.flow.current, change.show), () => {});
+      if (change && fromAddress && (error as ProcessError | null)?.otherFile) await change.load().then((m) => m.offerChange(error, files, change.flow.current, change.show), () => {});
       throw error;
     });
     const pageCount = await countPages(out.blob);

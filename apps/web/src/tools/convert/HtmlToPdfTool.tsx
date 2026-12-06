@@ -13,7 +13,7 @@ import { ServerConvertTool, type ServerConvertCopy } from "./ServerConvertTool";
 const entry = flowTool("html-to-pdf");
 // A web address is a `.url` file to the flow (spec §3.5), so the flow takes that ending beside the ones the
 // registry lists. The registry's list stays what the server takes as an upload.
-const tool = { ...entry, flow: { ...entry.flow, accept: { mime: [], extensions: [...entry.flow.accept.extensions, ".url"] } } };
+const tool = { ...entry, flow: { ...entry.flow, accept: { ...entry.flow.accept, extensions: [...entry.flow.accept.extensions, ".url"] } } };
 const MB = Math.round(tool.flow.maxFileBytes / 1024 / 1024);
 
 const copy: ServerConvertCopy = {
@@ -21,7 +21,7 @@ const copy: ServerConvertCopy = {
   pickerHint: "or drop an HTML file here",
   limits: `One HTML file, up to ${MB} MB, or a public web address`,
   limitsFull: `One HTML file (.html or .htm) or pasted HTML code, up to ${MB} MB, or a public web address. Pictures and styles must be inside a file or pasted code`,
-  statusEmpty: "Add an HTML file to start",
+  statusEmpty: "Add an HTML file or a web address to start",
   errorType: (name: string) => `${name} isn't an HTML file, so it was skipped. This tool accepts .html and .htm files.`,
 };
 
