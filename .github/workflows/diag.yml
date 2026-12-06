@@ -1,0 +1,20 @@
+# Temporary: reads what the runner's Chrome does in the five worker tests that failed on it. Removed once read.
+name: diag
+on:
+  push:
+    branches: [claude/project-thread-549ajm]
+    paths: [".github/workflows/diag.yml", ".github/scripts/diag_render.py"]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - env:
+          CHROMIUM_BIN: google-chrome
+        run: python .github/scripts/diag_render.py
