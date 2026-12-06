@@ -79,25 +79,25 @@ def chrome_said(pattern=("crash", "FATAL", "Check failed", "kill", "bad_message"
         errlog.unlink()
 
 
-def no_first_page(extra=()):
+def no_first_page(extra=(), runs=4):
     real = html.chromium_args
     html.chromium_args = lambda *a: [x for x in real(*a) if x != "about:blank"] + list(extra)
+    ok = []
     try:
-        for i in range(4):
+        for i in range(runs):
             trace.clear()
             with tempfile.TemporaryDirectory() as t:
                 t = Path(t)
                 (t / "input").write_bytes(b"<!doctype html><p>Made</p>")
                 try:
                     html.HtmlToPdf().convert(t / "input", t, lambda: None, {})
-                    print("  run", i, "ok")
-                    if i == 0:
-                        show(30)
+                    ok.append(i)
                 except Exception as e:  # noqa: BLE001
                     print("  run", i, "FAIL", repr(e))
                     show(60)
     finally:
         html.chromium_args = real
+        print('  ok:', len(ok), 'of', runs)
 
 
 netlog = Path(tempfile.mkdtemp()) / "net.json"
@@ -129,9 +129,9 @@ def net_summary():
         counts[key] += 1
         sample.setdefault(key, json.dumps(params)[:600])
     print("   netlog: events naming a Google host:", sum(counts.values()))
-    for key, n in counts.most_common(40):
-        print("     #", n, key[0], key[1])
-        print("        ", sample[key])
+    for key, n in counts.most_common(60):
+        if key[0] in ('URL_REQUEST_START_JOB', 'HTTP_STREAM_JOB_CONTROLLER'):
+            print('     #', n, key[0], key[1], sample[key][:200])
 
 
 def address(body, extra=(), visit=None, time_limit=30.0, pages=None, logging=False, prefs=None, net=False):
@@ -160,15 +160,11 @@ def address(body, extra=(), visit=None, time_limit=30.0, pages=None, logging=Fal
 
 
 
-P_PREDICT = {"net": {"network_prediction_options": 2}}
-P_SAFE = {"safebrowsing": {"enabled": False, "enhanced": False}}
-P_SIGNIN = {"signin": {"allowed": False, "allowed_on_next_startup": False}}
-P_SEARCH = {"search": {"suggest_enabled": False}, "alternate_error_pages": {"enabled": False}, "translate": {"enabled": False}}
-P_ALL = {**P_PREDICT, **P_SAFE, **P_SIGNIN, **P_SEARCH}
-F_TIME = "--disable-features=NetworkTimeServiceQuerying"
-F_OHTTP = "--disable-features=SafeBrowsingHashPrefixRealTimeLookups"
-F_SEARCH = "--disable-features=SearchEnginePreconnect2,SearchEnginePreconnectInterval,PreconnectToSearch"
-F_ALL = ["--disable-features=NetworkTimeServiceQuerying,SafeBrowsingHashPrefixRealTimeLookups,SearchEnginePreconnect2,SearchEnginePreconnectInterval,PreconnectToSearch", "--allow-browser-signin=false"]
+
+KNOWN = "NetworkTimeServiceQuerying,SafeBrowsingHashPrefixRealTimeLookups"
+SEARCH = ["SearchEnginePreconnect2", "SearchEnginePreconnectInterval", "PreconnectToSearch"]
+AIM = "AimEnabled,AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled,AiModeOmniboxEntryPoint,AimServerRequestOnIdentityChangeEnabled"
+BASE = f"--disable-features={KNOWN},{','.join(SEARCH)}"
 BODY = "<h1>Hello</h1><iframe></iframe><iframe></iframe>"
 never = lambda handler: time.sleep(5)  # noqa: E731
 FLOODED = dict(visit={"load_seconds": 2.0}, time_limit=4.0, pages={"/never": never})
@@ -177,21 +173,18 @@ if __name__ == "__main__":
     binary = html.find_chromium()
     print("browser", binary, subprocess.run([binary, "--version"], capture_output=True, text=True).stdout.strip())
     quiet = {"settle_seconds": 5.0, "quiet_seconds": 5.0}
-    print("== A. a plain page with two empty frames, as shipped, with Chrome's own network log")
-    address(BODY, visit=quiet, net=True)
-    net_summary()
-    print("== B. the frames flood, as shipped, with the network log")
-    address(f"<p>Shown</p><script>{FLOOD}</script>", net=True, **FLOODED)
-    net_summary()
-    for name, flags, prefs in (
-        ("time", [F_TIME], None), ("ohttp", [F_OHTTP], None), ("search features", [F_SEARCH], None), ("no signin flag", ["--allow-browser-signin=false"], None),
-        ("pref prediction off", [], P_PREDICT), ("pref safe browsing off", [], P_SAFE), ("pref signin off", [], P_SIGNIN), ("pref search", [], P_SEARCH),
-        ("every flag", F_ALL, None), ("every pref", [], P_ALL), ("every flag and pref", F_ALL, P_ALL),
+    for name, flags in (
+        *((f"known + {one}", [f"--disable-features={KNOWN},{one}"]) for one in SEARCH),
+        ("base", [BASE]),
+        ("base + aim", [f"{BASE},{AIM}"]),
+        ("base + guest", [BASE, "--guest"]),
+        ("base + incognito", [BASE, "--incognito"]),
+        ("base + bwsi", [BASE, "--bwsi"]),
+        ("base + aim + guest", [f"{BASE},{AIM}", "--guest"]),
+        ("base + aim + incognito", [f"{BASE},{AIM}", "--incognito"]),
     ):
         print("== C. only:", name)
-        address(BODY, flags, visit=quiet, prefs=prefs)
-    print("== D. the frames flood with every flag and pref")
-    address(f"<p>Shown</p><script>{FLOOD}</script>", F_ALL, prefs=P_ALL, net=True, **FLOODED)
-    net_summary()
-    print("== E. the frames flood with every pref")
-    address(f"<p>Shown</p><script>{FLOOD}</script>", prefs=P_ALL, **FLOODED)
+        address(BODY, flags, visit=quiet, net=True)
+        net_summary()
+    print("== 1. no page named on the command line, many times")
+    no_first_page(runs=120)
