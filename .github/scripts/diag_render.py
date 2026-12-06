@@ -161,30 +161,44 @@ def address(body, extra=(), visit=None, time_limit=30.0, pages=None, logging=Fal
 
 
 
-KNOWN = "NetworkTimeServiceQuerying,SafeBrowsingHashPrefixRealTimeLookups"
-SEARCH = ["SearchEnginePreconnect2", "SearchEnginePreconnectInterval", "PreconnectToSearch"]
-AIM = "AimEnabled,AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled,AiModeOmniboxEntryPoint,AimServerRequestOnIdentityChangeEnabled"
-BASE = f"--disable-features={KNOWN},{','.join(SEARCH)}"
+
+BASE = "--disable-features=NetworkTimeServiceQuerying,SafeBrowsingHashPrefixRealTimeLookups,PreconnectToSearch"
+AIM = ["AimEnabled", "AimServerEligibilityEnabled", "AimServerRequestOnStartupEnabled", "AiModeOmniboxEntryPoint", "AimServerRequestOnIdentityChangeEnabled"]
+ALL_AIM = BASE + "," + ",".join(AIM)
 BODY = "<h1>Hello</h1><iframe></iframe><iframe></iframe>"
-never = lambda handler: time.sleep(5)  # noqa: E731
-FLOODED = dict(visit={"load_seconds": 2.0}, time_limit=4.0, pages={"/never": never})
 
 if __name__ == "__main__":
+    import os
+    import shutil
+
+    quiet = {"settle_seconds": 5.0, "quiet_seconds": 5.0}
     binary = html.find_chromium()
     print("browser", binary, subprocess.run([binary, "--version"], capture_output=True, text=True).stdout.strip())
-    quiet = {"settle_seconds": 5.0, "quiet_seconds": 5.0}
     for name, flags in (
-        *((f"known + {one}", [f"--disable-features={KNOWN},{one}"]) for one in SEARCH),
-        ("base", [BASE]),
-        ("base + aim", [f"{BASE},{AIM}"]),
-        ("base + guest", [BASE, "--guest"]),
-        ("base + incognito", [BASE, "--incognito"]),
-        ("base + bwsi", [BASE, "--bwsi"]),
-        ("base + aim + guest", [f"{BASE},{AIM}", "--guest"]),
-        ("base + aim + incognito", [f"{BASE},{AIM}", "--incognito"]),
+        *((f"base + {one}", [f"{BASE},{one}"]) for one in AIM),
+        ("aim + gaia-url", [ALL_AIM, "--gaia-url=about:blank"]),
+        ("aim + disable-gaia-services", [ALL_AIM, "--disable-gaia-services"]),
+        ("aim + enable-automation", [ALL_AIM, "--enable-automation"]),
+        ("aim + more features", [ALL_AIM + ",DiceWebSigninInterception,EnableBoundSessionCredentials,ExplicitBrowserSigninUIOnDesktop,SupervisedUserBlockInterstitialV3"]),
+        ("aim + pref", [ALL_AIM]),
     ):
         print("== C. only:", name)
-        address(BODY, flags, visit=quiet, net=True)
+        address(BODY, flags, visit=quiet, net=True, logging=True, prefs={"signin": {"allowed": False, "allowed_on_next_startup": False}, "account_tracker_service_last_update": "13300000000000000"} if name.endswith("pref") else None)
         net_summary()
-    print("== 1. no page named on the command line, many times")
-    no_first_page(runs=120)
+        chrome_said(("signin", "gaia", "ListAccounts", "account"))
+    for other in ("chromium", "chromium-browser"):
+        found = shutil.which(other)
+        print("== other browser:", other, found, os.path.realpath(found) if found else "")
+        if found:
+            os.environ["CHROMIUM_BIN"] = other
+            R.chrome_major.cache_clear()
+            print("  ", subprocess.run([found, "--version"], capture_output=True, text=True).stdout.strip())
+            print("== plain, as shipped")
+            address(BODY, visit=quiet, net=True)
+            net_summary()
+            never = lambda handler: time.sleep(5)  # noqa: E731
+            print("== flood, as shipped")
+            address(f"<p>Shown</p><script>{FLOOD}</script>", visit={"load_seconds": 2.0}, time_limit=4.0, pages={"/never": never})
+            print("== no first page")
+            no_first_page(runs=40)
+            break
