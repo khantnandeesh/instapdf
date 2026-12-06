@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
-import { downloadResult, flow, fx, pageCountOf, pick, primary, run, unzip } from "../support/flow";
+import { downloadResult, expectContinueOffers, flow, fx, pageCountOf, pick, primary, run, unzip } from "../support/flow";
 
 const isJpeg = (b: Uint8Array) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
 const isPng = (b: Uint8Array) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
@@ -335,5 +335,5 @@ test("AC-707: a finished Image to PDF result can go on to another tool", async (
   await openReady(page, "jpg-to-pdf", "delta.jpg");
   await run(page);
   expect(await pageCountOf((await downloadResult(page)).bytes)).toBe(1);
-  await expect(page.getByTestId("result").getByRole("link", { name: "Merge", exact: true }).or(page.getByTestId("result").getByRole("button", { name: "Merge", exact: true }))).toBeVisible();
+  await expectContinueOffers(page, ["Merge"]);
 });
