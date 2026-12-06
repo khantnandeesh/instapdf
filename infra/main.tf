@@ -726,6 +726,20 @@ resource "google_cloud_run_v2_service_iam_member" "worker_invoker" {
   member   = "serviceAccount:${google_service_account.jobs_invoker.email}"
 }
 
+# The wake (docs/specs/f14-word-to-pdf.md §4): the web service calls its own env's
+# worker, as itself, when a visitor is about to send a file, so the container is
+# up before the job. The worker stays private: still no allUsers. This also lets
+# the web service reach /run, which gives it nothing new: /run only acts on a
+# queued job in the env's store, and the web service is what creates those.
+resource "google_cloud_run_v2_service_iam_member" "worker_invoker_web" {
+  for_each = google_cloud_run_v2_service.worker
+
+  name     = each.value.name
+  location = each.value.location
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.web_runtime[each.key].email}"
+}
+
 resource "google_cloud_tasks_queue" "jobs" {
   for_each = local.environments
 

@@ -124,6 +124,72 @@ test.describe("Word to PDF", () => {
     expect(job.calls.post).toBe(3);
   });
 
+  test("AC-1865: opening the file chooser wakes the worker before any file is chosen, once, with nothing of the visitor's in the call", async ({ page }) => {
+    const job = await open(page);
+    await page.waitForLoadState("networkidle");
+    expect(job.calls.wakes, "nothing is sent for opening the page").toEqual([]);
+    // A click elsewhere on the page is not a sign of a file.
+    await page.getByRole("heading", { level: 1 }).click();
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByTestId("drop-card").getByRole("button", { name: "Choose document" }).click();
+    const picker = await chooser;
+    await expect.poll(() => job.calls.wakes.length).toBe(1);
+    // No file, no name, no options, no browser key: a POST with no body, ahead of any job call.
+    expect(job.calls.wakes[0]).toEqual({ method: "POST", body: null, key: "", postsBefore: 0 });
+    expect(job.calls.post).toBe(0);
+    // The file chosen moments later asks again for nothing: one wake a minute for a page.
+    await picker.setFiles(fx("letter.docx"));
+    await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
+    expect(job.calls.wakes).toHaveLength(1);
+    expect(job.calls.post).toBe(1);
+  });
+
+  test("AC-1865: a file that arrives without the chooser wakes the worker as it is accepted, before the job is made", async ({ page }) => {
+    const job = await open(page);
+    await pickLetter(page);
+    await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
+    expect(job.calls.wakes).toEqual([{ method: "POST", body: null, key: "", postsBefore: 0 }]);
+    // The wake is not a job call: it carries no key, and the job calls all carry the one key as before.
+    expect(new Set(job.calls.keys).size).toBe(1);
+    expect(job.calls.keys[0]).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  for (const [name, wake] of [
+    ["is refused (503)", 503],
+    ["is told too many (429)", 429],
+    ["fails on our side (500)", 500],
+    ["never arrives (the connection fails)", "drop"],
+  ] as const) {
+    test(`AC-1865: a wake that ${name} changes nothing for the visitor: the same run, the same result, no notice`, async ({ page }) => {
+      const job = await open(page, { wake });
+      await watchPill(page);
+      await pickLetter(page);
+      await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
+      expect(job.calls.wakes).toHaveLength(1);
+      expect((await pillLog(page)).phases).toEqual(["upload", "queue", "work", "done"]);
+      await expect(notice(page)).toHaveCount(0);
+      await expect(page.getByTestId("result")).toContainText("letter.pdf");
+      expect([job.calls.post, job.calls.put, job.calls.start]).toEqual([1, 1, 1]);
+    });
+  }
+
+  test("AC-1865: a refused file and a paused gate wake nothing", async ({ page }) => {
+    const job = await open(page, {}, { available: false, reason: "paused" });
+    await expect(notice(page)).toContainText("Server tools are paused for now.");
+    await pickLetter(page);
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+    await page.waitForTimeout(500);
+    expect(job.calls.wakes).toEqual([]);
+
+    const open2 = await page.context().newPage();
+    const other = await open(open2);
+    await open2.getByTestId("file-input").setInputFiles(fx("three-pages.pdf"));
+    await expect(open2.getByTestId("notice")).toContainText("isn't a Word document");
+    await open2.waitForTimeout(500);
+    expect(other.calls.wakes).toEqual([]);
+    await open2.close();
+  });
+
   test("Q3 AC-1722: the browser's key is made only when a job starts, goes with every job call and nowhere else", async ({ page }) => {
     // What marks the fingerprint library's chunk: the names of two of its sources, kept in the built code.
     const isKeyChunk = (js: string) => js.includes("fontPreferences") && js.includes("audioBaseLatency");

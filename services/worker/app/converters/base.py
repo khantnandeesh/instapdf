@@ -10,6 +10,9 @@ class Converter(Protocol):
     output_extension: str
     content_type: str
     # A converter may set `messages`: its own words for a failure code, in place of errors.MESSAGES.
+    # The smallest input it takes, ours: converted once when the container starts (app/warmup.py), so the
+    # first real job does not pay for the toolchain's first start. Never a visitor's bytes.
+    sample: bytes
 
     def convert(self, src: Path, workdir: Path, check: Callable[[], None], options: Mapping[str, object]) -> Path:
         """Turn `src` into the output file somewhere under `workdir` and return its path.

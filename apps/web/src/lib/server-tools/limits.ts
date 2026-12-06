@@ -86,6 +86,9 @@ export function createGate(store: ServerToolsStore, limits: Limits = DEFAULT_LIM
   /** Browser or network (hashed) -> the refusal they keep getting, until it runs out. */
   const refused = new Map<string, { until: number; refusal: (now: Date) => Refusal }>();
 
+  // JSON keeps the parts apart: no address and key can run together into another pair's name.
+  const hash = (...parts: string[]) => createHmac("sha256", salt!.value).update(JSON.stringify(parts)).digest("hex").slice(0, 32);
+
   function remember(who: string, until: Date, refusal: (now: Date) => Refusal) {
     if (refused.size >= MAX_REMEMBERED) refused.delete(refused.keys().next().value as string);
     refused.set(who, { until: until.getTime(), refusal });
@@ -129,8 +132,6 @@ export function createGate(store: ServerToolsStore, limits: Limits = DEFAULT_LIM
         salt = { day, value: await store.daySalt(day, expireAt) };
         refused.clear();
       }
-      // JSON keeps the parts apart: no address and key can run together into another pair's name.
-      const hash = (...parts: string[]) => createHmac("sha256", salt!.value).update(JSON.stringify(parts)).digest("hex").slice(0, 32);
       const who = hash("browser", visitor.network, visitor.browser ?? "");
       const net = hash("network", visitor.network);
       for (const key of [who, net]) {
@@ -167,7 +168,20 @@ export function createGate(store: ServerToolsStore, limits: Limits = DEFAULT_LIM
     return { ok: true };
   }
 
-  return { state, admit, forget: () => void (cached = undefined) };
+  /**
+   * True when this instance already knows a job from this network would be refused: the site's day is
+   * spent, or the network is past its hour or day. From memory only, and nothing is counted: for a
+   * call that is only worth making ahead of a job (the wake, wake.ts). The browser's key plays no part.
+   */
+  function spent(network: string, now = new Date()): boolean {
+    const day = now.toISOString().slice(0, 10);
+    if (siteDaySpent === day) return true;
+    if (salt?.day !== day) return false;
+    const known = refused.get(hash("network", network));
+    return !!known && now.getTime() < known.until;
+  }
+
+  return { state, admit, spent, forget: () => void (cached = undefined) };
 }
 
 export type Gate = ReturnType<typeof createGate>;

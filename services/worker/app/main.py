@@ -1,13 +1,14 @@
-"""The worker's HTTP surface: `POST /run` for Cloud Tasks and `GET /health`."""
+"""The worker's HTTP surface: `POST /run` for Cloud Tasks and `GET /health` (the startup probe and the web app's wake call)."""
 
 import logging
 import os
 from typing import Annotated
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from .jobs import Blobs, JobStore, run_job
+from .warmup import Warmup
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 log = logging.getLogger("worker")
@@ -19,7 +20,7 @@ class RunRequest(BaseModel):
     id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{16,64}$")]
 
 
-def create_app(store: JobStore | None = None, blobs: Blobs | None = None) -> FastAPI:
+def create_app(store: JobStore | None = None, blobs: Blobs | None = None, warmup: Warmup | None = None) -> FastAPI:
     app = FastAPI(
         title="InstaPDF worker",
         docs_url=None,
@@ -38,8 +39,13 @@ def create_app(store: JobStore | None = None, blobs: Blobs | None = None) -> Fas
         return backends[name]
 
     @app.get("/health")
-    def health() -> dict[str, bool]:
-        return {"ok": True}
+    def health(response: Response) -> dict[str, bool]:
+        # Not ready while the warm-up runs (app/warmup.py): Cloud Run sends an instance nothing before
+        # its startup probe passes, so no job ever meets a toolchain that has not started once.
+        ok = warmup is None or warmup.ready()
+        if not ok:
+            response.status_code = 503
+        return {"ok": ok}
 
     @app.post("/run")
     def run(

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import { onIntent } from "@/components/tool-flow/intent";
-import type { FlowApi, ProcessFn } from "@/components/tool-flow/types";
+import type { FlowApi, LoadedFile, ProcessFn } from "@/components/tool-flow/types";
 import { autoStart } from "@/lib/jobs/auto-start";
 import { useServerToolsPause } from "@/lib/jobs/use-server-tools";
 import type { FlowTool } from "@/tools/registry";
@@ -12,6 +12,13 @@ import type { FlowTool } from "@/tools/registry";
 // that the visitor is about to add a file, and a run that starts before it is here waits for it.
 const loadRun = () => import("@/lib/jobs/server-process");
 const warm = () => void loadRun().catch(() => {});
+// The worker that converts the file sleeps when nobody uses it and takes seconds to start (F14 §4): it is
+// told a file is coming at the first real sign of one, so it starts while the visitor picks the file and
+// the upload runs. One shared call (lib/jobs/wake.ts) with nothing of the visitor's in it; never while
+// server tools are paused, and a wake that fails changes nothing.
+const wake = (open: () => true | string) => void (open() === true && loadRun().then((m) => m.wakeWorker(), () => {}));
+/** The signs: a file chooser opening (the click that opens it lands on its `<input type="file">`) and a drag coming in. */
+const FILE_SIGNS = ["click", "dragenter"];
 const noOptions = () => null;
 
 /** What a server tool's picker card and wrong-type error say in place of the shared copy (which says "PDF"). */
@@ -50,8 +57,17 @@ export function ServerConvertTool({ tool, copy, options, renderOptions = noOptio
   canRun.current = pause.canRun;
   const [process] = useState<ProcessFn>(() => async (...run: Parameters<ProcessFn>) => (await loadRun()).serverProcess(tool.slug, options)(...run));
   useEffect(() => onIntent(warm), []);
-  // Made once, so the flow sees the same two listeners on every render.
-  const [auto] = useState(() => (tool.flow.autoStart ? autoStart(() => api.current?.submit(), () => canRun.current()) : undefined));
+  useEffect(() => {
+    const coming = (e: Event) => void ((e.type !== "click" || (e.target as Partial<HTMLInputElement> | null)?.type === "file") && wake(() => canRun.current()));
+    for (const sign of FILE_SIGNS) window.addEventListener(sign, coming, true);
+    return () => FILE_SIGNS.forEach((sign) => window.removeEventListener(sign, coming, true));
+  }, []);
+  // Made once, so the flow sees the same listeners on every render. Every accepted file wakes the worker
+  // (a paste, a cloud pick and a hand-over open no chooser); a tool with no options also starts on it.
+  const [auto] = useState(() => {
+    const start = tool.flow.autoStart ? autoStart(() => api.current?.submit(), () => canRun.current()) : undefined;
+    return { ...start, onFilesAdded: (added: LoadedFile[]) => (wake(() => canRun.current()), start?.onFilesAdded(added)) };
+  });
   const check = () => {
     const open = pause.canRun();
     return open === true && ownCheck ? ownCheck() : open;

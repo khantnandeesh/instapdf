@@ -21,6 +21,8 @@ export type MockJobOpts = {
   /** The job ends `failed` with this message, and with this code when one is given (F14 §3: `password`, `unreadable`…). */
   fail?: string;
   failCode?: string;
+  /** What the wake call (`POST /api/jobs/wake`, F14 §4) is answered: a status (204 by default), or "drop" for a connection that fails. */
+  wake?: number | "drop";
   /** POST /api/jobs answers this refusal instead of a job. */
   refuse?: { status: number; body: { code: string; message: string; retryAt?: string } };
   /** Keep the POST, the PUT or the DELETE reply back until the promise resolves. */
@@ -37,12 +39,14 @@ export type MockJobOpts = {
 /**
  * Mocks the job API: POST answers `201 { id, uploads }`, the PUT takes the bytes, start answers 204, each
  * GET steps through the queue positions, then working, then done with a result URL that serves a fixture
- * PDF. DELETE answers `deleteStatus` (default 204). Every call is counted, and the job request kept.
+ * PDF. DELETE answers `deleteStatus` (default 204). Every call is counted, and the job request kept. The wake call
+ * is answered here too (`wake`), and kept apart from the job calls.
  */
-export async function mockJobs(page: Page, { queue = [25, 3, 1], eta, hold, deleteStatus = 204, fail, failCode, refuse, holdCreate, holdUpload, holdDelete, uploadUrl = "/api/jobs/j1/upload", name = "three-pages-compressed.pdf", result = "three-pages.pdf" }: MockJobOpts = {}) {
+export async function mockJobs(page: Page, { queue = [25, 3, 1], eta, hold, deleteStatus = 204, fail, failCode, wake = 204, refuse, holdCreate, holdUpload, holdDelete, uploadUrl = "/api/jobs/j1/upload", name = "three-pages-compressed.pdf", result = "three-pages.pdf" }: MockJobOpts = {}) {
   const pdf = await readFile(fx(result));
   /** `keys`: the `X-Browser-Key` header of each call to the job API, in order ("" when there is none); `putKey`: the same for the upload. */
-  const calls = { post: 0, put: 0, start: 0, get: 0, del: 0, result: 0, created: null as unknown, putType: "", keys: [] as string[], putKey: "" };
+  /** `wakes`: each wake call as it was sent (its body, its browser key header and how many job requests had been made by then). The wake is not a job call, so it is not in `keys`. */
+  const calls = { post: 0, put: 0, start: 0, get: 0, del: 0, result: 0, created: null as unknown, putType: "", keys: [] as string[], putKey: "", wakes: [] as { method: string; body: string | null; key: string; postsBefore: number }[] };
   let step = 0;
   let held = !!hold;
   const steps = [...queue.map((position) => ({ state: "queued", position, ...(eta ? { etaSeconds: eta } : {}) })), { state: "working" }, fail ? { state: "failed", message: fail, ...(failCode ? { code: failCode } : {}) } : { state: "done", url: "/api/jobs/j1/result", name }];
@@ -71,6 +75,10 @@ export async function mockJobs(page: Page, { queue = [25, 3, 1], eta, hold, dele
       return refuse ? json(route, refuse.status, refuse.body) : json(route, 201, { id: "j1", uploads: [{ url: uploadUrl }] });
     }
     if (path === upstream.pathname) return upload(route);
+    if (path === "/api/jobs/wake") {
+      calls.wakes.push({ method: req.method(), body: req.postData(), key: req.headers()["x-browser-key"] ?? "", postsBefore: calls.post });
+      return (wake === "drop" ? route.abort("connectionfailed") : route.fulfill({ status: wake, body: "" })).catch(() => undefined);
+    }
     calls.keys.push(req.headers()["x-browser-key"] ?? "");
     if (req.method() === "POST" && path === "/api/jobs/j1/start") {
       calls.start++;

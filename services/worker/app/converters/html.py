@@ -362,6 +362,7 @@ def find_chromium() -> str | None:
 
 class HtmlToPdf:
     extensions = frozenset({"html", "htm"})
+    sample = b"<!doctype html><title>Warm-up</title><p>Warm-up page</p>"
     output_extension = "pdf"
     content_type = "application/pdf"
     messages = {

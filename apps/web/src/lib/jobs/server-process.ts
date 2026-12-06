@@ -8,6 +8,9 @@ import type { ProcessFn } from "@/components/tool-flow/types";
 import { openPdf } from "@/lib/pdf/pdfjs";
 import { httpJobApi, runServerJob, type JobApi } from "./server-job";
 
+// With the job client, so it reaches the page in the same lazy part and no page carries it in its first load.
+export { wakeWorker } from "./wake";
+
 /** The result's page count for the result card, read here (pdf.js is fetched for the preview anyway). */
 async function countPages(blob: Blob): Promise<number | undefined> {
   try {

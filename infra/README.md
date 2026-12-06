@@ -58,7 +58,7 @@ If an org policy (`iam.allowedPolicyMemberDomains`) blocks `allUsers`, the
 | WIF provider `github-oidc` | issue tokens at all | `repository_id == 1468806745`, `repository_owner_id == 148197396`, and either ref `refs/heads/main` (not in environment `production`) or ref `refs/tags/v*` in environment `production` |
 | `gh-deploy-staging` | deploy + shift traffic on `web-staging`, push images | impersonable only by `attribute.ref = refs/heads/main` |
 | `gh-deploy-prod` | deploy + shift traffic on `web-prod`, tag images | impersonable only by `attribute.environment = production` (which the condition allows only on `v*` tags) |
-| `web-runtime-<env>` | objectAdmin on `<project>-jobs-<env>`, sign URLs as itself, read and write Firestore (`roles/datastore.user`) | Firestore access is project-wide (it has no per-document IAM); the code keeps each env to `env/<env>/` |
+| `web-runtime-<env>` | objectAdmin on `<project>-jobs-<env>`, sign URLs as itself, read and write Firestore (`roles/datastore.user`), call its own env's worker (`run.invoker`, for the wake: `docs/specs/f14-word-to-pdf.md` §4) | Firestore access is project-wide (it has no per-document IAM); the code keeps each env to `env/<env>/` |
 | `worker-runtime-<env>` | objectUser on `<project>-jobs-<env>`, read and write the Firestore database `jobs-<env>` only (an IAM condition on the database) | nothing else, so a document that tricked LibreOffice into reading the instance's token would reach only its env's job files and job documents, not the budget reading or the limit counters in the default database |
 | `jobs-invoker` | call `worker-staging` and `worker-prod` (`run.invoker`); sign the sweep calls | used only by Cloud Tasks and Cloud Scheduler; the web runtimes may attach it to tasks (`serviceAccountUser`) |
 | `budget-push` | nothing: it only signs budget deliveries | tokens minted by Pub/Sub's service agent; the web service accepts them only for its own env's audience |
@@ -99,7 +99,7 @@ Spec: `docs/specs/f14-word-to-pdf.md`. Per environment:
 
 | Piece | What it is |
 |---|---|
-| `worker-<env>` | Private Cloud Run service (LibreOffice). No `allUsers`: only `jobs-invoker` may call it. One job per instance, at most `worker_pool` (2) instances, scale to zero, 1 vCPU / 2 GiB, 300 s |
+| `worker-<env>` | Private Cloud Run service (LibreOffice). No `allUsers`: only `jobs-invoker` (jobs) and its own env's `web-runtime-<env>` (the wake, spec §4) may call it. One job per instance, at most `worker_pool` (2) instances, scale to zero, 1 vCPU / 2 GiB, 300 s |
 | `jobs-<env>` | Cloud Tasks queue: at most `worker_pool` jobs dispatched at once (the pool), 3 attempts |
 | `jobs-sweep-<env>` | Cloud Scheduler job, every 15 minutes: `POST /api/internal/jobs/sweep` on the web service, signed as `jobs-invoker` for the audience `instapdf-jobs-<env>` |
 | Firestore | a database per env, `jobs-<env>`, holding `env/<env>/jobs/<id>` documents, a TTL on `expireAt`, and the index `(state, queuedAt)` behind the place in line. Apart from the default database so the worker's account can be held to it |

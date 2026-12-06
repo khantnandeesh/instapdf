@@ -20,7 +20,12 @@ if ! gcloud run services describe "$service" --region "$region" --format='value(
   exit 0
 fi
 
-gcloud run deploy "$service" --image "$image" --region "$region" --update-env-vars "APP_VERSION=${version}" --quiet
+# The startup probe is set here (Terraform creates the service and then leaves the probe alone). A
+# container is not ready until its warm-up is over (services/worker/app/warmup.py, at most 15 s), and
+# Cloud Run only notices at the next probe: asked every second, a cold start waits at most 1 s for
+# that, where every 3 s it waited up to 3. 60 tries, as before: a minute to start, then the revision fails.
+gcloud run deploy "$service" --image "$image" --region "$region" --update-env-vars "APP_VERSION=${version}" \
+  --startup-probe "httpGet.path=/health,initialDelaySeconds=0,periodSeconds=1,timeoutSeconds=1,failureThreshold=60" --quiet
 url="$(gcloud run services describe "$service" --region "$region" --format='value(status.url)')"
 case "$url" in
   https://*.run.app) ;;

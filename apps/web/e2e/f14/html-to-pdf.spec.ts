@@ -124,6 +124,31 @@ test.describe("HTML to PDF", () => {
     await expectNoSeriousAxeViolations(page, "file picked");
   });
 
+  test("AC-1865: a chosen file and pasted code each wake the worker, with nothing of the visitor's in the call, and no job call is made until Convert", async ({ page }) => {
+    const job = await open(page);
+    await page.waitForLoadState("networkidle");
+    expect(job.calls.wakes).toEqual([]);
+    await pickPage(page);
+    await expect.poll(() => job.calls.wakes.length).toBe(1);
+    expect(job.calls.wakes[0]).toEqual({ method: "POST", body: null, key: "", postsBefore: 0 });
+    await page.waitForTimeout(500);
+    expect([job.calls.post, job.calls.put, job.calls.keys.length], "nothing of the file is sent before Convert").toEqual([0, 0, 0]);
+
+    // Pasted code opens no file chooser: the wake goes when the code is added. (A new page: one page wakes once a minute.)
+    const second = await page.context().newPage();
+    const pasted = await open(second, { name: "pasted.pdf" });
+    await pasteButton(second).click();
+    await pasteBox(second).getByRole("textbox", { name: "HTML code" }).fill(PASTED);
+    await second.waitForTimeout(300);
+    expect(pasted.calls.wakes, "typing in the box sends nothing").toEqual([]);
+    await second.keyboard.press("Control+Enter");
+    await expect(flow(second)).toHaveAttribute("data-state", "ready");
+    await expect.poll(() => pasted.calls.wakes.length).toBe(1);
+    expect(pasted.calls.wakes[0]).toEqual({ method: "POST", body: null, key: "", postsBefore: 0 });
+    expect(pasted.calls.post).toBe(0);
+    await second.close();
+  });
+
   test("AC-1855: Paste HTML opens a text box; the code pasted there becomes pasted.html in the flow and is the job's one file", async ({ page }) => {
     const job = await open(page, { name: "pasted.pdf" });
     // Keyboard: the button opens the dialog on the text box; Escape closes it and focus is back on the button.
@@ -131,7 +156,7 @@ test.describe("HTML to PDF", () => {
     await page.keyboard.press("Enter");
     const box = pasteBox(page).getByRole("textbox", { name: "HTML code" });
     await expect(box).toBeFocused();
-    await expect(pasteBox(page)).toContainText("Added as pasted.html. Nothing is sent until you select Convert to PDF.");
+    await expect(pasteBox(page)).toContainText("Added as pasted.html. Your code is not sent until you select Convert to PDF.");
     await page.keyboard.press("Escape");
     await expect(pasteBox(page)).toBeHidden();
     await expect(pasteButton(page)).toBeFocused();
