@@ -35,6 +35,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import MappingProxyType
 
 from .. import proc
 from ..devtools import CRASHED, READ_BYTES, DevTools, DevToolsError
@@ -173,15 +174,22 @@ class Layout:
         viewport = self.viewport()
         return self._content_px / viewport[0] if viewport else 1.0
 
-    def paper(self, content_height_px: float | None = None) -> dict:
-        """The print command's settings. `content_height_px` is the measured height, for one long page."""
-        height = self.height_in
+    def paper(self, content_height_px: float | None = None, whole_points: bool = False) -> dict:
+        """The print command's settings. `content_height_px` is the measured height, for one long page.
+
+        `whole_points`: for a paged PDF whose size no `@page` of ours sets (a page from the web). Chromium rounds
+        the command's paper up to whole points, which makes A4 (595.28 pt wide) 596; asked for the nearest whole
+        point, a hair under so the rounding up lands on it, the page is the 595 x 842 an `@page` gives.
+        """
+        width, height = self.width_in, self.height_in
         if self.long:
             # One pixel to spare, so a height that rounds differently in print cannot start a second page.
             content = ((content_height_px or 0) + 1) * self.scale() / PX_PER_POINT / POINTS_PER_INCH
             height = min(MAX_PAGE_MM, max(MIN_LONG_PAGE_MM, (content + 2 * self.margin_in) * MM_PER_INCH)) / MM_PER_INCH
+        elif whole_points:
+            width, height = ((round(side * POINTS_PER_INCH) - 0.01) / POINTS_PER_INCH for side in (width, height))
         return {
-            "paperWidth": self.width_in,
+            "paperWidth": width,
             "paperHeight": height,
             "marginTop": self.margin_in,
             "marginBottom": self.margin_in,
@@ -193,8 +201,6 @@ class Layout:
             "displayHeaderFooter": False,
             "transferMode": "ReturnAsStream",
         }
-
-
 
 
 def page_css(options: Mapping[str, object]) -> str:
@@ -344,7 +350,8 @@ def _text(value: object) -> str:
 class Visit:
     """What differs when the page is fetched from its own address and runs its scripts (the renderer, app/render.py).
 
-    `quiet_for()` is how long the door has carried nothing; `shut()` closes it. Past a limit the visit ends
+    `quiet_for()` is how long the door has carried nothing; `shut()` closes it. The page is printed once it has
+    loaded and gone quiet: Chromium says its network is idle and the door has been quiet for `quiet_seconds`. Past a limit the visit ends
     with a ConversionError whose code the renderer answers with: `unreachable`, `timeout` or `too-large`.
     """
 
@@ -356,6 +363,21 @@ class Visit:
     redirects: int = 5  # navigations a script may start after the first
     pdf_bytes: int = 50 * 1024 * 1024
     look_seconds: float = 0.05  # how often the settling wait looks at the door
+    # The door stays open while the PDF is written, and is shut the moment it is. Chromium fetches the
+    # pictures a page marked `loading="lazy"` only when it prints (measured on Chromium 158: with the door
+    # shut first, every lazy picture further than a few screens down is missing from the PDF). Every limit
+    # of the door and the job's time limit hold through the printing as before it. False shuts it first.
+    fetch_while_printing: bool = True
+    # Sent before the page loads: nothing a page starts as a download is written. None sends nothing (a test's control).
+    downloads: Mapping[str, object] | None = MappingProxyType({"behavior": "deny"})
+
+
+class NotLoaded(ConversionError):
+    """The first load of an address never became a page: no such host, a refusal at the door, a bad
+    certificate, a download. The renderer answers `unreachable`, or `blocked` when the door refused it."""
+
+    def __init__(self) -> None:
+        super().__init__("unreachable")
 
 
 def dismiss_dialogs(method: str, _params: dict) -> tuple[str, dict] | None:
@@ -365,16 +387,18 @@ def dismiss_dialogs(method: str, _params: dict) -> tuple[str, dict] | None:
 
 def _arrive(tools: DevTools, page: str, frame: str, loader: str, visit: Visit) -> None:
     """Wait until the page from the web has loaded and then gone quiet, following where its scripts take it."""
-    current, loaded_at, hops = loader, None, 0
+    current, committed, loaded_at, idle, hops = loader, False, None, False, 0
     load_by = time.monotonic() + visit.load_seconds
 
     def seen(method: str, params: dict) -> bool:
-        nonlocal current, loaded_at, hops, load_by
+        nonlocal current, committed, loaded_at, idle, hops, load_by
         if method == CRASHED:
             raise ConversionError("too-large")  # a page that ran out of memory took its renderer down
         if method == "Page.frameNavigated":
             went = params.get("frame")
             if isinstance(went, dict) and went.get("id") == frame and not went.get("parentId"):
+                if went.get("unreachableUrl"):
+                    raise NotLoaded  # the page sent itself somewhere that did not load: Chromium's error page is not printed
                 if went.get("mimeType") == "application/pdf":
                     raise ConversionError("unreachable")  # a PDF is not a page (full Chrome would show it in its viewer)
                 if went.get("loaderId") != current:
@@ -382,16 +406,30 @@ def _arrive(tools: DevTools, page: str, frame: str, loader: str, visit: Visit) -
                     hops += 1
                     if hops > visit.redirects:
                         raise ConversionError("unreachable")
-                    current, loaded_at, load_by = went.get("loaderId"), None, time.monotonic() + visit.load_seconds
-        elif method == "Page.lifecycleEvent" and params.get("name") == "load" and params.get("frameId") == frame and params.get("loaderId") == current:
+                    current, loaded_at, idle, load_by = went.get("loaderId"), None, False, time.monotonic() + visit.load_seconds
+                committed = True
+        elif method == "Page.lifecycleEvent" and params.get("frameId") == frame and params.get("loaderId") == current:
+            if params.get("name") == "load":
+                loaded_at = time.monotonic()
+            elif params.get("name") == "networkIdle":
+                idle = True  # Chromium's own word that no request has been in flight for half a second
+        elif method == "Page.frameStoppedLoading" and params.get("frameId") == frame and committed and loaded_at is None:
+            # A page that starts a navigation Chromium then cancels (`location = "mailto:..."`, a link into an
+            # app) never gets its `load`: its loading is stopped instead. What it has shown is the page.
             loaded_at = time.monotonic()
         return True
 
     while True:
         now = time.monotonic()
         if loaded_at is None:
+            if now >= load_by:
+                # Said here too: a page that keeps the pipe busy (a flood of dialogs) never lets a read run late.
+                raise ConversionError("timeout")
             until = load_by
-        elif min(now - loaded_at, visit.quiet_for()) >= visit.quiet_seconds or now - loaded_at >= visit.settle_seconds:
+        elif (idle and min(now - loaded_at, visit.quiet_for()) >= visit.quiet_seconds) or now - loaded_at >= visit.settle_seconds:
+            # Quiet on both counts: Chromium has nothing in flight (it knows of a request still waiting for its
+            # answer, which the door cannot tell from an idle tunnel), and the door has carried nothing either
+            # (it sees what Chromium's count leaves out: a WebSocket, a request made after the page first went idle).
             return
         else:
             until = now + visit.look_seconds
@@ -406,10 +444,11 @@ def print_page(tools: DevTools, url: str, layout: Layout, pdf: Path, visit: Visi
     """Load `url` in the browser behind `tools` and write its PDF to `pdf`. No step runs script in the page.
 
     With `visit` the page comes from the web through the door: downloads are switched off first, the wait
-    is for the page to load and go quiet, the door is shut before anything is printed, and the PDF has a size limit.
+    is for the page to load and go quiet, the door is shut when the PDF is written (or before, see `Visit`),
+    and the PDF has a size limit.
     """
-    if visit:
-        tools.call("Browser.setDownloadBehavior", {"behavior": "deny"})
+    if visit and visit.downloads is not None:
+        tools.call("Browser.setDownloadBehavior", dict(visit.downloads))
     # The headless shell and full Chrome both open the page named on the command line; a browser
     # that opened none gets one made.
     targets = tools.call("Target.getTargets").get("targetInfos")
@@ -429,7 +468,7 @@ def print_page(tools: DevTools, url: str, layout: Layout, pdf: Path, visit: Visi
     started = tools.call("Page.navigate", {"url": url}, page)
     if started.get("errorText"):
         # From the web: no such host, a refusal at the door, a bad certificate, or a download (which is not a page).
-        raise ConversionError("unreachable") if visit else DevToolsError("the page did not load")
+        raise NotLoaded if visit else DevToolsError("the page did not load")
     frame, loader = _text(started.get("frameId")), _text(started.get("loaderId"))
 
     def loaded(method: str, params: dict) -> bool:
@@ -445,8 +484,8 @@ def print_page(tools: DevTools, url: str, layout: Layout, pdf: Path, visit: Visi
 
     if visit:
         _arrive(tools, page, frame, loader, visit)
-        # Nothing more is fetched from here on: what is printed is what had arrived.
-        visit.shut()
+        if not visit.fetch_while_printing:
+            visit.shut()  # nothing more is fetched from here on: what is printed is what had arrived
     else:
         tools.wait_for(loaded, page)
 
@@ -456,7 +495,7 @@ def print_page(tools: DevTools, url: str, layout: Layout, pdf: Path, visit: Visi
         height = size.get("height") if isinstance(size, dict) else None
         if not isinstance(height, (int, float)) or isinstance(height, bool) or height < 0:
             raise DevToolsError("the page has no height")
-    stream = _text(tools.call("Page.printToPDF", layout.paper(height), page).get("stream"))
+    stream = _text(tools.call("Page.printToPDF", layout.paper(height, whole_points=visit is not None), page).get("stream"))
     # Read back in pieces, so a long PDF is never one message held in memory.
     written = 0
     with pdf.open("wb") as out:
@@ -469,7 +508,9 @@ def print_page(tools: DevTools, url: str, layout: Layout, pdf: Path, visit: Visi
             if visit and written > visit.pdf_bytes:
                 raise ConversionError("too-large")
             if piece.get("eof"):
-                return
+                break
+    if visit:
+        visit.shut()
 
 
 def find_chromium() -> str | None:

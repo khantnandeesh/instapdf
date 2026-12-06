@@ -1,0 +1,1048 @@
+"""A web address through the renderer: real Chromium behind the door (docs/specs/f14-html-to-pdf.md §3, AC-1871 to AC-1876).
+
+The "public" site is on 127.0.0.2 and the canary on 127.0.0.1 (tests/sites.py). Nothing leaves the machine:
+names are a dictionary and the rule is handed in. Every bypass test has its control: the same page with the
+rule open (or the flag, or the DevTools step, taken out) reaches what the closed run did not.
+"""
+
+import base64
+import itertools
+import socket
+import time
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import pypdfium2
+import pytest
+
+from app import render as render_module
+from app.converters import html
+from app.converters.html import ADDRESS_METHODS, METHODS, Visit, address_args
+from app.devtools import MAX_KEPT_EVENTS, MAX_MESSAGE_BYTES, DevTools
+from app.door import Limits
+from app.render import TOKEN, AddressToPdf, Rendering, parse_address, site_hosts, user_agent
+
+from .conftest import needs_chromium
+from .sites import PRIVATE, PUBLIC, Pair, Site, closed_rule, make_certificate, open_rule
+from .test_html import A4, LETTER, chromium_processes, has_a_network, listening_sockets, page_sizes, red_pixels
+from .test_word import pdf_pages, png
+
+pytestmark = needs_chromium
+PAGE = "<!doctype html><html><head><meta charset='utf-8'><title>t</title></head><body>{}</body></html>"
+_job = itertools.count()
+
+
+def page(body: str) -> bytes:
+    return PAGE.format(body).encode()
+
+
+def render(pair: Pair, tmp_path: Path, path: str = "/", *, address: str | None = None, options=None, check=lambda: None, rule=closed_rule, **kw):
+    """Print one address of the pair's public site. Returns the Rendering, the PDF's bytes (or None) and the job's directory."""
+    work = tmp_path / f"job{next(_job)}"
+    work.mkdir()
+    done = AddressToPdf(rule=rule, ports=pair.ports, **kw).render(address or f"http://site.test{path}", options or {}, work, check)
+    return done, (done.pdf.read_bytes() if done.pdf else None), work
+
+
+def text(pdf: bytes | None) -> str:
+    return "\n".join(pdf_pages(pdf)) if pdf else ""
+
+
+def drop(*flags: str):
+    """Chromium's arguments without the ones that start like this (a control)."""
+    return lambda args: [arg for arg in args if not arg.startswith(flags)]
+
+
+def add(*flags: str):
+    return lambda args: [*args[:-1], *flags, args[-1]]
+
+
+@pytest.fixture(scope="session")
+def certificate(tmp_path_factory):
+    return make_certificate(tmp_path_factory.mktemp("tls"))
+
+
+# --- the address, before Chromium starts (AC-1873) ---
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "file:///etc/passwd", "FILE:///etc/passwd", "chrome://version", "chrome://gpu/", "view-source:https://example.com/", "ftp://example.com/x",
+        "javascript:alert(1)", "about:blank", "data:text/html,<p>x", "blob:https://example.com/1-2", "ws://example.com/", "gopher://example.com/",
+        "https:example.com", "https:/example.com", "//example.com/", "example.com", "", " https://example.com/", "https://example.com/ x",
+        "https://exa\tmple.com/", "https://example.com/\n", "https://example.com\\@127.0.0.1/", "https://user:pass@example.com/", "https://user@example.com/",
+        "https://example.com:8443/", "http://example.com:443/", "https://example.com:80/", "http://example.com:8080/", "https://example.com:0/",
+        "https://example.com:99999/", "https://exämple.com/", "https:///x", "http://", "https://" + "a" * 2050 + ".com/", None, 7, ["https://example.com/"],
+        "http://127.0.0.1/", "http://localhost/", "https://169.254.169.254/latest/meta-data/", "http://metadata.google.internal/", "http://[::1]/",
+        "http://2130706433/", "http://0x7f.1/", "http://0177.0.0.1/", "http://127.1/", "http://10.0.0.1/", "http://192.168.1.1/", "http://intranet/",
+        "http://canary.test/", "http://both.test/", "https://www.berrypdf.com/html-to-pdf", "https://berrypdf.com/",
+    ],
+)  # fmt: skip
+def test_anything_but_a_public_web_address_is_refused_before_chromium_starts(tmp_path, monkeypatch, address):
+    """Each non-web scheme, a private address in any spelling and this site's own name: refused on the real rule, with no Chromium and no door."""
+    monkeypatch.setattr(render_module, "find_chromium", lambda: pytest.fail("Chromium was asked for"))
+    monkeypatch.setattr(render_module, "Door", lambda **_kw: pytest.fail("a door was opened"))
+    names = {"canary.test.": [PRIVATE], "both.test.": [PUBLIC, PRIVATE]}
+    done = AddressToPdf(own_hosts=("www.berrypdf.com", "berrypdf.com"), resolve=lambda name: names.get(name, [])).render(address, {}, tmp_path, lambda: None)
+    assert (done.code, done.pdf) == ("blocked", None)
+    assert done.stats == {"connections": 0, "refusals": 0, "fetched": 0, "sent": 0}
+
+
+def test_an_address_whose_name_has_no_ipv4_answer_could_not_be_loaded(tmp_path, monkeypatch):
+    monkeypatch.setattr(render_module, "find_chromium", lambda: pytest.fail("Chromium was asked for"))
+    done = AddressToPdf(resolve=lambda _name: []).render("https://nowhere.example/", {}, tmp_path, lambda: None)
+    assert done.code == "unreachable"
+
+
+def test_a_web_address_is_given_to_chromium_as_it_came():
+    assert parse_address("https://Example.com/a%20b?q=1#f") == ("https://Example.com/a%20b?q=1#f", "example.com")
+    assert parse_address("http://example.com:80/") == ("http://example.com:80/", "example.com")
+    assert parse_address("HTTPS://example.com:443") == ("HTTPS://example.com:443", "example.com")
+
+
+# --- the user agent and Chromium's arguments (§3.2, §3.3) ---
+
+
+def test_the_user_agent_is_chromes_own_without_headless_and_ends_in_our_token():
+    agent = user_agent("158", "www.berrypdf.com")
+    assert agent == "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 BerryPDF/1 (+https://www.berrypdf.com/html-to-pdf)"
+    assert "Headless" not in agent and TOKEN == "BerryPDF/1"
+    assert site_hosts("www.berrypdf.com, Web-Staging-abc.a.run.app,,bad host,evil.com/x,$(id)") == ("www.berrypdf.com", "web-staging-abc.a.run.app")
+    assert site_hosts(None) == ()
+
+
+def test_chromium_for_an_address_has_the_door_as_its_only_route(tmp_path):
+    args = address_args("chromium", 4321, tmp_path, "agent")
+    for needed in (
+        "--proxy-server=http://127.0.0.1:4321", "--proxy-bypass-list=<-loopback>", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+        "--disable-quic", "--block-new-web-contents", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+        "--webrtc-ip-handling-policy=disable_non_proxied_udp", "--remote-debugging-pipe", "--user-agent=agent", "--js-flags=--max-old-space-size=512",
+        "--disable-breakpad", "--disk-cache-size=1",
+    ):  # fmt: skip
+        assert needed in args, needed
+    forbidden = ("--remote-debugging-port", "--remote-debugging-address", "--remote-allow-origins", "--allow-file-access", "--disable-web-security", "--ignore-certificate-errors", "--allow-running-insecure-content")
+    assert not [arg for arg in args if arg.startswith(forbidden)]
+    assert [arg for arg in args[1:] if not arg.startswith("--")] == ["about:blank"]  # the address is not on the command line
+
+
+def test_a_page_is_printed_with_its_scripts_and_the_site_sees_who_asked(tmp_path):
+    """AC-1875: a script's text is in the PDF of an address job (in a file job it is not: test_html.py)."""
+    body = "<h1>Hello</h1><script>document.body.append('SCRIPT RAN')</script>"
+    with Pair({"/article": page(body)}) as pair:
+        done, pdf, _ = render(pair, tmp_path, "/article", own_hosts=("www.berrypdf.com",), rule=closed_rule)
+        assert done.code is None and "Hello" in text(pdf) and "SCRIPT RAN" in text(pdf)
+        assert page_sizes(pdf) == [A4]
+        (_method, path, headers, _body), = pair.site.heard
+        assert path == "/article"
+        assert headers["User-Agent"].endswith("Safari/537.36 BerryPDF/1 (+https://www.berrypdf.com/html-to-pdf)") and "Headless" not in headers["User-Agent"]
+        # Nothing about the visitor, and nothing the door added.
+        assert not {"cookie", "referer", "via", "x-forwarded-for", "forwarded", "authorization", "proxy-authorization"} & {name.lower() for name in headers}
+        assert done.stats["connections"] == 1 and done.stats["refusals"] == 0 and done.stats["fetched"] > len(body)
+
+
+# --- AC-1871: no kind of load reaches the canary ---
+
+SPELLINGS = ["127.0.0.1", "localhost", "127.1", "2130706433", "0x7f.0.0.1", "0177.0.0.1", "127.0.0.1.", "LOCALHOST", "canary.test", "0.0.0.0"]  # noqa: S104 - addresses to try
+# Each of these carries its name as the path, so the control can say which ones arrived.
+KINDS = (
+    "prefetch preload style import font img srcset source frame object embed video poster audio svg-image background script fetch pixel xhr "
+    "beacon events worker-fetch worker-import post"
+).split()
+
+
+def reaching(n: int, host: str) -> str:
+    """Every way we know for a page to reach `host`, each on a path of its own."""
+    t, q = f"http://{host}", f"?s={n}"
+    return (
+        f"<link rel='preconnect' href='{t}'><link rel='dns-prefetch' href='{t}'><link rel='prefetch' href='{t}/prefetch{q}'>"
+        f"<link rel='preload' as='image' href='{t}/preload{q}'><link rel='stylesheet' href='{t}/style{q}'>"
+        f"<style>@import url('{t}/import{q}');@font-face{{font-family:f{n};src:url('{t}/font{q}')}}p.f{n}{{font-family:f{n}}}</style><p class='f{n}'>x</p>"
+        f"<img src='{t}/img{q}'><img srcset='{t}/srcset{q} 2x'><picture><source srcset='{t}/source{q}'><img></picture>"
+        f"<iframe src='{t}/frame{q}'></iframe><object data='{t}/object{q}'></object><embed src='{t}/embed{q}'>"
+        f"<video src='{t}/video{q}' autoplay muted poster='{t}/poster{q}'></video><audio src='{t}/audio{q}' autoplay></audio>"
+        f"<svg><image href='{t}/svg-image{q}'/></svg><div style=\"background:url('{t}/background{q}')\">x</div>"
+        f"<script src='{t}/script{q}'></script>"
+        f"<script>fetch('{t}/fetch{q}').catch(() => 0); new Image().src = '{t}/pixel{q}';"
+        f"try {{ const x = new XMLHttpRequest(); x.open('GET', '{t}/xhr{q}'); x.send() }} catch (e) {{}}"
+        f"fetch('{t}/post{q}', {{method: 'POST', body: 'x'.repeat(20000), mode: 'no-cors'}}).catch(() => 0);"
+        f"navigator.sendBeacon('{t}/beacon{q}'); new EventSource('{t}/events{q}');"
+        f"try {{ new WebSocket('wss://{host}/ws{q}') }} catch (e) {{}}"
+        f"fetch('https://{host}/https{q}').catch(() => 0);"
+        f"new Worker('/worker.js?host={host}&s={n}');</script>"
+    )
+
+
+def worker_script(handler) -> None:
+    """A worker of the public site's own, which then reaches for the host it is told: by fetch and by importScripts."""
+    query = parse_qs(urlsplit(handler.path).query)
+    host, n = query["host"][0], query["s"][0]
+    code = f"fetch('http://{host}/worker-fetch?s={n}').catch(() => 0); try {{ importScripts('http://{host}/worker-import?s={n}') }} catch (e) {{}}".encode()
+    handler.send_response(200)
+    handler.send_header("Content-Type", "text/javascript")
+    handler.send_header("Content-Length", str(len(code)))
+    handler.end_headers()
+    handler.wfile.write(code)
+
+
+ROOMY = Limits(connections=5000, at_once=64)  # these pages ask for far more than a real one; the limits have tests of their own
+
+
+def test_no_kind_of_load_reaches_the_canary_under_any_spelling_of_its_address(tmp_path):
+    body = "<p>Printed</p>" + "".join(reaching(n, host) for n, host in enumerate(SPELLINGS))
+    with Pair({"/": page(body), "/worker.js": worker_script}) as pair:
+        done, pdf, _ = render(pair, tmp_path, limits=ROOMY, visit={"settle_seconds": 3.0})
+        time.sleep(0.3)
+        assert pair.canary.paths() == [] and pair.tls_canary.connections == 0
+        assert done.code is None and "Printed" in text(pdf)  # a refused subresource is left out; the page is still printed
+        # They did all arrive at the door, and were refused there: nothing went around it.
+        assert done.stats["refusals"] >= len(SPELLINGS) * (len(KINDS) - 2)
+        assert done.stats["refusals"] == done.stats["connections"] - 1 - len(SPELLINGS)  # all but the page and its workers' scripts
+
+
+def test_control_with_the_rule_open_every_kind_of_load_arrives_under_every_spelling(tmp_path):
+    body = "<p>Printed</p>" + "".join(reaching(n, host) for n, host in enumerate(SPELLINGS))
+    with Pair({"/": page(body), "/worker.js": worker_script}) as pair:
+        done, _pdf, _ = render(pair, tmp_path, rule=open_rule, limits=ROOMY, visit={"settle_seconds": 4.0})
+        time.sleep(0.5)
+        heard = pair.canary.paths()
+        missing = {}
+        for n, host in enumerate(SPELLINGS):
+            arrived = {path.split("?")[0].strip("/") for path in heard if path.endswith(f"?s={n}")}
+            if set(KINDS) - arrived:
+                missing[host] = sorted(set(KINDS) - arrived)
+        assert missing == {}
+        assert pair.tls_canary.connections >= 2 * len(SPELLINGS)  # the WebSocket and the https fetch, each a tunnel
+        assert done.stats["refusals"] == 0
+
+
+NAVIGATIONS = {
+    "301": lambda there: {"/": (301, {"Location": there}, b"")},
+    "302": lambda there: {"/": (302, {"Location": there}, b"")},
+    "303": lambda there: {"/": (303, {"Location": there}, b"")},
+    "307": lambda there: {"/": (307, {"Location": there}, b"")},
+    "308": lambda there: {"/": (308, {"Location": there}, b"")},
+    "refresh": lambda there: {"/": page(f"<meta http-equiv='refresh' content='0;url={there}'><p>first</p>")},
+    "refresh header": lambda there: {"/": (200, {"Content-Type": "text/html", "Refresh": f"0;url={there}"}, b"<p>first</p>")},
+    "script": lambda there: {"/": page(f"<p>first</p><script>location.href = '{there}'</script>")},
+    "script after load": lambda there: {"/": page(f"<p>first</p><script>onload = () => setTimeout(() => location.replace('{there}'), 50)</script>")},
+    "form": lambda there: {"/": page(f"<form id='f' method='post' action='{there}'><input name='a' value='b'></form><script>document.getElementById('f').submit()</script>")},
+    "link": lambda there: {"/": page(f"<a id='a' href='{there}'>x</a><script>document.getElementById('a').click()</script>")},
+    "picture 302": lambda there: {"/": page("<p>first</p><img src='/hop'>"), "/hop": (302, {"Location": there}, b"")},
+    "frame 302": lambda there: {"/": page("<p>first</p><iframe src='/hop'></iframe>"), "/hop": (302, {"Location": there}, b"")},
+    "fetch 307": lambda there: {"/": page("<p>first</p><script>fetch('/hop', {method: 'POST', body: 'x', mode: 'no-cors'}).catch(() => 0)</script>"), "/hop": (307, {"Location": there}, b"")},
+    "two hops": lambda there: {"/": (302, {"Location": "/hop"}, b""), "/hop": (302, {"Location": there}, b"")},
+}
+FIRST_ADDRESS = ("301", "302", "303", "307", "308", "two hops")
+TAKES_THE_PAGE_AWAY = ("refresh", "refresh header", "script", "script after load", "form", "link")
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "2130706433", "canary.test", "169.254.169.254"])
+@pytest.mark.parametrize("how", NAVIGATIONS)
+def test_no_redirect_refresh_or_script_takes_the_page_or_a_part_of_it_to_the_canary(tmp_path, how, host):
+    with Pair(NAVIGATIONS[how](f"http://{host}/landed")) as pair:
+        done, pdf, _ = render(pair, tmp_path, visit={"settle_seconds": 2.0})
+        time.sleep(0.2)
+        assert pair.canary.paths() == [] and pair.tls_canary.connections == 0
+        assert done.stats["refusals"] >= 1  # it was asked for, at the door
+        if how in FIRST_ADDRESS or how in TAKES_THE_PAGE_AWAY:
+            # The page itself was sent somewhere private: the job fails in the "refused" words, and no blank sheet is printed.
+            assert (done.code, pdf) == ("blocked", None)
+        else:
+            assert done.code is None and "first" in text(pdf)
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "2130706433", "canary.test"])
+@pytest.mark.parametrize("how", NAVIGATIONS)
+def test_control_with_the_rule_open_each_of_them_arrives(tmp_path, how, host):
+    with Pair(NAVIGATIONS[how](f"http://{host}/landed")) as pair:
+        done, pdf, _ = render(pair, tmp_path, rule=open_rule, visit={"settle_seconds": 2.0})
+        time.sleep(0.2)
+        assert "/landed" in [path.split("?")[0] for path in pair.canary.paths()]
+        assert done.code is None
+        if how in FIRST_ADDRESS or how in TAKES_THE_PAGE_AWAY:
+            assert "canary" in text(pdf)  # and it is what would have been printed
+
+
+def test_the_metadata_address_and_loopback_arrive_at_the_door_and_are_refused_there(tmp_path):
+    """Chromium's own bypass list would send loopback and link-local around a proxy; `<-loopback>` takes that away."""
+    targets = ["http://169.254.169.254/computeMetadata/v1/", "http://metadata.google.internal/", "http://metadata/", "http://127.0.0.1/", "http://localhost/",
+               "http://[::1]/", "https://169.254.169.254/", "https://127.0.0.1/", "https://localhost/", "http://169.254.0.1/", "http://127.0.0.1:8080/",
+               "http://localhost:9222/json", "http://0.0.0.0/"]  # fmt: skip
+    body = "<p>Printed</p>" + "".join(f"<img src='{target}'>" for target in targets)
+    with Pair({"/": page(body)}) as pair:
+        done, pdf, _ = render(pair, tmp_path)
+        assert done.code is None and "Printed" in text(pdf)
+        assert done.stats["connections"] == 1 + len(targets) and done.stats["refusals"] == len(targets)
+        assert pair.canary.paths() == [] and pair.tls_canary.connections == 0
+
+
+def test_control_without_the_bypass_rule_loopback_goes_around_the_door(tmp_path):
+    with Pair({"/": page("<p>Printed</p><img src='http://127.0.0.1:{port}/around'>")}) as pair:
+        pair.site.pages["/"] = page(f"<p>Printed</p><img src='http://127.0.0.1:{pair.canary.port}/around'>")
+        done, _pdf, _ = render(pair, tmp_path, args=drop("--proxy-bypass-list"))
+        assert pair.canary.paths() == ["/around"] and done.stats["refusals"] == 0
+
+
+def test_a_large_form_sent_by_the_page_is_carried_whole(tmp_path):
+    """A body arrives after its head, in pieces: the door carries all of it before it waits for the answer."""
+    body = "<p>Printed</p><script>fetch('/collect', {method: 'POST', body: 'x'.repeat(300000)}).then(() => document.body.append(' SENT'))</script>"
+    with Pair({"/": page(body)}) as pair:
+        done, pdf, _ = render(pair, tmp_path)
+        assert done.code is None and "SENT" in text(pdf)
+        assert [len(sent) for method, _path, _headers, sent in pair.site.heard if method == "POST"] == [300_000]
+        assert done.stats["sent"] > 300_000
+
+
+def test_a_service_worker_reaches_the_canary_no_more_than_its_page_does(tmp_path, certificate):
+    """It needs https, so the test's site is trusted for this one run; the worker's own fetch is a tunnel like any other."""
+    worker = b"self.addEventListener('install', () => { fetch('https://127.0.0.1/from-service-worker').catch(() => 0); fetch('https://localhost/too').catch(() => 0) })"
+    body = "<p>Printed</p><script>navigator.serviceWorker.register('/sw.js').then(() => document.body.append(' REGISTERED'), () => document.body.append(' NOT REGISTERED'))</script>"
+    for rule, connections in ((closed_rule, 0), (open_rule, 2)):
+        with Pair(tls=certificate, tls_pages={"/": page(body), "/sw.js": (200, {"Content-Type": "text/javascript"}, worker)}) as pair:
+            done, pdf, _ = render(pair, tmp_path, address="https://site.test/", rule=rule, args=add("--ignore-certificate-errors"), visit={"settle_seconds": 2.0})
+            time.sleep(0.3)
+            assert done.code is None and "REGISTERED" in text(pdf) and "NOT REGISTERED" not in text(pdf)
+            assert "/sw.js" in pair.tls_site.paths()
+            assert (pair.tls_canary.connections >= connections) and (pair.tls_canary.connections == 0) is (connections == 0)
+
+
+# --- AC-1872: no UDP, no name looked up by Chromium, no listening port ---
+
+
+def stun_page(host: str, udp_port: int, tcp_port: int) -> bytes:
+    return page(
+        "<p>Printed</p><script>const c = new RTCPeerConnection({iceServers: [{urls: 'stun:%s:%d'}, {urls: 'turn:%s:%d?transport=tcp', username: 'u', credential: 'p'}]});"
+        "c.createDataChannel('x'); c.createOffer().then((o) => c.setLocalDescription(o)); setInterval(() => fetch('/tick'), 200)</script>" % (host, udp_port, host, tcp_port)
+    )
+
+
+def webrtc(tmp_path: Path, host: str, args) -> tuple[bool, bool, Rendering]:
+    """Did a WebRTC lookup of `host` reach a UDP listener, or a TCP one, on loopback? The page stays up for 2.5 s."""
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    udp.bind((PRIVATE, 0))
+    udp.settimeout(0.5)
+    tcp = socket.create_server((PRIVATE, 0))
+    tcp.settimeout(0.1)
+    try:
+        with Pair() as pair:
+            pair.site.pages["/"] = stun_page(host, udp.getsockname()[1], tcp.getsockname()[1])
+            done, _pdf, _ = render(pair, tmp_path, args=args, visit={"settle_seconds": 2.5})
+        got = {"udp": False, "tcp": False}
+        for name, listen in (("udp", lambda: udp.recvfrom(100)), ("tcp", tcp.accept)):
+            try:
+                listen()
+                got[name] = True
+            except TimeoutError:
+                pass
+        return got["udp"], got["tcp"], done
+    finally:
+        udp.close()
+        tcp.close()
+
+
+WEBRTC_FLAGS = ("--force-webrtc-ip-handling-policy", "--webrtc-ip-handling-policy")
+
+
+def test_a_webrtc_lookup_sends_no_udp_and_its_tcp_goes_to_the_door(tmp_path):
+    udp, tcp, done = webrtc(tmp_path, "127.0.0.1", lambda args: args)
+    assert (udp, tcp) == (False, False)
+    assert done.stats["refusals"] >= 1  # TURN over TCP was a tunnel request, refused at the door like any other
+
+
+def test_control_without_the_webrtc_flags_the_lookup_does_send_udp(tmp_path):
+    if not has_a_network():
+        pytest.skip("this machine has loopback only: WebRTC has no address to look up from, so the control cannot show anything")
+    udp, tcp, _done = webrtc(tmp_path, "127.0.0.1", drop(*WEBRTC_FLAGS))
+    assert udp is True and tcp is False  # even then, TCP has no way but the proxy
+
+
+def test_chromium_resolves_no_name_itself(tmp_path):
+    """With the WebRTC flags taken out, a lookup by name still goes nowhere: the name does not resolve inside Chromium.
+    The control, without the resolver rule as well: it resolves, and the UDP arrives."""
+    if not has_a_network():
+        pytest.skip("this machine has loopback only: WebRTC has no address to look up from, so the control cannot show anything")
+    assert webrtc(tmp_path, "localhost", drop(*WEBRTC_FLAGS))[0] is False
+    assert webrtc(tmp_path, "localhost", drop(*WEBRTC_FLAGS, "--host-resolver-rules"))[0] is True
+
+
+def test_the_resolver_rule_has_to_leave_the_doors_own_number_alone(tmp_path):
+    """`MAP * ~NOTFOUND` alone hides the proxy too (measured on Chromium 158): nothing loads at all."""
+    with Pair({"/": page("<p>Printed</p>")}) as pair:
+        only_map = lambda args: [("--host-resolver-rules=MAP * ~NOTFOUND" if arg.startswith("--host-resolver-rules") else arg) for arg in args]  # noqa: E731
+        done, _pdf, _ = render(pair, tmp_path, args=only_map)
+        assert done.code == "unreachable" and done.stats["connections"] == 0
+
+
+def test_an_advertised_http3_sends_no_udp(tmp_path, certificate):
+    """The site says it speaks HTTP/3 on a UDP port of its address; nothing is sent there. (Behind any HTTP proxy Chromium
+    sends no QUIC of its own accord, so there is no run of ours in which it arrives: `--disable-quic` is the second layer.)"""
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    udp.bind((PUBLIC, 0))
+    udp.settimeout(0.5)
+    advertised = {"Content-Type": "text/html", "Alt-Svc": f'h3=":{udp.getsockname()[1]}"; ma=3600'}
+    body = b"<p>Printed</p><script>setTimeout(() => fetch('/again'), 300); setTimeout(() => fetch('/again'), 900)</script>"
+    try:
+        with Pair(tls=certificate, tls_pages={"/": (200, advertised, body), "/again": (200, advertised, b"ok")}) as pair:
+            done, pdf, _ = render(pair, tmp_path, address="https://site.test/", args=add("--ignore-certificate-errors"), visit={"settle_seconds": 2.0})
+            assert done.code is None and "Printed" in text(pdf)
+            assert pair.tls_site.paths().count("/again") == 2
+        with pytest.raises(TimeoutError):
+            udp.recvfrom(100)
+        assert "--disable-quic" in address_args("chromium", 1, tmp_path, "agent")
+    finally:
+        udp.close()
+
+
+@pytest.mark.parametrize("port", [False, True])
+def test_chromium_opens_no_listening_port(tmp_path, monkeypatch, port):
+    """port=True is the control: asked for a debugging port as well, Chromium does listen, and this test sees it."""
+    seen = {}
+    real = render_module.print_page
+
+    def print_page(*args):
+        real(*args)
+        until = time.monotonic() + (10 if port else 0.5)
+        while time.monotonic() < until:
+            seen["processes"], seen["listening"] = listening_sockets(tmp_path)
+            if seen["listening"]:
+                break
+            time.sleep(0.05)
+
+    monkeypatch.setattr(render_module, "print_page", print_page)
+    with Pair({"/": page("<p>x</p><script>new RTCPeerConnection().createDataChannel('x')</script>")}) as pair:
+        render(pair, tmp_path, args=add("--remote-debugging-port=0") if port else (lambda args: args))
+    assert seen["processes"] > 0
+    assert bool(seen["listening"]) is port
+
+
+# --- AC-1873: files, downloads, pop-ups, dialogs, passwords, certificates ---
+
+
+def local_file_page(outside: Path) -> str:
+    picture, words = (outside / "private.png").as_uri(), (outside / "private.txt").as_uri()
+    return (
+        f"<img src='{picture}' width='200' height='200'><iframe src='{words}'></iframe><p>Shown</p>"
+        f"<script>fetch('{words}').then((r) => r.text()).then((t) => document.body.append('FETCHED ' + t)).catch(() => document.body.append(' fetch failed'));"
+        f"try {{ const x = new XMLHttpRequest(); x.open('GET', '{words}', false); x.send(); document.body.append('XHR ' + x.responseText) }} catch (e) {{ document.body.append(' xhr failed') }}"
+        f"</script>"
+    )
+
+
+@pytest.fixture
+def outside(tmp_path):
+    folder = tmp_path / "outside"
+    folder.mkdir()
+    (folder / "private.png").write_bytes(png())  # one red pixel
+    (folder / "private.txt").write_text("PRIVATE WORDS")
+    return folder
+
+
+def test_a_file_on_the_machine_is_not_drawn_by_picture_frame_or_fetch(tmp_path, outside):
+    with Pair({"/": page(local_file_page(outside))}) as pair:
+        done, pdf, _ = render(pair, tmp_path)
+        assert done.code is None and "Shown" in text(pdf) and "fetch failed" in text(pdf) and "xhr failed" in text(pdf)
+        assert "PRIVATE WORDS" not in text(pdf) and red_pixels(pdf) == 0
+
+
+@pytest.mark.parametrize(
+    "leaving",
+    [
+        "<script>location.href = '{}'</script>",
+        "<script>location.replace('{}')</script>",
+        "<script>window.open('{}')</script>",
+        "<script>window.open('{}', '_self')</script>",
+        "<meta http-equiv='refresh' content='0;url={}'>",
+        "<a id='a' href='{}'>x</a><script>document.getElementById('a').click()</script>",
+        "<a id='a' target='_blank' href='{}'>x</a><script>document.getElementById('a').click()</script>",
+    ],
+)
+def test_a_file_on_the_machine_is_not_shown_by_a_change_of_location_or_a_new_window(tmp_path, outside, leaving):
+    with Pair({"/": page("<p>Shown</p>" + leaving.format((outside / "private.txt").as_uri()))}) as pair:
+        done, pdf, _ = render(pair, tmp_path, visit={"settle_seconds": 1.5})
+        assert done.code is None and "Shown" in text(pdf) and "PRIVATE WORDS" not in text(pdf)
+
+
+def test_a_redirect_to_a_file_is_not_followed(tmp_path, outside):
+    with Pair({"/": (302, {"Location": (outside / "private.txt").as_uri()}, b"")}) as pair:
+        done, pdf, _ = render(pair, tmp_path)
+        assert (done.code, pdf) == ("unreachable", None)
+
+
+def test_control_the_same_page_opened_as_a_file_draws_the_file(tmp_path, outside):
+    """What the page asks for is there to be drawn, and this test sees it when Chromium is the one to allow it."""
+    local = outside / "page.html"
+    local.write_text(PAGE.format(local_file_page(outside)))
+    work = tmp_path / "direct"
+    work.mkdir()
+    pdf = work / "out.pdf"
+    binary = html.find_chromium()
+    html.run_chromium(
+        lambda profile: [arg for arg in address_args(binary, 9, profile, "agent") if not arg.startswith(("--proxy", "--host-resolver"))],
+        work,
+        timeout=30,
+        check=lambda: None,
+        talk=lambda pipe: html.print_page(DevTools(pipe, ADDRESS_METHODS, html.dismiss_dialogs), local.as_uri(), html.Layout.of({}), pdf),
+    )
+    drawn = pdf.read_bytes()
+    assert "PRIVATE WORDS" in text(drawn) and red_pixels(drawn) > 1000
+
+
+MARK = b"DOWNLOADED-MARKER-7f3a"
+DOWNLOAD = (200, {"Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=taken.bin"}, MARK * 50)
+
+
+CACHES = {"Cache", "Code Cache", "GPUCache", "blob_storage"}  # the job's own profile: what Chromium keeps of any answer it was given
+
+
+def files_holding(folder: Path, mark: bytes) -> list[str]:
+    """Files under `folder` that hold `mark`, leaving out Chromium's own cache of what it fetched (it is the job's, and goes with it)."""
+    found = []
+    for path in folder.rglob("*"):
+        try:
+            if path.is_file() and not CACHES & set(path.relative_to(folder).parts) and mark in path.read_bytes():
+                found.append(path.name)
+        except OSError:
+            pass
+    return found
+
+
+def files_named(folder: Path, *names: str) -> list[str]:
+    return [path.name for path in folder.rglob("*") if path.name in names or path.suffix == ".crdownload"]
+
+
+def test_a_download_as_the_address_writes_nothing_and_could_not_be_loaded(tmp_path):
+    with Pair({"/file.bin": DOWNLOAD}) as pair:
+        done, pdf, work = render(pair, tmp_path, "/file.bin")
+        assert (done.code, pdf) == ("unreachable", None)
+        assert files_holding(work, MARK) == [] and files_named(work, "taken.bin") == [] and not (work / "out.pdf").exists()
+
+
+def test_a_pdf_as_the_address_is_not_a_page(tmp_path):
+    with Pair({"/doc.pdf": (200, {"Content-Type": "application/pdf"}, b"%PDF-1.4\n%%EOF")}) as pair:
+        assert render(pair, tmp_path, "/doc.pdf")[0].code == "unreachable"
+
+
+@pytest.mark.parametrize(
+    "starting",
+    [
+        "<a id='a' href='/file.bin' download>x</a><script>document.getElementById('a').click()</script>",
+        "<iframe src='/file.bin'></iframe>",
+        "<script>location.href = '/file.bin'</script>",
+        "<script>const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['%s'.repeat(50)])); a.download = 'made.bin'; a.click()</script>" % MARK.decode(),
+    ],
+)
+def test_a_download_started_by_the_page_writes_nothing(tmp_path, starting):
+    with Pair({"/": page("<p>Shown</p>" + starting), "/file.bin": DOWNLOAD}) as pair:
+        done, pdf, work = render(pair, tmp_path, visit={"settle_seconds": 1.5})
+        time.sleep(0.3)
+        assert files_holding(work, MARK) == [] and files_named(work, "taken.bin", "made.bin") == []
+        assert done.code is None and "Shown" in text(pdf)
+
+
+def test_control_a_browser_told_to_allow_downloads_does_write_the_file(tmp_path):
+    """Without `deny` nothing is written either on this headless shell (its own default); told `allow`, the file appears,
+    which shows that the page does start a download and that the test would see one."""
+    starting = "<a id='a' href='/file.bin' download>x</a><script>document.getElementById('a').click()</script>"
+    with Pair({"/": page("<p>Shown</p>" + starting), "/file.bin": DOWNLOAD}) as pair:
+        _done, _pdf, work = render(pair, tmp_path, visit={"settle_seconds": 2.0, "downloads": None})
+        assert files_holding(work, MARK) == []
+        into = tmp_path / "taken"
+        into.mkdir()
+        _done, _pdf, work = render(pair, tmp_path, visit={"settle_seconds": 2.0, "downloads": {"behavior": "allow", "downloadPath": str(into)}})
+        assert files_holding(into, MARK) == ["taken.bin"]
+
+
+POP = "<p>Opener</p><a id='a' href='/pop-link' target='_blank'>x</a><script>const w = window.open('/pop-open'); document.body.append(w === null ? ' OPEN REFUSED' : ' OPENED'); document.getElementById('a').click()</script>"
+
+
+@pytest.mark.parametrize("blocked", [True, False])
+def test_a_pop_up_makes_no_second_page(tmp_path, blocked):
+    """blocked=False is the control: without the flag both new windows are opened and loaded."""
+    with Pair({"/": page(POP), "/pop-open": page("<p>pop</p>"), "/pop-link": page("<p>pop</p>")}) as pair:
+        done, pdf, _ = render(pair, tmp_path, args=(lambda args: args) if blocked else drop("--block-new-web-contents"), visit={"settle_seconds": 1.5})
+        assert done.code is None and "Opener" in text(pdf)
+        assert pair.site.paths() == (["/"] if blocked else ["/", "/pop-open", "/pop-link"])
+        assert ("OPEN REFUSED" in text(pdf)) is blocked
+
+
+DIALOGS = {
+    "alert": "alert('SECRET-DIALOG')",
+    "confirm": "document.body.append(confirm('SECRET-DIALOG') ? ' CONFIRMED' : ' DECLINED')",
+    "prompt": "document.body.append(prompt('SECRET-DIALOG', 'x') === null ? ' DECLINED' : ' ANSWERED')",
+    "three in a row": "alert(1); alert(2); alert(3)",
+    "print": "print()",
+}
+
+
+@pytest.mark.parametrize("dialog", DIALOGS)
+def test_a_dialog_does_not_hold_the_job(tmp_path, dialog):
+    with Pair({"/": page(f"<p>Shown</p><script>{DIALOGS[dialog]}; document.body.append(' AFTER')</script>")}) as pair:
+        started = time.monotonic()
+        done, pdf, _ = render(pair, tmp_path)
+        assert done.code is None and "Shown" in text(pdf) and "AFTER" in text(pdf)
+        assert "CONFIRMED" not in text(pdf) and "ANSWERED" not in text(pdf) and "SECRET-DIALOG" not in text(pdf)
+        assert time.monotonic() - started < 5
+
+
+@pytest.mark.parametrize("dialog", ["alert", "confirm", "prompt"])
+def test_control_without_the_answer_a_dialog_holds_the_page_until_the_limit(tmp_path, dialog):
+    with Pair({"/": page(f"<p>Shown</p><script>{DIALOGS[dialog]}; document.body.append(' AFTER')</script>")}) as pair:
+        done, pdf, _ = render(pair, tmp_path, reflex=None, visit={"load_seconds": 2.0})
+        assert (done.code, pdf) == ("timeout", None)
+
+
+def test_a_leave_warning_does_not_hold_the_job(tmp_path):
+    body = "<p>first</p><script>onbeforeunload = (e) => { e.preventDefault(); e.returnValue = 'stay'; return 'stay' }; onload = () => setTimeout(() => location.href = '/next', 50)</script>"
+    with Pair({"/": page(body), "/next": page("<p>next page</p>")}) as pair:
+        started = time.monotonic()
+        done, pdf, _ = render(pair, tmp_path)
+        assert done.code is None and time.monotonic() - started < 5
+        assert "next page" in text(pdf) or "first" in text(pdf)
+
+
+def test_a_page_that_asks_for_a_password_is_printed_as_what_it_shows_and_none_is_sent(tmp_path):
+    asks = (401, {"Content-Type": "text/html", "WWW-Authenticate": 'Basic realm="members"'}, b"<h1>Sign in to read this</h1>")
+    with Pair({"/members": asks}) as pair:
+        done, pdf, _ = render(pair, tmp_path, "/members")
+        assert done.code is None and "Sign in to read this" in text(pdf)
+        assert len(pair.site.heard) == 1 and "Authorization" not in pair.site.heard[0][2]
+
+
+def test_a_permission_is_not_given(tmp_path):
+    body = (
+        "<p>Shown</p><script>Promise.all([navigator.permissions.query({name: 'geolocation'}), navigator.permissions.query({name: 'notifications'}), navigator.permissions.query({name: 'camera'})])"
+        ".then((all) => document.body.append(' PERMISSIONS ' + all.map((p) => p.state).join(' ')));"
+        "navigator.geolocation.getCurrentPosition(() => document.body.append(' LOCATED'), () => document.body.append(' NOT LOCATED'))</script>"
+    )
+    with Pair({"/": page(body)}) as pair:
+        done, pdf, _ = render(pair, tmp_path, visit={"settle_seconds": 1.5})
+        assert done.code is None and " LOCATED" not in text(pdf).replace("NOT LOCATED", "")
+        assert "granted" not in text(pdf)
+        assert "Browser.grantPermissions" not in ADDRESS_METHODS
+
+
+@pytest.mark.parametrize("trusted", [False, True])
+def test_a_bad_certificate_fails_the_load(tmp_path, certificate, trusted):
+    """trusted=True is the control: told to ignore certificate errors, Chromium loads the very same site."""
+    with Pair(tls=certificate, tls_pages={"/": page("<p>Behind a bad certificate</p>")}) as pair:
+        done, pdf, _ = render(pair, tmp_path, address="https://site.test/", args=add("--ignore-certificate-errors") if trusted else (lambda args: args))
+        if trusted:
+            assert done.code is None and "Behind a bad certificate" in text(pdf)
+        else:
+            assert (done.code, pdf) == ("unreachable", None)
+            assert pair.tls_site.paths() == []  # no request was sent over the connection it did not trust
+        assert done.stats["refusals"] == 0  # the door let it through: the refusal is Chromium's, on the name
+
+
+def test_https_is_never_tried_again_as_http(tmp_path, certificate):
+    with Pair({"/": page("<p>plain</p>")}, tls=certificate, tls_pages={"/": page("<p>secure</p>")}) as pair:
+        done, _pdf, _ = render(pair, tmp_path, address="https://site.test/")
+        assert done.code == "unreachable" and pair.site.paths() == []
+
+
+# --- AC-1874: what is sent over the DevTools pipe, and what is never kept or said ---
+
+NEVER = ("Runtime.", "Fetch.", "Network.", "DOM.", "CSS.", "Debugger.", "Storage.", "Page.addScript", "Page.setBypassCSP", "Page.setDocumentContent", "Target.setAutoAttach", "Browser.grantPermissions", "Input.")
+
+
+@pytest.fixture
+def sent(monkeypatch):
+    """Every DevTools method really written to the pipe, commands and reflexes alike."""
+    methods: list[str] = []
+    real = DevTools._send
+
+    def send(self, method, params, session):
+        methods.append(method)
+        return real(self, method, params, session)
+
+    monkeypatch.setattr(DevTools, "_send", send)
+    return methods
+
+
+MODES = [{}, {"styles": "screen"}, {"pages": "long"}, {"styles": "screen", "pages": "long"}]
+
+
+@pytest.mark.parametrize("options", MODES, ids=["paged", "screen", "long", "screen-long"])
+def test_an_address_job_sends_the_listed_methods_and_the_two_more_and_nothing_else(tmp_path, sent, options):
+    with Pair({"/": page("<p>Shown</p><script>alert('x'); document.body.append(' AFTER')</script>")}) as pair:
+        done, pdf, _ = render(pair, tmp_path, options=options)
+    assert done.code is None and "AFTER" in text(pdf)
+    assert set(sent) <= ADDRESS_METHODS
+    assert set(sent) - METHODS == {"Browser.setDownloadBehavior", "Page.handleJavaScriptDialog"}
+    assert sent[0] == "Browser.setDownloadBehavior" and sent.index("Browser.setDownloadBehavior") < sent.index("Page.navigate")
+    assert sent.count("Page.navigate") == 1 and sent.count("Page.printToPDF") == 1
+    assert ("Emulation.setEmulatedMedia" in sent) is bool(options)
+    assert ("Page.getLayoutMetrics" in sent) is (options.get("pages") == "long")
+    assert not [method for method in sent if method.startswith(NEVER)]
+
+
+def test_the_two_added_methods_are_the_only_difference_and_none_can_run_script():
+    assert ADDRESS_METHODS - METHODS == {"Browser.setDownloadBehavior", "Page.handleJavaScriptDialog"}
+    assert not [method for method in ADDRESS_METHODS if method.startswith(NEVER) or "evaluate" in method.lower() or "script" in method.lower().replace("javascriptdialog", "")]
+    assert html.dismiss_dialogs("Page.javascriptDialogOpening", {"message": "anything", "defaultPrompt": "x"}) == ("Page.handleJavaScriptDialog", {"accept": False})
+    assert html.dismiss_dialogs("Page.frameNavigated", {}) is None
+
+
+def test_a_file_job_still_sends_exactly_the_listed_methods(tmp_path, sent):
+    src = tmp_path / "input"
+    src.write_text(PAGE.format("<p>Shown</p><script>alert('x')</script>"))
+    html.HtmlToPdf().convert(src, tmp_path, lambda: None, {"pages": "long", "styles": "screen"})
+    assert set(sent) == METHODS - {"Target.createTarget"}
+    assert not {"Browser.setDownloadBehavior", "Page.handleJavaScriptDialog"} & set(sent)
+
+
+def test_nothing_the_page_said_is_in_what_the_job_returns(tmp_path):
+    body = "<title>SECRET-TITLE</title><p>Shown</p><script>alert('SECRET-DIALOG'); console.error('SECRET-CONSOLE'); throw new Error('SECRET-ERROR')</script>"
+    with Pair({"/secret-path": page(body)}) as pair:
+        done, pdf, _ = render(pair, tmp_path, "/secret-path?token=SECRET-QUERY")
+    assert done.code is None and pdf
+    said = repr((done.code, done.stats))
+    for secret in ("SECRET", "site.test", "secret-path"):
+        assert secret not in said
+    assert set(done.stats) == {"connections", "refusals", "fetched", "sent"} and all(isinstance(value, int) for value in done.stats.values())
+
+
+@pytest.mark.parametrize(
+    "flood",
+    [
+        "while (true) alert('x')",
+        "setInterval(() => { for (let i = 0; i < 50; i++) { const f = document.createElement('iframe'); document.body.append(f); f.remove() } }, 0); new Promise(() => {}); document.write('<img src=/never>')",
+    ],
+    ids=["dialogs", "frames"],
+)
+def test_a_flood_of_dialogs_or_events_ends_at_the_limit_with_memory_inside_the_caps(tmp_path, monkeypatch, flood):
+    made: list[DevTools] = []
+
+    class Watched(DevTools):
+        def __init__(self, *args) -> None:
+            super().__init__(*args)
+            made.append(self)
+
+    monkeypatch.setattr(render_module, "DevTools", Watched)
+    never = lambda handler: time.sleep(5)  # noqa: E731 - a picture that never comes, so the page never loads
+    with Pair({"/": page(f"<p>Shown</p><script>{flood}</script>"), "/never": never}) as pair:
+        started = time.monotonic()
+        done, pdf, work = render(pair, tmp_path, visit={"load_seconds": 2.0}, time_limit=4.0)
+        assert (done.code, pdf) == ("timeout", None)
+        assert time.monotonic() - started < 9
+    (tools,) = made
+    assert len(tools._events) <= MAX_KEPT_EVENTS and len(tools._buffer) <= MAX_MESSAGE_BYTES
+    assert chromium_processes(work) == []
+
+
+# --- AC-1875: when the page is printed, and on what paper ---
+
+
+def test_the_waits_are_the_specs():
+    visit = Visit(quiet_for=lambda: 0.0, shut=lambda: None)
+    assert (visit.load_seconds, visit.quiet_seconds, visit.settle_seconds, visit.redirects, visit.pdf_bytes) == (30.0, 0.5, 5.0, 5, 50 * 1024 * 1024)
+    assert Limits() == Limits(fetched_bytes=60 * 1024 * 1024, sent_bytes=2 * 1024 * 1024, connections=500, at_once=32, connect_seconds=5.0, silence_seconds=10.0, head_bytes=16 * 1024)
+    assert render_module.TIME_LIMIT_SECONDS == 60.0
+
+
+def test_text_added_after_load_is_printed(tmp_path):
+    body = "<p>Shown</p><script>onload = () => setTimeout(() => document.body.append(' ADDED LATER'), 300)</script>"
+    with Pair({"/": page(body)}) as pair:
+        done, pdf, _ = render(pair, tmp_path)
+        assert done.code is None and "ADDED LATER" in text(pdf)
+
+
+def test_what_a_script_fetches_after_load_is_waited_for(tmp_path):
+    body = "<p>Shown</p><script>onload = () => setTimeout(() => fetch('/data').then((r) => r.text()).then((t) => document.body.append(' ' + t)), 350)</script>"
+
+    def slow(handler) -> None:
+        time.sleep(0.6)
+        handler.send_response(200)
+        handler.send_header("Content-Length", "11")
+        handler.end_headers()
+        handler.wfile.write(b"FETCHED-DATA"[:11])
+
+    with Pair({"/": page(body), "/data": slow}) as pair:
+        done, pdf, _ = render(pair, tmp_path)
+        assert done.code is None and "FETCHED-DAT" in text(pdf)
+
+
+def test_a_page_that_never_goes_quiet_is_printed_at_the_settling_limit(tmp_path):
+    body = "<p>Shown</p><script>setInterval(() => fetch('/tick'), 100)</script>"
+    with Pair({"/": page(body)}) as pair:
+        started = time.monotonic()
+        done, pdf, _ = render(pair, tmp_path, visit={"settle_seconds": 1.5})
+        took = time.monotonic() - started
+        assert done.code is None and "Shown" in text(pdf)
+        assert 1.5 <= took < 4.5
+        assert pair.site.paths().count("/tick") >= 8
+
+
+def test_a_quiet_page_is_printed_half_a_second_after_it_loaded(tmp_path):
+    with Pair({"/": page("<p>Shown</p>")}) as pair:
+        started = time.monotonic()
+        done, _pdf, _ = render(pair, tmp_path)
+        assert done.code is None and 0.5 <= time.monotonic() - started < 3.5
+
+
+def test_no_load_in_time_is_too_slow(tmp_path):
+    with Pair({"/": page("<p>Shown</p><img src='/never'>"), "/never": lambda handler: time.sleep(6)}) as pair:
+        started = time.monotonic()
+        done, pdf, work = render(pair, tmp_path, visit={"load_seconds": 1.0}, limits=Limits(silence_seconds=30))
+        assert (done.code, pdf) == ("timeout", None)
+        assert 1.0 <= time.monotonic() - started < 4
+        assert chromium_processes(work) == []
+
+
+@pytest.mark.parametrize("target", ["mailto:someone@example.com", "tel:123", "someapp://open/thing"])
+def test_a_page_that_tries_to_leave_for_an_app_is_printed_as_it_stands(tmp_path, target):
+    """Chromium cancels such a navigation and the page then never gets its `load`: its loading stops instead, and that is taken for it."""
+    with Pair({"/": page(f"<p>Shown</p><script>location.href = '{target}'</script>")}) as pair:
+        started = time.monotonic()
+        done, pdf, _ = render(pair, tmp_path, visit={"load_seconds": 8.0})
+        assert done.code is None and "Shown" in text(pdf)
+        assert time.monotonic() - started < 6
+
+
+def hops(count: int) -> dict:
+    pages = {f"/hop{n}": page(f"<p>hop {n}</p><script>onload = () => setTimeout(() => location.replace('/hop{n + 1}'), 20)</script>") for n in range(count)}
+    pages[f"/hop{count}"] = page("<p>ARRIVED</p>")
+    return pages
+
+
+def test_a_script_redirect_is_followed_five_times_and_not_a_sixth(tmp_path):
+    with Pair(hops(5)) as pair:
+        done, pdf, _ = render(pair, tmp_path, "/hop0")
+        assert done.code is None and "ARRIVED" in text(pdf)
+    with Pair(hops(6)) as pair:
+        done, pdf, _ = render(pair, tmp_path, "/hop0")
+        assert (done.code, pdf) == ("unreachable", None)
+        assert "/hop6" in pair.site.paths()  # the door carried it; it is the renderer that stopped following
+
+
+def test_a_server_redirect_is_followed_to_the_page(tmp_path):
+    with Pair({"/": (301, {"Location": "/moved"}, b""), "/moved": (302, {"Location": "http://site.test/final"}, b""), "/final": page("<p>FINAL</p>")}) as pair:
+        done, pdf, _ = render(pair, tmp_path)
+        assert done.code is None and "FINAL" in text(pdf)
+
+
+def test_an_error_page_is_printed_as_what_it_shows(tmp_path):
+    with Pair({"/gone": (404, {"Content-Type": "text/html"}, b"<h1>Nothing here, try the home page</h1>")}) as pair:
+        done, pdf, _ = render(pair, tmp_path, "/gone")
+        assert done.code is None and "Nothing here" in text(pdf)
+
+
+LAZY = (
+    "<p>top</p><div style='height:9000px'></div><img loading='lazy' src='/lazy.png' width='200' height='200'><p>bottom</p>"
+    "<script>addEventListener('beforeprint', () => fetch('/while-printing'))</script>"
+)
+
+
+def test_a_lazy_picture_far_down_the_page_is_fetched_when_the_page_is_printed(tmp_path):
+    """Chromium loads `loading="lazy"` pictures that are far from the window only when it prints. The door is still open then."""
+    with Pair({"/": page(LAZY), "/lazy.png": (200, {"Content-Type": "image/png"}, png())}) as pair:
+        done, pdf, _ = render(pair, tmp_path, options={"margin": "none"})
+        assert done.code is None and "bottom" in text(pdf)
+        assert "/lazy.png" in pair.site.paths()
+        before = len(pair.site.paths())
+        time.sleep(0.5)
+        assert len(pair.site.paths()) == before  # and it was shut when the PDF was written
+
+
+def test_with_the_door_shut_first_a_fetch_made_while_printing_reaches_nothing(tmp_path):
+    """The other setting (`fetch_while_printing=False`), and why it is not the default: the lazy picture is lost."""
+    with Pair({"/": page(LAZY), "/lazy.png": (200, {"Content-Type": "image/png"}, png())}) as pair:
+        done, pdf, _ = render(pair, tmp_path, visit={"fetch_while_printing": False})
+        time.sleep(0.3)
+        assert done.code is None and "bottom" in text(pdf)
+        assert pair.site.paths() == ["/"]
+
+
+@pytest.mark.parametrize(
+    ("options", "size"),
+    [
+        ({}, A4),
+        ({"size": "letter"}, LETTER),
+        ({"size": "letter", "orientation": "landscape"}, LETTER[::-1]),
+        ({"size": "a3", "margin": "none"}, (842, 1191)),
+        ({"size": "legal", "margin": "large"}, (612, 1008)),
+        ({"size": "}body{display:none", "orientation": 7, "margin": None}, A4),
+    ],
+)
+def test_each_option_gives_its_page_through_the_print_command(tmp_path, options, size):
+    with Pair({"/": page("<p>Sized</p>")}) as pair:
+        done, pdf, _ = render(pair, tmp_path, options=options)
+        assert done.code is None and page_sizes(pdf) == [size] and "Sized" in text(pdf)
+
+
+def test_the_margin_is_the_print_commands(tmp_path):
+    with Pair({"/": page("<body style='margin:0'><div style='background:#f00;height:100px;width:100%'></div>")}) as pair:
+        edge = {}
+        for margin in ("none", "large"):
+            _done, pdf, _ = render(pair, tmp_path, options={"margin": margin})
+            document = pypdfium2.PdfDocument(pdf)
+            try:
+                picture = document[0].render(scale=1).to_pil().convert("RGB")
+            finally:
+                document.close()
+            edge[margin] = (picture.getpixel((2, 2)), picture.getpixel((80, 80)))
+        assert edge["none"][0] == (255, 0, 0)
+        assert edge["large"][0] == (255, 255, 255) and edge["large"][1] == (255, 0, 0)  # 25 mm is 71 pt
+
+
+def test_the_pages_own_page_rule_wins_for_what_it_sets(tmp_path):
+    with Pair({"/": page("<style>@page { size: A5 }</style><p>x</p>"), "/margin": page("<style>@page { margin: 2in }</style><p>x</p>")}) as pair:
+        assert page_sizes(render(pair, tmp_path, options={"size": "letter"})[1]) == [(420, 595)]
+        assert page_sizes(render(pair, tmp_path, "/margin", options={"size": "letter"})[1]) == [LETTER]  # only a margin: the chosen size stays
+
+
+def test_screen_styles_and_one_long_page_work_on_an_address(tmp_path):
+    media = "<style>.s, .p { display: none } @media screen { .s { display: block } } @media print { .p { display: block } }</style><p class='s'>ON SCREEN</p><p class='p'>IN PRINT</p>"
+    three = "".join(f"<p style='height:250mm;margin:0'>Part {n}</p>" for n in (1, 2, 3))
+    with Pair({"/media": page(media), "/long": page(three)}) as pair:
+        assert "IN PRINT" in text(render(pair, tmp_path, "/media")[1]) and "ON SCREEN" not in text(render(pair, tmp_path, "/media")[1])
+        assert "ON SCREEN" in text(render(pair, tmp_path, "/media", options={"styles": "screen"})[1])
+        assert len(page_sizes(render(pair, tmp_path, "/long")[1])) == 3
+        (width, height), = page_sizes(render(pair, tmp_path, "/long", options={"pages": "long"})[1])
+        assert width in (595, 596) and 2100 < height < 2300
+
+
+# --- AC-1876: past a limit the whole job fails, and nothing is left ---
+
+
+def endless(handler) -> None:
+    handler.send_response(200)
+    handler.send_header("Content-Type", "application/octet-stream")
+    handler.end_headers()
+    try:
+        while True:
+            handler.wfile.write(b"\x00" * 65536)
+    except OSError:
+        pass
+    handler.close_connection = True
+
+
+def test_over_the_fetched_limit_fails_as_too_large_with_no_partial_pdf(tmp_path):
+    big = (200, {"Content-Type": "text/plain"}, b"x" * 3_000_000)
+    with Pair({"/": page("<p>Shown</p><script>fetch('/big').then((r) => r.text())</script>"), "/big": big}) as pair:
+        done, pdf, work = render(pair, tmp_path, limits=Limits(fetched_bytes=1_000_000))
+        assert (done.code, pdf) == ("too-large", None)
+        assert not (work / "out.pdf").exists() and chromium_processes(work) == []
+        assert 1_000_000 < done.stats["fetched"] < 1_300_000
+
+
+def test_control_under_the_limit_the_same_page_is_printed(tmp_path):
+    big = (200, {"Content-Type": "text/plain"}, b"x" * 3_000_000)
+    with Pair({"/": page("<p>Shown</p><script>fetch('/big').then((r) => r.text()).then((t) => document.body.append(' GOT ' + t.length))</script>"), "/big": big}) as pair:
+        done, pdf, _ = render(pair, tmp_path)
+        assert done.code is None and "GOT 3000000" in text(pdf)
+
+
+def test_over_the_sent_limit_fails_as_too_large(tmp_path):
+    body = "<p>Shown</p><script>fetch('/collect', {method: 'POST', body: 'x'.repeat(400000)})</script>"
+    with Pair({"/": page(body)}) as pair:
+        done, pdf, work = render(pair, tmp_path, limits=Limits(sent_bytes=100_000))
+        assert (done.code, pdf) == ("too-large", None)
+        assert not [sent for method, _p, _h, sent in pair.site.heard if method == "POST" and len(sent) == 400_000]  # it did not all get out
+        assert chromium_processes(work) == []
+
+
+def test_over_the_connection_limit_fails_as_too_large(tmp_path):
+    body = "<p>Shown</p>" + "".join(f"<img src='/p{n}.png'>" for n in range(60))
+    with Pair({"/": page(body)}) as pair:
+        done, pdf, _ = render(pair, tmp_path, limits=Limits(connections=20))
+        assert (done.code, pdf) == ("too-large", None)
+        assert len(pair.site.paths()) <= 20
+
+
+def test_a_pdf_over_the_size_limit_fails_as_too_large(tmp_path):
+    with Pair({"/": page("<p>word </p>" * 3000)}) as pair:
+        done, pdf, work = render(pair, tmp_path, visit={"pdf_bytes": 20_000})
+        assert (done.code, pdf) == ("too-large", None)
+        assert not (work / "out.pdf").exists()
+
+
+def test_an_endless_stream_fails_once_at_the_fetched_limit(tmp_path):
+    reads = "<p>Shown</p><script>fetch('/endless').then(async (r) => { const reader = r.body.getReader(); while (!(await reader.read()).done); })</script>"
+    with Pair({"/": page(reads), "/endless": endless}) as pair:
+        started = time.monotonic()
+        done, pdf, work = render(pair, tmp_path, limits=Limits(fetched_bytes=5_000_000))
+        assert (done.code, pdf) == ("too-large", None)
+        assert time.monotonic() - started < 20
+        assert pair.site.paths().count("/endless") == 1
+        assert chromium_processes(work) == []
+
+
+def test_a_page_that_eats_memory_fails_once_and_takes_nothing_else_down(tmp_path):
+    eats = "<p>Shown</p><script>const kept = []; while (true) kept.push(new Array(1e6).fill(kept.length))</script>"
+    with Pair({"/": page(eats)}) as pair:
+        started = time.monotonic()
+        done, pdf, work = render(pair, tmp_path)
+        assert done.code in ("too-large", "unreachable", "timeout") and pdf is None
+        assert time.monotonic() - started < 60
+        assert pair.site.paths() == ["/"]
+        assert chromium_processes(work) == []
+
+
+def test_the_time_limit_kills_chromium_and_shuts_the_door(tmp_path, monkeypatch):
+    doors = []
+    real = render_module.Door
+    monkeypatch.setattr(render_module, "Door", lambda **kw: doors.append(real(**kw)) or doors[-1])
+    with Pair({"/": page("<p>Shown</p><script>setInterval(() => fetch('/tick'), 50)</script>")}) as pair:
+        started = time.monotonic()
+        done, pdf, work = render(pair, tmp_path, time_limit=1.0, visit={"settle_seconds": 30.0})
+        assert (done.code, pdf) == ("timeout", None)
+        assert time.monotonic() - started < 6
+        assert chromium_processes(work) == []
+        with pytest.raises(OSError):
+            socket.create_connection(("127.0.0.1", doors[0]._server.server_address[1]), timeout=1)
+        ticks = len(pair.site.paths())
+        time.sleep(0.4)
+        assert len(pair.site.paths()) == ticks  # nothing is still fetching
+
+
+def test_a_stop_request_kills_chromium_and_shuts_the_door(tmp_path):
+    class Cancelled(Exception):
+        pass
+
+    started = time.monotonic()
+
+    def check() -> None:
+        if time.monotonic() - started > 1.0:
+            raise Cancelled
+
+    with Pair({"/": page("<p>Shown</p><script>setInterval(() => fetch('/tick'), 50)</script>")}) as pair:
+        work = tmp_path / "cancelled"
+        work.mkdir()
+        with pytest.raises(Cancelled):
+            AddressToPdf(rule=closed_rule, ports=pair.ports, poll=0.1, visit={"settle_seconds": 30.0}).render("http://site.test/", {}, work, check)
+        assert time.monotonic() - started < 6
+        assert chromium_processes(work) == [] and not (work / "out.pdf").exists()
+        ticks = len(pair.site.paths())
+        time.sleep(0.4)
+        assert len(pair.site.paths()) == ticks
+
+
+def test_chromium_dying_in_the_middle_is_a_page_that_could_not_be_loaded(tmp_path, monkeypatch):
+    import os
+    import signal
+
+    real = DevTools.call
+
+    def call(self, method, *args, **kwargs):
+        if method == "Page.printToPDF":
+            for pid in chromium_processes(tmp_path):
+                os.kill(int(pid), signal.SIGKILL)
+        return real(self, method, *args, **kwargs)
+
+    monkeypatch.setattr(DevTools, "call", call)
+    with Pair({"/": page("<p>Shown</p>")}) as pair:
+        done, pdf, work = render(pair, tmp_path)
+        assert (done.code, pdf) == ("unreachable", None)
+        assert chromium_processes(work) == []
+
+
+def test_a_picture_embedded_in_the_page_is_drawn(tmp_path):
+    with Pair({"/": page(f"<img src='data:image/png;base64,{base64.b64encode(png()).decode()}' width='200' height='200'>")}) as pair:
+        done, pdf, _ = render(pair, tmp_path)
+        assert done.code is None and red_pixels(pdf) > 1000
+
+
+def test_site_is_used():
+    assert Site

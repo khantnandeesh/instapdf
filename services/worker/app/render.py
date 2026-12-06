@@ -9,9 +9,14 @@ is loaded from its real address through the door (`door.py`), its scripts run, a
 it may fetch.
 
 `POST /render {"address", "options"}` answers 200 with the PDF, or 422 `{"code"}` (`blocked`,
-`unreachable`, `timeout`, `too-large`), or 500 `{"code": "internal"}` for a fault of ours.
-`GET /health` is the startup probe and the wake. One line is logged per job, with numbers only:
-never the address, the host, the page's title or anything Chromium said.
+`unreachable`, `timeout`, `too-large`), or 500 `{"code": "internal"}` for a fault of ours, or
+503 `{"code": "busy"}` when this container has had its one job (the caller asks again and gets a
+fresh one). `GET /health` is the startup probe and the wake. One line is logged per job, with
+numbers only: never the address, the host, the page's title or anything Chromium said.
+
+How the one job ends: the listening socket is closed before the answer is written, so nothing more
+can be handed to a process that is about to go; the answer is sent in full and the caller's close is
+waited for; then the process ends.
 
 Standard library only: this image installs no Python package.
 """
@@ -34,13 +39,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .converters.html import ADDRESS_METHODS, HtmlToPdf, Layout, Visit, address_args, dismiss_dialogs, find_chromium, print_page, run_chromium
-from .devtools import DevTools, DevToolsError
-from .door import Door, Limits, decide, is_public, resolve_ipv4
+from .converters.html import ADDRESS_METHODS, HtmlToPdf, Layout, NotLoaded, Visit, address_args, dismiss_dialogs, find_chromium, print_page, run_chromium
+from .devtools import DevTools, DevToolsError, Reflex
+from .door import Door, Limits, Verdict, decide, is_public, resolve_ipv4
 from .errors import ConversionError
 from .warmup import Warmup
 
 TIME_LIMIT_SECONDS = 60.0
+POLL_SECONDS = 0.5  # how often a job looks for a caller that hung up (Cancel) and for a limit the door went past
+LINGER_SECONDS = 2.0  # how long the answered caller is given to take the last bytes before the process ends
 MAX_ADDRESS_LENGTH = 2048
 MAX_BODY_BYTES = 8 * 1024
 CODES = frozenset({"blocked", "unreachable", "timeout", "too-large"})
@@ -123,18 +130,23 @@ class AddressToPdf:
         *,
         own_hosts: tuple[str, ...] = (),
         time_limit: float = TIME_LIMIT_SECONDS,
-        poll: float = 2.0,
+        poll: float = POLL_SECONDS,
         resolve: Callable[[str], list[str]] = resolve_ipv4,
         allowed: Callable = is_public,
         limits: Limits = Limits(),
         ports: Mapping[int, int] | None = None,
-        visit: Mapping[str, float] | None = None,
+        visit: Mapping[str, object] | None = None,
         args: Callable[[list[str]], list[str]] = lambda args: args,
+        rule: Callable[[str], Verdict] | None = None,
+        methods: frozenset[str] = ADDRESS_METHODS,
+        reflex: Reflex | None = dismiss_dialogs,
     ) -> None:
-        """`resolve`, `allowed`, `ports`, `visit` and `args` are for tests: a site on a loopback address, shorter waits, a flag taken out for a control."""
+        """Everything after `limits` is for tests: a site on a loopback address (`resolve`, `allowed`, `ports`),
+        the whole rule handed in (`rule`), shorter waits (`visit`), a flag or a DevTools step taken out for a control."""
         self.own_hosts, self.time_limit, self.poll = own_hosts, time_limit, poll
-        self._resolve, self._allowed, self._limits, self._ports = resolve, allowed, limits, ports
-        self._visit, self._args = dict(visit or {}), args
+        self._rule = rule or (lambda host: decide(host, resolve, allowed, own_hosts))
+        self._limits, self._ports = limits, ports
+        self._visit, self._args, self._methods, self._reflex = dict(visit or {}), args, methods, reflex
 
     def render(self, address: object, options: Mapping[str, object], workdir: Path, check: Callable[[], None]) -> Rendering:
         """Print the page at `address` to a PDF under `workdir`. Raises only for a fault of ours, or whatever `check` raises."""
@@ -142,7 +154,7 @@ class AddressToPdf:
         try:
             url, host = parse_address(address)
             # The first address is checked before Chromium starts, which is what gives the "refused" words.
-            verdict = decide(host, self._resolve, self._allowed, self.own_hosts)
+            verdict = self._rule(host)
         except ConversionError as error:
             done.code = error.code
             return done
@@ -155,7 +167,7 @@ class AddressToPdf:
         agent = user_agent(chrome_major(binary), self.own_hosts[0] if self.own_hosts else DEFAULT_SITE_HOST)
         layout = Layout.of(options)
         pdf = workdir / "out.pdf"
-        door = Door(resolve=self._resolve, allowed=self._allowed, own_hosts=self.own_hosts, limits=self._limits, ports=self._ports)
+        door = Door(rule=self._rule, limits=self._limits, ports=self._ports)
         port = door.start()
 
         def check_all() -> None:
@@ -170,10 +182,14 @@ class AddressToPdf:
                 timeout=self.time_limit,
                 check=check_all,
                 talk=lambda pipe: print_page(
-                    DevTools(pipe, ADDRESS_METHODS, dismiss_dialogs), url, layout, pdf, Visit(quiet_for=door.quiet_for, shut=door.shut, **self._visit)
+                    DevTools(pipe, self._methods, self._reflex), url, layout, pdf, Visit(quiet_for=door.quiet_for, shut=door.shut, **self._visit)
                 ),
                 poll=self.poll,
             )
+        except NotLoaded:
+            # The first load failed. If the door refused something by then, that was it (a redirect to a private
+            # address): nothing else is fetched before a page exists. Otherwise the site is not there, or is no page.
+            done.code = "blocked" if door.stats["refusals"] else "unreachable"
         except ConversionError as error:
             done.code = error.code if error.code in CODES else "unreachable"
         except (DevToolsError, EOFError, _Stop):
@@ -208,12 +224,21 @@ class _Service(ThreadingHTTPServer):
     def __init__(self, address: tuple[str, int], renderer: AddressToPdf, warmup: Warmup | None) -> None:
         self.renderer, self.warmup = renderer, warmup
         self._taken = threading.Lock()
-        self.served = threading.Event()  # set when the one job has been answered
+        self._retired = threading.Lock()
+        self.served = threading.Event()  # set when the one job has been answered, in full
         super().__init__(address, _Api)
 
     def take(self) -> bool:
         """True for the first job only: one job per container life."""
         return self._taken.acquire(blocking=False)
+
+    def retire(self) -> None:
+        """Stop listening, for good. Called before the one job is answered: a request that arrives while the
+        answer is on its way out, or after it, is refused by the kernel and never handed to a process about
+        to end (the caller asks again and gets a fresh container)."""
+        if self._retired.acquire(blocking=False):
+            self.shutdown()  # the accepting loop runs on another thread (see `serve`)
+            self.server_close()
 
 
 class _Api(BaseHTTPRequestHandler):
@@ -260,18 +285,27 @@ class _Api(BaseHTTPRequestHandler):
             self._json(400, {"code": "invalid"})
             return
         if not self.server.take():
-            # Never a second job in this container: Cloud Run sends the next one to a fresh one.
+            # Never a second job in this container. The caller knows nothing was begun and asks again.
             self._json(503, {"code": "busy"})
             return
         try:
             self._render(body["address"], body.get("options") if isinstance(body.get("options"), dict) else {})
         finally:
-            # The answer is on its way out in full before the process is allowed to end.
-            try:
-                self.connection.shutdown(socket.SHUT_WR)
-            except OSError:
-                pass
+            self._let_go()
             self.server.served.set()
+
+    def _let_go(self) -> None:
+        """The answer is out in full, and taken, before the process is allowed to end: our side is closed for
+        writing and the caller's close is waited for (a short while: it may have gone already)."""
+        try:
+            self.wfile.flush()
+            self.connection.shutdown(socket.SHUT_WR)
+            self.connection.settimeout(LINGER_SECONDS)
+            until = time.monotonic() + LINGER_SECONDS
+            while time.monotonic() < until and self.connection.recv(4096):
+                pass
+        except (OSError, ValueError):
+            pass
 
     def _hung_up(self) -> None:
         """Raises _Gone once the caller has closed the connection. Nothing is read from it."""
@@ -290,7 +324,10 @@ class _Api(BaseHTTPRequestHandler):
         try:
             with tempfile.TemporaryDirectory(prefix="render-") as tmp:
                 try:
-                    done = self.server.renderer.render(address, options, Path(tmp), self._hung_up)
+                    try:
+                        done = self.server.renderer.render(address, options, Path(tmp), self._hung_up)
+                    finally:
+                        self.server.retire()
                     outcome = "done" if done.pdf else "failed"
                     if done.pdf:
                         size = done.pdf.stat().st_size
@@ -349,11 +386,12 @@ def serve(port: int, renderer: AddressToPdf, warmup: Warmup | None = None, host:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    # The only settings read: the port, the environment's name, the warm-up switch and our own public host
-    # names (for the user agent's link, and so the door refuses this site). No bucket, no database, no key.
+    # The only settings read: the port, the warm-up switch and our own public host names (for the user
+    # agent's link, and so the door refuses this site). No bucket, no database, no project, no key.
     renderer = AddressToPdf(own_hosts=site_hosts(os.environ.get("SITE_HOSTS")))
-    # Chromium's first start in a new container is the slow part, and every address job gets a new container:
-    # it is paid here, on a page of ours, while the wake's head start lasts (app/warmup.py).
+    # Chromium's first start in a new container is the slow part, and every address job gets a new container.
+    # It is paid here, on a page of ours, before the startup probe passes: a container on request-time CPU
+    # has none to spare once it is idle, so this is the only time to do it (app/warmup.py).
     warmup = None if os.environ.get("WARMUP") == "off" else Warmup({"chromium": HtmlToPdf()}, {"version": _warm_version})
     if warmup:
         warmup.start()
@@ -361,7 +399,6 @@ def main() -> None:
     service.served.wait()
     # One job per container life: the answer is out, so the process ends and Cloud Run starts a fresh
     # container for the next job. Whatever the page left behind (a process, a file, a profile) goes with it.
-    service.shutdown()
     logging.shutdown()
     sys.stdout.flush()
     os._exit(0)

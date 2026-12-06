@@ -11,6 +11,10 @@ connection, on the address the connection is opened to and never on the text of 
 - public means two tables agree: Python's own (`is_global`) and the list below.
 - port 80 for a plain request and 443 for a tunnel, nothing else.
 - a plain connection carries one request; a tunnel is counted by bytes and time.
+- a refusal is never a page. A tunnel that is refused is answered 403 (Chromium then fails that load). A
+  plain request that is refused, or whose site is not there, is hung up on with no answer at all: an
+  answer would be a document to Chromium, empty but real, and a page that was sent on to a private
+  address would be printed as a blank sheet instead of failing.
 
 Standard library only. Nothing here logs: the numbers in `Door.stats` are all that leaves.
 """
@@ -141,6 +145,7 @@ _AUTHORITY = re.compile(r"([^:@/\[\]\s]+)(?::([0-9]{1,5}))?")
 # Never passed on: they speak to the proxy, or keep a connection open for a second request.
 _DROPPED = frozenset({b"connection", b"proxy-connection", b"proxy-authorization", b"keep-alive", b"upgrade", b"te", b"trailer"})
 _RESPONSE_HEAD_BYTES = 64 * 1024
+_SAID_ON_A_PLAIN_CONNECTION = frozenset({400, 411, 431})
 
 
 class _Refused(Exception):
@@ -189,9 +194,11 @@ class Door:
         own_hosts: Sequence[str] = (),
         limits: Limits = Limits(),
         ports: Mapping[int, int] | None = None,
+        rule: Callable[[str], Verdict] | None = None,
     ) -> None:
-        """`ports` is for tests: the port really connected to for 80 and for 443 (a test site cannot listen on those)."""
-        self._resolve, self._allowed, self._own_hosts = resolve, allowed, tuple(own_hosts)
+        """`ports` and `rule` are for tests: the port really connected to for 80 and for 443 (a test site cannot
+        listen on those), and the whole rule handed in, so a control can run with it open."""
+        self._rule = rule or (lambda host: decide(host, resolve, allowed, tuple(own_hosts)))
         self.limits = limits
         self._ports = dict(ports or {})
         self._lock = threading.Lock()
@@ -270,6 +277,7 @@ class Door:
 
     def _serve(self, client: socket.socket) -> None:
         upstream = None
+        tunnel = False
         try:
             self._hold(client)
             with self._lock:
@@ -290,6 +298,7 @@ class Door:
             if not line:
                 raise _Refused(400)
             method, target = line[1], line[2].decode("ascii")
+            tunnel = method == b"CONNECT"
             headers = []
             for raw in lines[1:]:
                 header = _HEADER.fullmatch(raw)
@@ -302,7 +311,7 @@ class Door:
             if names.count(b"host") > 1 or names.count(b"content-length") > 1:
                 raise _Refused(400)
 
-            if method == b"CONNECT":
+            if tunnel:
                 host, port = _authority(target, 443)
                 if port != 443:
                     raise _Refused(403, counted=True)
@@ -344,16 +353,20 @@ class Door:
                 if body:
                     self._count(sent=len(body))
                     upstream.sendall(body)
+                left = self._send_body(client, upstream, length - len(body))
                 self._send_response_head(client, upstream)
-                self._relay(client, upstream, from_client=length - len(body))
+                self._relay(client, upstream, from_client=left)
         except _Refused as refused:
             if refused.counted:
                 with self._lock:
                     self.refusals += 1
-            try:
-                client.sendall(_answer(refused.status))
-            except OSError:
-                pass
+            # A request we could not read is told so. A refusal and a site that is not there are an answer only
+            # to a tunnel; on a plain connection they are a hang-up (see the top of this file).
+            if tunnel or refused.status in _SAID_ON_A_PLAIN_CONNECTION:
+                try:
+                    client.sendall(_answer(refused.status))
+                except OSError:
+                    pass
         except (OSError, ValueError):
             pass  # a side hung up, or the door shut and closed the sockets under us
         finally:
@@ -379,7 +392,7 @@ class Door:
         return head, rest
 
     def _connect(self, host: str, port: int) -> socket.socket:
-        verdict = decide(host, self._resolve, self._allowed, self._own_hosts)
+        verdict = self._rule(host)
         if verdict.ip is None:
             raise _Refused(403 if verdict.refusal == "blocked" else 502, counted=verdict.refusal == "blocked")
         with self._lock:
@@ -398,23 +411,45 @@ class Door:
         upstream.settimeout(self.limits.silence_seconds)
         return upstream
 
+    def _send_body(self, client: socket.socket, upstream: socket.socket, left: int) -> int:
+        """Carry the rest of a request's body (`left` bytes of it are still to come) until it is whole or the site
+        starts to answer, whichever is first. Returns how many bytes of it are still to come."""
+        while left > 0:
+            ready, _, _ = select.select([client, upstream], [], [], self.limits.silence_seconds)
+            if not ready:
+                raise _Refused(504)
+            if upstream in ready:
+                break  # an early answer (the site will not take the body): pass it on
+            piece = client.recv(min(65536, left))
+            if not piece:
+                raise OSError("closed before the body ended")
+            self._count(sent=len(piece))
+            upstream.sendall(piece)
+            left -= len(piece)
+        return left
+
     def _send_response_head(self, client: socket.socket, upstream: socket.socket) -> None:
         """Pass the answer's head on with `Connection: close`, so Chromium sends this connection nothing more."""
         data = b""
-        while b"\r\n\r\n" not in data:
-            if len(data) > _RESPONSE_HEAD_BYTES:
+        while True:
+            while b"\r\n\r\n" not in data:
+                if len(data) > _RESPONSE_HEAD_BYTES:
+                    raise _Refused(502)
+                piece = upstream.recv(4096)
+                if not piece:
+                    raise _Refused(502)
+                self._count(fetched=len(piece))
+                data += piece
+            head, _, rest = data.partition(b"\r\n\r\n")
+            lines = head.split(b"\r\n")
+            status = lines[0].split(b" ")
+            # 407 would have Chromium ask for a proxy password: the door never asks for one. 101 would turn a
+            # checked request into a stream the door no longer reads (a WebSocket goes through a tunnel instead).
+            if len(status) < 2 or not status[0].startswith(b"HTTP/1.") or status[1] in (b"407", b"101"):
                 raise _Refused(502)
-            piece = upstream.recv(4096)
-            if not piece:
-                raise _Refused(502)
-            self._count(fetched=len(piece))
-            data += piece
-        head, _, rest = data.partition(b"\r\n\r\n")
-        lines = head.split(b"\r\n")
-        status = lines[0].split(b" ")
-        # 407 would have Chromium ask for a proxy password: the door never asks for one.
-        if len(status) < 2 or not status[0].startswith(b"HTTP/1.") or status[1] == b"407" or status[1].startswith(b"1"):
-            raise _Refused(502)
+            if not status[1].startswith(b"1"):
+                break
+            data = rest  # 100 Continue, 103 Early Hints: not the answer; the real one follows
         kept = [line for line in lines[1:] if line.split(b":", 1)[0].strip().lower() not in _DROPPED | {b"proxy-authenticate"}]
         client.sendall(b"\r\n".join([lines[0], *kept, b"Connection: close"]) + b"\r\n\r\n" + rest)
 
