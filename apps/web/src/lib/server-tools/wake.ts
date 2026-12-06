@@ -12,7 +12,8 @@
  * - none for a network this instance knows is past its job limit, or once the site's day is spent;
  * - a few a minute per address (the address Google's front end saw; the browser's key plays no part);
  * - one call to the worker per instance per `WAKE_GAP_MS`, however many ask, and `WAKES_PER_ADDRESS_HOUR`
- *   an hour from one address, so one source cannot use up the site's day;
+ *   an hour from one address, which slows one source down (it does not stop a patient one: what is at
+ *   stake there is other visitors' head start, not money);
  * - `WAKES_PER_DAY` calls to the worker a day for the whole site, counted in the store.
  * The worker's pool (`var.worker_pool` in infra/main.tf) bounds the containers as before.
  */
@@ -40,7 +41,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * What became of a wake: `sent` (the worker was called), `recent` (it was called moments ago),
  * `paused`, `limit` (a job from here would be refused, or the day's wakes are used), `too-many`
- * (this address, this minute), `off` (this server has no worker).
+ * (this address, this minute or this hour), `off` (this server has no worker).
  */
 export type WakeOutcome = "sent" | "recent" | "paused" | "limit" | "too-many" | "off";
 

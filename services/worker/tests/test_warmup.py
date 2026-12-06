@@ -109,6 +109,7 @@ def test_a_part_that_fails_changes_nothing_and_logs_no_text_of_the_fault(caplog)
     assert warmup.ready()
     lines = [json.loads(r.message) for r in caplog.records if '"warm"' in r.message]
     assert [(line["part"], line["ok"], line["fault"]) for line in lines] == [("word-to-pdf", False, "OSError")]
+    assert [(r.levelname, line["severity"]) for r, line in zip([r for r in caplog.records if '"warm"' in r.message], lines)] == [("WARNING", "WARNING")]
     assert "secret" not in caplog.text
 
 
