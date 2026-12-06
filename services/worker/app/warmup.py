@@ -24,11 +24,12 @@ from pathlib import Path
 
 from .converters import CONVERTERS, Converter
 
-# A first start took about 5 s on staging (docs/evals/f14-word-to-pdf.md, G-3); a part still going
-# after this long is stopped at its next check (the converters check every 2 s).
-LIMIT_SECONDS = 10.0
+# Side by side on a starting container the parts took 6.6 to 9.7 s on staging (6 Dec 2026, in
+# docs/evals/f14-word-to-pdf.md), so 10 s left no room; a part still going after this long is
+# stopped at its next check (the converters check every 2 s).
+LIMIT_SECONDS = 20.0
 # `/health` turns ready after this long whatever a part is doing: the limit, the last check and the kill.
-GATE_SECONDS = 15.0
+GATE_SECONDS = 25.0
 
 log = logging.getLogger("worker")
 

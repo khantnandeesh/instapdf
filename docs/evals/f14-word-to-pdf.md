@@ -4,6 +4,8 @@
 
 **Lead's note on the condition (2026-12-06, 04:02 UTC): met.** The staging bucket listing held 14 objects, all results (`jobs/<id>/out`), for the 16 jobs run since 02:38 UTC: no upload was left behind, and the cancelled job and the failed one had no object at all. No result from 5 December was there, although the bucket's own lifecycle rule only deletes after a day, so the 15-minute sweep is what removed them, inside its 2 hours. On the limit that never refused: the allowance is per browser on an address (6 an hour) with 30 an hour for the address, and the lead's six jobs and the judge's five came from two differently set up browsers, so both were inside their own allowance and the address was at 11 of 30. That is the design, not a miss; the refusal message is still unseen by the judge.
 
+**Lead's measurement after the warm-up shipped (2026-12-06, 06:01 UTC, staging `0a0111b`).** One cold conversion after an idle hour, `cjk.docx`: 21.4 s from choosing the file, then 5.9 s warm. The worker's log: container start to server up 5.1 s, warm-up 9.7 s (clients 6.6 s, HTML 9.4 s, Word 9.7 s, all `ok`), the job itself 1.8 s (it was 6.3 s cold in run 2). The early wake did not reach the worker: its permission is not applied yet (owner's go pending), so the ping was answered 403. So today a cold start is about 5 s **slower** than in run 2, because the job now waits for the whole warm-up; the gain only arrives when the wake gives the container its head start. G-3 stays open until AC-1866 is measured with the permission applied.
+
 Run 1 (2026-12-05) was FAIL; it is kept below.
 
 ## Run 2 (2026-12-06)
