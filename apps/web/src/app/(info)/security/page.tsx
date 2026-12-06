@@ -85,7 +85,7 @@ export default function SecurityPage() {
         <p>
           A few jobs, such as Office conversions, can&apos;t be done well in a browser. Today: {listed(liveServerTools().map((t) => t.name))}. The page says so
           before you add a file. The file travels over an encrypted connection straight to private storage that only our own services can read. The converter is a
-          private service that only our own queue may call. It never runs macros and is set not to fetch what a document links to. Your upload is deleted when the
+          private service that only our own services may call. It never runs macros and is set not to fetch what a document links to. Your upload is deleted when the
           result is ready, the result within {f.serverFileHours} hours, and both at once if you cancel. That page&apos;s policy allows one more connection, to the
           upload storage only. The <TextLink href="/privacy#server-tools">privacy policy</TextLink> has the details.
         </p>

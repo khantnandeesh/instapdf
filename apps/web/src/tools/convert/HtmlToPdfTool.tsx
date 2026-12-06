@@ -28,7 +28,7 @@ const paste: PasteWords = {
   title: "Paste HTML",
   label: "HTML code",
   placeholder: "<!doctype html>…",
-  hint: "Added as pasted.html. Nothing is sent until you select Convert to PDF.",
+  hint: "Added as pasted.html. Your code is not sent until you select Convert to PDF.",
   empty: "Paste or type some HTML first.",
   confirm: "Add HTML",
   fileName: "pasted.html",

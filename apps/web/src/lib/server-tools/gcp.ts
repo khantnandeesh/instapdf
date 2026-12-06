@@ -16,6 +16,11 @@ export type Gcp = {
   region(): Promise<string>;
   /** An authorised request. `timeoutMs: 0` for a body that streams for as long as it takes. */
   call(method: string, url: string, init?: { body?: unknown; headers?: Record<string, string>; timeoutMs?: number }): Promise<Response>;
+  /**
+   * This service's identity token for one audience: what a private Cloud Run service asks of its
+   * caller. (Google's own APIs take the access token `call` sends; they do not take this.)
+   */
+  identity(audience: string): Promise<string>;
 };
 
 async function metadata(fetcher: Fetch, path: string): Promise<Response> {
@@ -44,7 +49,21 @@ export function gcpClient(fetcher: Fetch = fetch, projectOverride?: () => Promis
     return token.value;
   }
 
+  /** One token per audience, used until a minute before it runs out (its own `exp`; five minutes when that cannot be read). */
+  const identities = new Map<string, { value: string; until: number }>();
+
   return {
+    async identity(audience) {
+      const known = identities.get(audience);
+      if (known && Date.now() < known.until) return known.value;
+      const value = (await (await metadata(fetcher, `instance/service-accounts/default/identity?audience=${encodeURIComponent(audience)}`)).text()).trim();
+      let exp = 0;
+      try {
+        exp = Number((JSON.parse(Buffer.from(value.split(".")[1] ?? "", "base64url").toString("utf8")) as { exp?: unknown }).exp);
+      } catch {}
+      identities.set(audience, { value, until: Number.isFinite(exp) && exp > 0 ? exp * 1000 - 60_000 : Date.now() + 5 * 60_000 });
+      return value;
+    },
     project: projectOverride ?? once(async () => (await metadata(fetcher, "project/project-id")).text()),
     // The metadata server answers `projects/<number>/regions/<region>`.
     region: once(async () => (await (await metadata(fetcher, "instance/region")).text()).split("/").pop() as string),

@@ -2362,7 +2362,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "Can I paste HTML code instead of adding a file?",
-        a: "Yes. Select Paste HTML, paste or type the code and add it. From there it is treated as a file named pasted.html: nothing is sent until you select Convert to PDF, it is uploaded and deleted like any other file, and the PDF comes back as pasted.pdf. The same 10 MB limit applies, and pictures and styles still have to be inside the code.",
+        a: "Yes. Select Paste HTML, paste or type the code and add it. From there it is treated as a file named pasted.html: your code is not sent until you select Convert to PDF, it is uploaded and deleted like any other file, and the PDF comes back as pasted.pdf. The same 10 MB limit applies, and pictures and styles still have to be inside the code.",
       },
       {
         q: "How many files can I convert for free?",

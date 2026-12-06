@@ -5,6 +5,7 @@ formats through the import filter named here, in a profile that has macros,
 link updates and network access switched off.
 """
 
+import io
 import os
 import shutil
 import zipfile
@@ -118,8 +119,30 @@ def sniff(path: Path) -> str:
     raise ConversionError("unreadable")
 
 
+def _sample_docx() -> bytes:
+    """A one-line .docx of our own: the format most uploads have, so the warm-up loads what they will need."""
+    parts = {
+        "[Content_Types].xml": '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/word/document.xml"'
+        ' ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+        "_rels/.rels": '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Target="word/document.xml"'
+        ' Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"/></Relationships>',
+        "word/document.xml": '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        "<w:body><w:p><w:r><w:t>Warm-up page</w:t></w:r></w:p></w:body></w:document>",
+    }
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, xml in parts.items():
+            archive.writestr(name, f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>{xml}')
+    return data.getvalue()
+
+
 class WordToPdf:
     extensions = frozenset(IMPORT_FILTERS)
+    sample = _sample_docx()
     output_extension = "pdf"
     content_type = "application/pdf"
 

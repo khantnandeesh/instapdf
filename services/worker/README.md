@@ -5,6 +5,7 @@ Runs server jobs for the tools a browser cannot do. Today: `word-to-pdf` (LibreO
 ## Contract
 
 1. `POST /run {"env", "id"}` from Cloud Tasks; `GET /health` for the startup probe. `env` must equal `APP_ENV`, or the answer is 403.
+   `/health` answers 503 until the warm-up is over (below), and is also what the web app calls to wake the worker ahead of a job.
 2. The job document is `env/{env}/jobs/{id}` in Firestore; the upload is `jobs/{id}/in` and the result `jobs/{id}/out` in `JOBS_BUCKET`.
 3. Only a `queued` job runs. It moves to `working` (`startedAt`, `attempt`) in a write guarded by the document's update time, so two deliveries cannot both run it.
 4. While converting, the document is read every 2 s. `cancelled` (or a deleted document) kills the conversion and deletes both objects.
@@ -16,6 +17,17 @@ Runs server jobs for the tools a browser cannot do. Today: `word-to-pdf` (LibreO
 10. Logs carry an outcome, a code, a duration and a digest of the id. Never a file name, the id itself or file contents.
 
 `attempt` is the one field the worker adds to the spec's job document.
+
+## Warm-up at container start
+
+Spec `docs/specs/f14-word-to-pdf.md` §4, code `app/warmup.py`. A new container's first LibreOffice or Chromium run is slow (about 5 s more on staging), so the container pays for it before it takes a job:
+
+- When the process starts, and side by side: each converter converts its own `sample` (a one-line document of ours) through the same `convert` a job uses, so the profile set-up, the arguments and the environment are the job's; and the Google clients are imported.
+- `/health` answers 503 until every part has ended, and at the latest 15 s after the start. Cloud Run sends an instance no request before its startup probe passes, so a job never runs beside the warm-up. A part still going after 10 s is stopped at its next check, its process group killed like a job's.
+- It has no job store and no bucket, counts as no job, and leaves no process and no file. A part that fails changes nothing: the first job starts cold, as before. Each part logs one line (`"message": "warm"`, the part, `ok`, the time taken, and the kind of fault only).
+- `WARMUP=off` skips it (local runs). A new converter is warmed by giving it a `sample`.
+
+The cost of the choice: a container started by a job itself (no wake came first) is ready later by the length of the warm-up. A Word job would have paid the same first start itself. An HTML job waits for LibreOffice's warm-up too, which it does not need: a few seconds, on the rare cold start with no wake.
 
 ## How Chromium is run (`html-to-pdf`)
 
@@ -49,12 +61,13 @@ Screen styles are laid out in a window 1280 px wide for a page 210 mm wide (in p
 | `PORT` | Optional. Defaults to 8080. |
 | `SOFFICE_BIN` | Optional. Defaults to `soffice` on `PATH`. |
 | `CHROMIUM_BIN` | Optional. Defaults to the first of `chromium-headless-shell`, `chromium` and `google-chrome` on `PATH`. |
+| `WARMUP` | Optional. `off` skips the warm-up at start. |
 
 Credentials come from the runtime service account (or `GOOGLE_APPLICATION_CREDENTIALS` locally). Nothing secret is read from files in the repository.
 
 ## Adding a tool
 
-Write one class with the `Converter` interface (`app/converters/base.py`) and add it to `CONVERTERS` in `app/converters/__init__.py`. Nothing else changes.
+Write one class with the `Converter` interface (`app/converters/base.py`, including its `sample` for the warm-up) and add it to `CONVERTERS` in `app/converters/__init__.py`. Nothing else changes.
 
 ## Tests
 
