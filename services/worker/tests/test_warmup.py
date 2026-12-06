@@ -165,3 +165,9 @@ def test_the_real_warm_up_ends_ready_with_nothing_left(job_tmp, caplog):
     assert {part: line["ok"] for part, line in lines.items()} == {"word-to-pdf": True, "html-to-pdf": True}
     assert warmup.ready()
     assert list(job_tmp.iterdir()) == []
+
+
+def test_the_gate_leaves_room_for_the_limit_the_last_check_and_the_kill():
+    from app import proc, warmup
+
+    assert warmup.GATE_SECONDS >= warmup.LIMIT_SECONDS + proc.POLL_SECONDS + proc.GONE_SECONDS
