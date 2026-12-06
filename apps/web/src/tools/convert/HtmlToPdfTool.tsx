@@ -12,8 +12,12 @@ import { ServerConvertTool, type ServerConvertCopy } from "./ServerConvertTool";
 
 const entry = flowTool("html-to-pdf");
 // A web address is a `.url` file to the flow (spec §3.5), so the flow takes that ending beside the ones the
-// registry lists. The registry's list stays what the server takes as an upload.
+// registry lists. The registry's list stays what the server takes as an upload. Only the address dialog's
+// own file is an address: a `.url` shortcut picked or dropped from a desktop is turned away as a wrong type
+// (server-process.ts `filesComing`). The ending is written out here: `ADDRESS_FILE_EXTENSION`
+// (lib/net/public-address.ts) is in the dialog's lazy part, and a test holds the two together.
 const tool = { ...entry, flow: { ...entry.flow, accept: { ...entry.flow.accept, extensions: [...entry.flow.accept.extensions, ".url"] } } };
+export { tool as htmlToPdfTool };
 const MB = Math.round(tool.flow.maxFileBytes / 1024 / 1024);
 
 const copy: ServerConvertCopy = {

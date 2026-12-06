@@ -32,7 +32,7 @@ export type PasteWords = {
    * of a file this source made (`undefined` for any other file), so the dialog opens on it again.
    */
   change?: string;
-  textOf?: (file: { name: string; source: Blob }) => Promise<string> | undefined;
+  textOf?: (file: { source: Blob }) => Promise<string> | undefined;
 };
 
 export type PasteDialogProps = {
@@ -154,11 +154,14 @@ function PasteAgain({ tick, ...dialog }: Omit<PasteDialogProps, "open" | "onClos
   return <PasteDialog {...dialog} open={open} onClose={() => setOpen(false)} />;
 }
 
+/** One per failure, as the dialog's `key`: each failure's dialog is mounted anew, on that failure's text. */
+let failures = 0;
+
 /**
  * A run failed on a file one of these sources made, in a way the same text would meet again
  * (`ProcessError.otherFile`): the failure then names the source's own way out, its `change` words and its
  * dialog opened on the text that failed, in place of "Replace file" and the file picker. `show` puts the
- * dialog on the page (the tool keeps it mounted); the file made there takes the failed one's place in `flow`.
+ * dialog on the page (the tool keeps the last one mounted); the file made there takes the failed one's place in `flow`.
  */
 export const offerChangeFor =
   (sources: Record<string, PasteWords>) =>
@@ -173,9 +176,12 @@ export const offerChangeFor =
         flow.removeFiles(files.map((f) => f.id));
         void flow.intake([next], null);
       };
+      // The tool keeps the dialog of the failure before this one mounted, closed, on its own text: a new key
+      // puts this failure's in its place, so the first press opens it and the field holds the text that failed now.
+      const key = ++failures;
       let tick = 0;
       // The button that opened the dialog goes with the failure once another address is in: focus then goes to the flow's own control (the toolbar's picker).
-      failure.otherFile = { label: words.change!, open: () => show(<PasteAgain tick={++tick} words={words} initial={text} onFile={onFile} fallbackFocus={flow.fallbackFocus} />) };
+      failure.otherFile = { label: words.change!, open: () => show(<PasteAgain key={key} tick={++tick} words={words} initial={text} onFile={onFile} fallbackFocus={flow.fallbackFocus} />) };
       return;
     }
   };

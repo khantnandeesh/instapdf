@@ -388,8 +388,8 @@ def test_a_failed_address_job_has_this_tools_words_and_no_address(store, blobs, 
 
 def test_the_words_for_an_address_are_the_specs():
     assert HtmlToPdf.address_messages == {
-        "blocked": "This address can't be converted. Only public web pages work, not private networks or this site.",
-        "unreachable": "We couldn't load a web page from that address. Check that it opens in your browser without signing in, then try again.",
+        "blocked": "Only public web pages can be converted, not private networks or this site.",
+        "unreachable": "We couldn't load a web page from that address. Check that it opens in your browser without signing in, or change the address.",
         "timeout": "This page took too long to load and convert. Try again in a moment.",
         "too-large": "This page is too large to convert: it loads more than 60 MB or makes a PDF over 50 MB.",
     }
@@ -404,6 +404,41 @@ def test_a_fault_after_the_call_began_ends_the_job_and_is_not_tried_again(store,
     assert "address" not in store.data()["input"]
     assert run_address(store, blobs, converter, attempt=1) == "skipped"
     assert len(converter.seen) == 1
+
+
+class FailingBucket(Untouched):
+    """The bucket of an address job, whose first `failures` uploads fail."""
+
+    def __init__(self, blobs, failures: int) -> None:
+        super().__init__(blobs)
+        self.failures, self.tries = failures, 0
+
+    def upload(self, path, name, content_type):
+        self.tries += 1
+        if self.tries <= self.failures:
+            raise OSError("the bucket did not answer")
+        super().upload(path, name, content_type)
+
+
+def test_a_printed_page_whose_upload_fails_is_uploaded_again_and_not_called_too_slow(store, blobs, queue_address, monkeypatch):
+    """The task's retry cannot help: the job is marked, so the retry would end it as "too slow" with the PDF thrown away."""
+    monkeypatch.setattr(jobs, "UPLOAD_PAUSE_SECONDS", 0.0)
+    queue_address()
+    converter, bucket = AddressConverter(), FailingBucket(blobs, failures=jobs.UPLOAD_TRIES - 1)
+    assert run_job(store, bucket, ENV, JOB_ID, 0, {"html-to-pdf": converter}) == "done"
+    assert bucket.tries == jobs.UPLOAD_TRIES == 3 and len(converter.seen) == 1
+    assert blobs.objects == {OUT: b"%PDF-1.7 from an address"} and store.data()["state"] == "done"
+
+
+def test_a_bucket_that_keeps_failing_is_our_fault_in_our_words_and_the_page_is_not_printed_again(store, blobs, queue_address, monkeypatch):
+    monkeypatch.setattr(jobs, "UPLOAD_PAUSE_SECONDS", 0.0)
+    queue_address()
+    converter, bucket = AddressConverter(), FailingBucket(blobs, failures=99)
+    assert run_job(store, bucket, ENV, JOB_ID, 0, {"html-to-pdf": converter}) == "failed"  # no raise: nothing for the task to retry
+    job = store.data()
+    assert job["error"] == {"code": "internal", "message": MESSAGES["internal"]} and bucket.tries == 3
+    assert "address" not in job["input"] and "rendering" not in job and blobs.objects == {}
+    assert run_address(store, blobs, converter, attempt=1) == "skipped" and len(converter.seen) == 1
 
 
 def test_control_a_fault_before_the_call_is_ours_and_is_tried_again(store, blobs, queue_address):

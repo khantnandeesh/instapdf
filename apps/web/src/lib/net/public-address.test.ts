@@ -141,8 +141,8 @@ describe("the address check (f14-html-to-pdf §3.1, §3.5, AC-1867): one functio
     expect(check("http://127.0.0.1/")).toEqual({ ok: false, reason: "refused", message: ADDRESS_WORDS.refused });
     expect(ADDRESS_WORDS).toEqual({
       empty: "Type or paste a web address first.",
-      invalid: "That doesn't look like a web address. Try something like https://example.com/page.",
-      refused: "This address can't be converted. Only public web pages work, not private networks or this site.",
+      invalid: "That isn't a web address. Try one like https://example.com/page.",
+      refused: "Only public web pages can be converted, not private networks or this site.",
     });
   });
 });
@@ -186,6 +186,18 @@ describe("the result's name (f14-html-to-pdf §3.1): from the address alone", ()
 describe("the file an address is to the flow, and the setting", () => {
   it("is a text/uri-list file whose name ends in .url", () => {
     expect([ADDRESS_FILE_TYPE, ADDRESS_FILE_EXTENSION]).toEqual(["text/uri-list", ".url"]);
+  });
+
+  it("a blocked host written in another script matches the address as the parser spells it, however either is typed", () => {
+    // The checked host is always punycode (`xn--…`): the list's entry is put through the same parser.
+    expect(hostList("bücher.example, 例え.jp")).toEqual(["xn--bcher-kva.example", "xn--r8jz45g.jp"]);
+    for (const blockedHosts of [["bücher.example"], ["BÜCHER.example"], ["https://bücher.example/shop"], ["xn--bcher-kva.example"], hostList("bücher.example")]) {
+      for (const address of ["https://bücher.example/", "https://xn--bcher-kva.example/a", "https://shop.bücher.example/"]) expect(checkPublicAddress(address, { blockedHosts }), `${blockedHosts} ${address}`).toMatchObject({ ok: false, reason: "refused" });
+      expect(checkPublicAddress("https://bucher.example/", { blockedHosts }).ok).toBe(true);
+    }
+    // An entry the parser will not take as a host stays as typed: it blocks nothing new and breaks nothing.
+    expect(hostList("not a host%, exa mple, [bad")).toEqual(["not", "a", "host%", "exa", "mple", "[bad"]);
+    expect(checkPublicAddress("https://example.com/", { blockedHosts: ["host%", "[bad", "%%"] }).ok).toBe(true);
   });
 
   it("FETCH_BLOCKED_HOSTS is a list of hosts separated by commas or spaces", () => {

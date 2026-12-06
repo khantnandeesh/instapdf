@@ -3,6 +3,8 @@
  * is a file, as pasted code is: a small text file of type `text/uri-list`, named `<result name>.url`,
  * that holds the address. The tile, Remove, the result's name and the remembered options stay the
  * flow's. The job client sends such a file's text as `address` and uploads nothing.
+ *
+ * No React and nothing of the flow: the page loads this with the dialog's lazy part and with the job client.
  */
 import { ADDRESS_FILE_EXTENSION, ADDRESS_FILE_TYPE, checkPublicAddress, type AddressCheck } from "@/lib/net/public-address";
 
@@ -13,23 +15,22 @@ import { ADDRESS_FILE_EXTENSION, ADDRESS_FILE_TYPE, checkPublicAddress, type Add
  */
 export const checkAddress = (text: string, ownHost = typeof location === "undefined" ? "" : location.hostname): AddressCheck => checkPublicAddress(text, { ownHosts: ownHost ? [ownHost] : [] });
 
+/** The files made here. Only these stand for an address: a file a visitor picks or drops never does, whatever its name or type. */
+const made = new WeakSet<Blob>();
+
 /** The file an address becomes, or our words for why it is not one we fetch. */
 export function addressFile(text: string, ownHost?: string): File | string {
   const checked = checkAddress(text, ownHost);
-  return checked.ok ? new File([checked.address], checked.name + ADDRESS_FILE_EXTENSION, { type: ADDRESS_FILE_TYPE }) : checked.message;
+  if (!checked.ok) return checked.message;
+  const file = new File([checked.address], checked.name + ADDRESS_FILE_EXTENSION, { type: ADDRESS_FILE_TYPE });
+  made.add(file);
+  return file;
 }
-
-/** A file that stands for an address: ours by its type; one dropped from a desktop (an internet shortcut) by its name. */
-export const isAddressFile = (file: { name: string; type?: string }): boolean => file.type === ADDRESS_FILE_TYPE || file.name.toLowerCase().endsWith(ADDRESS_FILE_EXTENSION);
-
-/** As much of such a file as is read: an address is 2,048 characters at most, and a shortcut's `URL=` line is near its top. */
-const READ_BYTES = 16 * 1024;
 
 /**
- * The address in such a file: its text, or the `URL=` line of an internet shortcut. Only the file's
- * start is read, so a large file that merely has the name is never held, or sent, as an address.
+ * The address a file in the flow stands for, or `undefined` for a file that is not one `addressFile` made
+ * on this page. One question for the job client (send the address, upload nothing) and for the dialog
+ * that opens on it again. A `.url` shortcut from a desktop is no address here: nobody was told where it
+ * would be sent, so the page turns it away as a wrong type (server-process.ts `filesComing`).
  */
-export async function addressIn(file: Blob): Promise<string> {
-  const text = await file.slice(0, READ_BYTES).text();
-  return (/^URL=(.+)$/im.exec(text)?.[1] ?? text).trim();
-}
+export const addressOf = (file: { source: Blob }): Promise<string> | undefined => (made.has(file.source) ? file.source.text() : undefined);

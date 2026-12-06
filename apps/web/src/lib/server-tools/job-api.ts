@@ -11,8 +11,7 @@ import { bucketFiles } from "./job-files";
 import { taskQueue } from "./job-queue";
 import { firestoreJobStore, type JobStore } from "./job-store";
 import { serverToolSpec } from "./job-tools";
-import { isJobId, jobService, type Answer, type JobService } from "./jobs";
-import { refusalForState } from "./limits";
+import { isJobId, jobService, PAUSED, type Answer, type JobService } from "./jobs";
 import { checkPublicAddress, hostList, type AddressCheck } from "../net/public-address";
 import { SITE_HOST } from "../seo/site";
 
@@ -224,11 +223,8 @@ export function respond(answer: Answer): Response {
   return answer.body === undefined ? new Response(null, { status: answer.status, headers }) : Response.json(answer.body, { status: answer.status, headers });
 }
 
-/** The answer when this server cannot run jobs: the gate's own "paused" words. */
-export function pausedResponse(): Response {
-  const refusal = refusalForState({ available: false, reason: "paused", detail: "off" });
-  return Response.json({ code: refusal.code, message: refusal.message }, { status: refusal.status, headers: NO_STORE });
-}
+/** The answer when this server cannot run jobs: the gate's own "paused" words (jobs.ts `PAUSED`). */
+export const pausedResponse = (): Response => respond(PAUSED);
 
 /**
  * A call that changes something must come from our own pages: the browser's `Origin` has to be this

@@ -62,8 +62,9 @@ export const copy = {
   /** F25 §6: what the flow says when a run is cancelled or done (the pill's own words: slot-copy.ts). */
   cancelled: "Cancelled",
   cancelledBrowser: "Cancelled. Your file is unchanged.",
-  cancelledServer: "Cancelled. Your upload was deleted.",
-  cancelledServerLater: "Cancelled. Your upload will be deleted within 2 hours.",
+  /** A server run: its job was deleted (a file's upload, or a web address); or the delete did not get through and the sweep will. */
+  cancelledServer: "Cancelled. Nothing was kept.",
+  cancelledServerLater: "Cancelled. Anything sent is deleted within 2 hours.",
   done: "Done",
   startOver: "Start over",
   /** A one-file tool's toolbar picker, and the slot's main button after a failure this same file would repeat. */

@@ -24,6 +24,8 @@ export function PasteSource<K extends string>({ button, source, load, onFile }: 
         ref={trigger}
         variant="soft"
         aria-haspopup="dialog"
+        // The shared spinner while the dialog's part is on its way; a part that did not arrive closes again and drops it.
+        busy={open && !parts}
         onClick={() => {
           setOpen(true);
           // A part that did not arrive is asked for again at the next press.

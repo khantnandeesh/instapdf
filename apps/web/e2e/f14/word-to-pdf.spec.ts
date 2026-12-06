@@ -239,13 +239,13 @@ test.describe("Word to PDF", () => {
     expect(JSON.stringify(await stored()), "the key is not stored on the device").not.toContain(job.calls.keys[0]);
   });
 
-  test("AC-1821: Cancel in the queue sends one DELETE, says the upload was deleted and stops asking", async ({ page }) => {
+  test("AC-1821: Cancel in the queue sends one DELETE, says nothing was kept and stops asking", async ({ page }) => {
     const job = await open(page, { hold: "queue", eta: 60 });
     await pickLetter(page);
     await expect(page.getByTestId("queue-position")).toHaveText("#3");
     await expect(pill(page)).toContainText("About 1 min. Keep this tab open.");
     await cancelRun(page);
-    await expect(notice(page)).toContainText("Cancelled. Your upload was deleted.");
+    await expect(notice(page)).toContainText("Cancelled. Nothing was kept.");
     // The file is still in, and the button to convert it is back, with the focus.
     await expect(page.getByTestId("file-card")).toContainText("letter.docx");
     await expect(primary(page)).toHaveText("Convert to PDF");

@@ -77,7 +77,8 @@ const refuse = (status: number, code: string, message: string): Answer => ({ sta
 const ENDED_WITHOUT: readonly JobField[] = ["input.address", "rendering"];
 const GONE: Answer = refuse(404, "gone", "This job no longer exists. Its files were deleted.");
 
-const PAUSED = refusalForState({ available: false, reason: "paused", detail: "off" });
+/** The answer when this server cannot run a job: the gate's own "paused" words. One for the job API's routes (job-api.ts `pausedResponse`) and for an address job on a server with no renderer. */
+export const PAUSED: Answer = (({ status, code, message }) => ({ status, body: { code, message } }))(refusalForState({ available: false, reason: "paused", detail: "off" }));
 
 export const isJobId = (id: string) => /^[A-Za-z0-9_-]{22}$/.test(id);
 const objects = (id: string) => ({ input: `jobs/${id}/in`, output: `jobs/${id}/out` });
@@ -124,6 +125,42 @@ export function jobService({ store, files, queue, tool, admit, address: checkAdd
   const olderThan = (time: string | undefined, ms: number) => time !== undefined && now().getTime() - Date.parse(time) > ms;
 
   /**
+   * The end of every `create`, for a file and for a web address alike: the options, the gate, then the job's
+   * record. `source` is asked only for a request the gate let through, with the new job's id: it gives the
+   * record's `input` and, for a file, the upload session it opened.
+   */
+  async function admitAndWrite(spec: ServerToolSpec, slug: string, sent: unknown, source: (id: string) => Promise<{ input: Job["input"]; upload?: string }>): Promise<Answer> {
+    const options = cleanOptions(sent, spec.options);
+    if (!options) return refuse(400, "invalid", "These options couldn't be read. Reload the page and try again.");
+
+    // Only a request that could run is counted against the visitor's and the site's limits.
+    const admission = await admit(spec.units);
+    if (!admission.ok) return { status: admission.status, body: { code: admission.code, message: admission.message, retryAt: admission.retryAt } };
+
+    const id = newId();
+    const at = now();
+    const { input, upload } = await source(id);
+    try {
+      await store.create({
+        id,
+        tool: slug,
+        state: "uploading",
+        createdAt: at.toISOString(),
+        input,
+        ...(Object.keys(options).length > 0 ? { options } : {}),
+        deleteAt: new Date(at.getTime() + DELETE_AFTER_MS).toISOString(),
+        expireAt: new Date(at.getTime() + DOC_TTL_MS).toISOString(),
+        ...(upload === undefined ? {} : { upload }),
+      });
+    } catch (error) {
+      // No document means no sweep would ever find this session: end it now.
+      if (upload !== undefined) await files.cancelUpload(upload).catch(() => {});
+      throw error;
+    }
+    return { status: 201, body: { id, uploads: upload === undefined ? [] : [{ url: upload }] } };
+  }
+
+  /**
    * `POST /api/jobs { tool, options, address }`: a job whose source is a web address. No file, no upload
    * session. The address is checked here whatever the page checked (it is the same function, and the
    * page is not trusted to have run it), before the gate: a refused address is no job and counts nothing.
@@ -133,29 +170,11 @@ export function jobService({ store, files, queue, tool, admit, address: checkAdd
     if (!spec.address) return refuse(400, "invalid", `${spec.name} takes a file, not a web address.`);
     if (input.files !== undefined) return refuse(400, "invalid", `${spec.name} takes a file or a web address, not both.`);
     if (typeof input.address !== "string") return refuse(400, "invalid", "This address couldn't be read. Type it again.");
-    const options = cleanOptions(input.options, spec.options);
-    if (!options) return refuse(400, "invalid", "These options couldn't be read. Reload the page and try again.");
-    if (!checkAddress) return { status: PAUSED.status, body: { code: PAUSED.code, message: PAUSED.message } };
+    if (!checkAddress) return PAUSED;
     const checked = checkAddress(input.address);
     if (!checked.ok) return refuse(400, "address", checked.message);
-
-    const admission = await admit(spec.units);
-    if (!admission.ok) return { status: admission.status, body: { code: admission.code, message: admission.message, retryAt: admission.retryAt } };
-
-    const id = newId();
-    const at = now();
-    await store.create({
-      id,
-      tool: slug,
-      state: "uploading",
-      createdAt: at.toISOString(),
-      // The name is ours, made from the address (§3.1); one sent by the page is not read. The worker names the result after it.
-      input: { name: `${checked.name}${ADDRESS_FILE_EXTENSION}`, address: checked.address },
-      ...(Object.keys(options).length > 0 ? { options } : {}),
-      deleteAt: new Date(at.getTime() + DELETE_AFTER_MS).toISOString(),
-      expireAt: new Date(at.getTime() + DOC_TTL_MS).toISOString(),
-    });
-    return { status: 201, body: { id, uploads: [] } };
+    // The name is ours, made from the address (§3.1); one sent by the page is not read. The worker names the result after it.
+    return admitAndWrite(spec, slug, input.options, async () => ({ input: { name: `${checked.name}${ADDRESS_FILE_EXTENSION}`, address: checked.address } }));
   }
 
   const service = {
@@ -172,35 +191,7 @@ export function jobService({ store, files, queue, tool, admit, address: checkAdd
       if (!name || typeof size !== "number" || !Number.isInteger(size) || size < 1) return refuse(400, "invalid", "This file couldn't be read. Pick it again.");
       if (!spec.extensions.some((ext) => name.toLowerCase().endsWith(ext))) return refuse(415, "type", `${spec.name} takes ${listed(spec.extensions)} files.`);
       if (size > spec.maxBytes) return refuse(413, "too-large", `This file is larger than ${megabytes(spec.maxBytes)}.`);
-      const options = cleanOptions(input?.options, spec.options);
-      if (!options) return refuse(400, "invalid", "These options couldn't be read. Reload the page and try again.");
-
-      // Only a request that could run is counted against the visitor's and the site's limits.
-      const admission = await admit(spec.units);
-      if (!admission.ok) return { status: admission.status, body: { code: admission.code, message: admission.message, retryAt: admission.retryAt } };
-
-      const id = newId();
-      const at = now();
-      const upload = await files.startUpload(objects(id).input, size, origin);
-      const created = store.create({
-        id,
-        tool: input!.tool as string,
-        state: "uploading",
-        createdAt: at.toISOString(),
-        input: { object: objects(id).input, name, size },
-        ...(Object.keys(options).length > 0 ? { options } : {}),
-        deleteAt: new Date(at.getTime() + DELETE_AFTER_MS).toISOString(),
-        expireAt: new Date(at.getTime() + DOC_TTL_MS).toISOString(),
-        upload,
-      });
-      try {
-        await created;
-      } catch (error) {
-        // No document means no sweep would ever find this session: end it now.
-        await files.cancelUpload(upload).catch(() => {});
-        throw error;
-      }
-      return { status: 201, body: { id, uploads: [{ url: upload }] } };
+      return admitAndWrite(spec, input!.tool as string, input?.options, async (id) => ({ input: { object: objects(id).input, name, size }, upload: await files.startUpload(objects(id).input, size, origin) }));
     },
 
     /** `POST /api/jobs/{id}/start`: the bytes are there, so the job joins the line. */

@@ -394,8 +394,8 @@ for (const size of SIZES) {
       const before = (await dialog.boundingBox())!;
       for (const [text, reason] of [
         ["", "Type or paste a web address first."],
-        ["nope", "That doesn't look like a web address."],
-        ["http://10.0.0.1/", "This address can't be converted."],
+        ["nope", "That isn't a web address."],
+        ["http://10.0.0.1/", "Only public web pages can be converted"],
       ]) {
         await field.fill(text);
         await dialog.getByTestId("paste-confirm").click();

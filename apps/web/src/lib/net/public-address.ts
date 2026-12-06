@@ -10,8 +10,8 @@
 /** Our words for each way the text can fail (spec §3.5), shown as they are by the dialog and by `400 address`. */
 export const ADDRESS_WORDS = {
   empty: "Type or paste a web address first.",
-  invalid: "That doesn't look like a web address. Try something like https://example.com/page.",
-  refused: "This address can't be converted. Only public web pages work, not private networks or this site.",
+  invalid: "That isn't a web address. Try one like https://example.com/page.",
+  refused: "Only public web pages can be converted, not private networks or this site.",
 } as const;
 
 export type AddressRefusal = keyof typeof ADDRESS_WORDS;
@@ -60,9 +60,19 @@ function privateName(host: string): boolean {
   return host === "localhost" || !host.includes(".") || /\.(localhost|local|internal)$/.test(host);
 }
 
-/** A host as it is compared: lower case, no port, no closing dot. Empty when the text is no host. */
+/**
+ * A host as it is compared: lower case, no port, no closing dot, and spelled as the URL parser spells the
+ * host of an address that is checked (`xn--…` for a name in another script, so an entry of
+ * `FETCH_BLOCKED_HOSTS` written in that script matches). Text the parser will not take as a host stays
+ * as it was typed, which matches nothing it did not match before. Empty when the text is no host.
+ */
 function bareHost(text: string): string {
-  return text.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, "").replace(/[/?#].*$/, "").replace(/:\d*$/, "").replace(/\.$/, "");
+  const typed = text.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, "").replace(/[/?#].*$/, "").replace(/:\d*$/, "").replace(/\.$/, "");
+  try {
+    return new URL(`http://${typed}`).hostname.replace(/\.$/, "");
+  } catch {
+    return typed;
+  }
 }
 
 const sameOrUnder = (host: string, other: string) => other !== "" && (host === other || host.endsWith(`.${other}`));

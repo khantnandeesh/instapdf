@@ -266,6 +266,35 @@ describe("the renderer's wake (f14-html-to-pdf §3.2): the address dialog opened
     for (const body of [undefined, "", "{}", '{"target":"worker"}', '{"target":["render"]}', '"render"', "not json", "null", `{"target":"render","address":"${"a".repeat(100)}"}`]) expect(await wakeTarget(post(body))).toBe("worker");
   });
 
+  it("the body is read only after the address's meter and the limits that need no body let the call through", async () => {
+    const reading = () => vi.fn(async () => "render" as const);
+    // Past the minute's meter: answered from memory, the body unread.
+    const flood = setup();
+    for (let i = 0; i < WAKES_PER_MINUTE; i++) await flood.wake(A);
+    const unread = reading();
+    expect(await flood.wake(A, unread)).toBe("too-many");
+    expect(unread).not.toHaveBeenCalled();
+    // Paused, and a network past its job limit: the same.
+    const paused = reading();
+    expect(await setup({ reading: spentBudget }).wake(A, paused)).toBe("paused");
+    expect(paused).not.toHaveBeenCalled();
+    const spent = setup();
+    for (let i = 0; i < 3; i++) await spent.gate.admit({ network: A, browser: null }, spent.at());
+    const refused = reading();
+    expect(await spent.wake(A, refused)).toBe("limit");
+    expect(refused).not.toHaveBeenCalled();
+    // Let through: read once, after the meter counted the call, and both services are called.
+    const t = setup();
+    const order: string[] = [];
+    const state = t.gate.state.bind(t.gate);
+    vi.spyOn(t.gate, "state").mockImplementation(async (at) => (order.push("limits"), state(at)));
+    const read = vi.fn(async () => (order.push("body"), "render" as const));
+    expect(await t.wake(A, read)).toBe("sent");
+    expect(order).toEqual(["limits", "body"]);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect((t.ping as ReturnType<typeof vi.fn>).mock.calls).toEqual([["worker"], ["render"]]);
+  });
+
   it("the renderer's call is the same one GET to /health, signed for the renderer, and a server without one calls the worker alone", async () => {
     const calls: { url: string; init: RequestInit }[] = [];
     const fetcher = (async (input: RequestInfo | URL, init: RequestInit = {}) => {

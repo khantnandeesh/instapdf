@@ -32,7 +32,11 @@ import type { ServerToolsStore } from "./store";
 export const WAKES_PER_MINUTE = 6;
 /** A container that was started or answered stays for minutes; asking again sooner than this buys nothing. */
 export const WAKE_GAP_MS = 20_000;
-/** The site makes 150 jobs a day at most (Q3 §2): one wake a job. The spec's worst-case cost is this number times one cold start. */
+/**
+ * The site makes 150 jobs a day at most (Q3 §2): one wake a job. A wake for the renderer can start two
+ * containers, the worker's and the renderer's, so the spec's worst-case cost is this number times two cold
+ * starts (f14-word-to-pdf.md §4, f14-html-to-pdf.md §3.2).
+ */
 export const WAKES_PER_DAY = 150;
 /** Calls to the worker one address may cause in an hour (per instance, from memory): a job limit's worth. */
 export const WAKES_PER_ADDRESS_HOUR = 6;
@@ -80,15 +84,18 @@ export function waker({ gate, store, ping, perDay = WAKES_PER_DAY, waitMs = WAKE
   const caused = new Map<string, number>();
   let daySpent: string | undefined;
 
-  return async function wake(network: string, target: WakeTarget = "worker"): Promise<WakeOutcome> {
+  /** `target` may be a question still to ask (the request's body): it is asked only once every limit that needs no body has let the call through. */
+  return async function wake(network: string, target: WakeTarget | (() => Promise<WakeTarget>) = "worker"): Promise<WakeOutcome> {
     // First, and from memory: a flood from one address is answered without a read.
     if (meter.add(network)) return "too-many";
     const at = new Date(now());
     if (!(await gate.state(at)).available) return "paused";
     const day = at.toISOString().slice(0, 10);
     if (daySpent === day || gate.spent(network, at)) return "limit";
+    // Only now is the body read: a flood, a paused site and a spent limit are answered without it.
+    const services = SERVICES[typeof target === "function" ? await target() : target];
     // No await between this check and the line after it: two calls arriving together make one ping.
-    const due = SERVICES[target].filter((service) => now() - last[service] >= WAKE_GAP_MS);
+    const due = services.filter((service) => now() - last[service] >= WAKE_GAP_MS);
     if (due.length === 0) return "recent";
     const thisHour = at.toISOString().slice(0, 13);
     if (thisHour !== hour) {
@@ -157,7 +164,8 @@ export async function wakeFor(request: Request, env: Env = process.env): Promise
     const workerUrl = workerUrlFrom(env);
     shared = mode.kind === "cloud" && workerUrl ? waker({ gate, store, ping: servicePings(workerUrl, renderUrlFrom(env), gcp()) }) : null;
   }
-  return shared ? shared(visitorKey(request, env), await wakeTarget(request)) : "off";
+  // The body is read inside, after the per-address meter and the limits: never for a call that is refused anyway.
+  return shared ? shared(visitorKey(request, env), () => wakeTarget(request)) : "off";
 }
 
 /** 204 when the worker was called or was called moments ago; otherwise the reason as a code. The page shows none of it. */

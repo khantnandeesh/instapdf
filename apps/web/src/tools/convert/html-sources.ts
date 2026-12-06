@@ -4,7 +4,7 @@
  * either button, in one lazy part with the dialog itself: none of it is in the page's first load.
  */
 import { offerChangeFor, PasteDialog, type PasteWords } from "@/components/tool-flow/PasteDialog";
-import { addressFile, addressIn, isAddressFile } from "@/lib/jobs/address-file";
+import { addressFile, addressOf } from "@/lib/jobs/address-file";
 import { wakeWorker } from "@/lib/jobs/wake";
 
 /** Pasted code is a file from here on (spec §1): the same limits, the same upload, and `pasted.pdf` comes back. */
@@ -26,15 +26,15 @@ const address: PasteWords = {
   title: "Web address",
   label: "Web address",
   placeholder: "https://example.com/page",
-  hint: "We load the page from our server, so it has to be public. Pages behind a sign-in won't work. Nothing is sent until you select Convert to PDF.",
-  privacy: "This tool sends the address to our server, which loads the page from there. The site sees our server, not you. The address is deleted when your PDF is ready and the PDF within 2 hours.",
+  hint: "Our server loads the page, so it must be public. Pages behind a sign-in won't work.",
+  privacy: "The address is sent when you select Convert to PDF and deleted when your PDF is ready.",
   confirm: "Add address",
   line: true,
   make: (text) => addressFile(text),
   // The service that loads the page sleeps like the worker (spec §3.2): it is told as the dialog opens, before any address is typed.
   opened: () => wakeWorker(undefined, undefined, "render"),
   change: "Change address",
-  textOf: ({ name, source }) => (isAddressFile({ name, type: source.type }) ? addressIn(source) : undefined),
+  textOf: addressOf,
 };
 
 export const sources = { code, address };

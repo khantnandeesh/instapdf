@@ -118,6 +118,10 @@ test.describe("HTML to PDF", () => {
     const guide = page.getByTestId("tool-guide");
     await expect(guide).toContainText("The HTML file you upload is deleted as soon as it has been converted.");
     await expect(guide).toContainText("It does not go to the internet for pictures, fonts or style sheets, and JavaScript in the file is not run.");
+    // The security page names the second service and what it can reach.
+    const security = await (await page.request.get("/security")).text();
+    expect(security).toContain("can also load a public web address you give it");
+    expect(security).toContain("can reach");
     const all = (await page.locator("main").innerText()).toLowerCase();
     for (const lie of ["nothing is uploaded", "never uploaded", "stay on this device", "stays on this device", "never leave your device"]) expect(all, lie).not.toContain(lie);
     await expectNoSeriousAxeViolations(page, "empty");
@@ -307,7 +311,7 @@ test.describe("HTML to PDF", () => {
     expect(line.whole, `a ${line.room} px slot`).toBe(line.room > 196);
 
     await pill.getByRole("button", { name: "Cancel" }).click();
-    const cancelled = notice(page).filter({ hasText: "Cancelled. Your upload was deleted." });
+    const cancelled = notice(page).filter({ hasText: "Cancelled. Nothing was kept." });
     await expect(cancelled).toHaveCount(1);
     await primary(page).click();
     await expect(page.getByTestId("queue-position")).toBeVisible();
@@ -346,12 +350,12 @@ test.describe("HTML to PDF", () => {
 
 /** Spec §3.4 and §3.5: the words, as the page says them. */
 const WORDS = {
-  hint: "We load the page from our server, so it has to be public. Pages behind a sign-in won't work. Nothing is sent until you select Convert to PDF.",
-  privacy: "This tool sends the address to our server, which loads the page from there. The site sees our server, not you. The address is deleted when your PDF is ready and the PDF within 2 hours.",
+  hint: "Our server loads the page, so it must be public. Pages behind a sign-in won't work.",
+  privacy: "The address is sent when you select Convert to PDF and deleted when your PDF is ready.",
   empty: "Type or paste a web address first.",
-  invalid: "That doesn't look like a web address. Try something like https://example.com/page.",
-  refused: "This address can't be converted. Only public web pages work, not private networks or this site.",
-  unreachable: "We couldn't load a web page from that address. Check that it opens in your browser without signing in, then try again.",
+  invalid: "That isn't a web address. Try one like https://example.com/page.",
+  refused: "Only public web pages can be converted, not private networks or this site.",
+  unreachable: "We couldn't load a web page from that address. Check that it opens in your browser without signing in, or change the address.",
   timeout: "This page took too long to load and convert. Try again in a moment.",
   tooLarge: "This page is too large to convert: it loads more than 60 MB or makes a PDF over 50 MB.",
 };
@@ -561,6 +565,17 @@ test.describe("HTML to PDF: a web address as the source", () => {
     await primary(page).click();
     await expect(flow(page)).toHaveAttribute("data-state", "error");
     expect(job.calls.created).toEqual({ tool: "html-to-pdf", options: expect.objectContaining(DEFAULTS), address: "https://example.org/open/page.html" });
+
+    // A second failure, on another address: its button opens the dialog at the first press, on the address that failed now.
+    await expect(change).toHaveText("Change address");
+    await change.click();
+    await expect(addressBox(page)).toBeVisible();
+    await expect(field).toHaveValue("https://example.org/open/page.html");
+    await expect(field).toBeFocused();
+    await expect(page.locator("dialog[open]")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(addressBox(page)).toBeHidden();
+    await expect(change).toBeFocused();
   });
 
   for (const [code, message] of [
@@ -586,6 +601,20 @@ test.describe("HTML to PDF: a web address as the source", () => {
       await primary(page).click();
       await expect(flow(page)).toHaveAttribute("data-state", "error");
       expect([job.calls.post, job.calls.put]).toEqual([2, 0]);
+
+      // The second failure's button, pressed once: the dialog again, and an address typed there is the one a third failure opens on.
+      await change.click();
+      await expect(addressBox(page)).toBeVisible();
+      await expect(addressField(page)).toHaveValue(ADDRESS);
+      await addressField(page).fill("https://example.org/other");
+      await page.keyboard.press("Enter");
+      await expect(flow(page)).toHaveAttribute("data-state", "ready");
+      await primary(page).click();
+      await expect(flow(page)).toHaveAttribute("data-state", "error");
+      await change.click();
+      await expect(addressBox(page)).toBeVisible();
+      await expect(addressField(page)).toHaveValue("https://example.org/other");
+      await expect(page.locator("dialog[open]")).toHaveCount(1);
     });
   }
 
@@ -618,6 +647,10 @@ test.describe("HTML to PDF: a web address as the source", () => {
     await page.getByTestId("processing").getByRole("button", { name: "Cancel" }).click();
     await expect(flow(page)).toHaveAttribute("data-state", "ready");
     await expect.poll(() => job.calls.del).toBe(1);
+    // The job is deleted, and the address with it. Nothing was uploaded, so the words speak of no upload.
+    await expect(notice(page)).toHaveText(/Cancelled\. Nothing was kept\./);
+    await expect(notice(page)).not.toContainText("upload");
+    expect(job.calls.put).toBe(0);
     await expect(page.getByTestId("file-card")).toContainText("example.com-pricing");
     await page.getByTestId("file-card").getByRole("button", { name: /Remove/ }).click();
     await expect(flow(page)).toHaveAttribute("data-state", "empty");
@@ -644,6 +677,10 @@ test.describe("HTML to PDF: a web address as the source", () => {
       await expect(guide, words).toContainText(words);
     await expect(page).toHaveTitle("HTML to PDF: Convert a Web Page or HTML File Free | BerryPDF");
     expect(await page.locator('meta[name="description"]').getAttribute("content")).toContain("Convert a web page or an HTML file to PDF");
+    // The security page names the second service and what it can reach.
+    const security = await (await page.request.get("/security")).text();
+    expect(security).toContain("can also load a public web address you give it");
+    expect(security).toContain("can reach");
     const all = (await page.locator("main").innerText()).toLowerCase();
     for (const lie of ["nothing is uploaded", "never uploaded", "stay on this device", "stays on this device", "never leave your device"]) expect(all, lie).not.toContain(lie);
   });
@@ -709,30 +746,38 @@ test.describe("HTML to PDF: a web address as the source", () => {
     expect(await loaded(), "the other button uses the same part").toBe(1);
   });
 
-  test("an internet shortcut dropped from a desktop is its address: no upload, and one that holds a private address is told so and never sent", async ({ page }) => {
+  test("an internet shortcut picked or dropped from a desktop is no address: it is turned away as a wrong type, nothing is sent, and the dialog's own file still gets in", async ({ page }) => {
     const job = await open(page, { name: "example.com-a.pdf" });
-    await page.getByTestId("file-input").setInputFiles({ name: "Example site.url", mimeType: "", buffer: Buffer.from("[InternetShortcut]\r\nURL=https://example.com/a\r\nIconIndex=0\r\n") });
-    await expect(flow(page)).toHaveAttribute("data-state", "ready");
-    await expect(page.getByTestId("file-card")).toContainText("Example site.url");
+    const wrong = (name: string) => `${name} isn't an HTML file, so it was skipped. This tool accepts .html and .htm files.`;
+    // Whatever type the browser gives it: only a file the address dialog made stands for an address.
+    for (const [name, mimeType] of [
+      ["Example site.url", ""],
+      ["ROUTER.URL", "application/x-mswinurl"],
+      ["typed.url", "text/uri-list"],
+    ]) {
+      await page.getByTestId("file-input").setInputFiles({ name, mimeType, buffer: Buffer.from("[InternetShortcut]\r\nURL=http://192.168.1.1/\r\nIconIndex=0\r\n") });
+      await expect(notice(page).filter({ hasText: wrong(name) })).toHaveCount(1);
+      await expect(flow(page)).toHaveAttribute("data-state", "empty");
+      await expect(page.getByTestId("file-card")).toHaveCount(0);
+    }
+    // The same for one that is dropped.
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(["[InternetShortcut]\r\nURL=https://example.com/a\r\n"], "dropped.url", { type: "" }));
+      for (const event of ["dragenter", "dragover", "drop"]) document.body.dispatchEvent(new DragEvent(event, { dataTransfer: dt, bubbles: true, cancelable: true }));
+    });
+    await expect(notice(page).filter({ hasText: wrong("dropped.url") })).toHaveCount(1);
+    await expect(flow(page)).toHaveAttribute("data-state", "empty");
+    // Nothing went anywhere: no job, no upload, no browser key.
+    expect([job.calls.post, job.calls.put, job.calls.keys.length]).toEqual([0, 0, 0]);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+
+    // The dialog's own `.url` file is taken as before, and is sent as its address.
+    await addAddress(page, "example.com/a");
+    await expect(page.getByTestId("file-card")).toContainText("example.com-a");
     await primary(page).click();
     await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
     expect(job.calls.created).toEqual({ tool: "html-to-pdf", options: expect.objectContaining(DEFAULTS), address: "https://example.com/a" });
     expect(job.calls.put).toBe(0);
-
-    // What a shortcut holds is checked as the dialog checks what is typed: a private address makes no job and
-    // is not sent. The failure offers the dialog (loaded then, for the first time on this page) on that text.
-    const refused = await open(page);
-    await page.getByTestId("file-input").setInputFiles({ name: "router.url", mimeType: "", buffer: Buffer.from("[InternetShortcut]\r\nURL=http://192.168.1.1/\r\n") });
-    await expect(flow(page)).toHaveAttribute("data-state", "ready");
-    await primary(page).click();
-    await expect(flow(page)).toHaveAttribute("data-state", "error");
-    await expect(notice(page)).toContainText(WORDS.refused);
-    expect([refused.calls.post, refused.calls.put, refused.calls.keys.length]).toEqual([0, 0, 0]);
-    await page.getByTestId("process-error").getByRole("button", { name: "Change address" }).click();
-    await expect(addressField(page)).toHaveValue("http://192.168.1.1/");
-    await addressField(page).fill("example.com/b");
-    await page.keyboard.press("Enter");
-    await expect(flow(page)).toHaveAttribute("data-state", "ready");
-    await expect(page.getByTestId("file-card")).toContainText("example.com-b");
   });
 });

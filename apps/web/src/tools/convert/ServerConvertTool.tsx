@@ -16,8 +16,10 @@ const warm = () => void loadRun().catch(() => {});
 // The worker that converts the file sleeps when nobody uses it and takes seconds to start (F14 §4): it is
 // told a file is coming at the first real sign of one, so it starts while the visitor picks the file and
 // the upload runs. One shared call (lib/jobs/wake.ts) with nothing of the visitor's in it; never while
-// server tools are paused, and a wake that fails changes nothing.
-const wake = (open: () => true | string) => void (open() === true && loadRun().then((m) => m.wakeWorker(), () => {}));
+// server tools are paused, and a wake that fails changes nothing. The job client is told (server-process.ts
+// `filesComing`), and with an accepted file it is given the file too: one that only looks like a web address
+// (a `.url` shortcut from a desktop) is turned away there, in the tool's wrong-type words, before any wake.
+const wake = (open: () => true | string, ...added: [LoadedFile[], FlowApi | null, (name: string) => string] | []) => void loadRun().then((m) => m.filesComing(open, ...(added as [])), () => {});
 /** The signs: a file chooser opening (the click that opens it lands on its `<input type="file">`) and a drag of files coming in. */
 const FILE_SIGNS = ["click", "dragenter"];
 const noOptions = () => null;
@@ -76,7 +78,7 @@ export function ServerConvertTool({ tool, copy, options, renderOptions = noOptio
   // (a paste, a cloud pick and a hand-over open no chooser); a tool with no options also starts on it.
   const [auto] = useState(() => {
     const start = tool.flow.autoStart ? autoStart(() => api.current?.submit(), () => canRun.current()) : undefined;
-    return { ...start, onFilesAdded: (added: LoadedFile[]) => (wake(() => canRun.current()), start?.onFilesAdded(added)) };
+    return { ...start, onFilesAdded: (added: LoadedFile[]) => (wake(() => canRun.current(), added, api.current, copy.errorType), start?.onFilesAdded(added)) };
   });
   const check = () => {
     const open = pause.canRun();

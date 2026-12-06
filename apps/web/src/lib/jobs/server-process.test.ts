@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ReadyFile } from "@/components/tool-flow/types";
 import type { JobApi, JobInput } from "./server-job";
-import { ADDRESS_WORDS } from "@/lib/net/public-address";
 import { USER_ERROR } from "@/lib/pdf/user-error";
 import { addressFile } from "./address-file";
-import { serverProcess } from "./server-process";
+import { filesComing, serverProcess } from "./server-process";
 
 // The page count is pdf.js's work in a browser; here the result is counted as unknown.
 vi.mock("@/lib/pdf/pdfjs", () => ({ openPdf: async () => ({ ok: false }) }));
@@ -47,36 +46,18 @@ describe("serverProcess: what a server tool's run sends (F14, f14-html-to-pdf §
     expect(created[0]).toEqual({ tool: "html-to-pdf", options: { size: "letter" }, files: [], address: "https://www.example.com/docs/pricing?x=1" });
   });
 
-  it("an internet shortcut dropped on the page is sent as the address it holds, never uploaded", async () => {
-    const shortcut = new File(["[InternetShortcut]\r\nURL=https://example.com/a\r\n"], "Example.url", { type: "" });
-    const { created } = await run(shortcut);
-    expect(created[0]).toMatchObject({ files: [], address: "https://example.com/a" });
-  });
-
-  it("what a shortcut holds is checked before it is sent: a private address, another scheme or no address at all makes no job and asks for another address", async () => {
-    const holding = (text: string) => new File([text], "Router.url", { type: "" });
-    for (const [text, words] of [
-      ["[InternetShortcut]\r\nURL=http://192.168.1.1/admin\r\n", ADDRESS_WORDS.refused],
-      ["[InternetShortcut]\r\nURL=file:///C:/Users/me/secret.html\r\n", ADDRESS_WORDS.invalid],
-      ["<!doctype html><title>Not a shortcut</title>", ADDRESS_WORDS.invalid],
-      ["", ADDRESS_WORDS.empty],
-    ] as const) {
-      const { created, api } = fakeApi();
-      const error: unknown = await serverProcess("html-to-pdf", undefined, { api: () => api, pollMs: 0 })([loaded(holding(text))], new AbortController().signal, () => {}, { onPhase: () => {}, onCancel: () => {} }).catch((e: unknown) => e);
-      expect(error, text).toMatchObject({ message: USER_ERROR + words, otherFile: true });
-      expect(created, text).toEqual([]);
+  it("a file that only looks like an address (a shortcut from a desktop, a file with the address type) is not one: it is never read for an address", async () => {
+    // The page turns these away before a run (`filesComing`, below); here they are a file like any other, for the server to refuse by its type.
+    for (const file of [new File(["[InternetShortcut]\r\nURL=https://example.com/a\r\n"], "Example.url", { type: "" }), new File(["https://example.com/a"], "example.com-a.url", { type: "text/uri-list" })]) {
+      const { created } = await run(file);
+      expect(created[0].address, file.type).toBeUndefined();
+      expect(created[0].files, file.type).toEqual([{ name: file.name, blob: file }]);
     }
   });
 
-  it("an address is sent in its parsed form, and a large file that only has the name is never read whole", async () => {
-    const { created } = await run(new File(["[InternetShortcut]\r\nURL=HTTPS://Example.COM/a b\r\n"], "Example.url", { type: "" })).catch(() => ({ created: [] as JobInput[] }));
-    expect(created).toEqual([]);
-    const tidy = await run(new File(["[InternetShortcut]\r\nURL=HTTPS://Example.COM:443/a\r\n"], "Example.url", { type: "" }));
-    expect(tidy.created[0].address).toBe("https://example.com/a");
-    const big = new File(["x".repeat(64 * 1024), "\nURL=https://example.com/late\n"], "big.url", { type: "" });
-    const slice = vi.spyOn(big, "slice");
-    await run(big).catch(() => undefined);
-    expect(slice).toHaveBeenCalledWith(0, 16 * 1024);
+  it("an address is sent as the dialog made it, in its parsed form", async () => {
+    const { created } = await run(addressFile("HTTPS://Example.COM:443/a", "berrypdf.test") as File);
+    expect(created[0]).toMatchObject({ files: [], address: "https://example.com/a" });
   });
 });
 
@@ -112,10 +93,7 @@ describe("serverProcess: after a failure the same address would meet again, the 
     expect((await attempt(address(), "blocked", undefined, false)).error).toMatchObject({ otherFile: true });
   });
 
-  it("a shortcut refused before it was sent offers it too, and a part that does not arrive leaves the failure as it was", async () => {
-    const refused = await attempt(new File(["URL=http://10.0.0.1/"], "x.url", { type: "" }), undefined);
-    expect(refused.load).toHaveBeenCalledTimes(1);
-    expect(refused.error).toMatchObject({ message: USER_ERROR + ADDRESS_WORDS.refused, otherFile: true });
+  it("a part that does not arrive leaves the failure as it was, and a file that is no address of ours never asks for it", async () => {
     const lost = await attempt(
       address(),
       "blocked",
@@ -124,5 +102,54 @@ describe("serverProcess: after a failure the same address would meet again, the 
       }),
     );
     expect(lost.error).toMatchObject({ message: USER_ERROR + "No.", otherFile: true });
+    const shortcut = await attempt(new File(["URL=http://10.0.0.1/"], "x.url", { type: "" }), "blocked");
+    expect(shortcut.load).not.toHaveBeenCalled();
+  });
+});
+
+describe("filesComing: the page's sign that a file is on its way, or in (F14 §4, f14-html-to-pdf §3.5)", () => {
+  const wrongType = (name: string) => `${name} isn't an HTML file.`;
+  const flow = () => ({ removeFiles: vi.fn(), pushNotice: vi.fn(() => "n1") });
+  /** A fetch that counts the wakes sent. */
+  const waking = () => {
+    const fetcher = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetcher);
+    return fetcher;
+  };
+  const entry = (file: File, id = "f1") => ({ id, name: file.name, source: file });
+
+  it("a `.url` shortcut that was picked or dropped is taken out again and told as a wrong type, and nobody is woken for it", () => {
+    vi.useFakeTimers({ now: Date.parse("2026-12-06T10:00:00Z") });
+    const fetcher = waking();
+    for (const [i, file] of [new File(["[InternetShortcut]\r\nURL=https://example.com/a\r\n"], "Example site.url", { type: "" }), new File(["https://example.com/a"], "TYPED.URL", { type: "text/uri-list" })].entries()) {
+      const f = flow();
+      filesComing(() => true, [entry(file, `f${i}`)], f, wrongType);
+      expect(f.removeFiles).toHaveBeenCalledWith([`f${i}`]);
+      expect(f.pushNotice).toHaveBeenCalledWith({ tone: "danger", title: `${file.name} isn't an HTML file.` });
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("the address dialog's own file and an ordinary file stay, and the worker is woken unless server tools are paused", () => {
+    vi.useFakeTimers({ now: Date.parse("2026-12-06T11:00:00Z") });
+    const fetcher = waking();
+    const f = flow();
+    filesComing(() => "Server tools are paused", [entry(addressFile("https://example.com/", "berrypdf.test") as File)], f, wrongType);
+    expect(fetcher).not.toHaveBeenCalled();
+    filesComing(() => true, [entry(addressFile("https://example.com/", "berrypdf.test") as File)], f, wrongType);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.parse("2026-12-06T11:05:00Z"));
+    filesComing(() => true, [entry(new File(["<p>x</p>"], "page.html", { type: "text/html" }))], f, wrongType);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    // A sign alone (a chooser opened, a drag came in): a wake and nothing else.
+    vi.setSystemTime(Date.parse("2026-12-06T11:10:00Z"));
+    filesComing(() => true);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(f.removeFiles).not.toHaveBeenCalled();
+    expect(f.pushNotice).not.toHaveBeenCalled();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 });
