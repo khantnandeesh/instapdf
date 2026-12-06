@@ -25,7 +25,7 @@ import type { ServerToolsStore } from "./store";
 
 /** One page asks at most once a minute (lib/jobs/wake.ts); this leaves room for a few people on one address. */
 export const WAKES_PER_MINUTE = 6;
-/** A container that answered stays for minutes; asking again sooner than this buys nothing. */
+/** A container that was started or answered stays for minutes; asking again sooner than this buys nothing. */
 export const WAKE_GAP_MS = 20_000;
 /** The site makes 150 jobs a day at most (Q3 §2): one wake a job. The spec's worst-case cost is this number times one cold start. */
 export const WAKES_PER_DAY = 150;
@@ -38,8 +38,10 @@ export const WAKE_WAIT_MS = 1000;
  * is worth nothing. Held open through the start, it filled the new container's one request slot, and
  * the job that followed was sent to a second container that started later (measured on staging,
  * 6 Dec 2026: 16.5 s instead of about 8). Given up, the starting container is free for the job.
+ * Shorter than `WAKE_WAIT_MS`, so it is given up while the page's call is still open: this service
+ * has CPU only during requests, and a timer due after the answer would wait for the next one.
  */
-export const PING_TIMEOUT_MS = 2_000;
+export const PING_TIMEOUT_MS = 800;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

@@ -3,7 +3,7 @@ import type { BudgetReading } from "./budget";
 import { gcpClient } from "./gcp";
 import { createGate, type Limits } from "./limits";
 import { memoryStore } from "./store";
-import { PING_TIMEOUT_MS, WAKE_GAP_MS, WAKES_PER_ADDRESS_HOUR, WAKES_PER_DAY, WAKES_PER_MINUTE, waker, wakeResponse, workerPing } from "./wake";
+import { PING_TIMEOUT_MS, WAKE_GAP_MS, WAKE_WAIT_MS, WAKES_PER_ADDRESS_HOUR, WAKES_PER_DAY, WAKES_PER_MINUTE, waker, wakeResponse, workerPing } from "./wake";
 
 const start = Date.parse("2026-12-06T12:10:00Z");
 const open: BudgetReading = { costAmount: 100, budgetAmount: 1000, currencyCode: "INR", costIntervalStart: "2026-12-01T08:00:00.000Z", publishTime: "2026-12-06T11:00:00.000Z", receivedAt: "2026-12-06T11:00:05.000Z" };
@@ -180,7 +180,7 @@ describe("the call to the worker (F14 AC-1863)", () => {
     expect(init.headers).toEqual({ Authorization: `Bearer ${token}` });
     expect(init.signal).toBeInstanceOf(AbortSignal);
     expect(init.redirect).toBe("manual"); // the token never follows a redirect
-    expect(PING_TIMEOUT_MS).toBeLessThanOrEqual(5_000);
+    expect(PING_TIMEOUT_MS).toBeLessThan(WAKE_WAIT_MS); // given up while the page's call still has this service's CPU
   });
 
   it("asks for the identity once and uses it until it is about to run out", async () => {
