@@ -71,7 +71,11 @@ export function moveFocus(el: Focusable, modality: InputModality, doc?: Doc): vo
   }
 }
 
-/** True when `el` is in the document and rendered (not `display: none` or in a hidden subtree). */
+/**
+ * True when `el` is in the document and can be seen: rendered (not `display: none` or in a hidden
+ * subtree) and not `visibility: hidden` or `collapse`, its own or inherited. A hidden element keeps its box, but
+ * focus() on it does nothing, so it is no place to send focus.
+ */
 export function isShown(el: (Pick<Element, "getClientRects"> & { isConnected: boolean }) | null | undefined): el is HTMLElement {
-  return !!el && el.isConnected && el.getClientRects().length > 0;
+  return !!el && el.isConnected && el.getClientRects().length > 0 && getComputedStyle(el as Element).visibility === "visible";
 }

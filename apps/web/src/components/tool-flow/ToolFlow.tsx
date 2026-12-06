@@ -400,12 +400,16 @@ export function ToolFlow({
   const abort = useRef<AbortController | null>(null);
   const phoneAddMenuRef = useRef(phoneAddMenu);
   phoneAddMenuRef.current = phoneAddMenu;
-  /** The toolbar's Add control that is on screen: Add files, or the phone Add menu that replaces it. */
+  /**
+   * The toolbar's Add control that is on screen: Add files, or the phone Add menu that replaces it. Neither
+   * while the picker steps out of sight for the slot's Replace file: focus then goes to the next fallback,
+   * never to a button that cannot take it.
+   */
   const toolbarAdd = useCallback(() => {
     const el = picker.current?.element ?? null;
     if (isShown(el)) return el;
     const alt = phoneAddMenuRef.current?.() ?? null;
-    return isShown(alt) ? alt : el;
+    return isShown(alt) ? alt : null;
   }, []);
   const fallbackFocus = useCallback(() => {
     const t = intakeTrigger.current;

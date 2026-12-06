@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { isShown, markQuietFocus, moveFocus, QUIET_FOCUS_ATTR, trackInputModality, type InputModality } from "./focus";
 
 class FakeEl extends EventTarget {
@@ -6,6 +6,7 @@ class FakeEl extends EventTarget {
   focused: FocusOptions | undefined | "none" = "none";
   isConnected = true;
   rects = 1;
+  visibility = "visible";
   focus(opts?: FocusOptions) {
     this.focused = opts;
   }
@@ -95,7 +96,23 @@ describe("moveFocus (eval G-7)", () => {
 });
 
 describe("isShown", () => {
+  // No DOM here: the computed style is the fake element's own `visibility`.
+  const withStyles = () => vi.stubGlobal("getComputedStyle", (el: FakeEl) => ({ visibility: el.visibility }));
+  afterEach(() => void vi.unstubAllGlobals());
+  it("is false for an element out of sight (`visibility: hidden` or `collapse`) though it keeps its box", () => {
+    withStyles();
+    const el = new FakeEl();
+    expect(isShown(el)).toBe(true);
+    for (const visibility of ["hidden", "collapse"]) {
+      el.visibility = visibility;
+      expect(el.getClientRects().length).toBe(1);
+      expect(isShown(el)).toBe(false);
+    }
+    el.visibility = "visible";
+    expect(isShown(el)).toBe(true);
+  });
   it("is false for missing, detached or undisplayed elements", () => {
+    withStyles();
     const el = new FakeEl();
     expect(isShown(el)).toBe(true);
     el.rects = 0;

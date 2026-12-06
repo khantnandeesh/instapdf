@@ -125,11 +125,22 @@ _PLACE = (
 )
 
 
-def _clear_of_3_and_4(fd: int) -> int:
-    """The same open file on a descriptor above 4, so moving one end to 3 or 4 cannot land on the other."""
+def _pipe(held: list[int]) -> tuple[int, int]:
+    ends = os.pipe()
+    held.extend(ends)
+    return ends
+
+
+def _clear_of_3_and_4(fd: int, held: list[int]) -> int:
+    """The same open file on a descriptor above 4, so moving one end to 3 or 4 cannot land on the other.
+
+    `held` lists what is open, and stays true if a call here fails: a number is never closed twice.
+    """
     if fd > 4:
         return fd
     moved = fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, 5)
+    held.append(moved)
+    held.remove(fd)
     os.close(fd)
     return moved
 
@@ -154,21 +165,22 @@ def converse[T](
     leave. Only this process holds our ends of the pipes, and they are closed here.
     """
     deadline = time.monotonic() + timeout
-    to_program, from_us = os.pipe()  # not inherited by anything else we start
-    from_program, to_us = os.pipe()
-    ours, theirs = [from_us, from_program], [to_program, to_us]
+    held: list[int] = []  # every descriptor of ours that is open right now, and nothing else
     try:
-        theirs[:] = [_clear_of_3_and_4(fd) for fd in theirs]
+        to_program, from_us = _pipe(held)  # not inherited by anything else we start
+        from_program, to_us = _pipe(held)
+        theirs = [_clear_of_3_and_4(fd, held) for fd in (to_program, to_us)]
         os.set_blocking(from_us, False)
         launcher = [sys.executable, "-I", "-S", "-c", _PLACE, str(theirs[0]), str(theirs[1]), *args]
         with _started(launcher, cwd, env, pass_fds=tuple(theirs)):
             # Ours are now the only copies outside the program: when it dies, a read ends at once.
-            while theirs:
-                os.close(theirs.pop())
+            for fd in theirs:
+                held.remove(fd)
+                os.close(fd)
             return talk(Pipe(from_program, from_us, deadline, check, poll))
     finally:
-        for fd in ours + theirs:
-            os.close(fd)
+        while held:
+            os.close(held.pop())
 
 
 GONE_SECONDS = 2.0

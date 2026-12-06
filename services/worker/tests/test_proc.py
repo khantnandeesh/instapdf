@@ -331,3 +331,25 @@ def test_run_still_gives_the_program_no_descriptor_of_ours(tmp_path):
     script = f"import os; open({str(out)!r}, 'w').write(','.join(sorted(os.listdir('/proc/self/fd'), key=int)[:-2]))"
     assert proc.run(python(script), cwd=tmp_path, env=ENVIRONMENT, timeout=10, check=lambda: None) == 0
     assert out.read_text() == "0,1,2"
+
+
+def test_a_failed_pipe_leaves_no_descriptor_open_and_closes_none_twice(tmp_path, monkeypatch):
+    # At the descriptor limit the second pipe fails: the first pair is closed, once.
+    made, closed = [], []
+    real_pipe, real_close = os.pipe, os.close
+
+    def pipe():
+        if made:
+            raise OSError(24, "Too many open files")
+        made.extend(real_pipe())
+        return made[0], made[1]
+
+    def close(fd):
+        closed.append(fd)
+        real_close(fd)
+
+    monkeypatch.setattr(proc.os, "pipe", pipe)
+    monkeypatch.setattr(proc.os, "close", close)
+    with pytest.raises(OSError):
+        proc.converse(["true"], cwd=tmp_path, env={}, timeout=5, check=lambda: None, talk=lambda pipe: None)
+    assert sorted(closed) == sorted(made)

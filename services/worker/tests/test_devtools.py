@@ -105,3 +105,12 @@ def test_only_the_methods_it_was_given_are_sent():
     with pytest.raises(ValueError, match="Runtime.evaluate"):
         DevTools(pipe, {"A.b"}).call("Runtime.evaluate")
     assert pipe.written == b""
+
+
+def test_a_crash_while_a_command_waits_is_an_error_at_once():
+    # No answer follows a crashed page: without this the wait runs to the job's time limit.
+    pipe = FakePipe(message(method="Inspector.targetCrashed", params={}, sessionId="S"), message(id=1, result={}))
+    tools = DevTools(pipe, {"A.b"})
+    with pytest.raises(DevToolsError):
+        tools.call("A.b", session="S")
+    assert len(pipe.chunks) == 1

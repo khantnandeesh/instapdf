@@ -13,6 +13,7 @@ from .proc import Pipe
 # No single answer comes near this (a printed PDF is read back in pieces of READ_BYTES).
 MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 MAX_KEPT_EVENTS = 1000
+CRASHED = "Inspector.targetCrashed"
 READ_BYTES = 1024 * 1024
 
 
@@ -66,6 +67,8 @@ class DevTools:
         while True:
             answer = self._next()
             if answer.get("id") != self._last_id:
+                if answer.get("method") == CRASHED:
+                    raise DevToolsError("the page crashed")  # no answer will come: say so now, not at the time limit
                 if "method" in answer and len(self._events) < MAX_KEPT_EVENTS:
                     self._events.append(answer)
                 continue

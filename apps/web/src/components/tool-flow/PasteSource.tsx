@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 import { useId, useRef, useState } from "react";
 import { Button } from "../ui/Button";
 import { TextArea } from "../ui/TextArea";
+import { cx } from "../ui/cx";
 
 // The dialog opens only on a press: the shared lazy chunk the flow's other dialogs use.
 const Dialog = dynamic(() => import("../ui/Dialog").then((m) => m.Dialog), { ssr: false });
@@ -29,7 +30,9 @@ export type PasteWords = {
  * file. The button opens a dialog with one text box; confirming hands the flow a `File` through the same
  * intake as a picked one, so the tool's limits, its upload and the result's name are the file's. An empty
  * box adds nothing and says so. Ctrl or Cmd with Enter confirms; Escape and Cancel keep the text for the
- * next opening.
+ * next opening, and so does a file the flow turns away (pasted code over the tool's size limit is still
+ * in the box to cut down). The text is never cleared here: a file the flow takes ends the empty state,
+ * and this, which lives on the empty card, goes with it.
  */
 export function PasteSource({ words, onFile }: { words: PasteWords; onFile: (file: File, trigger: HTMLElement | null) => void }) {
   const [open, setOpen] = useState(false);
@@ -48,7 +51,6 @@ export function PasteSource({ words, onFile }: { words: PasteWords; onFile: (fil
     }
     close();
     onFile(new File([text], words.fileName, { type: words.type }), button.current);
-    setText("");
   };
   return (
     <>
@@ -61,6 +63,7 @@ export function PasteSource({ words, onFile }: { words: PasteWords; onFile: (fil
           setMissing(false);
           setOpen(true);
         }}
+        className="max-lg:min-h-(--ip-tap-min)"
         data-testid="paste-source"
       >
         {words.button}
@@ -102,7 +105,8 @@ export function PasteSource({ words, onFile }: { words: PasteWords; onFile: (fil
             }}
             className="h-[min(46dvh,320px)]"
           />
-          <p id={`${id}-hint`} aria-live="polite" className={missing ? "text-[14px] font-semibold text-danger" : "text-[14px] text-muted"}>
+          {/* Two lines of hint on a phone, one line of error: the taller of them is held, so the dialog keeps its height. */}
+          <p id={`${id}-hint`} className={cx("min-h-10 text-sm sm:min-h-5", missing ? "font-semibold text-danger" : "text-muted")}>
             {missing ? words.empty : words.hint}
           </p>
         </Dialog>

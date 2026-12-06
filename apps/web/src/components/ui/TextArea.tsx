@@ -23,18 +23,18 @@ export const TextArea = forwardRef<
     describedBy?: string;
     /** Ctrl or Cmd with Enter: the form's main action, from the keyboard. */
     onSubmit?: () => void;
+    /** On the field's box, as TextInput's: a height given here is the text box's (the label is above it). */
     className?: string;
   }
 >(function TextArea({ id, label, value, onChange, placeholder, hideLabel, code, invalid, describedBy, onSubmit, className }, ref) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div className={cx("flex min-w-0 flex-col gap-1.5", className)}>
       <label htmlFor={id} className={hideLabel ? "sr-only" : "text-sm font-semibold text-ink"}>
         {label}
       </label>
       <textarea
         ref={ref}
         id={id}
-        name={id}
         value={value}
         placeholder={placeholder}
         aria-invalid={invalid || undefined}
@@ -50,7 +50,7 @@ export const TextArea = forwardRef<
             onSubmit();
           }
         }}
-        className={cx("ip-field w-full min-w-0 resize-none px-3.5 py-2.5 text-[15px]", className)}
+        className="ip-field min-h-0 w-full min-w-0 flex-1 resize-none px-3.5 py-2.5"
       />
     </div>
   );

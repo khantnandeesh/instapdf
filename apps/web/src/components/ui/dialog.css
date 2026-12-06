@@ -28,6 +28,12 @@
     box-shadow: 0 -12px 40px rgba(58, 20, 30, 0.18);
     animation: ip-sheet-in var(--motion-base) var(--ease-out);
   }
+  /* A dialog reads from the start edge wherever it is opened from: the empty card (.mp-empty) centres its
+     own lines, and a dialog rendered inside it must not inherit that. */
+  .mp-modal,
+  .mp-sheet {
+    text-align: start;
+  }
   /* The backdrop fades (opacity; the blur itself is static) in 200ms, and out while the panel leaves. */
   :is(.mp-modal, .mp-sheet)::backdrop {
     background: var(--mp-backdrop);

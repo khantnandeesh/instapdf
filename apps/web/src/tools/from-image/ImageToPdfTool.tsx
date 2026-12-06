@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { useRemembered } from "@/components/page-select/hooks";
-import { MmField, OptionFields } from "@/components/tool-flow/OptionFields";
+import { MmField, MmSlot, OptionFields, typedMm } from "@/components/tool-flow/OptionFields";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import { ChevronDownIcon } from "@/components/ui/icons";
 import type { MenuEntry } from "@/components/ui/Menu";
@@ -33,15 +33,17 @@ const mm = (text: string) => {
   const v = Number(text.replace(",", "."));
   return text.trim() && Number.isFinite(v) && v >= CUSTOM_PAGE_MM.min && v <= CUSTOM_PAGE_MM.max ? v : null;
 };
-const typedMm = (v: unknown) => (typeof v === "string" && /^[\d.,]{0,7}$/.test(v) ? v : null);
+/** A side as it was typed and kept: what the field itself takes. */
+const SIDE_LENGTH = 7;
+const typedSide = (v: unknown) => typeof v === "string" && typedMm(v, SIDE_LENGTH) !== null;
 const ORIENTATIONS = (["auto", "portrait", "landscape"] as const).map((value) => ({ value, label: c.orientations[value] }));
 const MARGINS = (["0", "36", "72"] as const).map((value) => ({ value, label: c.margins[value] }));
 const check = (s: Record<string, unknown>): Partial<Remembered> => ({
   ...(SIZES.some((o) => o.value === s.size) ? { size: s.size as ImagePageSizeName } : {}),
   ...(ORIENTATIONS.some((o) => o.value === s.orientation) ? { orientation: s.orientation as Remembered["orientation"] } : {}),
   ...(MARGINS.some((o) => o.value === s.margin) ? { margin: s.margin as Remembered["margin"] } : {}),
-  ...(typedMm(s.customW) !== null ? { customW: s.customW as string } : {}),
-  ...(typedMm(s.customH) !== null ? { customH: s.customH as string } : {}),
+  ...(typedSide(s.customW) ? { customW: s.customW as string } : {}),
+  ...(typedSide(s.customH) ? { customH: s.customH as string } : {}),
   ...(typeof s.separate === "boolean" ? { separate: s.separate } : {}),
 });
 
@@ -70,9 +72,10 @@ export function ImageToPdfTool() {
 
   const fixedShape = opts.size === "fit" || opts.size === "custom";
   const changed = (["size", "orientation", "margin", "separate"] as const).filter((k) => opts[k] !== defaults[k] && !(k === "orientation" && fixedShape)).length;
-  const customOk = opts.size !== "custom" || (mm(opts.customW) !== null && mm(opts.customH) !== null);
+  const custom = opts.size === "custom";
+  const customOk = !custom || (mm(opts.customW) !== null && mm(opts.customH) !== null);
   const side = (id: string, key: "customW" | "customH", compact: boolean) => (
-    <MmField id={`${id}-${key}`} label={compact ? (key === "customW" ? c.customWidth : c.customHeight) : key === "customW" ? c.width : c.height} compact={compact} value={opts[key]} maxLength={7} valid={mm(opts[key]) !== null} describedBy={`${id}-range`} onChange={(v) => typedMm(v) !== null && setOpts({ [key]: v } as Partial<Remembered>)} className="flex-1" />
+    <MmField id={`${id}-${key}`} label={compact ? (key === "customW" ? c.customWidth : c.customHeight) : key === "customW" ? c.width : c.height} compact={compact} value={opts[key]} maxLength={SIDE_LENGTH} valid={mm(opts[key]) !== null} describedBy={`${id}-range`} onChange={(v) => setOpts({ [key]: v } as Partial<Remembered>)} className="flex-1" />
   );
   // The same three fields twice: one compact row from 1280 px, labelled and stacked behind Options below it.
   const selects = (id: string, compact: boolean) => (
@@ -81,28 +84,20 @@ export function ImageToPdfTool() {
       <Select id={`${id}-margin`} label={c.margin} hideLabel={compact} value={opts.margin} options={MARGINS} onChange={(margin) => setOpts({ margin })} />
       {/* The third slot: the orientation, or the two sides of a page of the maker's own. A page that fits its
           image has neither; the slot stays so nothing shifts. */}
-      {/* In the sheet a line under the slot says what a side may be, in red when it is not; the line keeps
-          its place for every size, so the sheet never changes height. */}
-      <div>
-        {opts.size === "custom" ? (
-          <div className="flex items-end gap-1" data-testid={`${id}-custom`} title={compact ? c.customUnitTitle : undefined}>
+      {/* In the sheet a line under the slot says what a side may be (MmSlot). */}
+      <MmSlot id={id} compact={compact} on={custom} valid={customOk} range={c.customRange} title={c.customUnitTitle} unit={compact && c.customUnit}>
+        {custom ? (
+          <>
             {side(id, "customW", compact)}
             <span className="pb-2.5 text-muted" aria-hidden="true">×</span>
             {side(id, "customH", compact)}
-            {compact && <span className="pb-3 text-[13px] text-muted" aria-hidden="true">{c.customUnit}</span>}
-            {compact && <span id={`${id}-range`} className="sr-only">{c.customRange}</span>}
-          </div>
+          </>
         ) : (
-          <div className={cx(opts.size === "fit" && "invisible")} aria-hidden={opts.size === "fit" || undefined} inert={opts.size === "fit"}>
+          <div className={cx("min-w-0 flex-1", opts.size === "fit" && "invisible")} aria-hidden={opts.size === "fit" || undefined} inert={opts.size === "fit"}>
             <Select id={`${id}-orientation`} label={c.orientation} hideLabel={compact} value={opts.orientation} options={ORIENTATIONS} onChange={(orientation) => setOpts({ orientation })} />
           </div>
         )}
-        {!compact && (
-          <p id={opts.size === "custom" ? `${id}-range` : undefined} data-testid="i2p-range" className={cx("mt-1.5 min-h-5 text-[13px]", customOk ? "text-muted" : "font-semibold text-danger")}>
-            {opts.size === "custom" ? c.customRange : ""}
-          </p>
-        )}
-      </div>
+      </MmSlot>
     </>
   );
 

@@ -1,7 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import { useRemembered } from "@/components/page-select/hooks";
-import { MmField, OptionFields, OptionPair } from "@/components/tool-flow/OptionFields";
+import { MmField, MmSlot, OptionFields, OptionPair } from "@/components/tool-flow/OptionFields";
 import { PasteSource, type PasteWords } from "@/components/tool-flow/PasteSource";
 import { Select } from "@/components/ui/Select";
 import { fromImageCopy as pageCopy } from "@/tools/from-image/copy";
@@ -41,7 +41,11 @@ const words = {
   marginRange: "A whole number from 0 to 50",
   marginNeeds: "Margin from 0 to 50 mm",
   styles: "Styles",
+  print: "Print",
+  screen: "Screen",
   pages: "Pages",
+  paged: "Paged",
+  long: "One long page",
 };
 
 type Chosen = "size" | "orientation" | "margin" | "styles" | "pages";
@@ -50,8 +54,8 @@ const CHOICE_LABELS: Record<Chosen, Record<string, string>> = {
   size: pageCopy.sizes,
   orientation: pageCopy.orientations,
   margin: { none: pageCopy.margins["0"], small: pageCopy.margins["36"], large: pageCopy.margins["72"], custom: words.customMargin },
-  styles: { print: "Print", screen: "Screen" },
-  pages: { paged: "Paged", long: "One long page" },
+  styles: { print: words.print, screen: words.screen },
+  pages: { paged: words.paged, long: words.long },
 } satisfies { [K in Chosen]: Record<HtmlPageOptions[K], string> };
 const LABELS: Record<Chosen, string> = { size: pageCopy.size, orientation: pageCopy.orientation, margin: pageCopy.margin, styles: words.styles, pages: words.pages };
 const CHOSEN = Object.keys(LABELS) as Chosen[];
@@ -59,8 +63,6 @@ const choices = (key: Chosen) => (HTML_PAGE_OPTIONS[key] as readonly string[]).m
 const KEYS = Object.keys(HTML_PAGE_OPTIONS) as (keyof HtmlPageOptions)[];
 const listed = (key: keyof HtmlPageOptions, value: unknown) => (HTML_PAGE_OPTIONS[key] as readonly unknown[]).includes(value);
 const check = (stored: Record<string, unknown>): Partial<HtmlPageOptions> => Object.fromEntries(KEYS.filter((key) => listed(key, stored[key])).map((key) => [key, stored[key]]));
-/** The millimetres as typed: up to two digits, written as the list has them ("05" is "5"). Null for anything else. */
-const typedMm = (text: string) => (/^\d{0,2}$/.test(text) ? text && String(Number(text)) : null);
 
 /**
  * HTML to PDF (spec f14-html-to-pdf.md): one HTML file, picked or pasted, is uploaded and printed to PDF
@@ -75,24 +77,14 @@ export function HtmlToPdfTool() {
   const select = (id: string, compact: boolean, key: Chosen): ReactNode => (
     <Select id={`${id}-${key}`} label={LABELS[key]} hideLabel={compact} value={opts[key] as string} options={choices(key)} onChange={(value) => setOpts({ [key]: value } as Partial<HtmlPageOptions>)} />
   );
-  // The margin's slot: its select, and beside it the millimetres of a margin of the maker's own. In the
-  // sheet a line under it says what the number may be, in red when it is not; the line keeps its place
-  // for every margin, so the sheet never changes height (as Image to PDF's own page size).
-  // The row has no room for the unit beside the number: it is in the field's name and the slot's tooltip.
+  // The margin's slot: its select, and beside it the millimetres of a margin of the maker's own (whole
+  // ones, written as the job API lists them: MmField's `whole`). The row has no room for the unit beside
+  // the number: it is in the field's name and the slot's tooltip.
   const margin = (id: string, compact: boolean) => (
-    <div>
-      <div className="flex items-end gap-1" title={compact && custom ? words.marginMm : undefined}>
-        <div className="min-w-0 flex-1">{select(id, compact, "margin")}</div>
-        {custom && <MmField id={`${id}-marginMm`} label={words.marginMm} compact value={opts.marginMm} valid={mmOk} maxLength={2} whole describedBy={`${id}-range`} onChange={(text) => typedMm(text) !== null && setOpts({ marginMm: typedMm(text)! })} className="w-10 shrink-0" />}
-        {custom && !compact && <span className="pb-3 text-[13px] text-muted" aria-hidden="true">{pageCopy.customUnit}</span>}
-        {custom && compact && <span id={`${id}-range`} className="sr-only">{words.marginRange}</span>}
-      </div>
-      {!compact && (
-        <p id={custom ? `${id}-range` : undefined} data-testid="h2p-range" className={`mt-1.5 min-h-5 text-[13px] ${mmOk || !custom ? "text-muted" : "font-semibold text-danger"}`}>
-          {custom ? words.marginRange : ""}
-        </p>
-      )}
-    </div>
+    <MmSlot id={id} compact={compact} on={custom} valid={mmOk} range={words.marginRange} title={words.marginMm} unit={!compact && pageCopy.customUnit}>
+      <div className="min-w-0 flex-1">{select(id, compact, "margin")}</div>
+      {custom && <MmField id={`${id}-marginMm`} label={words.marginMm} compact value={opts.marginMm} valid={mmOk} maxLength={2} whole describedBy={`${id}-range`} onChange={(marginMm) => setOpts({ marginMm })} className="w-11 shrink-0" />}
+    </MmSlot>
   );
   return (
     <ServerConvertTool

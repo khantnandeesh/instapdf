@@ -192,6 +192,12 @@ test.describe("HTML to PDF", () => {
     await expect(notice(page)).toContainText("pasted.html is larger than 10 MB, the limit for this tool.");
     await expect(flow(page)).toHaveAttribute("data-state", "empty");
     expect([job.calls.post, job.calls.put]).toEqual([0, 0]);
+    // The code that was turned away is still in the box, to cut down and add again.
+    await pasteButton(page).click();
+    expect(await box.evaluate((el: HTMLTextAreaElement) => el.value.length)).toBe(10 * 1024 * 1024 + 1);
+    await box.fill(PASTED);
+    await pasteBox(page).getByRole("button", { name: "Add HTML" }).click();
+    await expect(page.getByTestId("file-card")).toContainText("pasted.html");
   });
 
   test("AC-1857: styles, pages and a custom margin are sent as chosen and remembered; the millimetre field shows only with Custom and keeps to 0 to 50", async ({ page }, info) => {

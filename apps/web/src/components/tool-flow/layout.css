@@ -460,16 +460,20 @@
     font-variant-numeric: tabular-nums;
   }
   .ip-pill__second {
+    --ip-pill-second-size: 13px;
     overflow: hidden;
     color: var(--muted);
-    font-size: 13px;
+    font-size: var(--ip-pill-second-size);
     line-height: 16px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   /* A slot too narrow for the whole second line (a phone's bar, beside the options icon and the picker) shows
      its short form, the estimate alone, instead of a sentence cut mid-word ("About 20 sec. Keep this ta…").
-     The whole line stays in the page for assistive tech; the short form is drawn, not read twice. */
+     The whole line stays in the page for assistive tech; the short form is drawn, not read twice.
+     196px is the widest whole line in the line's own size: "About 20 sec. Keep this tab open." measures
+     194.4px (the minute forms 194.0px), rounded up with a pixel to spare. A longer line in slotCopy
+     (ActionSlot.tsx) needs this number measured again; html-to-pdf.spec.ts checks the switch at 196. */
   .ip-pill__text {
     container-type: inline-size;
   }
@@ -480,7 +484,7 @@
     .ip-pill__second[data-short]::before {
       content: attr(data-short);
       content: attr(data-short) / "";
-      font-size: 13px;
+      font-size: var(--ip-pill-second-size);
     }
   }
   .ip-pill__cancel {
