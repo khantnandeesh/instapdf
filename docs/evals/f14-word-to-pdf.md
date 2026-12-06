@@ -8,6 +8,8 @@
 
 **Lead's measurement with the wake's permission applied (2026-12-06, 08:09 UTC, staging `3bc7833`).** File chosen 5 s after opening the chooser, worker idle two hours: 16.5 s, then 5.4 s warm. The wake reached the worker and started a container, but its call was still held open when the job arrived, so Cloud Run started a **second** container for the job (ready 5.4 s after the first) and the job ran there. AC-1866's "one container" fails; the fix is to give the wake's call up once it has left.
 
+**Lead's measurement after the wake's call was shortened (2026-12-06, 18:17 UTC, staging `bb84c6e`).** Same test, worker idle ten hours: 16.5 s again, 5.4 s warm, and again two containers. Giving the call up after 0.8 s changes nothing on Cloud Run's side: its log shows the `/health` request held 9.7 s and answered 200, so the starting container's one request slot stays taken and a job that arrives inside the start (here 6 s in) gets a second container. The wake only helps when the file is chosen after the first container is ready (about 10 s after the chooser opens). AC-1866 stays failed. The fix that remains is to let a container hold the wake and one job together (two requests, one job at a time inside the worker), which changes an existing Cloud Run setting and needs the owner's go.
+
 Run 1 (2026-12-05) was FAIL; it is kept below.
 
 ## Run 2 (2026-12-06)
