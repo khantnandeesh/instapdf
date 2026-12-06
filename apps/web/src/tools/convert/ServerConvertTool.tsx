@@ -17,7 +17,7 @@ const warm = () => void loadRun().catch(() => {});
 // the upload runs. One shared call (lib/jobs/wake.ts) with nothing of the visitor's in it; never while
 // server tools are paused, and a wake that fails changes nothing.
 const wake = (open: () => true | string) => void (open() === true && loadRun().then((m) => m.wakeWorker(), () => {}));
-/** The signs: a file chooser opening (the click that opens it lands on its `<input type="file">`) and a drag coming in. */
+/** The signs: a file chooser opening (the click that opens it lands on its `<input type="file">`) and a drag of files coming in. */
 const FILE_SIGNS = ["click", "dragenter"];
 const noOptions = () => null;
 
@@ -58,7 +58,8 @@ export function ServerConvertTool({ tool, copy, options, renderOptions = noOptio
   const [process] = useState<ProcessFn>(() => async (...run: Parameters<ProcessFn>) => (await loadRun()).serverProcess(tool.slug, options)(...run));
   useEffect(() => onIntent(warm), []);
   useEffect(() => {
-    const coming = (e: Event) => void ((e.type !== "click" || (e.target as Partial<HTMLInputElement> | null)?.type === "file") && wake(() => canRun.current()));
+    const coming = (e: Event) =>
+      void ((e.type === "click" ? (e.target as Partial<HTMLInputElement> | null)?.type === "file" : (e as DragEvent).dataTransfer?.types.includes("Files")) && wake(() => canRun.current()));
     for (const sign of FILE_SIGNS) window.addEventListener(sign, coming, true);
     return () => FILE_SIGNS.forEach((sign) => window.removeEventListener(sign, coming, true));
   }, []);

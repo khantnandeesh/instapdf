@@ -98,6 +98,17 @@ class Warmup:
             fault = None
         except Exception as error:  # a warm-up that fails changes nothing: the first job starts cold, as before
             fault = type(error).__name__
-        log.info(
-            json.dumps({"message": "warm", "part": name, "ok": fault is None, "fault": fault, "ms": round((time.monotonic() - began) * 1000)})
+        # A failed part is a warning: the container serves, but its first job starts cold.
+        log.log(
+            logging.INFO if fault is None else logging.WARNING,
+            json.dumps(
+                {
+                    "message": "warm",
+                    "severity": "INFO" if fault is None else "WARNING",
+                    "part": name,
+                    "ok": fault is None,
+                    "fault": fault,
+                    "ms": round((time.monotonic() - began) * 1000),
+                }
+            ),
         )

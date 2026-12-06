@@ -11,7 +11,8 @@
  * - no wake while server tools are paused (the budget stop, the switches, a store that cannot be read);
  * - none for a network this instance knows is past its job limit, or once the site's day is spent;
  * - a few a minute per address (the address Google's front end saw; the browser's key plays no part);
- * - one call to the worker per instance per `WAKE_GAP_MS`, however many ask;
+ * - one call to the worker per instance per `WAKE_GAP_MS`, however many ask, and `WAKES_PER_ADDRESS_HOUR`
+ *   an hour from one address, so one source cannot use up the site's day;
  * - `WAKES_PER_DAY` calls to the worker a day for the whole site, counted in the store.
  * The worker's pool (`var.worker_pool` in infra/main.tf) bounds the containers as before.
  */
@@ -25,8 +26,10 @@ import type { ServerToolsStore } from "./store";
 export const WAKES_PER_MINUTE = 6;
 /** A container that answered stays for minutes; asking again sooner than this buys nothing. */
 export const WAKE_GAP_MS = 20_000;
-/** The site makes 150 jobs a day at most (Q3 §2): room for two wakes a job. The spec's worst-case cost is this number times one cold start. */
-export const WAKES_PER_DAY = 300;
+/** The site makes 150 jobs a day at most (Q3 §2): one wake a job. The spec's worst-case cost is this number times one cold start. */
+export const WAKES_PER_DAY = 150;
+/** Calls to the worker one address may cause in an hour (per instance, from memory): a job limit's worth. */
+export const WAKES_PER_ADDRESS_HOUR = 6;
 /** How long the page's call waits for the worker: long enough for the call to have left, no longer. */
 export const WAKE_WAIT_MS = 1000;
 /** The call itself stays open this long: a container takes several seconds to start and warm. */
@@ -55,6 +58,9 @@ type Parts = {
 export function waker({ gate, store, ping, perDay = WAKES_PER_DAY, waitMs = WAKE_WAIT_MS, now = Date.now, log = console.error }: Parts) {
   const meter = minuteMeter(WAKES_PER_MINUTE, now);
   let last = -Infinity;
+  // Calls to the worker by address, for the hour in `hour`; emptied when the hour turns, so it stays small.
+  let hour = "";
+  const caused = new Map<string, number>();
   let daySpent: string | undefined;
 
   return async function wake(network: string): Promise<WakeOutcome> {
@@ -66,6 +72,15 @@ export function waker({ gate, store, ping, perDay = WAKES_PER_DAY, waitMs = WAKE
     if (daySpent === day || gate.spent(network, at)) return "limit";
     // No await between this check and the line after it: two calls arriving together make one ping.
     if (now() - last < WAKE_GAP_MS) return "recent";
+    const thisHour = at.toISOString().slice(0, 13);
+    if (thisHour !== hour) {
+      hour = thisHour;
+      caused.clear();
+    }
+    const before = caused.get(network) ?? 0;
+    if (before >= WAKES_PER_ADDRESS_HOUR) return "too-many";
+    caused.set(network, before + 1);
+    // Set before the count is written: a write that fails also keeps this instance quiet for the gap.
     last = now();
     try {
       const [total] = await store.bump([{ id: `wake-${day}`, by: 1, expireAt: new Date(Date.parse(`${day}T00:00:00Z`) + 2 * DAY_MS) }]);
@@ -92,7 +107,7 @@ export function waker({ gate, store, ping, perDay = WAKES_PER_DAY, waitMs = WAKE
 /** One GET to the worker's `/health`, signed as this service. Nothing else is sent: no body, no visitor's header. */
 export function workerPing(workerUrl: string, gcp: Pick<Gcp, "identity">, fetcher: typeof fetch = fetch): () => Promise<void> {
   return async () => {
-    const r = await fetcher(`${workerUrl}/health`, { headers: { Authorization: `Bearer ${await gcp.identity(workerUrl)}` }, signal: AbortSignal.timeout(PING_TIMEOUT_MS) });
+    const r = await fetcher(`${workerUrl}/health`, { headers: { Authorization: `Bearer ${await gcp.identity(workerUrl)}` }, signal: AbortSignal.timeout(PING_TIMEOUT_MS), redirect: "manual" });
     await r.body?.cancel();
   };
 }

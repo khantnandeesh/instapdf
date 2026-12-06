@@ -3,7 +3,7 @@ import type { BudgetReading } from "./budget";
 import { gcpClient } from "./gcp";
 import { createGate, type Limits } from "./limits";
 import { memoryStore } from "./store";
-import { PING_TIMEOUT_MS, WAKE_GAP_MS, WAKES_PER_DAY, WAKES_PER_MINUTE, waker, wakeResponse, workerPing } from "./wake";
+import { PING_TIMEOUT_MS, WAKE_GAP_MS, WAKES_PER_ADDRESS_HOUR, WAKES_PER_DAY, WAKES_PER_MINUTE, waker, wakeResponse, workerPing } from "./wake";
 
 const start = Date.parse("2026-12-06T12:10:00Z");
 const open: BudgetReading = { costAmount: 100, budgetAmount: 1000, currencyCode: "INR", costIntervalStart: "2026-12-01T08:00:00.000Z", publishTime: "2026-12-06T11:00:00.000Z", receivedAt: "2026-12-06T11:00:05.000Z" };
@@ -13,7 +13,7 @@ const quiet = () => {};
 const A = "203.0.113.7";
 
 /** A waker on a clock the test moves, with a ping that answers at once and counts its calls. */
-function setup({ reading = open, perDay = 300, ping = vi.fn(async () => {}) }: { reading?: BudgetReading | null; perDay?: number; ping?: () => Promise<unknown> } = {}) {
+function setup({ reading = open, perDay = 150, ping = vi.fn(async () => {}) }: { reading?: BudgetReading | null; perDay?: number; ping?: () => Promise<unknown> } = {}) {
   let time = start;
   const store = memoryStore(reading);
   const bump = vi.spyOn(store, "bump");
@@ -119,8 +119,24 @@ describe("the wake (F14 AC-1862): a file is on its way, so the worker is called 
     expect(t.store.counters.get("wake-2026-12-07")).toBe(1);
   });
 
+  it("one address causes only a few calls to the worker an hour, and others still get theirs", async () => {
+    const t = setup();
+    for (let i = 0; i < WAKES_PER_ADDRESS_HOUR; i++) {
+      expect(await t.wake("198.51.100.20")).toBe("sent");
+      t.pass(60_000);
+    }
+    const writes = t.bump.mock.calls.length;
+    expect(await t.wake("198.51.100.20")).toBe("too-many");
+    expect(t.ping).toHaveBeenCalledTimes(WAKES_PER_ADDRESS_HOUR);
+    expect(t.bump).toHaveBeenCalledTimes(writes);
+    expect(await t.wake("198.51.100.21")).toBe("sent");
+    // The next hour it may again.
+    t.pass(60 * 60 * 1000);
+    expect(await t.wake("198.51.100.20")).toBe("sent");
+  });
+
   it("the numbers the spec's worst-case cost is worked out from", () => {
-    expect([WAKES_PER_DAY, WAKES_PER_MINUTE, WAKE_GAP_MS]).toEqual([300, 6, 20_000]);
+    expect([WAKES_PER_DAY, WAKES_PER_ADDRESS_HOUR, WAKES_PER_MINUTE, WAKE_GAP_MS]).toEqual([150, 6, 6, 20_000]);
   });
 
   it("a counter that cannot be written means no call", async () => {
