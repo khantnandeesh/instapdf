@@ -289,8 +289,8 @@ export const toolSeo: Record<string, ToolSeo> = {
   "html-to-pdf": {
     keyword: "html to pdf",
     title: "HTML to PDF Converter: HTML File to PDF Free",
-    description: `Convert an HTML file to PDF with its styles, colours and embedded pictures kept. Free, no sign-up. ${serverNote}`,
-    also: ["convert html to pdf", "html file to pdf", "htm to pdf", "save html as pdf"],
+    description: `Convert an HTML file or pasted HTML code to PDF with its styles and colours kept. Free, no sign-up. ${serverNote}`,
+    also: ["convert html to pdf", "html file to pdf", "htm to pdf", "save html as pdf", "html code to pdf"],
   },
   "ocr-pdf": {
     keyword: "ocr pdf",
@@ -2320,20 +2320,20 @@ export const seoContent: Record<string, ToolSeoContent> = {
     related: ["jpg-to-pdf", "merge-pdf", "compress-pdf", "protect-pdf", "add-page-numbers", "watermark-pdf"],
   },
   "html-to-pdf": {
-    lead: "Convert HTML to PDF when a page you built or saved has to become a document: an invoice from a template, a report, a receipt or a page of notes. Add one HTML file and it is printed to PDF on our server by Chromium, the open browser engine, on the page size you choose. The upload is deleted as soon as the conversion ends.",
+    lead: "Convert HTML to PDF when a page you built or saved has to become a document: an invoice from a template, a report, a receipt or a page of notes. Add one HTML file, or paste the code, and it is printed to PDF on our server by Chromium, the open browser engine, on the page size you choose. The upload is deleted as soon as the conversion ends.",
     featuresTitle: "HTML to PDF with your styles and colours kept",
     features: [
       { title: "Drawn by a real browser engine", text: "The file is laid out by Chromium, so modern CSS works as it does on screen: flexbox, grid, web colours, tables and print rules such as page breaks. Background colours and pictures are printed too, which a browser's own print dialog leaves out unless you ask." },
-      { title: "A4, Letter, A3 or Legal", text: "Choose the page size, portrait or landscape, and no margin, a small one or a large one. If your file sets its own page size or margin with a CSS @page rule, the file wins for what it sets, so a template made for one paper size prints on it." },
+      { title: "A4, Letter, A3 or Legal", text: "Choose the page size, portrait or landscape, and the margin: none, small, large or your own, from 0 to 50 mm. If your file sets its own page size or margin with a CSS @page rule, the file wins for what it sets, so a template made for one paper size prints on it." },
+      { title: "Print or screen styles, one long page", text: "By default the file is printed with its print styles. Choose Screen for the page as it looks in a browser window, 1280 px wide for A4 portrait. One long page gives a single page as tall as the content, up to 5,080 mm; page breaks and the file's own page size are ignored." },
       { title: "Nothing is fetched and no script runs", text: "The converter reads the one file you upload and nothing else. It does not go to the internet for pictures, fonts or style sheets, and JavaScript in the file is not run. Pictures and fonts embedded in the file as data URIs are drawn as usual." },
-      { title: "Your place in line, live", text: "Two conversions run at a time. When both are busy your file waits its turn, and the button shows your place in line with an estimate of the wait. Cancel at any point to leave the line: your upload is deleted at once." },
     ],
     howTo: "How to convert HTML to PDF",
     steps: [
-      { name: "Add your HTML file", text: "Drop an .html or .htm file on the page, or choose it from your device. One file at a time, up to 10 MB." },
-      { name: "Choose the page", text: "Pick the page size, the orientation and the margin. The choices are remembered for next time." },
+      { name: "Add your HTML file", text: "Drop an .html or .htm file on the page, choose it from your device, or select Paste HTML and paste the code. One page at a time, up to 10 MB." },
+      { name: "Choose the page", text: "Pick the page size, the orientation and the margin, print or screen styles, and separate pages or one long page. The choices are remembered for next time." },
       { name: "Convert", text: "Select Convert to PDF. The file is uploaded and printed to PDF on our server. If others are ahead of you, the button shows your place in line." },
-      { name: "Download", text: "Preview the PDF and download it. It has the file's name with .pdf at the end." },
+      { name: "Download", text: "Preview the PDF and download it. It has the file's name with .pdf at the end; pasted code comes back as pasted.pdf." },
     ],
     faq: [
       {
@@ -2346,7 +2346,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "Can I convert a web address?",
-        a: "Not yet. This tool converts an HTML file, not a URL. For a page that is live on the web, your browser's own Print, then Save as PDF, is the direct way. A page saved from a browser as HTML only links to its pictures and styles, so it would come back here without them.",
+        a: "Not yet. This tool converts an HTML file or pasted HTML code, not a URL. For a page that is live on the web, your browser's own Print, then Save as PDF, is the direct way. A page saved from a browser as HTML only links to its pictures and styles, so it would come back here without them.",
       },
       {
         q: "Why are some pictures or styles missing from my PDF?",
@@ -2358,7 +2358,11 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "How do I control where pages break?",
-        a: "With CSS, as for any printed page. Use break-before: page or break-after: page on an element to start a new page, and break-inside: avoid to keep a table row or a card together. Rules inside @media print apply, since the file is printed.",
+        a: "With CSS, as for any printed page. Use break-before: page or break-after: page on an element to start a new page, and break-inside: avoid to keep a table row or a card together. Rules inside @media print apply, since the file is printed; with Screen styles chosen, the rules inside @media screen apply instead. One long page ignores page breaks.",
+      },
+      {
+        q: "Can I paste HTML code instead of adding a file?",
+        a: "Yes. Select Paste HTML, paste or type the code and add it. From there it is treated as a file named pasted.html: nothing is sent until you select Convert to PDF, it is uploaded and deleted like any other file, and the PDF comes back as pasted.pdf. The same 10 MB limit applies, and pictures and styles still have to be inside the code.",
       },
       {
         q: "How many files can I convert for free?",

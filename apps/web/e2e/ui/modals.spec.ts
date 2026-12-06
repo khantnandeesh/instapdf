@@ -12,6 +12,8 @@
  *    handles or file names up there), and the modal surface carries no background image (the wave).
  * 4. A pointer click shows no focus ring; keyboard focus shows one, on-theme (not the blueberry link ring).
  * 5. Escape closes it.
+ * 6. Its words start at the start edge, the title's included, wherever it is opened from: the paste dialog is
+ *    rendered inside the centred empty card and once took its centring (PR 136 review).
  *
  * The preview also: closes on a backdrop tap without the tap's click reaching the page underneath (a ghost click
  * once fired Merge's primary action and the header logo); never closes on a drag; and centres a page turned 90°
@@ -20,6 +22,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { chooseAddPages } from "../f3/support";
 import { cardAction, fx } from "../support/flow";
+import { mockServerTools } from "../support/jobs";
 
 const SIZES = [
   { name: "phone", width: 390, height: 844, project: "mobile" },
@@ -40,13 +43,23 @@ const ready = (page: Page) => expect(page.getByTestId("tool-flow")).toHaveAttrib
 
 /**
  * Owner rule (28 Nov): the close button never touches another control or text, and a row of tabs
- * hugs its labels (it is never stretched across the dialog).
+ * hugs its labels (it is never stretched across the dialog). And rule 6: the dialog's text is start-aligned,
+ * and its title's words begin at the title's own start edge.
  */
 async function expectClearCorner(dialog: Locator, where: string) {
   const found = await dialog.evaluate((d) => {
     const out: string[] = [];
     // A modal stays on the screen when the page behind is scrolled: fixed, never absolute.
     if (d.matches("dialog:modal") && getComputedStyle(d).position !== "fixed") out.push(`the dialog is ${getComputedStyle(d).position}, not fixed`);
+    const align = getComputedStyle(d).textAlign;
+    if (align !== "start" && align !== "left") out.push(`the dialog's text is ${align}-aligned`);
+    const title = d.querySelector<HTMLElement>("h2");
+    if (title && title.getBoundingClientRect().width > 2) {
+      const words = document.createRange();
+      words.selectNodeContents(title);
+      const off = Math.round(words.getBoundingClientRect().left - title.getBoundingClientRect().left - parseFloat(getComputedStyle(title).paddingLeft));
+      if (getComputedStyle(title).textAlign !== align || off > 1) out.push(`the title is ${getComputedStyle(title).textAlign}-aligned, its words ${off} px in from its start edge`);
+    }
     const close = d.querySelector<HTMLElement>('[aria-label="Close"]');
     if (close) {
       const c = close.getBoundingClientRect();
@@ -314,6 +327,42 @@ for (const size of SIZES) {
       await expectQuietTop(dialog, dialog.locator("[data-testid=dialog-body] > :first-child"), "password");
       await expectFocusRules(page, dialog.getByRole("button", { name: "Show password" }), "password");
       await expectEscapeCloses(page, "password");
+    });
+
+    test("paste dialog (HTML to PDF): left-aligned though the empty card behind it is centred; the error keeps its height", async ({ page }) => {
+      await mockServerTools(page, { available: true });
+      await page.goto("/html-to-pdf");
+      await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
+      // The card it is opened from, and rendered in, centres its lines.
+      expect(await page.getByTestId("drop-card").evaluate((el) => getComputedStyle(el).textAlign)).toBe("center");
+      await page.getByTestId("paste-source").click();
+      const dialog = openDialog(page);
+      const box = dialog.getByRole("textbox", { name: "HTML code" });
+      await expect(box).toBeFocused();
+      await dialog.evaluate((d) => Promise.all(d.getAnimations().map((a) => a.finished)));
+      // 6. The title and the hint start at the dialog's start edge, in line with the text box.
+      await expectNormalButtons(dialog, "paste", size.project === "desktop");
+      await expectQuietTop(dialog, dialog.locator("[data-testid=dialog-body] > :first-child"), "paste");
+      const lefts = await dialog.evaluate((d) => {
+        const left = (el: Element) => {
+          const r = document.createRange();
+          r.selectNodeContents(el);
+          return Math.round(r.getBoundingClientRect().left);
+        };
+        const hint = d.querySelector(`[id="${d.querySelector("textarea")!.getAttribute("aria-describedby")}"]`)!;
+        return { title: left(d.querySelector("h2")!), hint: left(hint), hintAlign: getComputedStyle(hint).textAlign, box: Math.round(d.querySelector("textarea")!.getBoundingClientRect().left) };
+      });
+      expect(["start", "left"], "the hint is start-aligned").toContain(lefts.hintAlign);
+      expect(Math.abs(lefts.title - lefts.box), `title, hint and box share a left edge ${JSON.stringify(lefts)}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(lefts.hint - lefts.box), `title, hint and box share a left edge ${JSON.stringify(lefts)}`).toBeLessThanOrEqual(1);
+      // The one-line error takes the place of the hint (two lines on a phone) and the dialog keeps its height.
+      const before = (await dialog.boundingBox())!;
+      await dialog.getByTestId("paste-confirm").click();
+      await expect(dialog).toContainText("Paste or type some HTML first.");
+      const after = (await dialog.boundingBox())!;
+      expect([after.y, after.height], "the dialog does not jump when the error shows").toEqual([before.y, before.height]);
+      await expectEscapeCloses(page, "paste");
+      await expect(page.getByTestId("paste-source")).toBeFocused();
     });
 
     test("leave guard", async ({ page }) => {

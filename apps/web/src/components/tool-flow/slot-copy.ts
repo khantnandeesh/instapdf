@@ -7,7 +7,9 @@ export const slotCopy = {
   cancel: "Cancel",
   keepTabOpen: "Keep this tab open.",
   /** The server's own estimate of the wait (key checks F14 G-5): seconds under a minute, whole minutes from there. */
-  queueEta: (seconds: number) => `About ${waitFor(seconds).short}. Keep this tab open.`,
+  queueEta: (seconds: number) => `${slotCopy.eta(seconds)} Keep this tab open.`,
+  /** The estimate alone: all of the second line a tight slot has room for (a phone's bar). */
+  eta: (seconds: number) => `About ${waitFor(seconds).short}.`,
   inLine: "in line",
   uploading: "Uploading",
   done: "Done",

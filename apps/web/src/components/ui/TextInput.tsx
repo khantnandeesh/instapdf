@@ -18,6 +18,7 @@ export function TextInput({
   inputMode,
   invalid,
   describedBy,
+  dense,
 }: {
   id: string;
   label: string;
@@ -35,6 +36,8 @@ export function TextInput({
   invalid?: boolean;
   /** The id of the text that says what the field takes. */
   describedBy?: string;
+  /** A short value in a narrow field (a number beside a select): tight padding, centred, 14px. */
+  dense?: boolean;
 }) {
   return (
     <div className={cx("flex min-w-0 flex-col gap-1.5", className)}>
@@ -57,7 +60,7 @@ export function TextInput({
         onKeyDown={(e) => {
           if (e.key === "Enter" && onEnter) onEnter();
         }}
-        className="ip-field h-11 w-full min-w-0 px-3.5 text-[15px]"
+        className={`ip-field h-11 w-full min-w-0 ${dense ? "px-1.5 text-center text-sm" : "px-3.5 text-[15px]"}`}
       />
     </div>
   );

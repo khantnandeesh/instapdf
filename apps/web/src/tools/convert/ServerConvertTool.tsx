@@ -29,7 +29,13 @@ type Props = {
    */
   renderOptions?: () => ReactNode;
   rowOptions?: () => ReactNode;
+  /** `rowOptions` is not every option: the row keeps its More options trigger beside it. */
+  moreOptions?: boolean;
   optionsBadge?: string;
+  /** The tool's own reason to wait (a setting that cannot be sent as it stands), asked once the server tools are open. */
+  canRun?: () => true | string;
+  /** Another way in under the picker (PasteSource): it gets `add`, which hands a file to the flow as a pick would. */
+  pickerExtra?: (add: (file: File, trigger: HTMLElement | null) => void) => ReactNode;
 };
 
 /**
@@ -37,7 +43,7 @@ type Props = {
  * uploaded, converted on our server and comes back as a PDF. The shared flow shows the upload, the
  * place in line and the work in the action pill; a tool adds its words and, when it has any, its options.
  */
-export function ServerConvertTool({ tool, copy, options, renderOptions = noOptions, rowOptions, optionsBadge }: Props) {
+export function ServerConvertTool({ tool, copy, options, renderOptions = noOptions, rowOptions, moreOptions, optionsBadge, canRun: ownCheck, pickerExtra }: Props) {
   const api = useRef<FlowApi | null>(null);
   const pause = useServerToolsPause(api);
   const canRun = useRef(pause.canRun);
@@ -46,5 +52,10 @@ export function ServerConvertTool({ tool, copy, options, renderOptions = noOptio
   useEffect(() => onIntent(warm), []);
   // Made once, so the flow sees the same two listeners on every render.
   const [auto] = useState(() => (tool.flow.autoStart ? autoStart(() => api.current?.submit(), () => canRun.current()) : undefined));
-  return <ToolFlow tool={tool} process={process} warm={warm} renderOptions={renderOptions} rowOptions={rowOptions} rowOptionsComplete={rowOptions !== undefined} optionsBadge={optionsBadge} copyOverrides={copy} apiRef={api} canRun={pause.canRun} {...auto} onReset={pause.onReset} />;
+  const check = () => {
+    const open = pause.canRun();
+    return open === true && ownCheck ? ownCheck() : open;
+  };
+  const extra = pickerExtra?.((file, trigger) => void api.current?.intake([file], trigger));
+  return <ToolFlow tool={tool} process={process} warm={warm} renderOptions={renderOptions} rowOptions={rowOptions} rowOptionsComplete={rowOptions !== undefined && !moreOptions} optionsBadge={optionsBadge} copyOverrides={copy} pickerExtra={extra} apiRef={api} canRun={check} {...auto} onReset={pause.onReset} />;
 }
