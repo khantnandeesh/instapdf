@@ -40,11 +40,9 @@ from types import MappingProxyType
 from .. import proc
 from ..devtools import CRASHED, READ_BYTES, DevTools, DevToolsError
 from ..errors import ConversionError
-from .base import PDF_START, is_pdf
 
-TIME_LIMIT_SECONDS = 60.0  # one Chromium, for a file and for an address (the renderer's limit is this one)
+TIME_LIMIT_SECONDS = 60.0
 MAX_BYTES = 10 * 1024 * 1024
-MAX_PDF_BYTES = 50 * 1024 * 1024  # the PDF of an address job: the renderer stops writing past it, and the worker stops reading
 BINARIES = ("chromium-headless-shell", "chromium", "google-chrome")
 
 # Scripts never run (`sandbox` without allow-scripts, and no script source), nothing is fetched
@@ -91,7 +89,7 @@ METHODS = frozenset(
 # (docs/specs/f14-html-to-pdf.md §3.2): one switches downloads off, the other dismisses a dialog a script opened.
 ADDRESS_METHODS = METHODS | {"Browser.setDownloadBehavior", "Page.handleJavaScriptDialog"}
 
-_BINARY_STARTS = (PDF_START, b"PK\x03\x04", bytes.fromhex("d0cf11e0a1b11ae1"), b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"{\\rtf")
+_BINARY_STARTS = (b"%PDF-", b"PK\x03\x04", bytes.fromhex("d0cf11e0a1b11ae1"), b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"{\\rtf")
 
 
 def _pick(options: Mapping[str, object], key: str, allowed) -> str:
@@ -308,9 +306,6 @@ def _common_args(binary: str, profile: Path) -> list[str]:
 
 
 FIRST_PAGE = "about:blank"
-# No name resolves in Chromium: a file's page may reach nothing, and for an address the door looks each name up, once.
-# The one number left alone is loopback's (the file's own port; the door's, which the rule would otherwise hide too).
-NO_NAMES = "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"
 _LAST_ARGS = [
     # The proxy carries no UDP, so nothing may go around it that way either.
     "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
@@ -329,7 +324,7 @@ def chromium_args(binary: str, port: int, profile: Path) -> list[str]:
         # Everything but the one loopback port goes to a closed proxy, and no name resolves.
         "--proxy-server=http://127.0.0.1:9",
         f"--proxy-bypass-list=<-loopback>;127.0.0.1:{port}",
-        NO_NAMES,
+        "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
         *_LAST_ARGS,
     ]
 
@@ -345,8 +340,9 @@ def address_args(binary: str, door: int, profile: Path, user_agent: str) -> list
         # Nothing goes around the proxy: this takes loopback and link-local out of Chromium's own bypass
         # list, so they reach the door like every other address and are refused there.
         "--proxy-bypass-list=<-loopback>",
-        # Chromium resolves no name: the door looks each one up, once. A page asking for loopback still goes to the door.
-        NO_NAMES,
+        # Chromium resolves no name: the door looks each one up, once. The one number left alone is the
+        # door's own (the rule would otherwise hide the proxy too); a page asking for it still goes to the door.
+        "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
         "--disable-quic",  # HTTP/3 is UDP, which the door does not carry
         "--block-new-web-contents",  # no pop-up, no new tab
         # Nothing of the page is kept on disk beyond the job's own profile (which is memory in the container).
@@ -379,7 +375,7 @@ class Visit:
     quiet_seconds: float = 0.5  # printed once nothing has moved for this long after `load`...
     settle_seconds: float = 5.0  # ...and at the latest this long after it
     redirects: int = 5  # navigations a script may start after the first
-    pdf_bytes: int = MAX_PDF_BYTES
+    pdf_bytes: int = 50 * 1024 * 1024
     look_seconds: float = 0.05  # how often the settling wait looks at the door
     # The door stays open while the PDF is written, and is shut the moment it is. Chromium fetches the
     # pictures a page marked `loading="lazy"` only when it prints (measured on Chromium 158: with the door
@@ -562,24 +558,15 @@ def run_chromium[T](
     """Start Chromium for one job and talk to it; `args(profile)` gives its command line.
 
     A fresh profile and home under `workdir`, a clean environment, its own process group, killed however
-    this ends (`proc.converse`). The same for a file and for an address. Where we are root (the renderer's
-    container) it runs as the unprivileged user and we stay who we are.
+    this ends (`proc.converse`). The same for a file and for an address.
     """
     profile, home = workdir / "profile", workdir / "home"
     for directory in (profile, home):
         directory.mkdir()
-    user = proc.job_user()
     scratch = None
     try:
         # Chromium keeps a socket under TMPDIR, and a socket's path may be 107 bytes at most: a short one of its own.
         scratch = Path(tempfile.mkdtemp(prefix="cr-", dir="/tmp"))  # noqa: S108 - the worker's only writable place
-        if user:
-            # Chromium is another user than we are (the renderer, see `proc.job_user`): its three directories
-            # are made its own, and it may pass through the job's directory but not list it or write to it
-            # (the PDF is ours: it comes back over the pipe and Chromium never touches the file).
-            for directory in (profile, home, scratch):
-                os.chown(directory, *user)
-            workdir.chmod(workdir.stat().st_mode | 0o011)
         # Chromium is not asked to leave when the PDF is written: the runner kills its whole process group.
         return proc.converse(
             args(profile),
@@ -590,7 +577,6 @@ def run_chromium[T](
             check=check,
             talk=talk,
             poll=poll,
-            user=user,
         )
     finally:
         if scratch:
@@ -667,11 +653,9 @@ class HtmlToPdf:
                 server.shutdown()
                 thread.join(2)
             server.server_close()
-        if not is_pdf(pdf):
+        if not pdf.is_file():
             raise ConversionError("unreadable")
+        with pdf.open("rb") as handle:
+            if handle.read(5) != b"%PDF-":
+                raise ConversionError("unreadable")
         return pdf
-
-
-# Every code an address job can fail with, in one place: the renderer answers with these and no other, the
-# worker reads these (and `internal`, a fault of ours), and each has its words above.
-ADDRESS_CODES = frozenset(HtmlToPdf.address_messages)
