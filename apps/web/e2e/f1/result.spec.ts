@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousAxeViolations, settled } from "../support/axe";
 import {
+  continueTo,
   backToOptions,
   dialog,
   downloadLink,
@@ -61,7 +62,7 @@ test("AC-43: Continue with Rotate opens ready with the output loaded; rotating a
   await pickReady(page, "three-pages.pdf");
   await rotateRight(page).click();
   await run(page);
-  await page.getByRole("button", { name: "Rotate", exact: true }).click();
+  await continueTo(page, "Rotate");
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
   await expect(tiles(page)).toHaveCount(3);
   await expect(page.getByRole("button", { name: "Choose files" })).toHaveCount(0); // no picker step

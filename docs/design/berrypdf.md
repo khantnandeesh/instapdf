@@ -211,6 +211,8 @@ One component per repeated element. A tool composes these and never styles its o
 | Page and file tiles | `TilePage`, `TileHit`, `TileBadge(s)`, `TileCorner`, `TileCheck`, `TileRemove`, `TileActions`, `TileRow`, `TileLabel` | `components/tile/parts.tsx` |
 | Add tile | `AddTile` | `components/page-edit/AddTile.tsx` |
 | Picker card, top row, progress pill, result | `ToolFlow` parts | `components/tool-flow/` |
+| A white card with the hairline edge for a file or a list of files (the result's file card with its privacy foot, a ZIP's entry list) | `.ip-filecard`, `.ip-filecard__foot` | `components/tool-flow/layout.css` |
+| A short row of choices with the rest behind one menu (the result's next steps: three `soft` chips, then "More tools") | `Button variant="soft"` + `MenuButton` with `buttonClasses("soft")` and `sheet` (a bottom sheet on phones); never a "+n more" chip that grows the row | `components/tool-flow/ResultCard.tsx`, order from `tool-flow/next-steps.ts` |
 | Any progress bar: the pill's fill, cloud download cards, the cloud window (slim line, or a soft sweep with no fraction) | `ProgressBar` | `components/ui/ProgressBar.tsx` |
 
 Tile marks sit inside the tile: badges top left, the tick, trash mark or remove button top right, at the page radius.

@@ -489,11 +489,11 @@ The top row stays, holding the `h1` and the action slot. Its options are hidden.
 - **Left:** the output preview, **at least 85% of the stage's height**, at the page's aspect. It is drawn at the device pixel ratio (≤ 3) with a hairline edge. It replaces the 200–240px `mp-tray`; `.mp-tray` is retired.
 - **Right:** an info column, max 420px, vertically centred:
   1. leaf tick + "Your PDF is ready" ("Your files are ready" for a ZIP), 22px 600;
-  2. the name (17px 600, `result-name`) and meta: "5 pages, 21 KB. 3 pages deleted.";
+  2. the file card (owner, 6 Dec 2026: "this ui can be better"): a white card with the hairline edge holding a file icon in a milk square, the name (17px 600, `result-name`) and meta: "5 pages, 21 KB. 3 pages deleted.";
   3. (from 1024 Download and Save to Drive are in the row's slot, not here; below 1024 they are in the dock);
-  4. the privacy line, as `PrivacyNote context="result"`: browser tools "Done on this device. Never uploaded."; server tools "Deleted from our server in 2 hours.";
-  5. "Keep going with this file" + chips (today's continue targets);
-  6. "Back to editing" (renamed from "Back to options") and "Start over", quiet.
+  4. the privacy line, as `PrivacyNote context="result"`, as the file card's foot under a hairline: browser tools "Done on this device. Never uploaded."; server tools "Deleted from our server in 2 hours."; then one row of equal `line` buttons for what else the file can do ("Copy text", "Share");
+  5. "Keep going with this file" + three chips and a "More tools" menu (`Menu`, a bottom sheet on phones) with the rest, so the next step is one short row (two on a phone, where "More tools" wraps). The targets are today's continue targets, the popular tools first and the tool the output came from last (`tool-flow/next-steps.ts`);
+  6. under a hairline, "Back to editing" (renamed from "Back to options") and "Start over": the same quiet `LinkButton`, each with its icon.
 - **ZIP outputs (Split, several inputs on Extract or Delete):**
   - the preview shows the first part's first page with a quiet "1 / n files" counter;
   - the F4/F5 P-13 entry list (up to 4 rows, then "Show all n") sits between items 2 and 3;

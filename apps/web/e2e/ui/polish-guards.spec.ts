@@ -4,7 +4,7 @@
  * focus rings show for the keyboard only, and a number stepper is one joined control with its value centred.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { fileInput, flow, isDesktop } from "../support/flow";
+import { fileInput, flow, isDesktop, primary } from "../support/flow";
 
 test.skip(({ browserName }) => browserName !== "chromium");
 
@@ -160,5 +160,29 @@ test.describe("polish guards (phone)", () => {
     expect((await status.boundingBox())!.height).toBeLessThanOrEqual(1);
     const after = (await bar.boundingBox())!;
     expect([after.y, after.height]).toEqual([b.y, b.height]);
+  });
+
+  test("the result's small buttons take a finger: 44px of hit height on the chips, More tools and the ways out", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile", "a coarse pointer");
+    await ready(page, "/delete-pdf-pages", "three-pages.pdf");
+    await page.getByPlaceholder("2, 5-7, last").fill("2");
+    await primary(page).click();
+    const result = page.getByTestId("result");
+    await expect(result).toBeVisible({ timeout: 20_000 });
+    await result.evaluate((r) => Promise.all(r.getAnimations({ subtree: true }).map((a) => a.finished)));
+    await page.getByTestId("continue-more").scrollIntoViewIfNeeded();
+    // The hit area, not the painted box: probe just inside 44px, centred on each button.
+    const short = await result.locator(".ip-result__info").evaluate((info) =>
+      Array.from(info.querySelectorAll<HTMLElement>("button"))
+        .filter((b) => b.getClientRects().length > 0 && !b.closest("[popover]"))
+        .filter((b) => {
+          const r = b.getBoundingClientRect();
+          const x = r.x + r.width / 2;
+          const mid = r.y + r.height / 2;
+          return ![mid - 21.5, mid + 21.5].every((y) => b.contains(document.elementFromPoint(x, y)));
+        })
+        .map((b) => b.textContent?.trim()),
+    );
+    expect(short, "buttons with less than 44px of hit height").toEqual([]);
   });
 });

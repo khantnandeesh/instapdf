@@ -2,19 +2,22 @@
 import "./layout.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { swap } from "@/lib/motion/flow";
+import { formatCount } from "@/lib/format-count";
 import { formatBytes } from "@/lib/pdf/naming";
 import { entryBlob, mimeOfName, storedZipEntries, type ZipEntrySlice } from "@/lib/pdf/zip-entries";
 import type { FlowTool } from "@/tools/registry";
 import { Button, buttonClasses } from "../ui/Button";
 import { cx } from "../ui/cx";
 import { IconButton } from "../ui/IconButton";
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, DownloadIcon, DownloadSimpleIcon, EnlargeIcon, FilesIcon, ShareIcon, ShieldIcon } from "../ui/icons";
+import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, DownloadIcon, DownloadSimpleIcon, EnlargeIcon, FileIcon, FilesIcon, ResetIcon, ShareIcon, ShieldIcon } from "../ui/icons";
 import { Dialog } from "../ui/Dialog";
 import { FileViewer, viewKind, type ViewFile } from "../result-viewer/FileViewer";
 import { LinkButton } from "../ui/LinkButton";
+import { MenuButton } from "../ui/Menu";
 import { Notice } from "../ui/Notice";
 import { RowButton } from "../ui/RowButton";
 import { copy } from "./copy";
+import { nextSteps } from "./next-steps";
 import { slotCopy } from "./slot-copy";
 import { PrivacyNote } from "./notes";
 import type { ToolOutput } from "./types";
@@ -133,8 +136,8 @@ export function ResultDownload({
   );
 }
 
-/** Next-step chips shown before "More tools": two rows at most on a desktop card. */
-const CONTINUE_SHOWN = 8;
+/** Next steps shown as chips, the popular ones; the rest are in the "More tools" menu beside them. */
+const CONTINUE_SHOWN = 3;
 
 /**
  * The result (F25 §7): the stage becomes it. From 1024px the output preview on the left (at least 85%
@@ -176,14 +179,9 @@ export function ResultCard({
   const isZip = output.type === "application/zip";
   const file = useMemo(() => new File([output.blob], output.name, { type: output.type }), [output]);
   const [canShare, setCanShare] = useState(false);
-  // The first tools show; the rest wait behind "More tools" so the card and its actions fit the screen.
-  const targets = continueTargets;
-  const [allTargets, setAllTargets] = useState(false);
-  const chipsRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // The chip that was pressed is gone: focus goes to the first tool it revealed.
-    if (allTargets) chipsRef.current?.querySelectorAll("button")[CONTINUE_SHOWN]?.focus();
-  }, [allTargets]);
+  // The first tools are chips; the rest are one menu, so the next step is a short row, not a wall of names.
+  const targets = useMemo(() => nextSteps(continueTargets, tool.slug), [continueTargets, tool.slug]);
+  const moreTargets = useMemo(() => targets.slice(CONTINUE_SHOWN).map((t) => ({ id: t.slug, label: t.name, onSelect: () => onContinue(t) })), [targets, onContinue]);
   useEffect(() => {
     try {
       setCanShare(typeof navigator.canShare === "function" && navigator.canShare({ files: [file] }));
@@ -231,75 +229,96 @@ export function ResultCard({
           </span>
           {copy.resultTitle(output.type)}
         </h2>
-        <div>
-          {/* A file's name is a value, not a heading over the line below it: not a paragraph, so no reader takes it for one. */}
-          <div className="font-display text-[17px] leading-[1.3] font-semibold break-all text-ink-black" data-testid="result-name">
-            {output.name}
+        {/* The file: what it is called and what is in it, with the privacy line as the card's foot. On phones
+            the card is two hairlines with no sides, and no icon: the name and its summary keep the column's
+            whole width, so each stays on one line above the Download dock (tool-layout "result fit"). */}
+        <div className="ip-filecard max-sm:rounded-none max-sm:border-x-0 max-sm:bg-transparent">
+          <div className="flex items-center gap-3 p-3 max-sm:px-0">
+            <span className="grid size-10 shrink-0 place-items-center rounded-md bg-milk text-brand-strong max-sm:hidden">{isZip ? <FilesIcon size={22} /> : <FileIcon size={22} />}</span>
+            <div className="min-w-0">
+              {/* A file's name is a value, not a heading over the line below it: not a paragraph, so no reader takes it for one. */}
+              <div className="font-display text-[17px] leading-[1.3] font-semibold break-all text-ink-black" data-testid="result-name">
+                {output.name}
+              </div>
+              <p id="ip-result-summary" className="text-sm text-muted tabular-nums">
+                {summary}
+              </p>
+            </div>
           </div>
-          <p id="ip-result-summary" className="text-sm text-muted tabular-nums">
-            {summary}
-          </p>
+          <div className="ip-filecard__foot px-3 py-2 max-sm:px-0">
+            {process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1" && tool.runtime === "client" && line ? (
+              // F23: the privacy line names the cloud the files came from or went to (PrivacyNote's look).
+              <p className="flex items-center gap-2 text-sm text-ink" data-testid="privacy-result">
+                <ShieldIcon size={18} className="shrink-0 text-brand-strong" />
+                {line}
+              </p>
+            ) : (
+              <PrivacyNote runtime={tool.runtime} context="result" />
+            )}
+          </div>
         </div>
         {isZip && output.entries && <EntryList output={output} entries={output.entries} slices={slices} pick={pick} onPick={setPick} announce={announce} />}
-        {output.copyText !== undefined && <CopyText text={output.copyText} announce={announce} />}
-        {canShare && (
-          <Button
-            variant="line"
-            className="self-start max-sm:w-full"
-            iconStart={<ShareIcon size={16} />}
-            onClick={() => {
-              navigator.share({ files: [file] }).catch(() => {});
-            }}
-          >
-            Share
-          </Button>
+        {(output.notes?.length || output.warnings?.length || output.wasEncrypted) && (
+          <div className="flex flex-col gap-2">
+            {output.notes?.map((t) => (
+              <Notice key={t} tone="success">
+                {t}
+              </Notice>
+            ))}
+            {output.warnings?.map((t) => (
+              <Notice key={t} tone="warning">
+                {t}
+              </Notice>
+            ))}
+            {output.wasEncrypted && <Notice tone="warning">{resultCopy.unencrypted}</Notice>}
+          </div>
         )}
-        <div className="flex flex-col gap-2">
-          {process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1" && tool.runtime === "client" && line ? (
-            // F23: the privacy line names the cloud the files came from or went to (PrivacyNote's look).
-            <p className="flex items-center gap-2 text-sm text-ink" data-testid="privacy-result">
-              <ShieldIcon size={18} className="shrink-0 text-brand-strong" />
-              {line}
-            </p>
-          ) : (
-            <PrivacyNote runtime={tool.runtime} context="result" />
-          )}
-          {output.notes?.map((t) => (
-            <Notice key={t} tone="success">
-              {t}
-            </Notice>
-          ))}
-          {output.warnings?.map((t) => (
-            <Notice key={t} tone="warning">
-              {t}
-            </Notice>
-          ))}
-          {output.wasEncrypted && <Notice tone="warning">{copy.resultUnencrypted}</Notice>}
-        </div>
+        {(canShare || output.copyText !== undefined) && (
+          // What else to do with the file, as one row of equal buttons (Download is in the action slot).
+          <div className="flex flex-wrap gap-2">
+            {output.copyText !== undefined && <CopyText text={output.copyText} announce={announce} />}
+            {canShare && (
+              <Button
+                variant="line"
+                className="max-sm:flex-1"
+                iconStart={<ShareIcon size={16} />}
+                onClick={() => {
+                  navigator.share({ files: [file] }).catch(() => {});
+                }}
+              >
+                {resultCopy.share}
+              </Button>
+            )}
+          </div>
+        )}
         {!isZip && targets.length > 0 && (
           <div>
-            <h3 className="font-display text-[15px] font-semibold text-ink">{copy.resultContinue}</h3>
-            <div className="mt-2 flex flex-wrap gap-2" ref={chipsRef}>
-              {(allTargets ? targets : targets.slice(0, CONTINUE_SHOWN)).map((t) => (
+            <h3 className="font-display text-eyebrow text-ink">{resultCopy.keepGoing}</h3>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {targets.slice(0, CONTINUE_SHOWN).map((t) => (
                 <Button key={t.slug} variant="soft" onClick={() => onContinue(t)}>
                   {t.name}
                 </Button>
               ))}
-              {!allTargets && targets.length > CONTINUE_SHOWN && (
-                <Button variant="soft" aria-expanded={false} onClick={() => setAllTargets(true)} data-testid="continue-more">
-                  {copy.resultContinueMore(targets.length - CONTINUE_SHOWN)}
-                </Button>
+              {moreTargets.length > 0 && (
+                <MenuButton label={resultCopy.moreTools} items={moreTargets} sheet className={buttonClasses("soft")} data-testid="continue-more">
+                  {resultCopy.moreTools}
+                  <ChevronDownIcon size={14} />
+                </MenuButton>
               )}
             </div>
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <LinkButton onClick={onBack} className="text-[16px]">
+        {/* The ways out, a quiet pair of the same kind under a hairline. */}
+        <div className="flex flex-wrap items-center gap-x-5 border-t border-sand pt-1">
+          <LinkButton onClick={onBack} className="inline-flex items-center gap-2">
+            <ArrowLeftIcon size={16} />
             {slotCopy.backToEditing}
           </LinkButton>
-          <Button variant="ghost" onClick={onStartOver}>
+          <LinkButton onClick={onStartOver} className="inline-flex items-center gap-2">
+            <ResetIcon size={16} />
             {slotCopy.startOver}
-          </Button>
+          </LinkButton>
         </div>
       </div>
     </section>
@@ -334,7 +353,7 @@ function EntryList({ output, entries, slices, pick, onPick, announce }: { output
   const shown = all ? entries : entries.slice(0, ROWS);
   const rest = all ? 0 : entries.length - ROWS;
   return (
-    <div className="rounded-[14px] border-[1.5px] border-sand bg-surface p-1" data-testid="result-well">
+    <div className="ip-filecard p-1" data-testid="result-well">
       <ul ref={list} className="flex flex-col" data-testid="result-entries">
         {shown.map((e, i) => (
           <li key={i} className={cx("ip-entry", !all && i >= ROWS_PHONE && "max-sm:hidden")} data-current={slices && i === pick ? "" : undefined}>
@@ -360,7 +379,7 @@ function EntryList({ output, entries, slices, pick, onPick, announce }: { output
           }}
           className={cx("text-[15px]", rest <= 0 && "sm:hidden")}
         >
-          {copy.showAll(entries.length)}
+          {resultCopy.showAll(entries.length)}
         </LinkButton>
       )}
     </div>
@@ -377,7 +396,7 @@ function EntryDownload({ name, blob, announce }: { name: string; blob: () => Blo
   }, [done]);
   return (
     <IconButton
-      label={copy.downloadEntry(name)}
+      label={resultCopy.downloadEntry(name)}
       variant="raised"
       className="size-9 shrink-0"
       data-testid="entry-download"
@@ -390,14 +409,26 @@ function EntryDownload({ name, blob, announce }: { name: string; blob: () => Blo
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
         setDone(true);
-        announce(copy.downloadedEntry(name));
+        announce(resultCopy.downloadedEntry(name));
       }}
     />
   );
 }
 
-/** Result-only wording (kept out of the flow's first-load copy). */
-const copyCopy = { copyText: "Copy text", copied: "Copied", copyFailed: "The text could not be copied. Download the file instead." };
+/** Result-only wording (kept out of the flow's first-load copy, `copy.ts`). */
+const resultCopy = {
+  unencrypted: "This copy has no password. Anyone who has the file can open it.",
+  keepGoing: "Keep going with this file",
+  moreTools: "More tools",
+  share: "Share",
+  copyText: "Copy text",
+  copied: "Copied",
+  copyFailed: "The text could not be copied. Download the file instead.",
+  /** ZIP result (spec F4/F5 UI P-13). */
+  showAll: (n: number) => `Show all ${formatCount(n)}`,
+  downloadEntry: (name: string) => `Download ${name}`,
+  downloadedEntry: (name: string) => `Downloaded ${name}`,
+};
 
 /** "Copy text" on a text result: the label confirms for a moment, and the live region says it. */
 function CopyText({ text, announce }: { text: string; announce: (message: string) => void }) {
@@ -410,7 +441,7 @@ function CopyText({ text, announce }: { text: string; announce: (message: string
   return (
     <Button
       variant="line"
-      className="self-start max-sm:w-full"
+      className="max-sm:flex-1"
       iconStart={done ? <CheckIcon size={16} className="mp-tick-in" /> : <FilesIcon size={16} />}
       data-testid="copy-text"
       onClick={() => {
@@ -418,17 +449,17 @@ function CopyText({ text, announce }: { text: string; announce: (message: string
         (navigator.clipboard?.writeText(text) ?? Promise.reject(new Error("no clipboard"))).then(
           () => {
             setDone(true);
-            announce(copyCopy.copied);
+            announce(resultCopy.copied);
           },
-          () => announce(copyCopy.copyFailed),
+          () => announce(resultCopy.copyFailed),
         );
       }}
     >
       {/* Both labels share one grid cell, so the button keeps its width when the label changes. */}
       <span className="grid text-center *:[grid-area:1/1]">
-        <span className={cx(done && "invisible")}>{copyCopy.copyText}</span>
+        <span className={cx(done && "invisible")}>{resultCopy.copyText}</span>
         <span className={cx(!done && "invisible")} aria-hidden={!done}>
-          {copyCopy.copied}
+          {resultCopy.copied}
         </span>
       </span>
     </Button>

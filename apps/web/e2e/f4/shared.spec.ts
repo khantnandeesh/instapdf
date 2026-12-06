@@ -20,6 +20,7 @@ import {
   tiles,
   type F4Slug,
 } from "./support";
+import { continueTo, expectContinueOffers } from "../support/flow";
 
 const slugs: F4Slug[] = ["split-pdf", "extract-pdf-pages", "delete-pdf-pages"];
 
@@ -79,9 +80,9 @@ test("AC-412 (F4 part): Rotate continues to Split, Extract pages and Delete page
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
   await rotateRight(page).click();
   await run(page);
-  const keep = page.getByRole("heading", { name: "Keep going with this file" }).locator("..");
-  for (const name of ["Split", "Extract pages", "Delete pages"]) await expect(keep.getByRole("button", { name, exact: true })).toBeVisible();
-  await keep.getByRole("button", { name: "Delete pages", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Keep going with this file" })).toBeVisible();
+  await expectContinueOffers(page, ["Split", "Extract pages", "Delete pages"]);
+  await continueTo(page, "Delete pages");
   await expect(page).toHaveURL(/\/delete-pdf-pages$/);
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
   await expect(tiles(page)).toHaveCount(3);
@@ -96,7 +97,7 @@ test("Extract's single PDF continues into Delete pages with that file", async ({
   await page.getByTestId("range-field").fill("1-4");
   await expect.poll(() => pressedPages(page)).toEqual([1, 2, 3, 4]);
   await run(page);
-  await page.getByRole("button", { name: "Delete pages", exact: true }).click();
+  await continueTo(page, "Delete pages");
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
   await expect(tiles(page)).toHaveCount(4);
   await tileButton(page, "Remove page 1").click();
