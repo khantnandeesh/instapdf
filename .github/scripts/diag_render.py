@@ -100,64 +100,98 @@ def no_first_page(extra=()):
         html.chromium_args = real
 
 
-def address(body, extra=(), visit=None, time_limit=30.0, pages=None, logging=False):
+netlog = Path(tempfile.mkdtemp()) / "net.json"
+
+
+def net_summary():
+    if not netlog.exists():
+        print("   no netlog")
+        return
+    text = netlog.read_text(errors="replace")
+    netlog.unlink()
+    types = {}
+    found = text.find('"logEventTypes":')
+    if found >= 0:
+        try:
+            types = {v: k for k, v in json.JSONDecoder().raw_decode(text[found + len('"logEventTypes":'):])[0].items()}
+        except ValueError:
+            pass
+    counts, sample = collections.Counter(), {}
+    for line in text.splitlines():
+        if "google.com" not in line and "gstatic.com" not in line:
+            continue
+        try:
+            event = json.loads(line.rstrip(","))
+        except ValueError:
+            continue
+        params = event.get("params", {})
+        key = (types.get(event.get("type"), event.get("type")), str(params.get("url") or params.get("host") or params.get("group_id") or params.get("destination") or "")[:150])
+        counts[key] += 1
+        sample.setdefault(key, json.dumps(params)[:600])
+    print("   netlog: events naming a Google host:", sum(counts.values()))
+    for key, n in counts.most_common(40):
+        print("     #", n, key[0], key[1])
+        print("        ", sample[key])
+
+
+def address(body, extra=(), visit=None, time_limit=30.0, pages=None, logging=False, prefs=None, net=False):
     doors.clear()
     trace.clear()
     seen.clear()
-    flags = list(extra) + (["--enable-logging=stderr", "--v=0"] if logging else [])
+    flags = list(extra) + (["--enable-logging=stderr", "--v=0"] if logging else []) + ([f"--log-net-log={netlog}"] if net else [])
+    if prefs:
+        def with_prefs(args, flags=flags):
+            profile = Path(next(a for a in args if a.startswith("--user-data-dir=")).split("=", 1)[1])
+            (profile / "Default").mkdir(exist_ok=True)
+            (profile / "Default" / "Preferences").write_text(json.dumps(prefs))
+            return [*args[:-1], *flags, args[-1]]
+    else:
+        with_prefs = lambda args, flags=flags: [*args[:-1], *flags, args[-1]]  # noqa: E731
     with Pair({"/": PAGE.format(body).encode(), **(pages or {})}) as pair, tempfile.TemporaryDirectory() as t:
         t0 = time.monotonic()
-        done = R.AddressToPdf(rule=closed_rule, ports=pair.ports, visit=visit or {}, time_limit=time_limit, args=lambda args: [*args[:-1], *flags, args[-1]]).render(
+        done = R.AddressToPdf(rule=closed_rule, ports=pair.ports, visit=visit or {}, time_limit=time_limit, args=with_prefs).render(
             "http://site.test/", {}, Path(t), lambda: None
         )
         door = doors[0]
         print("  code", done.code, "after", round(time.monotonic() - t0, 2), "stats", done.stats, "over", door.over, "heads read", len(door.lines), "icons", pair.site.icons)
-        for at, line in door.lines[:60]:
+        for at, line in door.lines[:25]:
             print("    door", at, line)
         return done
 
 
-CANDIDATES = [
-    "--disable-features=OptimizationHints,OptimizationHintsFetching,OptimizationGuideModelDownloading,OptimizationTargetPrediction",
-    "--disable-features=MediaRouter,DialMediaRouteProvider",
-    "--disable-features=Translate",
-    "--disable-features=AutofillServerCommunication",
-    "--disable-features=CertificateTransparencyComponentUpdater",
-    "--disable-domain-reliability",
-    "--no-pings",
-    "--metrics-recording-only",
-    "--no-default-browser-check",
-    "--disable-client-side-phishing-detection",
-    "--safebrowsing-disable-auto-update",
-    "--disable-search-engine-choice-screen",
-    "--disable-features=SafeBrowsingHashPrefixRealTimeLookups",
-    "--no-proxy-server-preconnect",
-]
-ALL_FEATURES = ",".join(c.split("=", 1)[1] for c in CANDIDATES if c.startswith("--disable-features="))
-TOGETHER = [f"--disable-features={ALL_FEATURES}"] + [c for c in CANDIDATES if not c.startswith("--disable-features=")]
+
+P_PREDICT = {"net": {"network_prediction_options": 2}}
+P_SAFE = {"safebrowsing": {"enabled": False, "enhanced": False}}
+P_SIGNIN = {"signin": {"allowed": False, "allowed_on_next_startup": False}}
+P_SEARCH = {"search": {"suggest_enabled": False}, "alternate_error_pages": {"enabled": False}, "translate": {"enabled": False}}
+P_ALL = {**P_PREDICT, **P_SAFE, **P_SIGNIN, **P_SEARCH}
+F_TIME = "--disable-features=NetworkTimeServiceQuerying"
+F_OHTTP = "--disable-features=SafeBrowsingHashPrefixRealTimeLookups"
+F_SEARCH = "--disable-features=SearchEnginePreconnect2,SearchEnginePreconnectInterval,PreconnectToSearch"
+F_ALL = ["--disable-features=NetworkTimeServiceQuerying,SafeBrowsingHashPrefixRealTimeLookups,SearchEnginePreconnect2,SearchEnginePreconnectInterval,PreconnectToSearch", "--allow-browser-signin=false"]
+BODY = "<h1>Hello</h1><iframe></iframe><iframe></iframe>"
+never = lambda handler: time.sleep(5)  # noqa: E731
+FLOODED = dict(visit={"load_seconds": 2.0}, time_limit=4.0, pages={"/never": never})
 
 if __name__ == "__main__":
     binary = html.find_chromium()
     print("browser", binary, subprocess.run([binary, "--version"], capture_output=True, text=True).stdout.strip())
-    which = sys.argv[1:] or ["1", "2", "5"]
-    if "1" in which:
-        print("== 1. no page named on the command line")
-        no_first_page()
-    if "2" in which:
-        quiet = {"settle_seconds": 8.0, "quiet_seconds": 8.0}
-        print("== 2. a plain page, as shipped, watched for 8 s")
-        address("<h1>Hello</h1>", visit=quiet)
-        print("== 2b. the same with every candidate flag")
-        address("<h1>Hello</h1>", TOGETHER, visit=quiet)
-        for flag in CANDIDATES:
-            print("== 2c. only", flag)
-            address("<h1>Hello</h1>", [flag], visit={"settle_seconds": 4.0, "quiet_seconds": 4.0})
-    if "5" in which:
-        never = lambda handler: time.sleep(5)  # noqa: E731
-        for extra in ([], TOGETHER):
-            for i in range(3):
-                print("== 5. the frames flood, load 2 s, limit 4 s; extra flags:", len(extra), "run", i)
-                address(f"<p>Shown</p><script>{FLOOD}</script>", extra, visit={"load_seconds": 2.0}, time_limit=4.0, pages={"/never": never}, logging=True)
-                crashes = [line for line in trace if line[0] == "<" and devtools.CRASHED in line[2]]
-                print("   crashed:", [(round(c[1] - trace[0][1], 2), c[2][:200]) for c in crashes], "events", sum(seen.values()), seen.most_common(6))
-                chrome_said()
+    quiet = {"settle_seconds": 5.0, "quiet_seconds": 5.0}
+    print("== A. a plain page with two empty frames, as shipped, with Chrome's own network log")
+    address(BODY, visit=quiet, net=True)
+    net_summary()
+    print("== B. the frames flood, as shipped, with the network log")
+    address(f"<p>Shown</p><script>{FLOOD}</script>", net=True, **FLOODED)
+    net_summary()
+    for name, flags, prefs in (
+        ("time", [F_TIME], None), ("ohttp", [F_OHTTP], None), ("search features", [F_SEARCH], None), ("no signin flag", ["--allow-browser-signin=false"], None),
+        ("pref prediction off", [], P_PREDICT), ("pref safe browsing off", [], P_SAFE), ("pref signin off", [], P_SIGNIN), ("pref search", [], P_SEARCH),
+        ("every flag", F_ALL, None), ("every pref", [], P_ALL), ("every flag and pref", F_ALL, P_ALL),
+    ):
+        print("== C. only:", name)
+        address(BODY, flags, visit=quiet, prefs=prefs)
+    print("== D. the frames flood with every flag and pref")
+    address(f"<p>Shown</p><script>{FLOOD}</script>", F_ALL, prefs=P_ALL, net=True, **FLOODED)
+    net_summary()
+    print("== E. the frames flood with every pref")
+    address(f"<p>Shown</p><script>{FLOOD}</script>", prefs=P_ALL, **FLOODED)
