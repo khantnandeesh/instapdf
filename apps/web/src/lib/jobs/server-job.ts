@@ -47,7 +47,8 @@ export type JobHooks = {
   signal: AbortSignal;
   onPhase: (p: PillProgress) => void;
   /** Registers what Cancel must do once the job exists (send DELETE); resolves true when deleted. */
-  onCancel: (cancel: () => Promise<boolean>) => void;
+  /** Given what Cancel does: it resolves to the words to show for it (`jobCopy.cancelled` or `cancelledLater`). */
+  onCancel: (cancel: () => Promise<string>) => void;
   /** The longest time between two status calls (1500 ms by default); `pollDelay` says when they come sooner. */
   pollMs?: number;
 };
@@ -57,6 +58,13 @@ const abortError = () => new DOMException("Aborted", "AbortError");
 /** Our words for a failure the server did not word itself. */
 export const jobCopy = {
   upload: "The upload didn't finish. Check your connection, then try again.",
+  /**
+   * What the flow says after Cancel (F25 §6), here so no page carries it in its first load: the job was
+   * deleted (a file's upload or a web address alike); or there was no job yet, or the delete did not get
+   * through, and what was sent goes by the 2-hour rule.
+   */
+  cancelled: "Cancelled. Nothing was kept.",
+  cancelledLater: "Cancelled. Anything sent is deleted within 2 hours.",
   gone: "This task is no longer on our server, so there is no file to fetch. Please try again.",
 };
 
@@ -220,8 +228,12 @@ export function pollDelay(status: JobStatus, sinceMs: number, pollMs: number): n
 export async function runServerJob(api: JobApi, input: JobInput, { signal, onPhase, onCancel, pollMs = 1500 }: JobHooks): Promise<{ blob: Blob; name: string }> {
   // Nothing is uploaded for a web address: the pill says the tool's own verb ("Converting…") until the queue answers.
   onPhase(input.address === undefined ? { phase: "upload", fraction: 0 } : { phase: "work" });
+  // From the first moment, so the flow has the words for a cancel at any point. Before the job exists there is
+  // nothing to delete: an upload under way may still land. "Nothing was kept" only once DELETE answered 2xx.
+  const made: { id?: string } = {};
+  onCancel(async () => (made.id !== undefined && (await api.cancel(made.id)) ? jobCopy.cancelled : jobCopy.cancelledLater));
   const { id } = await api.create(input, (fraction) => onPhase({ phase: "upload", fraction }), signal);
-  onCancel(() => api.cancel(id));
+  made.id = id;
   if (signal.aborted) throw abortError();
   /**
    * One dropped connection or one bad answer must not end a run that is going well on the server: ask

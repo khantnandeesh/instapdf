@@ -73,7 +73,7 @@ export type ProcessFn = (
   files: ReadyFile[],
   signal: AbortSignal,
   onProgress: (fraction: number, phase?: "fonts" | "pages") => void,
-  job: { onPhase: (p: PillProgress) => void; onCancel: (cancel: () => Promise<boolean>) => void },
+  job: { onPhase: (p: PillProgress) => void; onCancel: (cancel: () => Promise<string>) => void },
 ) => Promise<ToolOutput>;
 
 /** What the tool tells the grid about one page. */

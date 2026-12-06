@@ -217,11 +217,48 @@ describe("the renderer's wake (f14-html-to-pdf §3.2): the address dialog opened
   const RENDER = "https://render-staging-qzq5fa2g7q-uc.a.run.app";
   const post = (body?: string) => new Request("https://web.example/api/jobs/wake", { method: "POST", ...(body === undefined ? {} : { body, headers: { "Content-Type": "application/json" } }) });
 
-  it("calls the worker and the renderer, as one wake against the day", async () => {
+  it("calls the worker and the renderer, and counts two against the day: one for each service it can start", async () => {
     const t = setup();
     expect(await t.wake(A, "render")).toBe("sent");
     expect((t.ping as ReturnType<typeof vi.fn>).mock.calls).toEqual([["worker"], ["render"]]);
-    expect([...t.store.counters]).toEqual([["wake-2026-12-06", 1]]);
+    expect([...t.store.counters]).toEqual([["wake-2026-12-06", 2]]);
+    // Moments after a file's wake only the renderer is called: that is one.
+    const after = setup();
+    await after.wake(A);
+    expect(await after.wake(A, "render")).toBe("sent");
+    expect([...after.store.counters]).toEqual([["wake-2026-12-06", 2]]);
+  });
+
+  it("the day's count bounds the containers started, not the wakes: with one call left a wake for two services calls nobody", async () => {
+    // Four calls a day: two wakes for the renderer use them all, and each started at most two containers.
+    const t = setup({ perDay: 4 });
+    expect(await t.wake(A, "render")).toBe("sent");
+    t.pass(WAKE_GAP_MS);
+    expect(await t.wake("198.51.100.9", "render")).toBe("sent");
+    expect(t.ping).toHaveBeenCalledTimes(4);
+    t.pass(WAKE_GAP_MS);
+    expect(await t.wake("198.51.100.10")).toBe("limit");
+    expect(t.ping).toHaveBeenCalledTimes(4);
+
+    // Three calls a day: after one wake for the renderer one call is left, and the next such wake is refused
+    // as a spent day is. Neither service is called, and nothing more is woken that day.
+    const odd = setup({ perDay: 3 });
+    expect(await odd.wake(A, "render")).toBe("sent");
+    odd.pass(WAKE_GAP_MS);
+    expect(await odd.wake("198.51.100.9", "render")).toBe("limit");
+    expect(odd.ping).toHaveBeenCalledTimes(2);
+    odd.pass(WAKE_GAP_MS);
+    expect(await odd.wake("198.51.100.10")).toBe("limit");
+    expect(await odd.wake("198.51.100.11", "render")).toBe("limit");
+    expect(odd.ping).toHaveBeenCalledTimes(2);
+    // The whole day at its real size: never more calls than the day's count, however the wakes are mixed.
+    const day = setup();
+    for (let i = 0; i < WAKES_PER_DAY; i++) {
+      await day.wake(`198.51.${Math.floor(i / 200)}.${i % 200}`, i % 3 ? "render" : "worker");
+      day.pass(WAKE_GAP_MS);
+    }
+    expect((day.ping as ReturnType<typeof vi.fn>).mock.calls.length).toBeLessThanOrEqual(WAKES_PER_DAY);
+    expect((day.ping as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(WAKES_PER_DAY - 2);
   });
 
   it("a file's wake still calls the worker alone", async () => {
@@ -247,7 +284,7 @@ describe("the renderer's wake (f14-html-to-pdf §3.2): the address dialog opened
     const paused = setup({ reading: spentBudget });
     expect(await paused.wake(A, "render")).toBe("paused");
     expect(paused.ping).not.toHaveBeenCalled();
-    const day = setup({ perDay: 1 });
+    const day = setup({ perDay: 2 });
     expect(await day.wake(A, "render")).toBe("sent");
     day.pass(WAKE_GAP_MS);
     expect(await day.wake("198.51.100.9", "render")).toBe("limit");

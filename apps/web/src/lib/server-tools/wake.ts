@@ -14,13 +14,15 @@
  * - one call to the worker per instance per `WAKE_GAP_MS`, however many ask, and `WAKES_PER_ADDRESS_HOUR`
  *   an hour from one address, which slows one source down (it does not stop a patient one: what is at
  *   stake there is other visitors' head start, not money);
- * - `WAKES_PER_DAY` calls to the worker a day for the whole site, counted in the store.
+ * - `WAKES_PER_DAY` calls to a service a day for the whole site, counted in the store.
  * The worker's pool (`var.worker_pool` in infra/main.tf) bounds the containers as before.
  *
  * The renderer (docs/specs/f14-html-to-pdf.md §3.2), the service that loads a web page for HTML to PDF,
  * is woken the same way when the address dialog opens: the page's call names it (`{ "target": "render" }`)
- * and both services are called, each at most once per gap. It is one wake against every ceiling above,
- * and still carries nothing of the visitor's: no address is typed yet, and none is ever sent here.
+ * and both services are called, each at most once per gap. It is one wake against the ceilings by address
+ * and two calls against the day's (one for each service it calls), so a day's wakes can never start more
+ * than `WAKES_PER_DAY` containers. It still carries nothing of the visitor's: no address is typed yet, and
+ * none is ever sent here.
  */
 import { gcp, type Gcp } from "./gcp";
 import { serverTools, visitorKey } from "./index";
@@ -33,9 +35,10 @@ export const WAKES_PER_MINUTE = 6;
 /** A container that was started or answered stays for minutes; asking again sooner than this buys nothing. */
 export const WAKE_GAP_MS = 20_000;
 /**
- * The site makes 150 jobs a day at most (Q3 §2): one wake a job. A wake for the renderer can start two
- * containers, the worker's and the renderer's, so the spec's worst-case cost is this number times two cold
- * starts (f14-word-to-pdf.md §4, f14-html-to-pdf.md §3.2).
+ * The site makes 150 jobs a day at most (Q3 §2): one wake a job. What is counted against this is each call
+ * to a service, since each can start one container: a wake for the renderer that calls the worker and the
+ * renderer counts two. So the spec's worst-case cost stays this number times one cold start, whatever is
+ * asked for (f14-word-to-pdf.md §4, f14-html-to-pdf.md §3.2).
  */
 export const WAKES_PER_DAY = 150;
 /** Calls to the worker one address may cause in an hour (per instance, from memory): a job limit's worth. */
@@ -108,7 +111,8 @@ export function waker({ gate, store, ping, perDay = WAKES_PER_DAY, waitMs = WAKE
     // Set before the count is written: a write that fails also keeps this instance quiet for the gap.
     for (const service of due) last[service] = now();
     try {
-      const [total] = await store.bump([{ id: `wake-${day}`, by: 1, expireAt: new Date(Date.parse(`${day}T00:00:00Z`) + 2 * DAY_MS) }]);
+      // One for each service called: a wake that would take the day past its count calls nobody, and ends the day's wakes.
+      const [total] = await store.bump([{ id: `wake-${day}`, by: due.length, expireAt: new Date(Date.parse(`${day}T00:00:00Z`) + 2 * DAY_MS) }]);
       if (total > perDay) {
         daySpent = day;
         return "limit";

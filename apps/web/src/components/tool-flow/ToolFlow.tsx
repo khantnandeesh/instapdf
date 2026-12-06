@@ -297,7 +297,7 @@ export function ToolFlow({
   /** The pill's done tick, held DONE_HOLD_MS before the result swap. */
   const [pillDone, setPillDone] = useState(false);
   /** What Cancel does for a server job once it exists (sends DELETE); null for browser jobs. */
-  const serverCancel = useRef<(() => Promise<boolean>) | null>(null);
+  const serverCancel = useRef<(() => Promise<string>) | null>(null);
   // Bumped on every run, so a late DELETE reply from a cancelled run never shows its notice over the next.
   const runGen = useRef(0);
   const memo = useRef<AnnounceMemo | null>(null);
@@ -898,14 +898,15 @@ export function ToolFlow({
     // (A run started meanwhile dims them again after its own frame, which comes later.)
     requestAnimationFrame(() => setTimeout(() => setPagesDim(false)));
     // Kept where the error's notice is kept: the next run takes it down, so it never sits over that run's result.
-    if (tool.runtime !== "server" && !server) return void (errorNotice.current = pushNotice({ tone: "info", title: copy.cancelledBrowser, timeoutMs: 6000 }));
-    // "Deleted" only once DELETE answered 2xx. Cancelled mid-upload there is no job id yet, so the upload
-    // may still land and is deleted by the 2-hour rule. A late reply never speaks over a newer run.
+    // No job client has registered: nothing has left the browser (a server run registers before its first call).
+    if (!server) return void (errorNotice.current = pushNotice({ tone: "info", title: copy.cancelledBrowser, timeoutMs: 6000 }));
+    // The job client deletes the job and says what became of it (lib/jobs/server-job.ts `jobCopy`: deleted,
+    // or left to the 2-hour rule). A late reply never speaks over a newer run.
     const runAtCancel = runGen.current;
-    const deleted = server ? await server() : false;
+    const title = await server();
     if (runGen.current !== runAtCancel) return;
-    errorNotice.current = pushNotice({ tone: "info", title: deleted ? copy.cancelledServer : copy.cancelledServerLater, timeoutMs: 8000 });
-  }, [announce, pushNotice, toRest, tool.runtime]);
+    errorNotice.current = pushNotice({ tone: "info", title, timeoutMs: 8000 });
+  }, [announce, pushNotice, toRest]);
   useEffect(() => {
     if (focusPrimaryTick) primaryButton.current?.focus();
   }, [focusPrimaryTick]);

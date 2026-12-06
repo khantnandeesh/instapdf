@@ -28,7 +28,7 @@ function fakeApi(statuses: JobStatus[]): JobApi & { cancelled: string[] } {
 const input = { tool: "compress-pdf", files: [{ name: "a.pdf", blob: new Blob(["x"]) }], options: {} };
 
 describe("runServerJob (F25 §6 server phases)", () => {
-  it("reports upload, queue, work, then returns the result; registers Cancel once the job exists", async () => {
+  it("reports upload, queue, work, then returns the result; registers Cancel once", async () => {
     const api = fakeApi([{ state: "queued", position: 3, etaSeconds: 90 }, { state: "working", progress: 0.4 }, { state: "done", url: "/r", name: "a-compressed.pdf" }]);
     const phases: PillProgress[] = [];
     const onCancel = vi.fn();
@@ -37,8 +37,32 @@ describe("runServerJob (F25 §6 server phases)", () => {
     expect(phases[3]).toMatchObject({ position: 3, etaSeconds: 90 });
     expect(out.name).toBe("a-compressed.pdf");
     expect(onCancel).toHaveBeenCalledTimes(1);
-    await onCancel.mock.calls[0][0]();
+    expect(await onCancel.mock.calls[0][0]()).toBe("Cancelled. Nothing was kept.");
     expect(api.cancelled).toEqual(["j1"]);
+  });
+
+  it("Cancel is registered before the first call and answers in the words to show: nothing was kept only once the job is deleted", async () => {
+    // Before the job exists there is nothing to delete, and what is on its way may still land.
+    let made!: (job: { id: string }) => void;
+    const slow = { ...fakeApi([{ state: "done", url: "/r", name: "a.pdf" }]), cancelled: [] as string[], create: () => new Promise<{ id: string }>((done) => (made = done)) };
+    slow.cancel = async (id) => (slow.cancelled.push(id), true);
+    const onCancel = vi.fn<(cancel: () => Promise<string>) => void>();
+    const run = runServerJob(slow, input, { signal: new AbortController().signal, onPhase: () => {}, onCancel, pollMs: 0 });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    const cancel = onCancel.mock.calls[0][0];
+    expect(await cancel()).toBe("Cancelled. Anything sent is deleted within 2 hours.");
+    expect(slow.cancelled).toEqual([]);
+    // Once it exists, the same hook deletes it.
+    made({ id: "j9" });
+    await run;
+    expect(await cancel()).toBe(jobCopy.cancelled);
+    expect(slow.cancelled).toEqual(["j9"]);
+    // A delete that did not get through: the 2-hour rule, said so.
+    const failing = { ...fakeApi([{ state: "done", url: "/r", name: "a.pdf" }]), cancel: async () => false };
+    const hook = vi.fn<(cancel: () => Promise<string>) => void>();
+    await runServerJob(failing, input, { signal: new AbortController().signal, onPhase: () => {}, onCancel: hook, pollMs: 0 });
+    expect(await hook.mock.calls[0][0]()).toBe(jobCopy.cancelledLater);
+    expect([jobCopy.cancelled, jobCopy.cancelledLater]).toEqual(["Cancelled. Nothing was kept.", "Cancelled. Anything sent is deleted within 2 hours."]);
   });
 
   it("a failed job throws the server's message as a user-facing error", async () => {
