@@ -1,6 +1,86 @@
 # Key checks: F14 Word to PDF
 
-**Verdict: FAIL.** Two micro-checks are lost. M8 (output): Chinese, Japanese and Korean text in a document is silently left out of our PDF, where the reference draws it. M5 (interaction): ours takes one more click than the reference for the same job. No owner waiver is on record. Everything else ties or wins: we are faster once the worker is warm, the file is 12 times smaller, limits are double, and Lighthouse and axe are clean.
+**Verdict (run 2, 2026-12-06): PASS, with one condition and one thing for the owner to rule on.** No micro-check is lost. Both run 1 losses are closed: Chinese, Japanese and Korean text is drawn (M8), and the conversion starts when the file is chosen, so the job takes two actions, the same as the reference (M5). Lighthouse is 99 and axe is clean. The condition: the lead confirms from the bucket listing that a job's files are gone after Cancel and within 2 hours (the half of AC-1826 I cannot see). For the owner: the first conversion after an idle hour took 16.7 s against the reference's 6.5 s. By the median rule this is not a loss (three runs in a row: 4.6 s median), but it is what a visitor on a quiet day gets, and nothing was built for it.
+
+**Lead's note on the condition (2026-12-06, 04:02 UTC): met.** The staging bucket listing held 14 objects, all results (`jobs/<id>/out`), for the 16 jobs run since 02:38 UTC: no upload was left behind, and the cancelled job and the failed one had no object at all. No result from 5 December was there, although the bucket's own lifecycle rule only deletes after a day, so the 15-minute sweep is what removed them, inside its 2 hours. On the limit that never refused: the allowance is per browser on an address (6 an hour) with 30 an hour for the address, and the lead's six jobs and the judge's five came from two differently set up browsers, so both were inside their own allowance and the address was at 11 of 30. That is the design, not a miss; the refusal message is still unseen by the judge.
+
+Run 1 (2026-12-05) was FAIL; it is kept below.
+
+## Run 2 (2026-12-06)
+
+- Run: 02:41–03:56 UTC, by parity-evaluator. Lean key checks on our side only, against the cached reference evidence from run 1.
+- Candidate: staging https://web-staging-qzq5fa2g7q-uc.a.run.app/word-to-pdf, `/api/health` version `17146d5` at the start and at the end (no redeploy during the run).
+- Reference: **0 tasks** on its Word tool. Everything on its side is run 1's cache (one sample, 2026-12-05).
+- Files: the run 1 fixtures (`field-report.docx`, `scripts-test.docx`, `locked-report.docx`, a `.txt` and a 101 MB file).
+- Our jobs: **6 on this tool** (4 conversions, 1 password failure, 1 cancel), 10 across both server tools: 5 at 02:50–02:52 UTC and 5 at 03:53–03:55 UTC. None was refused for the limit (see "Not checked").
+- Harness: as run 1 (Playwright headless Chromium, 1280×632 and 390×664 with phone emulation, result also at 1366×657, 1536×730, 1920×969; pikepdf and pypdfium2 for the outputs). I read no source and no builder notes.
+- Evidence (not in git): `/mnt/project-files/evals-cache/f14-word-to-pdf/run2/` (our outputs, captures, logs with job ids removed, `lighthouse/`, `scripts/`). Side by sides: `/mnt/project-files/comparisons/f14-word-to-pdf/` (run 1's moved to `run1/` there). Notes and hashes: `docs/evals/cache/f14-word-to-pdf/manifest.json`.
+
+### Micro-checks
+
+Captures are file names in `/mnt/project-files/comparisons/f14-word-to-pdf/`.
+
+| # | Check | Reference (run 1 cache) | Ours (run 2) | Numbers | Result | Captures |
+|---|---|---|---|---|---|---|
+| M1 | Landing | Heading, a subtitle, one button, two lines of limits | Heading, one button, two short lines | Load event: reference 1,320 and 995 ms; ours 1,276, 800, 765 ms. Words before the button: 12 vs 3 | tie | `01-landing`, `01-landing-390` |
+| M2 | Upload start | Click, drop, three cloud sources, web address. Converts on choosing | Click, drop, paste, Google Drive. Converts on choosing. The cloud menu now says "Uploaded securely, deleted after 2 hours." | – | tie (as run 1: one working cloud source ties; a real Drive pick, drop and paste were not re-run here, each would spend a conversion) | `02-upload-start` |
+| M3 | Progress | Thin bar, then a spinner. No percentage, no place in line | Upload percentage, place in line with an estimate in seconds, "Converting", each with Cancel | In line: "About 20 sec" shown, the wait was 7.4 s (cold). Upload 0% → 100% in 0.8–1.1 s | win | `03-progress`, `03-progress-390`, `07-processing` |
+| M4 | Document display | File name only; no page preview on its result in run 1 | Tile with a DOCX badge, name and size while it runs. Result: both pages in a viewer with zoom and full screen | Preview 321×416 px at 1280×632, 246×319 at 390 | tie | `11-result` |
+| M5 | Interaction | Choose file → Download: 2 actions | Choose file → Download: **2 actions**. One job request per file chosen, sent with no press. After Cancel, a failure or the result, nothing starts by itself (0 further requests in 4–10 s) | 2 vs 2 | tie (run 1 G-2 closed) | `03-progress` |
+| M6 | Options and limits | No options. 50 MB or 200 pages, 3 tasks an hour, 2 formats | No options. 100 MB, no page limit, 6 an hour and 20 a day, 4 formats, no payment asked | – | win | `01-landing` |
+| M7 | Processing time | File chosen → Download ready **6.49 s**, one run | File chosen → Download ready, three runs in a row: 8.66 s (first Word job on a running worker), **4.63 s**, 4.46 s (the other fixture). After an hour idle, at 390: **16.65 s** (7.4 s in line, 6.3 s converting) | Median of the three in a row 4.63 s vs 6.49 s. Cold 16.65 s vs 6.49 s | win on the median, same method as run 1. The cold start is still open (gap 1) | `07-processing`, `03-progress-390` |
+| M8 | Output fidelity | 2 pages, Letter, qpdf clean, all text. Bullets drawn as a wrong symbol. Not tagged, no bookmarks. 1,150,996 B | 2 pages, Letter, 0° turn, qpdf clean. Page 1 text identical word for word; page 2 has every word, the Japanese one included. Bullets right. Tagged, bookmarks. **93,723 B**. `scripts-test.docx`: all 13 lines complete, Chinese 11 of 11 characters, Japanese 17 of 17, Korean 10 of 10 | Render difference 6.8 and 3.9 of 255 (same line and page breaks; spacing 1–2 pt tighter a paragraph, as run 1). 12 times smaller | win (run 1 G-1 closed) | `08-output-page-1`, `08-output-page-2`, `08-output-scripts` |
+| M9 | Errors and limits | Not run | Wrong type and 101 MB: refused before any upload, 0 non-GET requests, file named, at 1280 and 390. Password: named plainly after 3.5 s, the status line is emptied, the main button is **Replace file**. Cancel while converting: DELETE answered 204 in 0.26 s, "Cancelled. Your upload was deleted.", the job answers 404, the file stays with Convert to PDF | – | tie (reference side not run; ours matches its spec) | `09-errors-*`, `09-cancel` |
+| M10 | Privacy and cost | Uploads on choosing. Says deleted after 2 hours. Has a delete-now button on its result. A third task in two minutes got a human check | Uploads on choosing now, and says so on the card, in the cloud menu and in the guide. Upload goes straight to the bucket path the policy names; `connect-src` is `'self'` plus that one path. 5 jobs in 2 minutes with no prompt. No delete-now on the result (gap 3) | – | win (double the free limits, no payment, no prompt) | `01-landing`, `11-result` |
+| M11 | Look and motion | Plain; result card with share buttons and follow-on links | Minimal; one message at a time; result shows the document | – | win | `11-result`, `12-result-390` |
+| M12 | First screen fit | Button in view on landing; Download in view on the result at 1280 and 390. Other sizes not measured | Picker in view on landing, Download in view on the result at 1366×657, 1280×632, 1536×730, 1920×969 (y=80) and 390×664 (docked, y=601). No sideways scroll | Result preview 66% of the height at 1280×632, 78% at 1920×969 | tie | `11-result`, `12-result-390`, `12-result-1920` |
+
+### P0, Lighthouse, axe, SEO
+
+- Staging AC (AC-1826): a real `.docx` converts end to end at 1280 and 390, 4 of 4, and downloads as `<name>.pdf`. After Cancel the job and its result answer 404 at once and 10 s later. **Not checked:** the bucket itself; the lead confirms from the bucket listing. The other ACs are CI's.
+- Lighthouse mobile performance: **99** median of 3 (99, 99, 99; one earlier probe run 93). LCP 1.3–1.4 s, CLS 0, TBT 100–120 ms. Accessibility 100, best practices 100.
+- axe: 0 violations on landing and the cloud menu (1280 and 390) and on the result (1280 and 390).
+- SEO: Lighthouse SEO 66, `is-crawlable` only: staging sends `x-robots-tag: noindex, nofollow` and `Disallow: /`, right for staging. One `h1`, a 50-character title, a 144-character description that says files are deleted after 2 hours, canonical and hreflang to the public host, `index, follow`, OG image 200 on staging, a sitemap entry, one JSON-LD graph that parses (WebApplication, BreadcrumbList, HowTo with 3 steps, FAQPage with 8 answers), headings in order, guide below the first screen (y=692). The guide's line about Noto fonts covering Chinese and Japanese is now true, and its how-to says there is nothing to press, which matches. No open crawl, canonical or structured-data finding. The public host answered 503 today, so the public-URL checks are still to do.
+- Core Web Vitals: lab only (no field data for staging). LCP 1.3–1.4 s, CLS 0, TTFB 0.06–0.44 s, 304 KB transferred, 161 KB of it scripts.
+
+### Run 1 gaps: closed or open
+
+| Run 1 gap | State |
+|---|---|
+| G-1 CJK text dropped | **Closed.** Every Chinese, Japanese and Korean character is drawn and in the text layer; the font is subsetted (10 KB, against the reference's 1.08 MB whole font) |
+| G-2 one more click | **Closed.** Starts on the file; 2 actions |
+| G-3 cold start | **Open**, not built. 16.65 s after an hour idle; 8.66 s for the first Word job on a running worker |
+| G-4 slow status and hold | **Closed as specified.** Status is asked about every 0.5 s while converting (1.65 s before) and Done is held 0.35–0.40 s. End to end the warm run is 4.5–4.6 s; see gap 2 for what is left |
+| G-5 "About 1 min" | **Closed.** Seconds are shown ("About 20 sec") |
+| G-6 status after a failure | **Closed** as far as seen: status emptied, Replace file is the main button. Its press was not verified (see "Not checked") |
+| G-7 cloud menu wording | **Closed.** |
+| G-8 line spacing | Open, small, unchanged |
+| G-9 coverage | Open, unchanged |
+
+### Gaps after run 2
+
+None blocks by the pass rule. In order of weight:
+
+1. **Cold start (M7; owner to rule).** 16.65 s after an hour idle against the reference's 6.49 s: 7.4 s waiting for a worker and 6.3 s converting. The first Word job on a worker that had just done an HTML job took 8.66 s (5.9 s converting, against 1.5 s on the next run). Across both runs, 3 of my 6 same-file runs were slower than the reference. Ideas inside scale-to-zero: wake the worker when the page loads or the file picker opens, start LibreOffice once at container start so the first document does not pay for it, enable startup CPU boost. Re-measure with one run after 30 minutes idle.
+2. **0.9 s before the first request (M7, small).** After the file is chosen the job request leaves at +0.87 s (on HTML to PDF it leaves 0.27 s after Convert). Then the job, upload and start calls run one after the other: 1.1 s. Starting the job request at once would bring warm runs under 4 s.
+3. **No delete-now on the result (M10, small).** Start over sends no request, so the PDF stays on the server until the 2-hour sweep. The reference offers a delete button on its result. Sending the job's DELETE on Start over (or a "Delete now" link beside "Deleted from our server in 2 hours") would make the privacy story stronger than the reference's.
+4. **Status order for screen readers (M3, small).** For the first 0.3 s after the file is chosen the live status says "Converting", then "Uploading", then "Converting" again. It should say "Uploading" first.
+5. **Estimate runs long (M3, small).** "About 20 sec" for a 7.4 s wait. Honest in direction; an estimate from recent real waits would be closer.
+6. **CJK face (M8, small).** Chinese, Japanese and Korean all fall back to one sans face (the Hong Kong variant) even inside serif text; the reference used a Japanese serif. Prefer the serif CJK face in serif text and the language's own variant where the document names the language.
+7. **Line spacing (M8, small, run 1 G-8).** 1–2 pt tighter a paragraph than the reference; no break moved in this file. Check a long document.
+
+### Not checked in run 2
+
+- The bucket after Cancel and after 2 hours (lead).
+- **The per-visitor limit.** I was told this machine had used 6 conversions since 02:38 UTC and could be refused until about 03:41. It was not: my 5 jobs at 02:50–02:52 all ran. Either the earlier 6 were counted against another address (this machine reaches staging through a proxy) or the hourly limit did not hold. The lead should check the counter for 02:38–02:52 UTC; I did not try to provoke a refusal, so the refusal message is unseen.
+- That pressing Replace file after a failure opens the file chooser (my script looked for the wrong control; CI's AC-1829 covers it). A re-run would cost one conversion.
+- Drop, paste and a real Drive pick with a valid file (each starts a conversion), `.doc`, `.odt`, `.rtf`, a large file, the reference's error states and its result at 1366, 1536 and 1920.
+
+## Run 1 (2026-12-05)
+
+Kept as written on 2026-12-05, with the headings moved one level down. Its side-by-side captures are now in `/mnt/project-files/comparisons/f14-word-to-pdf/run1/`.
+
+**Run 1 verdict: FAIL.** Two micro-checks are lost. M8 (output): Chinese, Japanese and Korean text in a document is silently left out of our PDF, where the reference draws it. M5 (interaction): ours takes one more click than the reference for the same job. No owner waiver is on record. Everything else ties or wins: we are faster once the worker is warm, the file is 12 times smaller, limits are double, and Lighthouse and axe are clean.
 
 - Run: 2026-12-05, 20:30–21:43 UTC, by parity-evaluator. Lean key checks (workflow step 5), not an every-AC run.
 - Candidate: staging https://web-staging-qzq5fa2g7q-uc.a.run.app/word-to-pdf. `/api/health` reported `d2804f3` at 20:30 and `ee8e30f` at 21:43: **staging was redeployed during the run.** Runs 1–3 and all no-conversion checks are on `d2804f3`; the scripts, cancel and error runs (21:41–21:42) may be on either build.
@@ -10,7 +90,7 @@
 - Harness: Playwright (headless Chromium), 1280×632 and 390×664 (phone emulation, 2x), result also at 1366×657, 1536×730, 1920×969. Outputs checked with pikepdf (structure, fonts, qpdf syntax check) and pypdfium2 (text, 100 dpi renders). I read no source.
 - Evidence (not in git): `/mnt/project-files/evals-cache/f14-word-to-pdf/` (reference output, captures and network log at the top level; `ours/`, `lighthouse/`, `scripts/`, `fixtures/`). Side by sides for the owner: `/mnt/project-files/comparisons/f14-word-to-pdf/`. Notes and hashes: `docs/evals/cache/f14-word-to-pdf/manifest.json`.
 
-## Micro-checks
+### Micro-checks
 
 Captures are file names in `/mnt/project-files/comparisons/f14-word-to-pdf/`.
 
@@ -29,7 +109,7 @@ Captures are file names in `/mnt/project-files/comparisons/f14-word-to-pdf/`.
 | M11 | Look and motion | Plain; result card with share buttons and 8 follow-on links | Minimal; one message at a time; result shows the document | – | win | `11-result`, `12-result-390` |
 | M12 | First screen fit | Button in view on landing (1280, 390). Download in view on the result at 1280 (y=245) and 390 (y=194). Other sizes not measured cleanly | Picker, Convert and Download in view at 1366×657, 1280×632, 1536×730, 1920×969 and 390×664 (Convert and Download at y=80, at 390 docked at y=602). No sideways scroll anywhere | Result preview takes 66% of the height at 1280×632, 78% at 1920×969 | tie | `11-result`, `12-result-390`, `12-result-1920` |
 
-## P0, Lighthouse, axe, SEO
+### P0, Lighthouse, axe, SEO
 
 - Staging AC (AC-1826): a real `.docx` converts end to end at 1280 and 390, 4 of 4 conversions, and downloads as `<name>.pdf`. After Cancel the job answers 404 at once. **Not checked:** that the bucket is empty (I do not read infra; the lead should confirm from the bucket listing). The other ACs are CI's.
 - Lighthouse mobile performance: **98** median of 3 (96, 98, 99). LCP 1.3 s, CLS 0, TBT 90–220 ms. Accessibility 100, best practices 100.
@@ -37,7 +117,7 @@ Captures are file names in `/mnt/project-files/comparisons/f14-word-to-pdf/`.
 - SEO: Lighthouse SEO 66 from one audit, `is-crawlable`: staging sends `x-robots-tag: noindex, nofollow` and `Disallow: /`, right for staging. The page has one `h1`, a 50-character title, a 144-character description that says files are deleted after 2 hours, a canonical and hreflang to the public host, `index, follow`, an OG image (200), a sitemap entry and one JSON-LD graph that parses (WebApplication, BreadcrumbList, HowTo, FAQPage with 8 answers). One open finding: the feature text says Noto fonts cover Chinese and Japanese, which is untrue today (G-1). Re-check on the public URL.
 - Core Web Vitals: lab only (no field data for staging). LCP 1.3 s, CLS 0, TTFB 0.11–0.39 s, 322 KB transferred.
 
-## Gaps
+### Gaps
 
 Blocking means the tool cannot pass without a fix or a written owner waiver.
 
