@@ -5,6 +5,8 @@ import io
 import json
 import os
 import socket
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -13,6 +15,7 @@ import pikepdf
 import pypdfium2
 import pytest
 
+from app import proc
 from app.converters import CONVERTERS, html
 from app.converters.html import HtmlToPdf, page_css, prepare
 from app.errors import ConversionError
@@ -832,14 +835,30 @@ def listening_sockets(workdir: Path) -> tuple[int, list[str]]:
             if fields[3] == "0A":  # listening
                 listening[fields[9]] = fields[1]  # inode -> address:port
     processes = chromium_processes(workdir)
-    found = []
-    for pid in processes:
+    # Read as the user Chromium is: in a container root has no leave to look into another user's process, and a
+    # look that fails must fail the test (only a process that has just ended is passed over), never count as "none".
+    user = proc.job_user()
+    looked = subprocess.run(  # noqa: S603 - a fixed program
+        [sys.executable, "-I", "-c", _DESCRIPTORS, *map(str, processes)], capture_output=True, timeout=20, check=True, text=True,
+        user=user and user[0], group=user and user[1], extra_groups=[] if user else None,
+    )  # fmt: skip
+    links = looked.stdout.split()
+    return len(processes), [listening[link[8:-1]] for link in links if link.startswith("socket:[") and link[8:-1] in listening]
+
+
+_DESCRIPTORS = """
+import os, sys
+for pid in sys.argv[1:]:
+    try:
+        names = os.listdir(f"/proc/{pid}/fd")
+    except (FileNotFoundError, ProcessLookupError):
+        continue
+    for name in names:
         try:
-            links = [os.readlink(link) for link in Path(f"/proc/{pid}/fd").iterdir()]
-        except OSError:
-            continue
-        found += [listening[link[8:-1]] for link in links if link.startswith("socket:[") and link[8:-1] in listening]
-    return len(processes), found
+            print(os.readlink(f"/proc/{pid}/fd/{name}"))
+        except FileNotFoundError:
+            pass
+"""
 
 
 @needs_chromium

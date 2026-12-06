@@ -273,8 +273,8 @@ jobs:
         if: steps.changed.outputs.run == 'true'
         run: services/worker/smoke-render.sh
       # The same renderer tests as above, inside that image: on the browser that will meet the web
-      # (Debian's headless shell, where the runner's Chromium is a full browser), as the image's user. The
-      # few tests a full browser cannot run are run here. pytest comes from the runner's Python 3.12.
+      # (Debian's headless shell, where the runner's Chromium is a full browser), as the image's users (the server root, Chromium not). The
+      # tests a full browser or a user without root cannot run are run here, and a skipped test fails the step. pytest comes from the runner's Python 3.12.
       - name: Renderer tests inside its image
         if: steps.changed.outputs.run == 'true'
         run: services/worker/test-render-image.sh instapdf-render:smoke "$(python -c 'import site; print(site.getsitepackages()[0])')"

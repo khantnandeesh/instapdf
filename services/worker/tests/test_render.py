@@ -7,6 +7,7 @@ rule open (or the flag, or the DevTools step, taken out) reaches what the closed
 
 import base64
 import itertools
+import os
 import socket
 import time
 from pathlib import Path
@@ -15,6 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 import pypdfium2
 import pytest
 
+from app import proc
 from app import render as render_module
 from app.converters import html
 from app.converters.html import ADDRESS_METHODS, METHODS, Visit, address_args
@@ -22,7 +24,7 @@ from app.devtools import MAX_KEPT_EVENTS, MAX_MESSAGE_BYTES, DevTools
 from app.door import Door, Limits
 from app.render import TOKEN, AddressToPdf, Rendering, parse_address, site_hosts, user_agent
 
-from .conftest import headless_shell, needs_chromium, needs_headless_shell
+from .conftest import headless_shell, needs_chromium, needs_headless_shell, needs_root
 from .sites import PRIVATE, PUBLIC, Pair, Site, closed_rule, make_certificate, open_rule
 from .test_html import A4, LETTER, chromium_processes, has_a_network, listening_sockets, page_sizes, red_pixels
 from .test_word import pdf_pages, png
@@ -148,7 +150,7 @@ def test_chromium_for_an_address_has_the_door_as_its_only_route(tmp_path):
         "--proxy-server=http://127.0.0.1:4321", "--proxy-bypass-list=<-loopback>", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
         "--disable-quic", "--block-new-web-contents", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
         "--webrtc-ip-handling-policy=disable_non_proxied_udp", "--remote-debugging-pipe", "--user-agent=agent", "--js-flags=--max-old-space-size=512",
-        "--disable-breakpad", "--disk-cache-size=1",
+        "--disable-breakpad", "--disable-crash-reporter", "--disk-cache-size=1",
     ):  # fmt: skip
         assert needed in args, needed
     forbidden = ("--remote-debugging-port", "--remote-debugging-address", "--remote-allow-origins", "--allow-file-access", "--disable-web-security", "--ignore-certificate-errors", "--allow-running-insecure-content")
@@ -171,6 +173,23 @@ def test_a_page_is_printed_with_its_scripts_and_the_site_sees_who_asked(tmp_path
         # The page was the one thing asked for: Chromium fetched nothing on its own account.
         assert pages_own(asked) == ["GET http://site.test/article"] and sockets_fit(done, asked)
         assert done.stats["refusals"] == 0 and done.stats["fetched"] > len(body)
+
+
+def test_a_site_can_tell_that_the_browser_is_driven_and_we_do_nothing_to_hide_it(tmp_path):
+    """Spec §3.3, "User agent: said honestly", and its limit: the header names a normal Chrome and our token, but a
+    script on the page still learns that nobody is at the keyboard (`navigator.webdriver` is true, and over https the
+    client hints' brand list says `HeadlessChrome` on the headless shell). Hiding either would take a DevTools method
+    that changes what the page sees; none is sent (METHODS), and this test holds what a site is told instead.
+    """
+    body = "<script>document.body.append('DRIVEN=' + navigator.webdriver + ' AGENT=' + navigator.userAgent.split(' ').slice(-2).join(' '))</script>"
+    with Pair({"/": page(body)}) as pair:
+        done, pdf, _ = render(pair, tmp_path, own_hosts=("www.berrypdf.com",))
+        assert done.code is None
+        said = " ".join(text(pdf).split())
+        assert "DRIVEN=true" in said
+        assert "AGENT=BerryPDF/1 (+https://www.berrypdf.com/html-to-pdf)" in said
+    hiding = {"Emulation.setUserAgentOverride", "Network.setUserAgentOverride", "Emulation.setAutomationOverride", "Page.addScriptToEvaluateOnNewDocument"}
+    assert not hiding & ADDRESS_METHODS and not [method for method in ADDRESS_METHODS if method.startswith(("Runtime.", "Network."))]
 
 
 # --- AC-1871: no kind of load reaches the canary ---
@@ -590,6 +609,8 @@ def test_control_a_browser_told_to_allow_downloads_does_write_the_file(tmp_path)
         assert len(files_holding(work, MARK)) == (0 if headless_shell() else 1)
         into = tmp_path / "taken"
         into.mkdir()
+        if proc.job_user():
+            os.chown(into, *proc.job_user())  # Chromium is another user than the test: the directory it is told to use is made its own
         _done, _pdf, work = render(pair, tmp_path, visit={"settle_seconds": 2.0, "downloads": {"behavior": "allow", "downloadPath": str(into)}})
         # The bytes are on the disk: as the finished file, or (a full Chrome, killed before it renamed it) as its part-file.
         (written,) = files_holding(into, MARK)
@@ -794,6 +815,76 @@ def test_a_flood_of_dialogs_or_events_ends_at_the_limit_with_memory_inside_the_c
     (tools,) = made
     assert len(tools._events) <= MAX_KEPT_EVENTS and len(tools._buffer) <= MAX_MESSAGE_BYTES
     assert chromium_processes(work) == []
+
+
+# --- two users (§3.2): Chromium is not who the server and the door are ---
+
+
+def owners(pid: str) -> tuple[list[str], list[str], list[str]]:
+    """The four user ids, the four group ids and the other groups of a process, as the kernel lists them."""
+    status = dict(line.split(":", 1) for line in Path(f"/proc/{pid}/status").read_text().splitlines() if ":" in line)
+    return status["Uid"].split(), status["Gid"].split(), status["Groups"].split()
+
+
+def group_of(pids: list[str]) -> list[str]:
+    """Every process in the process groups of `pids`: the browser names its profile on its command line, its helpers do not."""
+    def group(pid: str) -> str | None:
+        try:
+            return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[2]
+        except (OSError, IndexError):
+            return None
+
+    groups = {group(pid) for pid in pids} - {None}
+    return [entry.name for entry in Path("/proc").iterdir() if entry.name.isdigit() and group(entry.name) in groups]
+
+
+@needs_root
+def test_chromium_runs_as_the_jobs_user_and_can_only_pass_through_the_jobs_directory(tmp_path):
+    """M1 of the review. Every process of the job's Chromium is the unprivileged user; we, the door with us, stay root."""
+    seen: dict[str, tuple] = {}
+    kept: dict[str, tuple[int, int]] = {}
+
+    def look() -> None:
+        for pid in group_of(chromium_processes(tmp_path)):
+            try:
+                seen[pid] = owners(pid)
+            except (OSError, KeyError):
+                pass  # it ended between the two reads
+        for path in tmp_path.rglob("*"):
+            if path.name in ("profile", "home") or path.parent == tmp_path:
+                kept[path.name] = (path.stat().st_uid, path.stat().st_mode & 0o777)
+
+    slow_picture = lambda handler: time.sleep(1.5)  # noqa: E731 - keeps the page loading while we look
+    with Pair({"/": page("<p>Shown</p><img src='/slow'>"), "/slow": slow_picture}) as pair:
+        done, pdf, work = render(pair, tmp_path, check=look, poll=0.1)
+    assert done.code is None and "Shown" in text(pdf)
+    job = str(proc.JOB_UID)
+    assert len(seen) >= 2 and all(who == ([job] * 4, [job] * 4, []) for who in seen.values()), seen  # the browser and at least one helper
+    assert owners(str(os.getpid()))[0] == ["0"] * 4
+    # Its profile and home are its own; the job's directory is ours, and it can pass through it and write nothing there.
+    assert kept["profile"][0] == kept["home"][0] == proc.JOB_UID
+    assert kept[work.name][0] == 0 and kept[work.name][1] & 0o033 == 0o011  # ours; others may pass through and not write
+    assert chromium_processes(tmp_path) == []
+
+
+def test_without_root_chromium_runs_as_we_do_and_nothing_is_handed_over(tmp_path, monkeypatch):
+    """The worker's image and CI's runner: nobody to become. (As root this is the same run with the user taken away.)"""
+    monkeypatch.setattr(proc, "job_user", lambda: None)
+    seen: dict[str, tuple] = {}
+
+    def look() -> None:
+        for pid in group_of(chromium_processes(tmp_path)):
+            try:
+                seen[pid] = owners(pid)
+            except (OSError, KeyError):
+                pass
+
+    slow_picture = lambda handler: time.sleep(1.0)  # noqa: E731
+    with Pair({"/": page("<p>Shown</p><img src='/slow'>"), "/slow": slow_picture}) as pair:
+        done, pdf, work = render(pair, tmp_path, check=look, poll=0.1)
+    assert done.code is None and "Shown" in text(pdf)
+    assert seen and all(who[0] == [str(os.getuid())] * 4 for who in seen.values())
+    assert (work / "profile").stat().st_uid == os.getuid()
 
 
 # --- AC-1875: when the page is printed, and on what paper ---

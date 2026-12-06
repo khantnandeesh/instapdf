@@ -6,17 +6,18 @@ URL and never in a log line.
 
 A page is printed once. The renderer ends its process after every job, and Cloud Run hands a request
 to an instance that may be on its way out, or has none free for a moment; so the call is sent again,
-a few times at most and inside the same wait, but only when the renderer provably began nothing:
+three sends at most and inside the same wait, but only when the renderer provably began nothing:
 
 - it answered `503 {"code": "busy"}` itself (that container had had its job);
 - Google's front end answered 429 (no instance free right now);
-- the connection failed, or something that is not our renderer answered, within `QUICK_SECONDS` of
-  the send: too soon for a page to have been loaded and printed.
+- the connection could not be opened: the request was never written.
 
-Anything else ends the job there, whatever it was: a renderer that died half-way is a failed job,
-never a fault of ours to run again, so a page cannot cost three runs. There is no call ahead of this
-one to see whether the renderer is up: on Cloud Run a request waiting on a starting container makes
-the next one start a second container, so the job's own call is the only call.
+Anything else ends the job there, whatever it was and however soon it came. Once the request has been
+written, a dropped connection or an answer that is not our renderer's may be a renderer that had begun
+on the page and died: that is a failed job, never a fault of ours to run again, so a page cannot cost
+three runs. There is no call ahead of this one to see whether the renderer is up: on Cloud Run a
+request waiting on a starting container makes the next one start a second container, so the job's own
+call is the only call.
 
 Standard library only (the Google clients are not needed for one signed request).
 """
@@ -32,13 +33,13 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
+from .converters.base import is_pdf
+from .converters.html import ADDRESS_CODES, MAX_PDF_BYTES, TIME_LIMIT_SECONDS
 from .errors import ConversionError
 
-WAIT_SECONDS = 75.0  # the renderer's own limit is 60 s; the rest is its start
-MAX_PDF_BYTES = 50 * 1024 * 1024
-CODES = frozenset({"blocked", "unreachable", "timeout", "too-large", "internal"})
+WAIT_SECONDS = TIME_LIMIT_SECONDS + 15.0  # the renderer's own limit, and the rest is its start
+CODES = ADDRESS_CODES | {"internal"}  # the renderer's own, and its word for a fault of ours
 TRIES = 3  # sends in all, the first included
-QUICK_SECONDS = 3.0  # a call that failed this soon after it was sent printed nothing
 PAUSE_SECONDS = 1.0  # before asking again: a fresh container is on its way
 _METADATA = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience="
 _RUN_APP = re.compile(r"https://[a-z0-9-]+(\.[a-z0-9-]+)*\.run\.app")
@@ -61,7 +62,10 @@ def identity_token(audience: str) -> str:
 
 def _send(connection: http.client.HTTPConnection, body: bytes, signed: str, out: Path) -> str | None:
     """One `POST /render` on `connection`: None with the PDF saved to `out`, a code of CODES, `_BUSY` or `_NOT_THERE`."""
-    sent = time.monotonic()
+    try:
+        connection.connect()
+    except OSError:
+        return _NOT_THERE  # nobody took the connection: not a byte of the request was written
     try:
         connection.request("POST", "/render", body=body, headers={"Content-Type": "application/json", "Authorization": f"Bearer {signed}"})
         answer = connection.getresponse()
@@ -73,8 +77,7 @@ def _send(connection: http.client.HTTPConnection, body: bytes, signed: str, out:
                     written += handle.write(piece)
                     if written > MAX_PDF_BYTES:
                         return "too-large"
-            with out.open("rb") as handle:
-                return None if handle.read(5) == b"%PDF-" else "unreachable"
+            return None if is_pdf(out) else "unreachable"
         if kind == "application/json" and answer.status in (422, 500, 503):
             said = json.loads(answer.read(4096))
             code = said.get("code") if isinstance(said, dict) else None
@@ -83,10 +86,11 @@ def _send(connection: http.client.HTTPConnection, body: bytes, signed: str, out:
             return code if code in CODES else "unreachable"
         if answer.status == 429:
             return _BUSY  # Google's front end: no instance free right now, and nothing was handed to one
-    except (OSError, http.client.HTTPException, ValueError):
+    except (OSError, http.client.HTTPException, ValueError, RecursionError):
         pass  # it died, or the connection was dropped
-    # Not our renderer's answer, or none at all: its container was not there, or died. Only a quick one is known to have begun nothing.
-    return _NOT_THERE if time.monotonic() - sent < QUICK_SECONDS else "unreachable"
+    # The request was written, and what came back is not our renderer's answer, or nothing came back: a renderer
+    # may have begun on the page. However soon this was, the job ends here.
+    return "unreachable"
 
 
 def fetch_pdf(
@@ -144,7 +148,7 @@ def fetch_pdf(
         if code not in (_BUSY, _NOT_THERE):
             break
     if code is not None:
-        # Still no room after every try: "try again in a moment". Still nobody there: it could not be loaded.
+        # Still no room after every send: "try again in a moment". Still nobody to connect to: it could not be loaded.
         raise ConversionError({_BUSY: "timeout", _NOT_THERE: "unreachable"}.get(code, code))
 
 

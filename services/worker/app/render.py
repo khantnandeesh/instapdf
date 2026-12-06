@@ -39,18 +39,30 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .converters.html import ADDRESS_METHODS, HtmlToPdf, Layout, NotLoaded, Visit, address_args, dismiss_dialogs, find_chromium, print_page, run_chromium
+from .converters.base import is_pdf
+from .converters.html import (
+    ADDRESS_CODES as CODES,
+    ADDRESS_METHODS,
+    TIME_LIMIT_SECONDS,
+    HtmlToPdf,
+    Layout,
+    NotLoaded,
+    Visit,
+    address_args,
+    dismiss_dialogs,
+    find_chromium,
+    print_page,
+    run_chromium,
+)
 from .devtools import DevTools, DevToolsError, Reflex
-from .door import Door, Limits, Verdict, decide, is_public, resolve_ipv4
+from .door import HOST_NAME, Door, Limits, Verdict, decide, fault_line, is_public, resolve_ipv4
 from .errors import ConversionError
 from .warmup import Warmup
 
-TIME_LIMIT_SECONDS = 60.0
 POLL_SECONDS = 0.5  # how often a job looks for a caller that hung up (Cancel) and for a limit the door went past
 LINGER_SECONDS = 2.0  # how long the answered caller is given to take the last bytes before the process ends
 MAX_ADDRESS_LENGTH = 2048
 MAX_BODY_BYTES = 8 * 1024
-CODES = frozenset({"blocked", "unreachable", "timeout", "too-large"})
 PORTS = {"http": 80, "https": 443}
 # Our token, for site owners: who this is, where to read about it, and what to block.
 TOKEN = "BerryPDF/1"
@@ -103,12 +115,10 @@ def user_agent(major: str, site_host: str) -> str:
     )
 
 
-_HOST = re.compile(r"[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?")
-
-
 def site_hosts(setting: str | None) -> tuple[str, ...]:
-    """`SITE_HOSTS`: our own public host names, the first one being the site's. Anything that is not a host name is dropped."""
-    return tuple(host for host in (part.strip().lower() for part in (setting or "").split(",")) if _HOST.fullmatch(host))
+    """`SITE_HOSTS`: our own public host names, the first one being the site's. Anything that is not a host name, by
+    the door's own pattern for one, is dropped."""
+    return tuple(host for host in (part.strip().lower() for part in (setting or "").split(",")) if HOST_NAME.fullmatch(host))
 
 
 class _Stop(Exception):
@@ -200,10 +210,8 @@ class AddressToPdf:
             done.stats = door.stats
         if door.over:
             done.code = "too-large"
-        elif done.code is None:
-            with pdf.open("rb") as handle:
-                if handle.read(5) != b"%PDF-":
-                    done.code = "unreachable"
+        elif done.code is None and not is_pdf(pdf):
+            done.code = "unreachable"
         if done.code is None:
             done.pdf = pdf
         else:
@@ -227,6 +235,11 @@ class _Service(ThreadingHTTPServer):
         self._retired = threading.Lock()
         self.served = threading.Event()  # set when the one job has been answered, in full
         super().__init__(address, _Api)
+
+    def handle_error(self, request, client_address) -> None:
+        """An exception nothing above caught: said as its kind and no more. The default prints a traceback, whose
+        text can quote the request (the address) or the page."""
+        log.error(fault_line("render-http", sys.exc_info()[0]))
 
     def take(self) -> bool:
         """True for the first job only: one job per container life."""
@@ -279,7 +292,7 @@ class _Api(BaseHTTPRequestHandler):
             return
         try:
             body = json.loads(self.rfile.read(length))
-        except ValueError:
+        except (ValueError, RecursionError):  # not JSON, or brackets nested deeper than the parser goes
             body = None
         if not isinstance(body, dict) or not isinstance(body.get("address"), str):
             self._json(400, {"code": "invalid"})
@@ -329,7 +342,13 @@ class _Api(BaseHTTPRequestHandler):
                     finally:
                         self.server.retire()
                     outcome = "done" if done.pdf else "failed"
-                    if done.pdf:
+                except _Gone:
+                    outcome = "stopped"
+                except Exception:  # a fault of ours, whatever its kind: only our own code for it is said and logged
+                    done.code = "internal"
+                self.close_connection = True
+                try:
+                    if outcome == "done":
                         size = done.pdf.stat().st_size
                         self.send_response(200)
                         self.send_header("Content-Type", "application/pdf")
@@ -340,21 +359,13 @@ class _Api(BaseHTTPRequestHandler):
                         with done.pdf.open("rb") as handle:
                             while piece := handle.read(1 << 16):
                                 self.wfile.write(piece)
-                        self.close_connection = True
-                    else:
+                    elif outcome == "failed":
                         self._json(422, {"code": done.code})
-                except _Gone:
-                    outcome = "stopped"
-                    self.close_connection = True
-                except OSError:
-                    outcome = "stopped"  # the caller left while the answer was being written
-                    self.close_connection = True
-                except Exception:  # a fault of ours: only its kind is logged below, its text can quote the page
-                    done.code = "internal"
-                    try:
+                    elif outcome == "fault":
                         self._json(500, {"code": "internal"})
-                    except OSError:
-                        pass
+                except OSError:
+                    # The caller left while the answer was being written. A fault of ours stays a fault in the log.
+                    outcome = "stopped" if outcome != "fault" else outcome
         finally:
             # Numbers and our own codes only: never the address, the host, the page's title or what Chromium said.
             log.info(
@@ -384,8 +395,24 @@ def serve(port: int, renderer: AddressToPdf, warmup: Warmup | None = None, host:
     return service
 
 
+PR_SET_DUMPABLE = 4
+
+
+def keep_to_ourselves() -> None:
+    """Mark this process as one no other may attach to or read the memory of (Linux `PR_SET_DUMPABLE` 0).
+
+    Chromium already runs as another user (`proc.job_user`); this is the second lock on the same door, and
+    the only one where a kernel would let one process trace another of the same user.
+    """
+    import ctypes
+
+    if ctypes.CDLL(None, use_errno=True).prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0:
+        raise OSError(ctypes.get_errno(), "prctl(PR_SET_DUMPABLE, 0) failed")
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    keep_to_ourselves()
     # The only settings read: the port, the warm-up switch and our own public host names (for the user
     # agent's link, and so the door refuses this site). No bucket, no database, no project, no key.
     renderer = AddressToPdf(own_hosts=site_hosts(os.environ.get("SITE_HOSTS")))

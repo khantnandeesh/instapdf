@@ -31,6 +31,8 @@ MAX_INPUT_BYTES = 100 * 1024 * 1024
 FINAL_ATTEMPT = 2  # retry count of the third try: a fault there ends the job as failed
 # What an address job must not keep once it has ended: the address itself, and the mark of its one call.
 ENDED_WITHOUT = ("input.address", "rendering")
+UPLOAD_TRIES = 3  # of a rendered PDF, which cannot be made a second time
+UPLOAD_PAUSE_SECONDS = 1.0
 
 log = logging.getLogger("worker")
 
@@ -156,9 +158,27 @@ class _Job:
                 raise
             self.check()
             size = result.stat().st_size
-            self.blobs.upload(result, self.output, converter.content_type)
+            self._upload_rendered(result, converter.content_type)
         output = {"object": self.output, "name": _output_name(str(job["input"]["name"]), converter.output_extension), "size": size}
         return self.finish({"state": "done", "output": output})
+
+    def _upload_rendered(self, result: Path, content_type: str) -> None:
+        """Store the PDF of an address job, trying again here if the bucket fails.
+
+        The task's own retry is no use to this job: the page has been printed, a job marked `rendering` is
+        never run again, and the PDF in hand would be thrown away and the visitor told the page was too
+        slow. So the upload is what is tried again, in this attempt; if the bucket still fails it is a
+        fault of ours and is said as one.
+        """
+        for left in range(UPLOAD_TRIES - 1, -1, -1):
+            try:
+                self.blobs.upload(result, self.output, content_type)
+                return
+            except Exception:
+                if not left:
+                    raise ConversionError("internal") from None
+                self.check()
+                time.sleep(UPLOAD_PAUSE_SECONDS)
 
     def _rendering(self) -> bool:
         snap = self._get()

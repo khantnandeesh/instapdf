@@ -406,6 +406,41 @@ def test_a_fault_after_the_call_began_ends_the_job_and_is_not_tried_again(store,
     assert len(converter.seen) == 1
 
 
+class FailingBucket(Untouched):
+    """The bucket of an address job, whose first `failures` uploads fail."""
+
+    def __init__(self, blobs, failures: int) -> None:
+        super().__init__(blobs)
+        self.failures, self.tries = failures, 0
+
+    def upload(self, path, name, content_type):
+        self.tries += 1
+        if self.tries <= self.failures:
+            raise OSError("the bucket did not answer")
+        super().upload(path, name, content_type)
+
+
+def test_a_printed_page_whose_upload_fails_is_uploaded_again_and_not_called_too_slow(store, blobs, queue_address, monkeypatch):
+    """The task's retry cannot help: the job is marked, so the retry would end it as "too slow" with the PDF thrown away."""
+    monkeypatch.setattr(jobs, "UPLOAD_PAUSE_SECONDS", 0.0)
+    queue_address()
+    converter, bucket = AddressConverter(), FailingBucket(blobs, failures=jobs.UPLOAD_TRIES - 1)
+    assert run_job(store, bucket, ENV, JOB_ID, 0, {"html-to-pdf": converter}) == "done"
+    assert bucket.tries == jobs.UPLOAD_TRIES == 3 and len(converter.seen) == 1
+    assert blobs.objects == {OUT: b"%PDF-1.7 from an address"} and store.data()["state"] == "done"
+
+
+def test_a_bucket_that_keeps_failing_is_our_fault_in_our_words_and_the_page_is_not_printed_again(store, blobs, queue_address, monkeypatch):
+    monkeypatch.setattr(jobs, "UPLOAD_PAUSE_SECONDS", 0.0)
+    queue_address()
+    converter, bucket = AddressConverter(), FailingBucket(blobs, failures=99)
+    assert run_job(store, bucket, ENV, JOB_ID, 0, {"html-to-pdf": converter}) == "failed"  # no raise: nothing for the task to retry
+    job = store.data()
+    assert job["error"] == {"code": "internal", "message": MESSAGES["internal"]} and bucket.tries == 3
+    assert "address" not in job["input"] and "rendering" not in job and blobs.objects == {}
+    assert run_address(store, blobs, converter, attempt=1) == "skipped" and len(converter.seen) == 1
+
+
 def test_control_a_fault_before_the_call_is_ours_and_is_tried_again(store, blobs, queue_address):
     queue_address()
 

@@ -5,9 +5,11 @@ door refused it and not that the test could not see it arrive.
 """
 
 import ipaddress
+import json
 import socket
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -675,8 +677,59 @@ def test_the_door_listens_on_loopback_only_and_keeps_nothing_but_numbers(pair, o
     assert kept == {}  # no host, no path, no header is held on the door
 
 
+@pytest.mark.parametrize(
+    ("target", "path"),
+    [("http://site.test?a=/b", "/?a=/b"), ("http://site.test?a=b", "/?a=b"), ("http://site.test", "/"), ("http://site.test/x?y=/z", "/x?y=/z"), ("http://site.test/?q=http://127.0.0.1/", "/?q=http://127.0.0.1/")],
+)
+def test_the_host_ends_at_the_first_slash_or_question_mark_and_the_rest_is_asked_for_whole(pair, opened, target, path):
+    """`http://host?a=/b` has no path and a query with a slash in it: the site is asked for `/?a=/b`, not for `/b`."""
+    assert status(opened.ask(f"GET {target} HTTP/1.1\r\nHost: site.test\r\n\r\n".encode())) in (200, 404)
+    assert pair.site.paths() == [path] and pair.canary.paths() == []
+
+
+def test_an_exception_nobody_expected_is_logged_as_its_kind_and_nothing_else(pair, caplog, capfd):
+    def broken(host: str):
+        raise RuntimeError(f"secret-text about {host}")
+
+    made = Opened(pair, rule=broken)
+    try:
+        with caplog.at_level("ERROR", logger="render"):
+            assert made.ask(get("site.test", "/secret-path")) == b""
+    finally:
+        made.door.shut()
+    (line,) = [record.getMessage() for record in caplog.records]
+    assert json.loads(line) == {"message": "fault", "severity": "ERROR", "where": "door", "kind": "RuntimeError"}
+    # Python's own handler would have printed the traceback, with the exception's text in it.
+    printed = "".join(capfd.readouterr())
+    assert "secret" not in caplog.text + printed and "site.test" not in caplog.text + printed and "Traceback" not in printed
+
+
 def test_names_table_is_what_the_tests_think():
     assert NAMES["canary.test."] == [PRIVATE] and NAMES["site.test."] == [PUBLIC]
     assert closed_rule("site.test") == Verdict(PUBLIC) and closed_rule("canary.test") == BLOCKED and closed_rule("both.test") == BLOCKED
     assert open_rule("canary.test") == Verdict(PRIVATE) and open_rule("localhost") == Verdict(PRIVATE)
     assert Site  # used by Pair
+
+
+# --- one table of addresses for the web app's check and ours (tests/fixtures/address-vectors.json) ---
+
+_TABLE = json.loads((Path(__file__).parent / "fixtures" / "address-vectors.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("vector", _TABLE["vectors"], ids=lambda vector: vector["address"].encode("ascii", "backslashreplace").decode())
+def test_the_shared_table_of_addresses_is_decided_here_as_the_web_app_decides_it(vector):
+    """The web app's suite reads the same file: an address one side would fetch and the other refuse fails one of the two."""
+    from app.errors import ConversionError
+    from app.render import parse_address
+
+    try:
+        _, host = parse_address(vector["address"])
+        verdict = decide(host, lambda _name: ["93.184.216.34"], own_hosts=_TABLE["own_hosts"])
+    except ConversionError as refused:
+        assert refused.code == "blocked"
+        verdict = BLOCKED
+    assert (verdict != BLOCKED) is vector["fetched"]
+    if vector["fetched"]:
+        # A name is the host as it stands; a number is connected to as the number it is, however it was spelled.
+        assert verdict == Verdict(vector["host"] if vector["host"][0].isdigit() else "93.184.216.34")
+        assert vector["host"][0].isdigit() or host.rstrip(".") == vector["host"]

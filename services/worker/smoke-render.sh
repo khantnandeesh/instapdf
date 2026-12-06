@@ -1,7 +1,8 @@
 #!/bin/sh
 # AC-1878: build the render image (the second target of the Dockerfile), then, inside it, with no
 # network, a read-only file system and only /tmp writable:
-#   1. it holds no LibreOffice, no Google library and no web framework, and does not run as root;
+#   1. it holds no LibreOffice, no Google library and no web framework; its server is root and the
+#      Chromium it starts is the image's unprivileged user (uid 10001);
 #   2. a page with a script is printed through the door (app/door.py) to an A4 PDF, while the page's
 #      reach for another loopback address is refused at the door;
 #   3. with the real rule, a loopback address is refused before Chromium starts;
@@ -17,8 +18,12 @@ trap 'rm -f "$out"' EXIT
 # shellcheck disable=SC2086
 docker build ${DOCKER_BUILD_ARGS:-} --target render -f "${DOCKERFILE:-$here/Dockerfile}" -t "$image" "${BUILD_CONTEXT:-$here}"
 
+# The server is root and Chromium is not (app/proc.py, `job_user`): only root can start a program as
+# somebody else, and a page that takes Chromium over must not be the user the server is.
 uid=$(docker run --rm --network none "$image" id -u)
-[ "$uid" != 0 ] || { echo "smoke-render: the container runs as root" >&2; exit 1; }
+[ "$uid" = 0 ] || { echo "smoke-render: the server would run as uid $uid, and could not start Chromium as another user" >&2; exit 1; }
+job_uid=$(docker run --rm --network none "$image" python -c 'from app import proc; import pwd; print(pwd.getpwnam("render").pw_uid if proc.job_user() == (pwd.getpwnam("render").pw_uid, pwd.getpwnam("render").pw_gid) else "")')
+[ "$job_uid" = 10001 ] || { echo "smoke-render: Chromium would not run as the image's unprivileged user" >&2; exit 1; }
 
 # 1. What the image must not hold.
 docker run --rm --network none "$image" sh -c '
@@ -116,4 +121,4 @@ code=$(timeout 30 docker wait "$name") || { echo "smoke-render: the process did 
 docker logs "$name" 2>&1 | grep -q '"message": "render"' || { echo "smoke-render: no log line for the job" >&2; exit 1; }
 ! docker logs "$name" 2>&1 | grep -q '169\.254' || { echo "smoke-render: the address is in the log" >&2; exit 1; }
 
-echo "smoke-render: ok ($(wc -c < "$out") bytes of PDF, uid $uid, image $(docker image inspect -f '{{.Size}}' "$image") bytes)"
+echo "smoke-render: ok ($(wc -c < "$out") bytes of PDF, server uid $uid, Chromium uid $job_uid, image $(docker image inspect -f '{{.Size}}' "$image") bytes)"

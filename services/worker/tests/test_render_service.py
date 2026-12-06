@@ -8,6 +8,7 @@ show the life of the process (ready, one answer, gone) and not a page.
 import http.client
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -17,10 +18,11 @@ from pathlib import Path
 
 import pytest
 
+from app import proc
 from app import render as render_module
 from app.render import AddressToPdf, serve
 
-from .conftest import needs_chromium
+from .conftest import needs_chromium, needs_root
 from .sites import Pair, closed_rule
 from .test_html import chromium_processes
 from .test_render import page, text
@@ -144,6 +146,8 @@ def test_a_refused_address_is_the_one_job_too(monkeypatch):
         ("/render", b'{"address": 7}', 400),
         ("/render", b'{"options": {}}', 400),
         ("/render", b'{"address": "' + b"a" * 9000 + b'"}', 400),
+        ("/render", b"[" * 8000, 400),  # nested deeper than the parser goes: its RecursionError is a bad request, not a fault
+        ("/render", b'{"address": "https://example.com/", "options": ' + b'{"a": ' * 2000 + b"1" + b"}" * 2001, 400),
         ("/run", b'{"address": "https://example.com/"}', 404),
         ("/", b'{"address": "https://example.com/"}', 404),
     ],
@@ -157,6 +161,45 @@ def test_what_is_not_a_job_is_refused_and_takes_nothing(path, body, status):
         assert not service.served.is_set() and service.take()  # the one job is still there to be had
     finally:
         service.retire()
+
+
+class Faulty(AddressToPdf):
+    def __init__(self, fault: Exception) -> None:
+        super().__init__()
+        self.fault = fault
+
+    def render(self, address, options, workdir, check):
+        raise self.fault
+
+
+@pytest.mark.parametrize("fault", [RuntimeError("secret-words"), OSError("secret-words"), PermissionError(13, "secret-words"), KeyError("secret-words")], ids=lambda f: type(f).__name__)
+def test_a_fault_of_ours_is_said_as_internal_whatever_its_kind(caplog, fault):
+    """An OSError used to be taken for the caller having left: no answer at all, and "stopped" in the log."""
+    service = serve(0, Faulty(fault), None, host="127.0.0.1")
+    with caplog.at_level("INFO", logger="render"):
+        status, _kind, said = post(service.server_address[1], {"address": "https://example.com/secret-path"})
+        assert service.served.wait(10)
+    assert (status, json.loads(said)) == (500, {"code": "internal"})
+    (line,) = [record.getMessage() for record in caplog.records if record.name == "render"]
+    assert (json.loads(line)["outcome"], json.loads(line)["code"], json.loads(line)["severity"]) == ("fault", "internal", "ERROR")
+    assert "secret" not in caplog.text and "example.com" not in caplog.text
+
+
+def test_an_exception_outside_a_job_is_logged_as_its_kind_and_never_as_a_traceback(monkeypatch, caplog, capfd):
+    def broken(self) -> None:
+        raise KeyError("secret-words from " + self.path)
+
+    monkeypatch.setattr(render_module._Api, "do_GET", broken)
+    service = serve(0, AddressToPdf(), None, host="127.0.0.1")
+    try:
+        with caplog.at_level("ERROR", logger="render"), pytest.raises((OSError, http.client.HTTPException)):
+            get(service.server_address[1], "/secret-path")
+        time.sleep(0.2)
+    finally:
+        service.retire()
+    assert [json.loads(record.getMessage()) for record in caplog.records] == [{"message": "fault", "severity": "ERROR", "where": "render-http", "kind": "KeyError"}]
+    printed = "".join(capfd.readouterr())
+    assert "secret" not in caplog.text + printed and "Traceback" not in printed
 
 
 def test_health_says_not_ready_until_the_warm_up_is_over():
@@ -262,6 +305,90 @@ def test_the_process_is_not_ready_before_chromium_has_started_once():
     finally:
         process.kill()
         process.wait(5)
+
+
+# --- two users: a page that takes Chromium over is not who the server is ---
+
+# What the job's user tries on the server's process, and how each try ends.
+ATTACK = """
+import ctypes, json, os, signal, sys
+pid, tried = int(sys.argv[1]), {}
+for name in sys.argv[2:]:
+    try:
+        os.kill(pid, getattr(signal, name))
+        tried[name] = "sent"
+    except OSError as error:
+        tried[name] = type(error).__name__
+try:
+    open(f"/proc/{pid}/mem", "rb").close()
+    tried["memory"] = "opened"
+except OSError as error:
+    tried["memory"] = type(error).__name__
+libc = ctypes.CDLL(None, use_errno=True)
+tried["trace"] = "attached" if libc.ptrace(16, pid, 0, 0) == 0 else os.strerror(ctypes.get_errno())
+tried["as"] = [os.getuid(), os.getgid(), os.getgroups()]
+print(json.dumps(tried))
+"""
+
+
+def attack(pid: int, *signals: str, **who) -> dict:
+    # In a session of its own, as Chromium is (`proc._started`): within one session SIGCONT may be sent to anybody.
+    done = subprocess.run([sys.executable, "-I", "-S", "-c", ATTACK, str(pid), *signals], capture_output=True, timeout=20, check=True, start_new_session=True, **who)  # noqa: S603
+    return json.loads(done.stdout)
+
+
+def state_of(pid: int) -> str:
+    return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+
+
+@needs_root
+def test_the_jobs_user_can_neither_stop_kill_trace_nor_read_the_server():
+    """M1 of the review: stopped, the server never reaches its exit after the one job, and the container meets the next visitor."""
+    port = free_port()
+    process = launch(port, WARMUP="off")
+    try:
+        wait_ready(port, process, 20)
+        job_user = {"user": proc.JOB_UID, "group": proc.JOB_GID, "extra_groups": []}
+        tried = attack(process.pid, "SIGSTOP", "SIGKILL", "SIGTERM", "SIGCONT", **job_user)
+        assert tried == {
+            "SIGSTOP": "PermissionError", "SIGKILL": "PermissionError", "SIGTERM": "PermissionError", "SIGCONT": "PermissionError",
+            "memory": "PermissionError", "trace": "Operation not permitted", "as": [proc.JOB_UID, proc.JOB_GID, []],
+        }  # fmt: skip
+        assert process.poll() is None and state_of(process.pid) != "T" and get(port)[0] == 200  # running, and still answering
+        # The server has also said that nobody may read its memory or attach to it (`PR_SET_DUMPABLE` 0): its
+        # files under /proc are then root's, whoever the process runs as.
+        assert Path(f"/proc/{process.pid}/mem").stat().st_uid == 0
+        assert "\nTracerPid:\t0\n" in Path(f"/proc/{process.pid}/status").read_text()
+        # The control: the same try from the server's own user does stop it (this is what a page could do before).
+        assert attack(process.pid, "SIGSTOP")["SIGSTOP"] == "sent"
+        until = time.monotonic() + 5
+        while state_of(process.pid) != "T" and time.monotonic() < until:
+            time.sleep(0.02)
+        assert state_of(process.pid) == "T"
+        os.kill(process.pid, signal.SIGCONT)
+        assert get(port)[0] == 200
+    finally:
+        process.kill()
+        process.wait(5)
+
+
+def test_the_jobs_user_is_the_images_unprivileged_user_and_the_server_stays_root():
+    dockerfile = (WORKER / "Dockerfile").read_text()
+    render_stage = dockerfile[dockerfile.index("FROM base AS render") : dockerfile.index("# The worker: the default target")]
+    assert f"useradd --system --uid {proc.JOB_UID} " in render_stage
+    assert "\nUSER " not in render_stage  # the server is root, so that it can start Chromium as that user
+    assert "\nUSER 10001\n" in dockerfile[dockerfile.index("# The worker: the default target") :]  # the worker is as it was
+    assert proc.job_user() == ((proc.JOB_UID, proc.JOB_GID) if os.geteuid() == 0 else None)
+
+
+def test_the_server_marks_itself_as_not_to_be_read_before_anything_else():
+    """`PR_GET_DUMPABLE` (3) read back from the kernel: 1 as every process starts, 0 once the server has said so."""
+    code = "import ctypes, sys; sys.path.insert(0, '.'); from app import render; libc = ctypes.CDLL(None); before = libc.prctl(3, 0, 0, 0, 0); render.keep_to_ourselves(); print(before, libc.prctl(3, 0, 0, 0, 0))"
+    read_back = subprocess.run([sys.executable, "-I", "-S", "-c", code], cwd=WORKER, capture_output=True, timeout=30, check=True).stdout.decode().split()  # noqa: S603
+    assert read_back == ["1", "0"]
+    source = (WORKER / "app" / "render.py").read_text()
+    main = source[source.index("def main() -> None:") :]
+    assert main.index("keep_to_ourselves()") < main.index("AddressToPdf(") < main.index("serve(")
 
 
 # --- nothing worth taking: no Google library, no setting but its own ---

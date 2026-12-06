@@ -25,7 +25,7 @@ needs_chromium = pytest.mark.skipif(
 
 
 def headless_shell() -> bool:
-    """Is the browser under test Chromium's headless shell (what both images run), and not a full Chrome (what CI's runner has)?"""
+    """Is the browser under test Chromium's headless shell (what both images run), and not a full browser (what CI's runner has)?"""
     found = find_chromium()
     return found is not None and "headless" in os.path.realpath(found).rsplit("/", 1)[-1].replace("_", "-")
 
@@ -35,6 +35,24 @@ def headless_shell() -> bool:
 needs_headless_shell = pytest.mark.skipif(
     find_chromium() is not None and not headless_shell(), reason="a full Chrome does this differently; the test runs in the render image, on the headless shell"
 )
+
+
+# For what only root can show (one user cannot be told from another without being able to become both). These run,
+# and never skip, in the render image, where the server is root: services/worker/test-render-image.sh.
+needs_root = pytest.mark.skipif(os.geteuid() != 0, reason="needs root, to start a program as another user; the test runs in the render image")
+
+
+@pytest.fixture(autouse=True)
+def _the_job_user_can_reach_the_tests_directory(request):
+    """As root, Chromium is started as another user (`proc.job_user`), and that user must be able to pass through
+    the directories above a job's. The renderer makes its own under /tmp; pytest makes a test's for its owner alone."""
+    if os.geteuid() == 0 and "tmp_path" in request.fixturenames:
+        path = request.getfixturevalue("tmp_path")
+        for folder in (path, *path.parents):
+            mode = folder.stat().st_mode
+            if mode & 0o001:
+                break
+            folder.chmod(mode | 0o011)
 
 
 class FakeStore:

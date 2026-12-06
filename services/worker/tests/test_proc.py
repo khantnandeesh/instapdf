@@ -1,5 +1,6 @@
 """proc.run: a program past its time is killed with everything it started, and gone on return."""
 
+import json
 import os
 import signal
 import subprocess
@@ -12,6 +13,8 @@ import pytest
 
 from app import proc
 from app.errors import ConversionError
+
+from .conftest import needs_root
 
 
 def group_alive(pgid: int) -> bool:
@@ -353,3 +356,56 @@ def test_a_failed_pipe_leaves_no_descriptor_open_and_closes_none_twice(tmp_path,
     with pytest.raises(OSError):
         proc.converse(["true"], cwd=tmp_path, env={}, timeout=5, check=lambda: None, talk=lambda pipe: None)
     assert sorted(closed) == sorted(made)
+
+
+# --- who the program runs as (docs/specs/f14-html-to-pdf.md §3.2, "two users") ---
+
+WHO = "import json, os; os.write(4, json.dumps([os.getuid(), os.geteuid(), os.getgid(), os.getegid(), os.getgroups()]).encode() + b'\\n')"
+
+
+def test_a_program_runs_as_we_do_unless_a_user_is_named(tmp_path):
+    said = proc.converse(python(WHO), cwd=tmp_path, env=ENVIRONMENT, timeout=10, check=lambda: None, talk=read_line)
+    assert json.loads(said)[:4] == [os.getuid(), os.geteuid(), os.getgid(), os.getegid()]
+
+
+def test_only_root_starts_a_job_as_somebody_else(monkeypatch):
+    monkeypatch.setattr(proc.os, "geteuid", lambda: 0)
+    assert proc.job_user() == (proc.JOB_UID, proc.JOB_GID) == (10001, 10001)
+    monkeypatch.setattr(proc.os, "geteuid", lambda: 10001)
+    assert proc.job_user() is None  # the worker's image, CI's runner: nobody to become
+
+
+@needs_root
+def test_as_root_a_program_is_started_as_the_named_user_in_that_group_and_no_other(tmp_path):
+    tmp_path.chmod(0o711)
+    said = proc.converse(python(WHO), cwd=tmp_path, env=ENVIRONMENT, timeout=10, check=lambda: None, talk=read_line, user=proc.job_user())
+    assert json.loads(said) == [proc.JOB_UID, proc.JOB_UID, proc.JOB_GID, proc.JOB_GID, []]
+
+
+@needs_root
+def test_a_program_started_as_the_job_user_is_still_killed_with_everything_it_started(tmp_path, monkeypatch):
+    tmp_path.chmod(0o711)
+    started = started_by(monkeypatch)
+    script = "import os, subprocess, sys, time; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); os.write(4, b'up\\n'); time.sleep(60)"
+    with pytest.raises(ConversionError):
+        proc.converse(python(script), cwd=tmp_path, env=ENVIRONMENT, timeout=1.0, check=lambda: None, talk=lambda pipe: (read_line(pipe), pipe.read()), user=proc.job_user())
+    assert not group_alive(started["proc"].pid)
+
+
+def test_a_process_that_left_the_group_is_ended_by_the_name_of_the_jobs_directory(tmp_path):
+    """A full Chrome's crash handler is such a process: a session of its own, and the job's home on its command line.
+    The control beside it names no directory of the job's and is left alone."""
+    home, other = tmp_path / "home", tmp_path / "other"
+    sleeper = [sys.executable, "-I", "-S", "-c", "import time; time.sleep(60)"]
+    stray = subprocess.Popen([*sleeper, f"--database={home}/Crash Reports"], start_new_session=True)  # noqa: S603
+    control = subprocess.Popen([*sleeper, f"--database={other}"], start_new_session=True)  # noqa: S603
+    try:
+        started = time.monotonic()
+        proc.end_strays([home, tmp_path / "profile"])
+        assert stray.wait(5) == -signal.SIGKILL and time.monotonic() - started < proc.GONE_SECONDS
+        assert control.poll() is None
+        proc.end_strays([home])  # and with nothing left to end it returns at once
+    finally:
+        for process in (stray, control):
+            process.kill()
+            process.wait()

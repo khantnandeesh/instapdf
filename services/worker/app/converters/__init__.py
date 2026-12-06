@@ -1,6 +1,6 @@
 """One converter per tool. A new server tool is one more entry here."""
 
-from .base import Converter
+from .base import Converter, is_pdf
 from .html import HtmlToPdf
 from .word import WordToPdf
 
@@ -9,4 +9,4 @@ CONVERTERS: dict[str, Converter] = {
     "html-to-pdf": HtmlToPdf(),
 }
 
-__all__ = ["CONVERTERS", "Converter"]
+__all__ = ["CONVERTERS", "Converter", "is_pdf"]

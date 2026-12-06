@@ -62,6 +62,11 @@ class Site(ThreadingHTTPServer):
 
     daemon_threads = True
     allow_reuse_address = True
+    # As many callers may wait to be taken as the door lets through at once in any test (64). `socketserver` asks
+    # for 5: past that the kernel drops the last step of a connection's opening and offers it again a second
+    # later, so one load in a burst of hundreds was heard after its job had ended, or never (the door had sent
+    # it; the site had not yet taken the caller). That is a slow test site, and not something a page did.
+    request_queue_size = 128
 
     def __init__(
         self, ip: str, pages: Mapping[str, Answer] | None = None, port: int = 0, default: Answer | None = None, tls: tuple[Path, Path] | None = None

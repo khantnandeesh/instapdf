@@ -16,14 +16,18 @@ connection, on the address the connection is opened to and never on the text of 
   answer would be a document to Chromium, empty but real, and a page that was sent on to a private
   address would be printed as a blank sheet instead of failing.
 
-Standard library only. Nothing here logs: the numbers in `Door.stats` are all that leaves.
+Standard library only. The numbers in `Door.stats` are all that leaves; the one thing ever logged is that
+a connection ended in an exception nobody expected, as the kind of the exception and nothing else.
 """
 
 import ipaddress
+import json
+import logging
 import re
 import select
 import socket
 import socketserver
+import sys
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -74,7 +78,9 @@ def resolve_ipv4(name: str) -> list[str]:
     return list(dict.fromkeys(entry[4][0] for entry in found))
 
 
-_NAME = re.compile(r"(?!-)[a-z0-9_-]{1,63}(?<!-)(\.(?!-)[a-z0-9_-]{1,63}(?<!-))+")
+# A host name as the door will look one up: lower-case labels with a dot between them. Also what one of our own
+# names must look like to be taken from the `SITE_HOSTS` setting (app/render.py).
+HOST_NAME = re.compile(r"(?!-)[a-z0-9_-]{1,63}(?<!-)(\.(?!-)[a-z0-9_-]{1,63}(?<!-))+")
 
 
 def private_name(host: str, own_hosts: Sequence[str] = ()) -> bool:
@@ -114,7 +120,7 @@ def decide(
         number = None
     if number is not None:
         return Verdict(str(number)) if allowed(number) else BLOCKED
-    if private_name(host, own_hosts) or not _NAME.fullmatch(host):
+    if private_name(host, own_hosts) or not HOST_NAME.fullmatch(host):
         return BLOCKED
     answers = resolve(host + ".")  # once: this answer is the one connected to
     if not answers:
@@ -169,11 +175,23 @@ def _authority(text: str, default_port: int) -> tuple[str, int]:
     return found[1], int(found[2]) if found[2] else default_port
 
 
+log = logging.getLogger("render")
+
+
+def fault_line(where: str, kind: type | None) -> str:
+    """The log line for an exception nobody expected: our own name for the place and the exception's class. Never
+    its text and never a traceback: either can quote a request, a host or a page."""
+    return json.dumps({"message": "fault", "severity": "ERROR", "where": where, "kind": kind.__name__ if kind else None})
+
+
 class _Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
     allow_reuse_address = True
     request_queue_size = 128
     door: "Door"
+
+    def handle_error(self, request, client_address) -> None:
+        log.error(fault_line("door", sys.exc_info()[0]))  # the default prints a traceback
 
 
 class _Handler(socketserver.BaseRequestHandler):
@@ -326,8 +344,10 @@ class Door:
 
             if not target.lower().startswith("http://"):
                 raise _Refused(400)
-            authority, slash, path = target[len("http://") :].partition("/")
-            authority, question, query = authority.partition("?")
+            # The host ends at the first "/" or "?", whichever comes first: `http://host?a=/b` asks for `/?a=/b`.
+            rest_of_target = target[len("http://") :]
+            cut = min((at for at in (rest_of_target.find("/"), rest_of_target.find("?")) if at >= 0), default=len(rest_of_target))
+            authority, asked_for = rest_of_target[:cut], rest_of_target[cut:]
             host, port = _authority(authority, 80)
             if port != 80:
                 raise _Refused(403, counted=True)
@@ -341,7 +361,7 @@ class Door:
                     length = int(value.strip())
                 if name.lower() == b"host" and _authority(value.strip().decode("latin-1"), 80) != (host, 80):
                     raise _Refused(400)  # two readers of one request must not see two hosts
-            origin_form = "/" + path if slash else "/" + ("?" + query if question else "")
+            origin_form = asked_for if asked_for.startswith("/") else "/" + asked_for
             kept = [name + b": " + value for name, value in headers if name.lower() not in _DROPPED]
             out = b"\r\n".join([method + b" " + origin_form.encode("ascii") + b" HTTP/1.1", *kept, b"Connection: close"]) + b"\r\n\r\n"
             with self._slots:

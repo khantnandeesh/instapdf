@@ -1,9 +1,10 @@
 #!/bin/sh
 # The renderer's tests, run inside the render image: on the browser that will meet the web (Debian's
-# Chromium headless shell), as the image's user, with a read-only file system and only /tmp writable.
-# The same tests run on the developer's or the runner's own browser with plain pytest; a few things a
-# full Chrome does differently are skipped there (tests/conftest.py, `needs_headless_shell`) and run,
-# never skipped, here.
+# Chromium headless shell), as the image's users (the server root, Chromium the unprivileged one), with
+# a read-only file system and only /tmp writable. The same tests run on the developer's or the runner's
+# own browser with plain pytest; a few things a full browser does differently, and what only root can
+# show (that Chromium is another user than the server), are skipped there (tests/conftest.py,
+# `needs_headless_shell` and `needs_root`) and run, never skipped, here.
 #
 # The image holds no Python package, so pytest and the two PDF readers the tests use come from outside:
 # the site-packages of a Python 3.12 that has requirements-dev.txt installed is mounted read-only.
@@ -21,9 +22,22 @@ image=${1:-instapdf-render:smoke}
 packages=${2:-$(python3 -c 'import site; print(site.getsitepackages()[0])')}
 [ -d "$packages/pytest" ] || { echo "test-render-image: no pytest in $packages (pip install -r requirements-dev.txt first)" >&2; exit 1; }
 
+# No test may skip here: this run is the only one for the tests a full browser or a user without root
+# cannot run, so a skip would be a check that nobody made. `-rs` names each one, and any is a failure.
+said=$(mktemp)
+trap 'rm -f "$said"' EXIT
+status=0
 docker run --rm --read-only --tmpfs /tmp:exec \
   -v "$here":/w:ro -v "$packages":/sp:ro \
   -e PYTHONPATH=/sp -e PYTHONDONTWRITEBYTECODE=1 -e HOME=/tmp -e CHROMIUM_BIN=chromium-headless-shell \
   -w /w "$image" \
   python -m pytest -q -p no:cacheprovider --basetemp=/tmp/pytest -rs \
-    tests/test_door.py tests/test_render.py tests/test_render_service.py
+    tests/test_door.py tests/test_proc.py tests/test_render.py tests/test_render_service.py > "$said" 2>&1 || status=$?
+cat "$said"
+[ "$status" = 0 ] || { echo "test-render-image: the tests failed" >&2; exit "$status"; }
+# The last line is pytest's count: "N passed, M skipped in ..." when any test skipped.
+if tail -n 1 "$said" | grep -Eq '(^|[ ,])[0-9]+ skipped'; then
+  echo "test-render-image: a test was skipped in the image, where none may be (named above)" >&2
+  exit 1
+fi
+tail -n 1 "$said" | grep -Eq '(^|[ ,])[0-9]+ passed' || { echo "test-render-image: no count of passed tests in the output" >&2; exit 1; }

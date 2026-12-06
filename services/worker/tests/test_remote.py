@@ -1,5 +1,6 @@
 """The worker's one call to the renderer (app/remote.py; docs/specs/f14-html-to-pdf.md §3.2, AC-1877), against a fake renderer on loopback."""
 
+import http.client
 import json
 import socket
 import threading
@@ -183,8 +184,7 @@ def test_the_call_is_signed_and_carries_the_address_in_its_body_only(tmp_path):
         ((404, "application/json", b'{"code": "blocked"}'), "unreachable"),
     ],
 )
-def test_each_answer_becomes_one_of_this_tools_codes_and_is_never_asked_for_twice(tmp_path, monkeypatch, answer, code):
-    monkeypatch.setattr(remote, "QUICK_SECONDS", 0.0)  # nothing here counts as "began nothing"
+def test_each_answer_becomes_one_of_this_tools_codes_and_is_never_asked_for_twice(tmp_path, answer, code):
     with Renderer(answer) as renderer:
         assert code_of(renderer.url, tmp_path / "out.pdf") == code
         assert len(renderer.heard) == 1
@@ -201,8 +201,7 @@ def test_a_pdf_over_the_limit_is_too_large_and_is_not_kept(tmp_path, monkeypatch
 
 
 @pytest.mark.parametrize("nobody", [said(503, "busy"), (429, "text/html", b"Rate exceeded."), (429, "application/json", b'{"code": "blocked"}')])
-def test_a_renderer_with_no_room_is_asked_again_and_the_page_is_printed_once(tmp_path, monkeypatch, nobody):
-    monkeypatch.setattr(remote, "QUICK_SECONDS", 0.0)
+def test_a_renderer_with_no_room_is_asked_again_and_the_page_is_printed_once(tmp_path, nobody):
     out, marked = tmp_path / "out.pdf", []
     with Renderer(nobody, nobody, (200, "application/pdf", PDF)) as renderer:
         fetch(renderer.url, out, begun=lambda: marked.append(1))
@@ -213,30 +212,60 @@ def test_a_renderer_with_no_room_is_asked_again_and_the_page_is_printed_once(tmp
         assert len(renderer.heard) == remote.TRIES == 3
 
 
-def test_a_renderer_that_is_not_there_is_asked_again_only_if_it_failed_at_once(tmp_path, monkeypatch):
-    out = tmp_path / "out.pdf"
-    # At once: the container was on its way out and took nothing.
-    with Renderer(hang_up, (502, "text/html", b"Bad gateway"), (200, "application/pdf", PDF)) as renderer:
-        fetch(renderer.url, out)
-        assert out.read_bytes() == PDF and len(renderer.heard) == 3
-    with Renderer(hang_up) as renderer:
-        assert code_of(renderer.url, out) == "unreachable"
-        assert len(renderer.heard) == 3
-    # After a while: it may have loaded the page, so the job ends there (a page never costs a second run).
-    monkeypatch.setattr(remote, "QUICK_SECONDS", 0.2)
-    for late in (after(0.5, hang_up), after(0.5, (502, "text/html", b"Bad gateway")), after(0.5, (200, "text/html", b"what"))):
-        with Renderer(late, (200, "application/pdf", PDF)) as renderer:
-            assert code_of(renderer.url, out) == "unreachable"
-            assert len(renderer.heard) == 1
+@pytest.mark.parametrize(
+    "died",
+    [hang_up, (502, "text/html", b"Bad gateway"), (503, "text/html", b"Service Unavailable"), (500, "text/plain", b""), (200, "text/html", b"what"), after(0.5, hang_up)],
+    ids=["hung-up-at-once", "502", "503-not-ours", "500-not-ours", "200-not-ours", "hung-up-later"],
+)
+def test_a_call_that_was_written_is_never_sent_again_however_soon_it_failed(tmp_path, died):
+    """S1 of the review: a renderer that took the request may have begun on the page before it died, at once or later.
+    (A failure within 3 s of the send used to be sent again: a page that kills its renderer quickly was run three times.)"""
+    with Renderer(died, (200, "application/pdf", PDF)) as renderer:
+        assert code_of(renderer.url, tmp_path / "out.pdf") == "unreachable"
+        assert len(renderer.heard) == 1
 
 
-def test_nothing_listening_is_tried_three_times_and_could_not_be_loaded(tmp_path):
+def test_nothing_listening_is_tried_three_times_and_could_not_be_loaded(tmp_path, monkeypatch):
+    """The one failure that is sent again: the connection was never opened, so the request was never written."""
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
+    connects, real = [], http.client.HTTPConnection.connect
+
+    def connect(self):
+        connects.append(self.port)
+        real(self)
+
+    monkeypatch.setattr(http.client.HTTPConnection, "connect", connect)
     began = time.monotonic()
     assert code_of(f"http://127.0.0.1:{port}", tmp_path / "out.pdf", pause=0.05) == "unreachable"
-    assert time.monotonic() - began < 3
+    assert time.monotonic() - began < 3 and connects == [port] * remote.TRIES
+
+
+def test_a_renderer_that_comes_up_between_two_tries_is_given_the_job_once(tmp_path, monkeypatch):
+    with Renderer((200, "application/pdf", PDF)) as renderer:
+        real, tries = http.client.HTTPConnection.connect, []
+
+        def connect(self):
+            tries.append(1)
+            if len(tries) < 3:
+                raise ConnectionRefusedError
+            real(self)
+
+        monkeypatch.setattr(http.client.HTTPConnection, "connect", connect)
+        fetch(renderer.url, tmp_path / "out.pdf")
+        assert (tmp_path / "out.pdf").read_bytes() == PDF and len(renderer.heard) == 1 and len(tries) == 3
+
+
+def test_the_limits_and_the_codes_have_one_source_each():
+    from app import render
+    from app.converters import html
+
+    assert remote.MAX_PDF_BYTES == html.MAX_PDF_BYTES == html.Visit(quiet_for=lambda: 0.0, shut=lambda: None).pdf_bytes == 50 * 1024 * 1024
+    assert render.TIME_LIMIT_SECONDS is html.TIME_LIMIT_SECONDS and remote.WAIT_SECONDS == html.TIME_LIMIT_SECONDS + 15 == 75.0
+    assert render.CODES == html.ADDRESS_CODES == frozenset(html.HtmlToPdf.address_messages) == {"blocked", "unreachable", "timeout", "too-large"}
+    assert remote.CODES == render.CODES | {"internal"}
+    assert not hasattr(remote, "QUICK_SECONDS")
 
 
 @pytest.mark.parametrize("answer", [said(422, "timeout"), said(500, "internal"), after(0.3, said(503, "busy"))])
