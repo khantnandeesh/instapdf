@@ -2,8 +2,8 @@
   "feature": "f14-html-to-pdf",
   "captured": "2026-12-05T20:31:00Z/20:38:00Z",
   "expires": "2027-01-04",
-  "raw_evidence": "/mnt/project-files/evals-cache/f14-html-to-pdf/ (reference captures, network log and task log at the top level; ours/ our outputs, captures, logs and renders; lighthouse/). Scripts and fixtures are in /mnt/project-files/evals-cache/f14-word-to-pdf/. Not in git.",
-  "comparisons": "/mnt/project-files/comparisons/f14-html-to-pdf/",
+  "raw_evidence": "/mnt/project-files/evals-cache/f14-html-to-pdf/ (reference captures, network log and task log at the top level; ours/ our outputs, captures, logs and renders; lighthouse/). Scripts and fixtures are in /mnt/project-files/evals-cache/f14-word-to-pdf/. Not in git. Run 2: ref2-* at the top level (today's reference captures, network log, task log) and run2/ (our outputs, captures, logs with job ids removed, lighthouse/). Run 2 scripts are in f14-word-to-pdf/run2/scripts/.",
+  "comparisons": "/mnt/project-files/comparisons/f14-html-to-pdf/ (run 2 at the top level, run 1 in run1/)",
   "reference_tasks_used": 0,
   "reference_tasks_attempted": 1,
   "reference_tasks_note": "At 2026-12-05T20:34:10Z the task call for the uploaded file was answered with HTTP 430 and a human-check page. Reference side stopped there; no request was made to it afterwards. It was the third task call in two minutes (two on the Word tool).",
@@ -66,5 +66,140 @@
     ],
     "axe_violations": 0
   },
-  "verdict": "FAIL: M2, M6 and M8 lose; M3, M7 and the reference half of M8 not compared"
+  "verdict_run1": "FAIL: M2, M6 and M8 lose; M3, M7 and the reference half of M8 not compared",
+  "verdict": "Run 2 (2026-12-06): FAIL. M2 lose (no web address, no waiver on record); M3, M7 and the reference half of M8 not compared (human check again). M6 now tie, M8 passes on its own terms.",
+  "reference_run2": {
+    "at": "2026-12-06T02:43:46Z",
+    "tasks_attempted": 1,
+    "tasks_completed": 0,
+    "page_loads": 1,
+    "landing_load_ms": 1425,
+    "observations": [
+      "Upload check and upload calls for order-summary.html answered 200 (upload done 0.67 s after choosing).",
+      "With a file chosen and the options closed, the convert button is in view at 1280x632 (y about 345); the options sit behind a link. This corrects the run 1 M12 note.",
+      "The task call was answered with HTTP 430 after 0.28 s and the page dimmed for the human-check overlay. No reference task had been made from this machine for six hours. Stopped; no second attempt."
+    ],
+    "output": null,
+    "not_captured": "processing screen, timing, output, result screen, anything at 390"
+  },
+  "ours_2026-12-06": {
+    "run": "2026-12-06T02:41Z/03:56Z",
+    "staging_version": "17146d5 at start and end",
+    "jobs_this_tool": 4,
+    "jobs_both_server_tools": 10,
+    "jobs_times_utc": [
+      "02:50-02:52 (5)",
+      "03:53-03:55 (5)"
+    ],
+    "limit_refusals": 0,
+    "convert_to_download_ms": {
+      "order-summary.html defaults (A4, portrait, small, print, paged), 1280": 4241,
+      "order-summary.html custom 0 mm, screen, one long page, 1280": 4167,
+      "order-summary.html Letter landscape, custom 30 mm, screen, paged, 1280": 4875,
+      "scripts-test.html pasted as code, defaults, 390": 6864,
+      "median of the three order-summary runs": 4241
+    },
+    "outputs": {
+      "order-summary.pdf defaults": {
+        "file": "order-summary.pdf",
+        "bytes": 50036,
+        "sha256": "1e062c4e499b39520a94a2d73b945c9febb63683a5e938f96222de1444f158dc",
+        "pages": 2,
+        "page_pt": "595x842"
+      },
+      "order-summary.pdf long page, screen, 0 mm": {
+        "file": "order-summary.pdf",
+        "bytes": 52208,
+        "sha256": "eb48e672ae05adc9a354bfa4697bbaa37a30540b5a70a67db62a446eee95103a",
+        "pages": 1,
+        "page_pt": "595.9x442.1",
+        "page_mm": "210.2x156.0"
+      },
+      "order-summary.pdf Letter landscape, 30 mm, screen": {
+        "file": "order-summary.pdf",
+        "bytes": 54715,
+        "sha256": "705905093e61d53c0a4497102a0449987fbe086d0f098a574861f626eb263dad",
+        "pages": 2,
+        "page_pt": "792x612",
+        "measured_margin_mm": 30.0
+      },
+      "pasted.pdf (scripts-test)": {
+        "file": "pasted.pdf",
+        "bytes": 109848,
+        "sha256": "48380d7859e8461e7cb9c3a23a34d2ad9b197437a8ec280a2518b9e05ade84f8",
+        "pages": 1,
+        "page_pt": "595x842"
+      }
+    },
+    "output_observations": [
+      "All four qpdf clean, tagged, title kept.",
+      "Print styles hide the screen-only line; Screen styles show it. One long page ignores the page break and is as tall as the content.",
+      "Linked picture and script text absent, as the page says.",
+      "All 13 scripts drawn and in the text layer, Chinese, Japanese and Korean included; emoji in one colour."
+    ],
+    "paste_html": "dialog with a text box; code becomes pasted.html (969 B tile); 0 non-GET requests before Convert; result pasted.pdf; offered on the empty card only; Esc closes and returns focus; an empty box adds nothing and says nothing",
+    "options": {
+      "fields": "size (A4, Letter, A3, Legal), orientation, margin (small, none, large, custom 0-50 mm), styles (print, screen), pages (paged, one long page)",
+      "remembered_after_reload": true,
+      "custom_margin_field": "51 or empty: message and Convert held back; typing 2.5 becomes 25 and -1 becomes 1 with no message"
+    },
+    "actions": {
+      "file": 3,
+      "pasted code": 5
+    },
+    "lighthouse_mobile_performance": [
+      99,
+      99,
+      98
+    ],
+    "lighthouse_other": {
+      "accessibility": 100,
+      "best_practices": 100,
+      "seo": 66,
+      "seo_failing": "is-crawlable (staging noindex)"
+    },
+    "lab": {
+      "lcp_s": 1.4,
+      "cls": 0,
+      "tbt_ms": "110-150",
+      "transfer_kb": 310
+    },
+    "axe_violations": 0,
+    "axe_note": "a scan 0.5 s after the Paste HTML dialog opened flagged color-contrast on its confirm button (serious); clean at 2.5 s, so the fade-in",
+    "landing_load_ms": [
+      897,
+      720,
+      779
+    ],
+    "micro_checks": {
+      "M1": "tie",
+      "M2": "lose (no web address; no waiver)",
+      "M3": "not compared",
+      "M4": "tie",
+      "M5": "tie on a file (pasted code takes one more press)",
+      "M6": "tie",
+      "M7": "not compared",
+      "M8": "not compared; passes on its own terms",
+      "M9": "tie (reference not run)",
+      "M10": "win",
+      "M11": "win",
+      "M12": "tie (run 1 said win; corrected)"
+    },
+    "run1_gaps": {
+      "G-1": "closed",
+      "G-2": "half closed (pasted code built; web address not)",
+      "G-3": "closed for the three named",
+      "G-4": "improved, not comparable",
+      "G-5": "closed",
+      "G-6": "closed",
+      "G-7": "open; automation cannot close it"
+    },
+    "not_checked": [
+      "reference processing, timing, output and result",
+      "worker logs for outbound requests",
+      "the per-visitor limit refusal",
+      "Drive pick, .htm, a file near 10 MB, the 5080 mm cap, @page under each option",
+      "public URL (answered 503)"
+    ]
+  }
 }

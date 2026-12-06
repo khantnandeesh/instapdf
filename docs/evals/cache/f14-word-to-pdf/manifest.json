@@ -2,8 +2,8 @@
   "feature": "f14-word-to-pdf",
   "captured": "2026-12-05T20:31:00Z/20:34:00Z",
   "expires": "2027-01-04",
-  "raw_evidence": "/mnt/project-files/evals-cache/f14-word-to-pdf/ (reference output, captures, network log and task log at the top level; ours/ our outputs, captures, logs and renders; lighthouse/; scripts/; fixtures/). Not in git.",
-  "comparisons": "/mnt/project-files/comparisons/f14-word-to-pdf/",
+  "raw_evidence": "/mnt/project-files/evals-cache/f14-word-to-pdf/ (reference output, captures, network log and task log at the top level; ours/ our outputs, captures, logs and renders; lighthouse/; scripts/; fixtures/). Not in git. Run 2: run2/ (our outputs, captures, logs with job ids removed, lighthouse/, scripts/).",
+  "comparisons": "/mnt/project-files/comparisons/f14-word-to-pdf/ (run 2 at the top level, run 1 in run1/)",
   "reference_tasks_used": 2,
   "reference_tasks_note": "Task 1 (20:32 UTC) was unplanned: choosing a file on this page starts the task by itself, and a look-only step chose a file. Its output was not kept. Task 2 (20:33:33 UTC) is the evidence.",
   "reference_page_loads": 3,
@@ -106,5 +106,121 @@
       "cancel in line": "DELETE 204 in 0.3 s, then 404"
     }
   },
-  "verdict": "FAIL: M8 lose (CJK text dropped), M5 lose (one more click)"
+  "verdict_run1": "FAIL: M8 lose (CJK text dropped), M5 lose (one more click)",
+  "verdict": "Run 2 (2026-12-06): PASS, on condition that the lead confirms the bucket half of AC-1826; cold start (16.65 s against 6.49 s) left for the owner to rule on. No micro-check lost.",
+  "ours_2026-12-06": {
+    "run": "2026-12-06T02:41Z/03:56Z",
+    "staging_version": "17146d5 at start and end",
+    "reference_tasks_used": 0,
+    "jobs_this_tool": 6,
+    "jobs_both_server_tools": 10,
+    "jobs_times_utc": [
+      "02:50-02:52 (5)",
+      "03:53-03:55 (5)"
+    ],
+    "limit_refusals": 0,
+    "file_chosen_to_download_ms": {
+      "field-report.docx 1280, first Word job on a running worker": 8660,
+      "field-report.docx 1280": 4625,
+      "scripts-test.docx 1280": 4464,
+      "field-report.docx 390, after an hour idle (in line 7.4 s, converting 6.3 s)": 16653,
+      "median of the three in a row": 4625
+    },
+    "actions_file_to_download": 2,
+    "auto_start": "one POST /api/jobs per file chosen, at +0.87 s, with no press; nothing restarts after Cancel, a failure or the result",
+    "queue_estimate_shown": "About 20 sec (wait was 7.4 s)",
+    "outputs": {
+      "field-report.pdf run w1": {
+        "file": "field-report.pdf",
+        "bytes": 93723,
+        "sha256": "61e590fca56beb6ea7e6bd46311464b6db12412e0866f65af5538d9d120d8b16"
+      },
+      "field-report.pdf run w2": {
+        "file": "field-report.pdf",
+        "bytes": 93723,
+        "sha256": "baba1de73e06cf51bc4a30d21919822ade5218f70f0030d981775342983b63e4"
+      },
+      "field-report.pdf run w3 (390)": {
+        "file": "field-report.pdf",
+        "bytes": 93723,
+        "sha256": "401c7be3f8a52d66563bdcbf5d86191387cce2fda8dfef0e602eaec2e6a813fe"
+      },
+      "scripts-test.pdf run w4": {
+        "file": "scripts-test.pdf",
+        "bytes": 76416,
+        "sha256": "7bcecf3ab29551831e0d3f0e5a895de2e2e2e22be028ebdee8ec762aaf44bd63"
+      }
+    },
+    "output_observations": [
+      "2 pages, 612x792 pt, PDF 1.7, qpdf clean, tagged, bookmarks. Page 1 text identical to the reference; page 2 complete, the Japanese word drawn.",
+      "Render difference against the reference 6.77 and 3.87 of 255; same line and page breaks.",
+      "scripts-test: all 13 lines complete; Chinese 11/11, Japanese 17/17, Korean 10/10 characters in the text layer and drawn. CJK fallback is one sans face (Hong Kong variant), subsetted to 2-10 kB.",
+      "93,723 B against the reference 1,150,996 B."
+    ],
+    "errors": {
+      "wrong type": "refused before upload, 1280 and 390",
+      "101 MB": "refused before upload, 1280 and 390",
+      "password": "named at 3.5 s; status emptied; main button Replace file (press not verified)",
+      "cancel while converting": "DELETE 204 in 0.26 s; job and result 404; file stays with Convert to PDF; no new job in 10 s"
+    },
+    "start_over_on_result": "sends no request (no delete-now)",
+    "lighthouse_mobile_performance": [
+      99,
+      99,
+      99
+    ],
+    "lighthouse_probe_run": 93,
+    "lighthouse_other": {
+      "accessibility": 100,
+      "best_practices": 100,
+      "seo": 66,
+      "seo_failing": "is-crawlable (staging noindex)"
+    },
+    "lab": {
+      "lcp_s": "1.3-1.4",
+      "cls": 0,
+      "tbt_ms": "100-120",
+      "transfer_kb": 304,
+      "script_kb": 161
+    },
+    "axe_violations": 0,
+    "landing_load_ms": [
+      1276,
+      800,
+      765
+    ],
+    "micro_checks": {
+      "M1": "tie",
+      "M2": "tie",
+      "M3": "win",
+      "M4": "tie",
+      "M5": "tie",
+      "M6": "win",
+      "M7": "win on the median (cold start open)",
+      "M8": "win",
+      "M9": "tie (reference not run)",
+      "M10": "win",
+      "M11": "win",
+      "M12": "tie"
+    },
+    "run1_gaps": {
+      "G-1": "closed",
+      "G-2": "closed",
+      "G-3": "open",
+      "G-4": "closed as specified",
+      "G-5": "closed",
+      "G-6": "closed (press not verified)",
+      "G-7": "closed",
+      "G-8": "open, small",
+      "G-9": "open"
+    },
+    "not_checked": [
+      "bucket listing after Cancel and after 2 hours",
+      "the per-visitor limit refusal (never met; the lead to check the counter for 02:38-02:52 UTC)",
+      "Replace file press after a failure",
+      "drop, paste and Drive pick with a valid file",
+      ".doc, .odt, .rtf",
+      "public URL (answered 503)"
+    ]
+  }
 }
