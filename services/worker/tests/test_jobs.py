@@ -1,5 +1,6 @@
 """The job's life in the store and the bucket (AC-1810 to AC-1815) and the HTTP surface."""
 
+import json
 import threading
 from datetime import datetime
 
@@ -7,8 +8,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import jobs
+from app.converters.html import HtmlToPdf
 from app.converters.word import WordToPdf
-from app.errors import MESSAGES
+from app.errors import MESSAGES, ConversionError
 from app.jobs import run_job
 from app.main import create_app
 
@@ -288,3 +290,229 @@ def test_logs_carry_no_name_and_no_id(store, blobs, queue_job, caplog):
     assert caplog.text
     assert "Secret" not in caplog.text and JOB_ID not in caplog.text
 
+
+
+# --- A job made from a web address (docs/specs/f14-html-to-pdf.md §3, AC-1877) ---
+
+ADDRESS = "https://example.com/secret-path?token=secret"
+
+
+class Untouched:
+    """The bucket of an address job before its result: there is no upload to read."""
+
+    def __init__(self, blobs) -> None:
+        self.blobs = blobs
+
+    def download(self, name, path, limit):
+        raise AssertionError("an address job downloaded something")
+
+    def upload(self, path, name, content_type):
+        self.blobs.upload(path, name, content_type)
+
+    def delete(self, name):
+        self.blobs.delete(name)
+
+
+class AddressConverter:
+    """Stands in for the call to the renderer: marks the job as begun, then does `action`."""
+
+    extensions = frozenset({"html", "htm"})
+    output_extension = "pdf"
+    content_type = "application/pdf"
+    address_messages = HtmlToPdf.address_messages
+    messages = HtmlToPdf.messages
+
+    def __init__(self, action=lambda check: None, before=lambda: None) -> None:
+        self.action, self.before, self.seen = action, before, []
+
+    def convert(self, src, workdir, check, options):
+        raise AssertionError("an address job was converted as a file")
+
+    def convert_address(self, address, workdir, check, options, begun):
+        self.seen.append((address, dict(options)))
+        self.before()
+        begun()
+        self.action(check)
+        out = workdir / "out.pdf"
+        out.write_bytes(b"%PDF-1.7 from an address")
+        return out
+
+
+@pytest.fixture
+def queue_address(store):
+    def queue(state: str = "queued", **extra) -> None:
+        store.put({"tool": "html-to-pdf", "state": state, "input": {"address": ADDRESS, "name": "example.com-secret-path.url"}, "options": {"pageSize": "letter"}, **extra})
+
+    return queue
+
+
+def run_address(store, blobs, converter, attempt=0):
+    return run_job(store, Untouched(blobs), ENV, JOB_ID, attempt, {"html-to-pdf": converter})
+
+
+def raise_code(code):
+    def action(check):
+        raise ConversionError(code)
+
+    return action
+
+
+def test_an_address_job_has_no_upload_and_ends_without_its_address(store, blobs, queue_address):
+    queue_address()
+    seen_while_running = []
+    converter = AddressConverter(lambda check: seen_while_running.append(dict(store.data())))
+    assert run_address(store, blobs, converter) == "done"
+    assert converter.seen == [(ADDRESS, {"pageSize": "letter"})]
+    # While the call is out the job is marked: no other attempt will run it.
+    assert seen_while_running[0]["rendering"] is True and seen_while_running[0]["input"]["address"] == ADDRESS
+    job = store.data()
+    assert job["state"] == "done"
+    assert job["output"] == {"object": OUT, "name": "example.com-secret-path.pdf", "size": len(b"%PDF-1.7 from an address")}
+    # The address is gone with the job's end, and so is the mark (AC-1877).
+    assert job["input"] == {"name": "example.com-secret-path.url"} and "rendering" not in job
+    assert blobs.objects == {OUT: b"%PDF-1.7 from an address"}
+
+
+@pytest.mark.parametrize("code", ["blocked", "unreachable", "timeout", "too-large"])
+def test_a_failed_address_job_has_this_tools_words_and_no_address(store, blobs, queue_address, code):
+    queue_address()
+    assert run_address(store, blobs, AddressConverter(raise_code(code))) == "failed"
+    job = store.data()
+    assert job["state"] == "failed" and job["error"] == {"code": code, "message": HtmlToPdf.address_messages[code]}
+    assert job["error"]["message"] != HtmlToPdf.messages.get(code)  # an address's words, not a file's
+    assert "address" not in job["input"] and "rendering" not in job and "output" not in job
+    assert blobs.objects == {}
+    # What stays is the download's name (§3.1: the host and the last part of the path), never the address or its query.
+    assert "https://" not in json.dumps(job, default=str) and "token=secret" not in json.dumps(job, default=str)
+
+
+def test_the_words_for_an_address_are_the_specs():
+    assert HtmlToPdf.address_messages == {
+        "blocked": "This address can't be converted. Only public web pages work, not private networks or this site.",
+        "unreachable": "We couldn't load a web page from that address. Check that it opens in your browser without signing in, then try again.",
+        "timeout": "This page took too long to load and convert. Try again in a moment.",
+        "too-large": "This page is too large to convert: it loads more than 60 MB or makes a PDF over 50 MB.",
+    }
+
+
+def test_a_fault_after_the_call_began_ends_the_job_and_is_not_tried_again(store, blobs, queue_address):
+    """A page never costs three runs: once the job is marked, whatever goes wrong is the job's."""
+    queue_address()
+    converter = AddressConverter(raise_fault)
+    assert run_address(store, blobs, converter) == "failed"  # on the first try: no raise, so no retry by Cloud Tasks
+    assert store.data()["error"]["code"] == "unreachable"
+    assert "address" not in store.data()["input"]
+    assert run_address(store, blobs, converter, attempt=1) == "skipped"
+    assert len(converter.seen) == 1
+
+
+def test_control_a_fault_before_the_call_is_ours_and_is_tried_again(store, blobs, queue_address):
+    queue_address()
+
+    def no_token():
+        raise OSError("no token")
+
+    failing = AddressConverter(before=no_token)
+    with pytest.raises(OSError):
+        run_address(store, blobs, failing)
+    job = store.data()
+    assert job["state"] == "working" and job["input"]["address"] == ADDRESS and "rendering" not in job  # kept for the retry
+    assert run_address(store, blobs, AddressConverter(), attempt=1) == "done"
+
+
+def test_a_retry_never_runs_a_job_whose_call_had_begun(store, blobs, queue_address):
+    """The first attempt died (the worker's container went) with the call out: the retry ends the job, it does not print the page again."""
+    queue_address(state="working", attempt=0, rendering=True)
+    converter = AddressConverter()
+    assert run_address(store, blobs, converter, attempt=1) == "failed"
+    assert converter.seen == []
+    job = store.data()
+    assert job["error"] == {"code": "timeout", "message": HtmlToPdf.address_messages["timeout"]}
+    assert "address" not in job["input"] and "rendering" not in job
+
+
+def test_two_deliveries_of_an_address_job_make_one_call(store, blobs, queue_address):
+    queue_address()
+    converter = AddressConverter()
+    assert run_address(store, blobs, converter) == "done"
+    assert run_address(store, blobs, converter) == "skipped"
+    assert run_address(store, blobs, converter, attempt=1) == "skipped"
+    assert len(converter.seen) == 1
+
+
+@pytest.mark.parametrize("delete_document", [False, True])
+def test_cancel_during_the_call_stops_it_and_writes_nothing(store, blobs, queue_address, delete_document):
+    queue_address()
+
+    def cancelled_meanwhile(check):
+        if delete_document:
+            store.docs.clear()
+        else:
+            store.put({"tool": "html-to-pdf", "state": "cancelled", "input": {"name": "example.com-secret-path.url"}})  # as the web app leaves it
+        check()
+
+    assert run_address(store, blobs, AddressConverter(cancelled_meanwhile)) == "cancelled"
+    assert blobs.objects == {}
+    if not delete_document:
+        assert store.data() == {"tool": "html-to-pdf", "state": "cancelled", "input": {"name": "example.com-secret-path.url"}}
+
+
+def test_cancel_before_the_call_sends_nothing(store, blobs, queue_address):
+    queue_address()
+    sent = []
+    converter = AddressConverter(lambda check: sent.append(1), before=lambda: store.put({**store.data(), "state": "cancelled"}))
+    assert run_address(store, blobs, converter) == "cancelled"
+    assert sent == [] and "rendering" not in store.data()
+
+
+def test_an_address_for_a_tool_that_takes_none_is_not_run(store, blobs, queue_address):
+    queue_address()
+    assert run_job(store, Untouched(blobs), ENV, JOB_ID, 0, {"html-to-pdf": StubConverter()}) == "failed"
+    assert store.data()["error"]["code"] == "internal" and "address" not in store.data()["input"]
+
+
+def test_the_log_of_an_address_job_carries_numbers_only(store, blobs, queue_address, caplog):
+    for action in (lambda check: None, raise_code("blocked"), raise_fault):
+        queue_address()
+        with caplog.at_level("INFO"):
+            run_address(store, blobs, AddressConverter(action))
+    lines = [json.loads(record.getMessage()) for record in caplog.records if record.name == "worker"]
+    assert [line["outcome"] for line in lines] == ["done", "failed", "failed"]
+    assert all(set(line) == {"message", "job", "outcome", "code", "attempt", "ms"} for line in lines)
+    for secret in ("example.com", "secret", "disk full", JOB_ID):
+        assert secret not in caplog.text
+
+
+# --- The real converter's call, against a renderer on loopback ---
+
+
+def test_the_html_converter_has_the_renderer_print_the_address(store, blobs, queue_address, monkeypatch):
+    from functools import partial
+
+    from app import remote
+
+    from .test_remote import PDF, Renderer, said
+
+    with Renderer(said(503, "busy"), (200, "application/pdf", PDF)) as renderer:
+        monkeypatch.setattr(remote, "render_url", lambda: renderer.url)
+        monkeypatch.setattr(remote, "fetch_pdf", partial(remote.fetch_pdf, token=lambda audience: "signed", pause=0.01))
+        queue_address()
+        assert run_address(store, blobs, HtmlToPdf(poll=0.05)) == "done"
+        assert blobs.objects == {OUT: PDF}
+        assert [json.loads(body) for _path, _headers, body in renderer.heard] == [{"address": ADDRESS, "options": {"pageSize": "letter"}}] * 2
+        assert store.data()["output"]["name"] == "example.com-secret-path.pdf"
+
+    with Renderer(said(422, "blocked")) as renderer:
+        monkeypatch.setattr(remote, "render_url", lambda: renderer.url)
+        queue_address()
+        assert run_address(store, blobs, HtmlToPdf(poll=0.05)) == "failed"
+        assert store.data()["error"] == {"code": "blocked", "message": HtmlToPdf.address_messages["blocked"]}
+        assert len(renderer.heard) == 1
+
+
+def test_a_worker_with_no_renderer_marks_nothing(store, blobs, queue_address, monkeypatch):
+    monkeypatch.delenv("RENDER_URL", raising=False)
+    queue_address()
+    with pytest.raises(RuntimeError):
+        run_address(store, blobs, HtmlToPdf())
+    assert "rendering" not in store.data() and store.data()["input"]["address"] == ADDRESS

@@ -1,0 +1,355 @@
+"""The worker's one call to the renderer (app/remote.py; docs/specs/f14-html-to-pdf.md §3.2, AC-1877), against a fake renderer on loopback."""
+
+import json
+import socket
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+
+from app import remote
+from app.errors import ConversionError
+from app.remote import fetch_pdf, identity_token, render_url
+
+PDF = b"%PDF-1.7 printed by the fake renderer"
+ADDRESS = "https://example.com/secret-path?token=secret"
+
+
+def said(status: int, code: str):
+    return (status, "application/json", json.dumps({"code": code}).encode())
+
+
+class Renderer(ThreadingHTTPServer):
+    """Answers each `POST /render` with the next of `answers`: `(status, type, body)`, or a callable given the handler."""
+
+    daemon_threads = True
+
+    def __init__(self, *answers) -> None:
+        self.answers, self.heard = list(answers), []
+        super().__init__(("127.0.0.1", 0), _Handler)
+        threading.Thread(target=self.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.server_address[1]}"
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.shutdown()
+        self.server_close()
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server: Renderer
+
+    def log_message(self, *_args) -> None:
+        pass
+
+    def do_POST(self) -> None:  # noqa: N802
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        index = len(self.server.heard)
+        self.server.heard.append((self.path, dict(self.headers), body))
+        answer = self.server.answers[min(index, len(self.server.answers) - 1)]
+        if callable(answer):
+            answer(self)
+            return
+        status, kind, data = answer
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+def fetch(renderer_url: str, out, check=lambda: None, begun=lambda: None, **kw):
+    kw.setdefault("pause", 0.01)
+    kw.setdefault("poll", 0.05)
+    return fetch_pdf(renderer_url, ADDRESS, {"pageSize": "a4"}, out, check, begun, token=kw.pop("token", lambda audience: f"token-for-{audience}"), **kw)
+
+
+def code_of(renderer_url: str, out, **kw) -> str:
+    with pytest.raises(ConversionError) as raised:
+        fetch(renderer_url, out, **kw)
+    assert not out.exists()  # never a partial or a wrong file
+    return raised.value.code
+
+
+def hang_up(handler) -> None:
+    """The container died: the connection is dropped with no answer."""
+    handler.connection.shutdown(socket.SHUT_RDWR)
+    handler.close_connection = True
+
+
+def after(seconds: float, then):
+    def answer(handler) -> None:
+        time.sleep(seconds)
+        if callable(then):
+            then(handler)
+        else:
+            status, kind, data = then
+            handler.send_response(status)
+            handler.send_header("Content-Type", kind)
+            handler.send_header("Content-Length", str(len(data)))
+            handler.end_headers()
+            handler.wfile.write(data)
+
+    return answer
+
+
+# --- the address of the renderer ---
+
+
+@pytest.mark.parametrize(
+    ("setting", "url"),
+    [
+        ("https://render-staging-abc123-el.a.run.app", "https://render-staging-abc123-el.a.run.app"),
+        ("https://render-prod-1234567890.asia-south1.run.app/", "https://render-prod-1234567890.asia-south1.run.app"),
+        ("", None),
+        ("http://render-staging-abc.a.run.app", None),
+        ("https://render-staging-abc.a.run.app/render", None),
+        ("https://render-staging-abc.a.run.app.evil.example", None),
+        ("https://evil.example/?x=.run.app", None),
+        ("https://user@render-staging-abc.a.run.app", None),
+        ("https://render-staging-abc.a.run.app:8443", None),
+        ("https://169.254.169.254", None),
+    ],
+)
+def test_the_renderers_address_is_taken_only_if_it_is_a_cloud_run_one(setting, url):
+    assert render_url({"RENDER_URL": setting}) == url
+    assert render_url({}) is None
+
+
+def test_the_identity_token_is_asked_of_the_metadata_server_for_that_audience(monkeypatch):
+    asked = []
+
+    class Answer:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc) -> None:
+            pass
+
+        def read(self) -> bytes:
+            return b"signed.token.value\n"
+
+    def urlopen(request, timeout):
+        asked.append((request.full_url, dict(request.header_items()), timeout))
+        return Answer()
+
+    monkeypatch.setattr(remote.urllib.request, "urlopen", urlopen)
+    assert identity_token("https://render-staging-abc.a.run.app") == "signed.token.value"
+    ((url, headers, timeout),) = asked
+    assert url == "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=https%3A%2F%2Frender-staging-abc.a.run.app"
+    assert headers == {"Metadata-flavor": "Google"} and timeout == 5
+
+
+# --- one signed call ---
+
+
+def test_the_call_is_signed_and_carries_the_address_in_its_body_only(tmp_path):
+    out, order = tmp_path / "out.pdf", []
+    with Renderer((200, "application/pdf", PDF)) as renderer:
+        fetch(renderer.url, out, begun=lambda: order.append(("begun", len(renderer.heard))), token=lambda audience: order.append(("token", audience)) or "signed")
+        assert out.read_bytes() == PDF
+        ((path, headers, body),) = renderer.heard
+        assert path == "/render"  # the address is in no URL
+        assert headers["Authorization"] == "Bearer signed" and headers["Content-Type"] == "application/json"
+        assert json.loads(body) == {"address": ADDRESS, "options": {"pageSize": "a4"}}
+        assert not [value for name, value in headers.items() if "example.com" in value or "secret" in value]
+        # The token is for the renderer's own address, and the job is marked before anything is sent.
+        assert order == [("token", renderer.url), ("begun", 0)]
+
+
+@pytest.mark.parametrize(
+    ("answer", "code"),
+    [
+        (said(422, "blocked"), "blocked"),
+        (said(422, "unreachable"), "unreachable"),
+        (said(422, "timeout"), "timeout"),
+        (said(422, "too-large"), "too-large"),
+        (said(500, "internal"), "internal"),
+        (said(422, "something-new"), "unreachable"),
+        (said(422, "busy"), "unreachable"),
+        (said(503, "overloaded"), "unreachable"),
+        ((422, "application/json", b"[1, 2]"), "unreachable"),
+        ((422, "application/json", b"not json"), "unreachable"),
+        ((200, "text/html", b"<h1>Sign in</h1>"), "unreachable"),
+        ((200, "application/pdf", b"<html>not a PDF</html>"), "unreachable"),
+        ((200, "application/pdf", b""), "unreachable"),
+        ((403, "text/html", b"Forbidden"), "unreachable"),
+        ((404, "application/json", b'{"code": "blocked"}'), "unreachable"),
+    ],
+)
+def test_each_answer_becomes_one_of_this_tools_codes_and_is_never_asked_for_twice(tmp_path, monkeypatch, answer, code):
+    monkeypatch.setattr(remote, "QUICK_SECONDS", 0.0)  # nothing here counts as "began nothing"
+    with Renderer(answer) as renderer:
+        assert code_of(renderer.url, tmp_path / "out.pdf") == code
+        assert len(renderer.heard) == 1
+
+
+def test_a_pdf_over_the_limit_is_too_large_and_is_not_kept(tmp_path, monkeypatch):
+    monkeypatch.setattr(remote, "MAX_PDF_BYTES", 1000)
+    with Renderer((200, "application/pdf", b"%PDF-" + b"x" * 200_000)) as renderer:
+        assert code_of(renderer.url, tmp_path / "out.pdf") == "too-large"
+        assert len(renderer.heard) == 1
+
+
+# --- asked again only when nothing was begun ---
+
+
+@pytest.mark.parametrize("nobody", [said(503, "busy"), (429, "text/html", b"Rate exceeded."), (429, "application/json", b'{"code": "blocked"}')])
+def test_a_renderer_with_no_room_is_asked_again_and_the_page_is_printed_once(tmp_path, monkeypatch, nobody):
+    monkeypatch.setattr(remote, "QUICK_SECONDS", 0.0)
+    out, marked = tmp_path / "out.pdf", []
+    with Renderer(nobody, nobody, (200, "application/pdf", PDF)) as renderer:
+        fetch(renderer.url, out, begun=lambda: marked.append(1))
+        assert out.read_bytes() == PDF and len(renderer.heard) == 3
+        assert marked == [1]  # the job is marked once, whatever the number of sends
+    with Renderer(nobody) as renderer:
+        assert code_of(renderer.url, out) == "timeout"  # still no room: "try again in a moment"
+        assert len(renderer.heard) == remote.TRIES == 3
+
+
+def test_a_renderer_that_is_not_there_is_asked_again_only_if_it_failed_at_once(tmp_path, monkeypatch):
+    out = tmp_path / "out.pdf"
+    # At once: the container was on its way out and took nothing.
+    with Renderer(hang_up, (502, "text/html", b"Bad gateway"), (200, "application/pdf", PDF)) as renderer:
+        fetch(renderer.url, out)
+        assert out.read_bytes() == PDF and len(renderer.heard) == 3
+    with Renderer(hang_up) as renderer:
+        assert code_of(renderer.url, out) == "unreachable"
+        assert len(renderer.heard) == 3
+    # After a while: it may have loaded the page, so the job ends there (a page never costs a second run).
+    monkeypatch.setattr(remote, "QUICK_SECONDS", 0.2)
+    for late in (after(0.5, hang_up), after(0.5, (502, "text/html", b"Bad gateway")), after(0.5, (200, "text/html", b"what"))):
+        with Renderer(late, (200, "application/pdf", PDF)) as renderer:
+            assert code_of(renderer.url, out) == "unreachable"
+            assert len(renderer.heard) == 1
+
+
+def test_nothing_listening_is_tried_three_times_and_could_not_be_loaded(tmp_path):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    began = time.monotonic()
+    assert code_of(f"http://127.0.0.1:{port}", tmp_path / "out.pdf", pause=0.05) == "unreachable"
+    assert time.monotonic() - began < 3
+
+
+@pytest.mark.parametrize("answer", [said(422, "timeout"), said(500, "internal"), after(0.3, said(503, "busy"))])
+def test_the_renderers_own_failure_is_never_sent_again(tmp_path, answer):
+    """Its `busy` is the one exception, and that one is safe however late it comes: the renderer says it began nothing."""
+    with Renderer(answer, (200, "application/pdf", PDF)) as renderer:
+        if callable(answer):
+            fetch(renderer.url, tmp_path / "out.pdf")
+            assert len(renderer.heard) == 2
+        else:
+            code_of(renderer.url, tmp_path / "out.pdf")
+            assert len(renderer.heard) == 1
+
+
+def test_every_send_shares_one_wait(tmp_path):
+    """No room, again and again: the tries end with the wait, they do not each get one."""
+    with Renderer(after(0.4, said(503, "busy"))) as renderer:
+        began = time.monotonic()
+        assert code_of(renderer.url, tmp_path / "out.pdf", wait=0.6) == "timeout"
+        assert time.monotonic() - began < 2 and len(renderer.heard) == 2
+
+
+def test_a_renderer_that_takes_too_long_is_too_slow_and_is_hung_up_on(tmp_path):
+    gone = threading.Event()
+
+    def never(handler) -> None:
+        handler.connection.settimeout(10)
+        if handler.connection.recv(1) == b"":
+            gone.set()
+
+    with Renderer(never) as renderer:
+        assert code_of(renderer.url, tmp_path / "out.pdf", wait=0.4) == "timeout"
+        assert gone.wait(5)  # hanging up is what stops the renderer
+        assert len(renderer.heard) == 1
+
+
+# --- Cancel ---
+
+
+def test_cancel_drops_the_call_and_the_renderer_sees_it_go(tmp_path):
+    class Cancelled(Exception):
+        pass
+
+    gone, checks = threading.Event(), []
+
+    def never(handler) -> None:
+        handler.connection.settimeout(10)
+        if handler.connection.recv(1) == b"":
+            gone.set()
+
+    def check() -> None:
+        checks.append(1)
+        if len(checks) == 3:
+            raise Cancelled
+
+    out = tmp_path / "out.pdf"
+    with Renderer(never, (200, "application/pdf", PDF)) as renderer:
+        began = time.monotonic()
+        with pytest.raises(Cancelled):
+            fetch(renderer.url, out, check=check)
+        assert time.monotonic() - began < 2
+        assert gone.wait(5)
+        assert len(renderer.heard) == 1 and not out.exists()
+
+
+def test_cancel_between_two_sends_sends_nothing_more(tmp_path):
+    class Cancelled(Exception):
+        pass
+
+    def check() -> None:
+        raise Cancelled
+
+    with Renderer(said(503, "busy"), (200, "application/pdf", PDF)) as renderer:
+        with pytest.raises(Cancelled):
+            fetch(renderer.url, tmp_path / "out.pdf", check=check, poll=5.0)
+        assert len(renderer.heard) == 1
+
+
+# --- before the call: a fault of ours ---
+
+
+def test_no_token_is_our_fault_and_the_job_is_not_marked(tmp_path):
+    marked = []
+
+    def no_token(_audience):
+        raise OSError("metadata server unreachable")
+
+    with Renderer((200, "application/pdf", PDF)) as renderer:
+        with pytest.raises(OSError, match="metadata"):
+            fetch(renderer.url, tmp_path / "out.pdf", begun=lambda: marked.append(1), token=no_token)
+        assert marked == [] and renderer.heard == []
+
+
+def test_a_job_that_cannot_be_marked_sends_nothing(tmp_path):
+    class Stopped(Exception):
+        pass
+
+    def begun() -> None:
+        raise Stopped
+
+    with Renderer((200, "application/pdf", PDF)) as renderer:
+        with pytest.raises(Stopped):
+            fetch(renderer.url, tmp_path / "out.pdf", begun=begun)
+        assert renderer.heard == []
+
+
+def test_the_module_needs_no_google_library():
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    listed = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", "import sys, app.remote; print('\\n'.join(sorted(sys.modules)))"],
+        cwd=Path(__file__).resolve().parents[1], capture_output=True, timeout=30, check=True,
+    ).stdout.decode().split()  # fmt: skip
+    assert "app.remote" in listed and not [name for name in listed if name.split(".")[0] in ("google", "grpc", "requests")]

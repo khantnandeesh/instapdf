@@ -26,6 +26,8 @@ web_url="$(gcloud run services describe "$web" --region "$region" --format='valu
 hosts="${web_url#https://}"
 # The site's own domain goes first when there is one: it is the link in the user agent.
 if [ -n "${SITE_HOST:-}" ]; then hosts="${SITE_HOST},${hosts}"; fi
+# With `www.` the bare domain is ours too (the door refuses a name and every name under it).
+case "${SITE_HOST:-}" in www.*) hosts="${hosts},${SITE_HOST#www.}" ;; esac
 case "$hosts" in
   *[!a-z0-9.,-]*|"") echo "::error::SITE_HOSTS would be '${hosts}': not a list of host names"; exit 1 ;;
 esac

@@ -6,6 +6,11 @@ import { all, decodeFields, encodeFields, where, type Doc, type Firestore, type 
 
 export type JobState = "uploading" | "queued" | "working" | "done" | "failed" | "cancelled";
 export type JobFile = { object: string; name: string; size: number };
+/**
+ * What a job is made from: an uploaded file, or a web address (docs/specs/f14-html-to-pdf.md §3), which
+ * has no object and no size. `address` is there from Convert until the job ends, then removed; `name` stays.
+ */
+export type JobInput = { name: string; object?: string; size?: number; address?: string };
 
 /** Times are ISO text. */
 export type Job = {
@@ -16,7 +21,7 @@ export type Job = {
   queuedAt?: string;
   startedAt?: string;
   finishedAt?: string;
-  input: JobFile;
+  input: JobInput;
   /** The tool's options as the visitor set them (checked against the tool's own list); the worker's converter reads them. */
   options?: Record<string, string>;
   output?: JobFile;
@@ -27,7 +32,12 @@ export type Job = {
   expireAt: string;
   /** The open upload session, while one exists: kept so Cancel and the sweep can end it. */
   upload?: string;
+  /** The worker's mark on an address job whose one call to the renderer has begun (services/worker/app/jobs.py). */
+  rendering?: boolean;
 };
+
+/** A field to delete: one of the job's own, or the address inside `input`. */
+export type JobField = keyof Job | "input.address";
 
 type Patch = Partial<Omit<Job, "id">>;
 
@@ -39,7 +49,7 @@ export interface JobStore {
    * Changes a job only while its state is one of `from`, as one guarded step: of two callers racing
    * (say Cancel and the worker), each sees the other's write. False when the state was not one of `from`.
    */
-  move(id: string, from: readonly JobState[], patch: Patch, remove?: readonly (keyof Job)[]): Promise<boolean>;
+  move(id: string, from: readonly JobState[], patch: Patch, remove?: readonly JobField[]): Promise<boolean>;
   /** How many jobs were queued before this time, and after `since`, and are still waiting. */
   ahead(queuedAt: string, since: string): Promise<number>;
   /** Jobs whose objects are due for deletion. */
@@ -56,7 +66,8 @@ function toJob(id: string, doc: Doc | null): Job | null {
   if (!doc?.fields) return null;
   const job = { ...decodeFields(doc.fields), id } as Job;
   // A document without the fields every job has is not a job (never trust a half-written one).
-  return typeof job.state === "string" && typeof job.tool === "string" && job.input && typeof job.input.object === "string" ? job : null;
+  // The input is a file's object, or (for a job made from a web address) only a name once the address is gone.
+  return typeof job.state === "string" && typeof job.tool === "string" && job.input && typeof job.input.name === "string" && (job.input.object === undefined || typeof job.input.object === "string") ? job : null;
 }
 
 const MOVE_TRIES = 4;
@@ -82,7 +93,7 @@ export function firestoreJobStore(db: Firestore): JobStore {
         const r = await db.commit([
           {
             update: { name: await db.docName(`${COLLECTION}/${id}`), fields: toFields(patch) },
-            // Fields in the mask but not in the update are deleted: that is how `remove` works.
+            // Fields in the mask but not in the update are deleted: that is how `remove` works (`input.address` is a path into the map).
             updateMask: { fieldPaths: [...Object.keys(patch), ...remove] },
             currentDocument: { updateTime: doc?.updateTime },
           },
@@ -125,7 +136,12 @@ export function memoryJobStore(): JobStore & { jobs: Map<string, Job> } {
       const job = jobs.get(id);
       if (!job || !from.includes(job.state)) return false;
       const next = { ...job, ...structuredClone(patch) } as Job;
-      for (const key of remove) delete next[key];
+      for (const key of remove) {
+        if (key === "input.address") {
+          next.input = { ...next.input };
+          delete next.input.address;
+        } else delete next[key];
+      }
       jobs.set(id, next);
       return true;
     },

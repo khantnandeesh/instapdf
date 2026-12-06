@@ -83,8 +83,10 @@ grep -aqE '/MediaBox ?\[0 0 59[4-6](\.[0-9]+)? 84[12](\.[0-9]+)?\]' "$out" || { 
 name="render-smoke-$$"
 docker run -d --name "$name" --network none --read-only --tmpfs /tmp "$image" >/dev/null
 trap 'rm -f "$out"; docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
-docker exec "$name" python -c '
-import json, time, urllib.request, urllib.error
+# The container ends the moment its one job is answered, and takes this `docker exec` with it: what
+# counts is the line the check prints once it has read the answer, not how the exec itself ended.
+answered=$(docker exec "$name" python -c '
+import json, sys, time, urllib.request, urllib.error
 for _ in range(120):
     try:
         if urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=2).status == 200:
@@ -99,8 +101,15 @@ try:
     urllib.request.urlopen(request, timeout=30)
     raise SystemExit("the metadata address was not refused")
 except urllib.error.HTTPError as error:
-    assert error.code == 422 and json.loads(error.read()) == {"code": "blocked"}, error.code
-' >&2 || { echo "smoke-render: the service did not answer its job as it should" >&2; docker logs "$name" >&2 || true; exit 1; }
+    said = (error.code, json.loads(error.read()))
+    assert said == (422, {"code": "blocked"}), said
+    # Said before the connection is closed: the service waits for that close before it ends.
+    print("answered-as-it-should", flush=True)
+' 2>&1) || true
+case "$answered" in
+  *answered-as-it-should*) ;;
+  *) echo "smoke-render: the service did not answer its job as it should: $answered" >&2; docker logs "$name" >&2 || true; exit 1 ;;
+esac
 code=$(timeout 30 docker wait "$name") || { echo "smoke-render: the process did not end after its one job" >&2; exit 1; }
 [ "$code" = 0 ] || { echo "smoke-render: the process ended with code $code" >&2; exit 1; }
 # Its log: one line for the job, numbers and codes only.

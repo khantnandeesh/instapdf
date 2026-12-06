@@ -918,9 +918,11 @@ resource "google_cloud_run_v2_service" "render" {
           path = "/health"
         }
         initial_delay_seconds = 0
-        period_seconds        = 3
-        timeout_seconds       = 2
-        failure_threshold     = 20
+        # Asked every second (as the deploy sets it): a container is ready the
+        # moment its warm-up is over, and every job waits for one.
+        period_seconds    = 1
+        timeout_seconds   = 1
+        failure_threshold = 60
       }
     }
   }

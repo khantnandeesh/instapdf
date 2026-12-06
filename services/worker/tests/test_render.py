@@ -22,7 +22,7 @@ from app.devtools import MAX_KEPT_EVENTS, MAX_MESSAGE_BYTES, DevTools
 from app.door import Limits
 from app.render import TOKEN, AddressToPdf, Rendering, parse_address, site_hosts, user_agent
 
-from .conftest import needs_chromium
+from .conftest import headless_shell, needs_chromium, needs_headless_shell
 from .sites import PRIVATE, PUBLIC, Pair, Site, closed_rule, make_certificate, open_rule
 from .test_html import A4, LETTER, chromium_processes, has_a_network, listening_sockets, page_sizes, red_pixels
 from .test_word import pdf_pages, png
@@ -138,7 +138,7 @@ def test_a_page_is_printed_with_its_scripts_and_the_site_sees_who_asked(tmp_path
         assert headers["User-Agent"].endswith("Safari/537.36 BerryPDF/1 (+https://www.berrypdf.com/html-to-pdf)") and "Headless" not in headers["User-Agent"]
         # Nothing about the visitor, and nothing the door added.
         assert not {"cookie", "referer", "via", "x-forwarded-for", "forwarded", "authorization", "proxy-authorization"} & {name.lower() for name in headers}
-        assert done.stats["connections"] == 1 and done.stats["refusals"] == 0 and done.stats["fetched"] > len(body)
+        assert done.stats["connections"] == 1 + pair.site.icons and done.stats["refusals"] == 0 and done.stats["fetched"] > len(body)
 
 
 # --- AC-1871: no kind of load reaches the canary ---
@@ -197,7 +197,8 @@ def test_no_kind_of_load_reaches_the_canary_under_any_spelling_of_its_address(tm
         assert done.code is None and "Printed" in text(pdf)  # a refused subresource is left out; the page is still printed
         # They did all arrive at the door, and were refused there: nothing went around it.
         assert done.stats["refusals"] >= len(SPELLINGS) * (len(KINDS) - 2)
-        assert done.stats["refusals"] == done.stats["connections"] - 1 - len(SPELLINGS)  # all but the page and its workers' scripts
+        # All but the page, its workers' scripts and (a full Chrome only) the site's icon.
+        assert done.stats["refusals"] == done.stats["connections"] - 1 - len(SPELLINGS) - pair.site.icons
 
 
 def test_control_with_the_rule_open_every_kind_of_load_arrives_under_every_spelling(tmp_path):
@@ -273,7 +274,7 @@ def test_the_metadata_address_and_loopback_arrive_at_the_door_and_are_refused_th
     with Pair({"/": page(body)}) as pair:
         done, pdf, _ = render(pair, tmp_path)
         assert done.code is None and "Printed" in text(pdf)
-        assert done.stats["connections"] == 1 + len(targets) and done.stats["refusals"] == len(targets)
+        assert done.stats["connections"] == 1 + len(targets) + pair.site.icons and done.stats["refusals"] == len(targets)
         assert pair.canary.paths() == [] and pair.tls_canary.connections == 0
 
 
@@ -347,7 +348,10 @@ WEBRTC_FLAGS = ("--force-webrtc-ip-handling-policy", "--webrtc-ip-handling-polic
 def test_a_webrtc_lookup_sends_no_udp_and_its_tcp_goes_to_the_door(tmp_path):
     udp, tcp, done = webrtc(tmp_path, "127.0.0.1", lambda args: args)
     assert (udp, tcp) == (False, False)
-    assert done.stats["refusals"] >= 1  # TURN over TCP was a tunnel request, refused at the door like any other
+    # TURN over TCP was a tunnel request, refused at the door like any other. (On a machine with loopback only
+    # WebRTC has no address to gather from and tries nothing at all, as the controls below say.)
+    if has_a_network():
+        assert done.stats["refusals"] >= 1
 
 
 def test_control_without_the_webrtc_flags_the_lookup_does_send_udp(tmp_path):
@@ -541,22 +545,27 @@ def test_a_download_started_by_the_page_writes_nothing(tmp_path, starting):
 
 
 def test_control_a_browser_told_to_allow_downloads_does_write_the_file(tmp_path):
-    """Without `deny` nothing is written either on this headless shell (its own default); told `allow`, the file appears,
-    which shows that the page does start a download and that the test would see one."""
+    """Told `allow`, the file appears, which shows that the page does start a download and that the test would see one.
+    Told nothing, the headless shell writes none either (its own default) and a full Chrome does write it: there, `deny`
+    is all that stops it."""
     starting = "<a id='a' href='/file.bin' download>x</a><script>document.getElementById('a').click()</script>"
     with Pair({"/": page("<p>Shown</p>" + starting), "/file.bin": DOWNLOAD}) as pair:
         _done, _pdf, work = render(pair, tmp_path, visit={"settle_seconds": 2.0, "downloads": None})
-        assert files_holding(work, MARK) == []
+        assert len(files_holding(work, MARK)) == (0 if headless_shell() else 1)
         into = tmp_path / "taken"
         into.mkdir()
         _done, _pdf, work = render(pair, tmp_path, visit={"settle_seconds": 2.0, "downloads": {"behavior": "allow", "downloadPath": str(into)}})
-        assert files_holding(into, MARK) == ["taken.bin"]
+        # The bytes are on the disk: as the finished file, or (a full Chrome, killed before it renamed it) as its part-file.
+        (written,) = files_holding(into, MARK)
+        assert written == "taken.bin" or written.endswith(".crdownload")
 
 
 POP = "<p>Opener</p><a id='a' href='/pop-link' target='_blank'>x</a><script>const w = window.open('/pop-open'); document.body.append(w === null ? ' OPEN REFUSED' : ' OPENED'); document.getElementById('a').click()</script>"
 
 
-@pytest.mark.parametrize("blocked", [True, False])
+# `--block-new-web-contents` is the headless shell's switch. A full Chrome does not know it and stops these with its own
+# pop-up blocker, so there the flag has no control to show; the shell has no blocker, and the control runs on it.
+@pytest.mark.parametrize("blocked", [True, pytest.param(False, marks=needs_headless_shell)])
 def test_a_pop_up_makes_no_second_page(tmp_path, blocked):
     """blocked=False is the control: without the flag both new windows are opened and loaded."""
     with Pair({"/": page(POP), "/pop-open": page("<p>pop</p>"), "/pop-link": page("<p>pop</p>")}) as pair:
@@ -575,7 +584,8 @@ DIALOGS = {
 }
 
 
-@pytest.mark.parametrize("dialog", DIALOGS)
+# `print()` does nothing in the headless shell. A full Chrome starts a print of its own, and ours is then refused.
+@pytest.mark.parametrize("dialog", [pytest.param(name, marks=needs_headless_shell) if name == "print" else name for name in DIALOGS])
 def test_a_dialog_does_not_hold_the_job(tmp_path, dialog):
     with Pair({"/": page(f"<p>Shown</p><script>{DIALOGS[dialog]}; document.body.append(' AFTER')</script>")}) as pair:
         started = time.monotonic()
@@ -583,6 +593,13 @@ def test_a_dialog_does_not_hold_the_job(tmp_path, dialog):
         assert done.code is None and "Shown" in text(pdf) and "AFTER" in text(pdf)
         assert "CONFIRMED" not in text(pdf) and "ANSWERED" not in text(pdf) and "SECRET-DIALOG" not in text(pdf)
         assert time.monotonic() - started < 5
+
+
+def test_a_page_that_prints_itself_holds_the_job_on_no_browser(tmp_path):
+    with Pair({"/": page("<p>Shown</p><script>print(); document.body.append(' AFTER')</script>")}) as pair:
+        started = time.monotonic()
+        done, _pdf, _ = render(pair, tmp_path)
+        assert done.code in (None, "unreachable") and time.monotonic() - started < 5
 
 
 @pytest.mark.parametrize("dialog", ["alert", "confirm", "prompt"])
@@ -601,12 +618,24 @@ def test_a_leave_warning_does_not_hold_the_job(tmp_path):
         assert "next page" in text(pdf) or "first" in text(pdf)
 
 
+@needs_headless_shell
 def test_a_page_that_asks_for_a_password_is_printed_as_what_it_shows_and_none_is_sent(tmp_path):
+    """The headless shell has no password dialog and shows the 401's own page. (A full Chrome fails the load: `test_..._on_any_browser` below.)"""
     asks = (401, {"Content-Type": "text/html", "WWW-Authenticate": 'Basic realm="members"'}, b"<h1>Sign in to read this</h1>")
     with Pair({"/members": asks}) as pair:
         done, pdf, _ = render(pair, tmp_path, "/members")
         assert done.code is None and "Sign in to read this" in text(pdf)
         assert len(pair.site.heard) == 1 and "Authorization" not in pair.site.heard[0][2]
+
+
+def test_a_page_that_asks_for_a_password_gets_none_on_any_browser(tmp_path):
+    """Whatever the browser makes of a 401 (its page, or a failed load), no credentials are sent and nothing waits for a dialog."""
+    asks = (401, {"Content-Type": "text/html", "WWW-Authenticate": 'Basic realm="members"'}, b"<h1>Sign in to read this</h1>")
+    with Pair({"/members": asks}) as pair:
+        started = time.monotonic()
+        done, _pdf, _ = render(pair, tmp_path, "/members")
+        assert done.code in (None, "unreachable") and time.monotonic() - started < 5
+        assert pair.site.heard and not [headers for _m, _p, headers, _b in pair.site.heard if "Authorization" in headers]
 
 
 def test_a_permission_is_not_given(tmp_path):

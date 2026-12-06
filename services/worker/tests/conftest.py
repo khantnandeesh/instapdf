@@ -24,6 +24,19 @@ needs_chromium = pytest.mark.skipif(
 )
 
 
+def headless_shell() -> bool:
+    """Is the browser under test Chromium's headless shell (what both images run), and not a full Chrome (what CI's runner has)?"""
+    found = find_chromium()
+    return found is not None and "headless" in os.path.realpath(found).rsplit("/", 1)[-1].replace("_", "-")
+
+
+# For the few things the two browsers do differently, where the test is about what our image does. These run, and
+# never skip, in the image itself: services/worker/test-render-image.sh (a CI step).
+needs_headless_shell = pytest.mark.skipif(
+    find_chromium() is not None and not headless_shell(), reason="a full Chrome does this differently; the test runs in the render image, on the headless shell"
+)
+
+
 class FakeStore:
     def __init__(self) -> None:
         self.docs: dict[tuple[str, str], tuple[dict, int]] = {}
@@ -53,7 +66,9 @@ class FakeStore:
                 *maps, last = path.split(".")
                 inside = data
                 for name in maps:
-                    inside = inside[name] = dict(inside[name]) if isinstance(inside.get(name), dict) else {}
+                    copied = dict(inside[name]) if isinstance(inside.get(name), dict) else {}
+                    inside[name] = copied  # a copy: the snapshot a reader holds is not changed under it
+                    inside = copied
                 inside.pop(last, None)
             self.docs[(env, job_id)] = (data, next(self._versions))
             return True

@@ -124,7 +124,7 @@ def fetch_pdf(
             time.sleep(max(0.0, min(pause, deadline - time.monotonic())))
         result: list[str | None] = []
         connection = connect(parts.hostname, parts.port, timeout=max(1.0, deadline - time.monotonic()))
-        thread = threading.Thread(target=lambda c=connection: result.append(_send(c, body, signed, out)), name="render-call", daemon=True)
+        thread = threading.Thread(target=lambda c=connection, r=result: r.append(_send(c, body, signed, out)), name="render-call", daemon=True)
         thread.start()
         try:
             while thread.is_alive():

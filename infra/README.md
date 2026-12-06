@@ -60,6 +60,7 @@ If an org policy (`iam.allowedPolicyMemberDomains`) blocks `allUsers`, the
 | `gh-deploy-prod` | deploy + shift traffic on `web-prod`, tag images | impersonable only by `attribute.environment = production` (which the condition allows only on `v*` tags) |
 | `web-runtime-<env>` | objectAdmin on `<project>-jobs-<env>`, sign URLs as itself, read and write Firestore (`roles/datastore.user`), call its own env's worker (`run.invoker`, for the wake: `docs/specs/f14-word-to-pdf.md` §4) | Firestore access is project-wide (it has no per-document IAM); the code keeps each env to `env/<env>/` |
 | `worker-runtime-<env>` | objectUser on `<project>-jobs-<env>`, read and write the Firestore database `jobs-<env>` only (an IAM condition on the database) | nothing else, so a document that tricked LibreOffice into reading the instance's token would reach only its env's job files and job documents, not the budget reading or the limit counters in the default database |
+| `render-runtime-<env>` | **nothing**: no role on the project, a bucket, a database, a queue or another account | the renderer runs strangers' scripts (`docs/specs/f14-html-to-pdf.md` §3.2), so its token opens nothing of ours. Never add it as a `member`; `infra/check_render.py` (CI) fails if it is |
 | `jobs-invoker` | call `worker-staging` and `worker-prod` (`run.invoker`); sign the sweep calls | used only by Cloud Tasks and Cloud Scheduler; the web runtimes may attach it to tasks (`serviceAccountUser`) |
 | `budget-push` | nothing: it only signs budget deliveries | tokens minted by Pub/Sub's service agent; the web service accepts them only for its own env's audience |
 | `gh-fonts-publish` | objectAdmin on `<project>-fonts` | impersonable only by `attribute.ref = refs/heads/main` |
@@ -100,6 +101,7 @@ Spec: `docs/specs/f14-word-to-pdf.md`. Per environment:
 | Piece | What it is |
 |---|---|
 | `worker-<env>` | Private Cloud Run service (LibreOffice). No `allUsers`: only `jobs-invoker` (jobs) and its own env's `web-runtime-<env>` (the wake, spec §4) may call it. One job per instance, at most `worker_pool` (2) instances, scale to zero, 1 vCPU / 2 GiB, 300 s |
+| `render-<env>` | Private Cloud Run service (Chromium only, the second image from `services/worker`): loads a web page for HTML to PDF. No `allUsers`: only its env's `worker-runtime-<env>` (the job's one call) and `web-runtime-<env>` (the wake) may call it. Runs as `render-runtime-<env>`, no VPC access, one request an instance, at most `worker_pool` instances, scale to zero, 1 vCPU / 2 GiB, 90 s, second-generation environment. Its process ends after every job, so each job gets a new container |
 | `jobs-<env>` | Cloud Tasks queue: at most `worker_pool` jobs dispatched at once (the pool), 3 attempts |
 | `jobs-sweep-<env>` | Cloud Scheduler job, every 15 minutes: `POST /api/internal/jobs/sweep` on the web service, signed as `jobs-invoker` for the audience `instapdf-jobs-<env>` |
 | Firestore | a database per env, `jobs-<env>`, holding `env/<env>/jobs/<id>` documents, a TTL on `expireAt`, and the index `(state, queuedAt)` behind the place in line. Apart from the default database so the worker's account can be held to it |
@@ -116,6 +118,14 @@ address from Cloud Run and set `WORKER_URL` on the web service (`.github/scripts
 No address, no server tools: the job API answers "paused". So the order after this lands is:
 `terraform apply` (creates the worker services with a placeholder image), then the next deploy fills
 them in. Until then web deploys go on as before and server tools stay off.
+
+**The renderer** is found the same way: `.github/scripts/deploy-render.sh` runs before the worker's
+deploy and sets `RENDER_URL` on the worker and the web service, and `SITE_HOSTS` on the renderer.
+Until `terraform apply` has created `render-<env>`, it says so, `RENDER_URL` stays empty, and a web
+address as the source answers "paused" while files convert as before. After the first deploy
+(AC-1884): `curl -s -o /dev/null -w '%{http_code}\n' https://<render-staging>/health` answers 403, and
+`gcloud projects get-iam-policy <project> --flatten='bindings[].members' --filter='bindings.members:render-runtime-'`
+lists nothing (the same for the jobs bucket and the Firestore databases).
 
 **Changing the pool.** `worker_pool` sets both the queue's width and the worker's instances. Change
 `POOL` in `apps/web/src/lib/server-tools/jobs.ts` with it: it is only the estimate shown in the queue.
@@ -258,10 +268,11 @@ Prices for us-central1 (Tier 1), USD 1 ≈ INR 85.
 
 | Item | Free tier | Expected use | Cost |
 |---|---|---|---|
-| Cloud Run (2 services, request-based billing, min 0) | 180k vCPU-s, 360k GiB-s, 2M requests | idle: 0; light testing well inside free tier | ₹0 |
+| Cloud Run (web, worker and renderer per env, request-based billing, min 0) | 180k vCPU-s, 360k GiB-s, 2M requests | idle: 0; light testing well inside free tier | ₹0 |
 | Artifact Registry storage | 0.5 GB | last 10 versions + release (`v*`) images, shared layers; the worker image (LibreOffice) is rebuilt only when `services/worker` changes, ~1–3 GB in all | ₹0–25 |
 | GCS jobs buckets (2) | 5 GB-month (US regions) | files live minutes to 2 hours, no soft delete | ₹0 |
 | Worker (Cloud Run, 1 vCPU / 2 GiB, min 0) | shares Cloud Run's free tier | about 20 s a job, about ₹0.05; at the daily cap of 150 jobs about ₹8 a day before the free tier | ₹0–240, bounded by the daily cap and the hard stop |
+| Renderer (Cloud Run, 1 vCPU / 2 GiB, min 0) | shares Cloud Run's free tier | a container start and a few seconds a job, about ₹0.05 with the worker's wait; a hostile page at most 60 s, about ₹0.30. Counted inside the same 150 jobs a day, not on top | ₹0 fixed; inside the worker's line above |
 | Cloud Tasks, Cloud Scheduler | 1M task operations; 3 scheduler jobs | 2 queues, 2 scheduler jobs, 96 sweeps a day each | ₹0 |
 | GCS state bucket | same | a few KB × ≤10 versions | ₹0 |
 | Logging | 50 GiB ingest | far below | ₹0 |

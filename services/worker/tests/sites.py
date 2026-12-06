@@ -53,7 +53,12 @@ def open_rule(host: str) -> Verdict:
 
 
 class Site(ThreadingHTTPServer):
-    """An HTTP site on a loopback address. `pages` maps a path to its answer; every request is kept in `heard`."""
+    """An HTTP site on a loopback address. `pages` maps a path to its answer; every request is kept in `heard`.
+
+    With `icons_apart` (the public site of a `Pair`), a request for `/favicon.ico` is answered 404 and counted in
+    `icons` instead: a full Chrome asks every site it shows for one and the headless shell never does, and both must
+    pass the same tests. The canary keeps them in `heard`: nothing at all may reach it.
+    """
 
     daemon_threads = True
     allow_reuse_address = True
@@ -63,6 +68,7 @@ class Site(ThreadingHTTPServer):
     ) -> None:
         self.pages, self.default = dict(pages or {}), default
         self.heard: list[tuple[str, str, dict[str, str], bytes]] = []  # method, path with query, headers, body
+        self.icons_apart, self.icons = False, 0
         self._lock = threading.Lock()
         super().__init__((ip, port), _Handler)
         if tls:
@@ -96,6 +102,13 @@ class _Handler(BaseHTTPRequestHandler):
     def _any(self) -> None:
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length) if length else b""
+        if self.server.icons_apart and self.path == "/favicon.ico" and "/favicon.ico" not in self.server.pages:
+            with self.server._lock:
+                self.server.icons += 1
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         with self.server._lock:
             self.server.heard.append((self.command, self.path, dict(self.headers.items()), body))
         page = self.server.pages.get(self.path.split("?")[0], self.server.default)
@@ -160,6 +173,18 @@ class Listener:
             reader.join(1)
 
 
+def _same_port(private, public):
+    """The private listener on a port the system picks, and the public one on the same number of its own address.
+    That number can be taken there already (some other socket of the machine's): then both are made again."""
+    for _ in range(50):
+        first = private()
+        try:
+            return first, public(first.port)
+        except OSError:
+            first.close()
+    raise OSError("no port is free on both loopback addresses")
+
+
 class Pair:
     """The public site and the canary, on one port number, and a bare listener that stands for the canary's port 443."""
 
@@ -171,10 +196,17 @@ class Pair:
         tls_pages: Mapping[str, Answer] | None = None,
     ) -> None:
         """With `tls` (a certificate and its key) the public site also answers https, on the port of the canary's bare listener."""
-        self.canary = Site(PRIVATE, canary_pages, default=(200, {"Content-Type": "text/plain", "Access-Control-Allow-Origin": "*"}, b"canary"))
-        self.site = Site(PUBLIC, pages, self.canary.port, default=(200, {"Content-Type": "text/plain"}, b"public"))
-        self.tls_canary = Listener(PRIVATE)
-        self.tls_site = Site(PUBLIC, tls_pages, self.tls_canary.port, default=(200, {"Content-Type": "text/plain"}, b"public"), tls=tls) if tls else None
+        self.canary, self.site = _same_port(
+            lambda: Site(PRIVATE, canary_pages, default=(200, {"Content-Type": "text/plain", "Access-Control-Allow-Origin": "*"}, b"canary")),
+            lambda port: Site(PUBLIC, pages, port, default=(200, {"Content-Type": "text/plain"}, b"public")),
+        )
+        self.tls_canary, self.tls_site = _same_port(
+            lambda: Listener(PRIVATE),
+            lambda port: Site(PUBLIC, tls_pages, port, default=(200, {"Content-Type": "text/plain"}, b"public"), tls=tls) if tls else None,
+        )
+        self.site.icons_apart = True
+        if self.tls_site:
+            self.tls_site.icons_apart = True
         self.ports = {80: self.site.port, 443: self.tls_canary.port}
 
     def close(self) -> None:

@@ -4,9 +4,10 @@ import { isUsable, toolBySlug } from "@/tools/registry";
 import type { ServerToolSpec } from "./jobs";
 
 /** How heavy a tool's job is. A tool not listed is not served, even if the registry marks it as built. */
-const WEIGHT: Record<string, Pick<ServerToolSpec, "units" | "secondsPerJob" | "options">> = {
+const WEIGHT: Record<string, Pick<ServerToolSpec, "units" | "secondsPerJob" | "options" | "address">> = {
   "word-to-pdf": { units: 1, secondsPerJob: 20 },
-  "html-to-pdf": { units: 1, secondsPerJob: 10, options: HTML_PAGE_OPTIONS },
+  // The only tool whose source may be a web address (docs/specs/f14-html-to-pdf.md §3.5).
+  "html-to-pdf": { units: 1, secondsPerJob: 10, options: HTML_PAGE_OPTIONS, address: true },
 };
 
 export function serverToolSpec(slug: string): ServerToolSpec | null {

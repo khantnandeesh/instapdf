@@ -216,7 +216,7 @@ jobs:
   # this workflow changed, and every night; otherwise its one step says "unchanged" and the job passes.
   worker:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
@@ -268,6 +268,12 @@ jobs:
       - name: Render image builds and converts
         if: steps.changed.outputs.run == 'true'
         run: services/worker/smoke-render.sh
+      # The same renderer tests as above, inside that image: on the browser that will meet the web
+      # (Debian's headless shell, where the runner's Chrome is a full one), as the image's user. The
+      # few tests a full Chrome cannot run are run here. pytest comes from the runner's Python 3.12.
+      - name: Renderer tests inside its image
+        if: steps.changed.outputs.run == 'true'
+        run: services/worker/test-render-image.sh instapdf-render:smoke "$(python -c 'import site; print(site.getsitepackages()[0])')"
       # AC-1878: the renderer's account is in no binding and neither service has VPC access
       # (read from the text: needs no provider and no credentials), and the configuration is valid.
       - name: The renderer has no role and no private network
