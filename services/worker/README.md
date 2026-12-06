@@ -23,7 +23,7 @@ Runs server jobs for the tools a browser cannot do. Today: `word-to-pdf` (LibreO
 Spec `docs/specs/f14-word-to-pdf.md` §4, code `app/warmup.py`. A new container's first LibreOffice or Chromium run is slow (about 5 s more on staging), so the container pays for it before it takes a job:
 
 - When the process starts, and side by side: each converter converts its own `sample` (a one-line document of ours) through the same `convert` a job uses, so the profile set-up, the arguments and the environment are the job's; and the Google clients are imported.
-- `/health` answers 503 until every part has ended, and at the latest 15 s after the start. Cloud Run sends an instance no request before its startup probe passes, so a job never runs beside the warm-up. A part still going after 10 s is stopped at its next check, its process group killed like a job's.
+- `/health` answers 503 until every part has ended, and at the latest 25 s after the start. Cloud Run sends an instance no request before its startup probe passes, so a job never runs beside the warm-up. A part still going after 20 s is stopped at its next check, its process group killed like a job's.
 - It has no job store and no bucket, counts as no job, and leaves no process and no file. A part that fails changes nothing: the first job starts cold, as before. Each part logs one line (`"message": "warm"`, the part, `ok`, the time taken, and the kind of fault only).
 - `WARMUP=off` skips it (local runs). A new converter is warmed by giving it a `sample`.
 
