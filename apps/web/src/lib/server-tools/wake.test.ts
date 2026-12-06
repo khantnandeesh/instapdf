@@ -180,7 +180,7 @@ describe("the call to the worker (F14 AC-1863)", () => {
     expect(init.headers).toEqual({ Authorization: `Bearer ${token}` });
     expect(init.signal).toBeInstanceOf(AbortSignal);
     expect(init.redirect).toBe("manual"); // the token never follows a redirect
-    expect(PING_TIMEOUT_MS).toBeLessThanOrEqual(30_000);
+    expect(PING_TIMEOUT_MS).toBeLessThanOrEqual(5_000);
   });
 
   it("asks for the identity once and uses it until it is about to run out", async () => {

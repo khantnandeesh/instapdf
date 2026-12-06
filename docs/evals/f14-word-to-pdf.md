@@ -6,6 +6,8 @@
 
 **Lead's measurement after the warm-up shipped (2026-12-06, 06:01 UTC, staging `0a0111b`).** One cold conversion after an idle hour, `cjk.docx`: 21.4 s from choosing the file, then 5.9 s warm. The worker's log: container start to server up 5.1 s, warm-up 9.7 s (clients 6.6 s, HTML 9.4 s, Word 9.7 s, all `ok`), the job itself 1.8 s (it was 6.3 s cold in run 2). The early wake did not reach the worker: its permission is not applied yet (owner's go pending), so the ping was answered 403. So today a cold start is about 5 s **slower** than in run 2, because the job now waits for the whole warm-up; the gain only arrives when the wake gives the container its head start. G-3 stays open until AC-1866 is measured with the permission applied.
 
+**Lead's measurement with the wake's permission applied (2026-12-06, 08:09 UTC, staging `3bc7833`).** File chosen 5 s after opening the chooser, worker idle two hours: 16.5 s, then 5.4 s warm. The wake reached the worker and started a container, but its call was still held open when the job arrived, so Cloud Run started a **second** container for the job (ready 5.4 s after the first) and the job ran there. AC-1866's "one container" fails; the fix is to give the wake's call up once it has left.
+
 Run 1 (2026-12-05) was FAIL; it is kept below.
 
 ## Run 2 (2026-12-06)
