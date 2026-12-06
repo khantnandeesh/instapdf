@@ -60,6 +60,12 @@ describe("ProgressPill (F25 §6)", () => {
     expect(slotCopy.queueText(2, 1)).toBe("2nd in line, about 1 second");
     // Rounded once, then worded: never "60 sec", and the two wordings always agree.
     expect(slotCopy.queueEta(59.6)).toBe("About 1 min. Keep this tab open.");
+    // A slot too narrow for the whole line shows the estimate alone (layout.css reads `data-short`); with no estimate the line is short already.
+    expect(first).toContain('data-short="About 20 sec."');
+    expect(minute).toContain('data-short="About 1 min."');
+    expect(slotCopy.eta(59.6)).toBe("About 1 min.");
+    expect(pill({ phase: "upload", fraction: 0.6, verb: "Converting" })).not.toContain("data-short");
+    expect(pill({ phase: "queue", position: 1, verb: "Converting" })).not.toContain("data-short");
     expect(slotCopy.queueText(2, 59.6)).toBe("2nd in line, about 1 minute");
     for (const etaSeconds of [undefined, 0, 0.4]) {
       const none = pill({ phase: "queue", position: 1, etaSeconds, verb: "Converting" });

@@ -203,6 +203,9 @@ One component per repeated element. A tool composes these and never styles its o
 | The result's file preview (PDF pages, text, pictures; zoom, full screen) | `FileViewer` | `components/result-viewer/FileViewer.tsx` |
 | Menus and popovers | `MenuButton`, `Popover` | `components/ui/Menu.tsx`, `Popover.tsx` |
 | Dialogs | `Dialog` | `components/ui/Dialog.tsx` |
+| Multi-line text box (pasted code) | `TextArea` | `components/ui/TextArea.tsx` |
+| A second way into a tool beside the picker: paste text, it joins the flow as a file | `PasteSource` (through `ToolFlow`'s `pickerExtra`) | `components/tool-flow/PasteSource.tsx` |
+| A millimetre number field in a tool's options, and two short option fields side by side | `MmField`, `OptionPair` | `components/tool-flow/OptionFields.tsx` |
 | Notices | `Notice` in the one `NoticeStack` | `components/ui/Notice.tsx`, `tool-flow/NoticeStack.tsx` |
 | Number stepper | `NumberStepper` (`.ip-stepper`) | `components/ui/NumberStepper.tsx` |
 | Page and file tiles | `TilePage`, `TileHit`, `TileBadge(s)`, `TileCorner`, `TileCheck`, `TileRemove`, `TileActions`, `TileRow`, `TileLabel` | `components/tile/parts.tsx` |

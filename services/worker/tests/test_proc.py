@@ -3,6 +3,7 @@
 import os
 import signal
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -137,3 +138,196 @@ def test_a_process_list_that_cannot_be_read_never_changes_how_a_run_ends(tmp_pat
     monkeypatch.setattr(Path, "iterdir", no_listing)
     assert proc._group_running(os.getpgid(0)) is False
     assert proc.run(["true"], cwd=tmp_path, env={"PATH": os.environ["PATH"]}, timeout=5, check=lambda: None) == 0
+
+
+# --- proc.converse: a program driven over two pipes (its descriptors 3 and 4) ---
+
+ENVIRONMENT = {"PATH": os.environ["PATH"]}
+# Answers each line it is sent, in capitals, and says first which descriptors it was started with.
+ECHO = (
+    "import os\n"
+    "os.write(4, (','.join(sorted(os.listdir('/proc/self/fd'), key=int)[:-1]) + '\\n').encode())\n"
+    "while (data := os.read(3, 100)):\n"
+    "    os.write(4, data.upper())\n"
+)
+
+
+def python(script: str) -> list[str]:
+    return [sys.executable, "-c", script]
+
+
+def read_line(pipe: proc.Pipe) -> bytes:
+    data = b""
+    while not data.endswith(b"\n"):
+        data += pipe.read()
+    return data
+
+
+def started_by(monkeypatch) -> dict:
+    started = {}
+    popen = proc.subprocess.Popen
+
+    def recording(*args, **kwargs):
+        started["proc"] = popen(*args, **kwargs)
+        return started["proc"]
+
+    monkeypatch.setattr(proc.subprocess, "Popen", recording)
+    return started
+
+
+def open_descriptors() -> list[str]:
+    return sorted(os.listdir("/proc/self/fd"))
+
+
+def test_converse_talks_to_the_program_on_its_descriptors_3_and_4(tmp_path, monkeypatch):
+    started = started_by(monkeypatch)
+    before = open_descriptors()
+
+    def talk(pipe):
+        descriptors = read_line(pipe)
+        pipe.write(b"hello\n")
+        return descriptors, read_line(pipe)
+
+    descriptors, answer = proc.converse(python(ECHO), cwd=tmp_path, env=ENVIRONMENT, timeout=10, check=lambda: None, talk=talk)
+    # The program has the two pipe ends and nothing else of ours: no other descriptor came along.
+    assert descriptors == b"0,1,2,3,4\n"
+    assert answer == b"HELLO\n"
+    # It was not asked to leave, and it is gone: killed with its group, like everything `run` starts.
+    assert not group_alive(started["proc"].pid)
+    assert open_descriptors() == before
+
+
+@pytest.mark.parametrize("taken", [0, 1, 2, 3])
+def test_converse_places_the_pipes_whatever_descriptors_they_were_given(tmp_path, taken):
+    """The pipe ends may be created on 3 and 4 themselves, in either order, when those are free in the worker."""
+    low = [os.dup(0) for _ in range(8)]
+    for fd in low[taken:]:
+        os.close(fd)
+    try:
+        assert proc.converse(python(ECHO), cwd=tmp_path, env=ENVIRONMENT, timeout=10, check=lambda: None, talk=read_line) == b"0,1,2,3,4\n"
+    finally:
+        for fd in low[:taken]:
+            os.close(fd)
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        "import time; time.sleep(30)",  # never answers
+        "import os, time; os.close(3); time.sleep(30)",  # stopped listening, still running
+        # It started something that holds the pipes open too, and waits for it: as Chromium's helper processes do.
+        "import subprocess, sys; subprocess.run([sys.executable, '-c', 'import time; time.sleep(30)'], close_fds=False)",
+    ],
+    ids=["silent", "deaf", "with-a-child"],
+)
+def test_converse_time_limit_ends_a_read_and_kills_the_program_and_what_it_started(tmp_path, monkeypatch, script):
+    started = started_by(monkeypatch)
+    before = open_descriptors()
+    began = time.monotonic()
+    with pytest.raises(ConversionError) as caught:
+        proc.converse(python(script), cwd=tmp_path, env=ENVIRONMENT, timeout=0.5, check=lambda: None, talk=lambda pipe: pipe.read(), poll=0.05)
+    assert caught.value.code == "timeout"
+    assert time.monotonic() - began < 3
+    assert not group_alive(started["proc"].pid)
+    assert open_descriptors() == before
+
+
+def test_converse_a_stop_from_check_ends_a_read_and_kills_the_group(tmp_path, monkeypatch):
+    class Stop(Exception):
+        pass
+
+    def check():
+        raise Stop
+
+    started = started_by(monkeypatch)
+    began = time.monotonic()
+    with pytest.raises(Stop):
+        proc.converse(python("import time; time.sleep(30)"), cwd=tmp_path, env=ENVIRONMENT, timeout=30, check=check, talk=lambda pipe: pipe.read(), poll=0.05)
+    assert time.monotonic() - began < 3
+    assert not group_alive(started["proc"].pid)
+
+
+def test_converse_check_is_called_while_the_program_keeps_talking(tmp_path):
+    """A program that always has something to say must not keep a stop request from being seen."""
+
+    class Stop(Exception):
+        pass
+
+    calls = []
+
+    def check():
+        calls.append(time.monotonic())
+        if len(calls) == 3:
+            raise Stop
+
+    def talk(pipe):
+        while True:
+            pipe.read()
+
+    chatter = "import os\nwhile True:\n    os.write(4, b'x' * 1000)\n"
+    began = time.monotonic()
+    with pytest.raises(Stop):
+        proc.converse(python(chatter), cwd=tmp_path, env=ENVIRONMENT, timeout=30, check=check, talk=talk, poll=0.05)
+    assert 0.1 < time.monotonic() - began < 3
+
+
+@pytest.mark.parametrize("script", ["pass", "import os, time; os.close(4); time.sleep(30)"], ids=["ended", "closed-its-end"])
+def test_converse_a_program_that_is_gone_ends_the_read_at_once(tmp_path, monkeypatch, script):
+    started = started_by(monkeypatch)
+    began = time.monotonic()
+    with pytest.raises(EOFError):
+        proc.converse(python(script), cwd=tmp_path, env=ENVIRONMENT, timeout=30, check=lambda: None, talk=lambda pipe: pipe.read())
+    assert time.monotonic() - began < 3
+    assert not group_alive(started["proc"].pid)
+
+
+def test_converse_writing_to_a_program_that_is_gone_does_not_wait_or_kill_the_worker(tmp_path):
+    def talk(pipe):
+        with pytest.raises(EOFError):
+            pipe.read()  # it has ended
+        pipe.write(b"x" * 1_000_000)  # more than a pipe holds
+
+    began = time.monotonic()
+    with pytest.raises(EOFError):
+        proc.converse(python("pass"), cwd=tmp_path, env=ENVIRONMENT, timeout=30, check=lambda: None, talk=talk)
+    assert time.monotonic() - began < 3
+
+
+def test_converse_writing_more_than_a_pipe_holds_is_under_the_time_limit_too(tmp_path, monkeypatch):
+    started = started_by(monkeypatch)
+    began = time.monotonic()
+    with pytest.raises(ConversionError) as caught:
+        proc.converse(
+            python("import time; time.sleep(30)"), cwd=tmp_path, env=ENVIRONMENT, timeout=0.5, check=lambda: None, talk=lambda pipe: pipe.write(b"x" * 1_000_000), poll=0.05
+        )
+    assert caught.value.code == "timeout"
+    assert time.monotonic() - began < 3
+    assert not group_alive(started["proc"].pid)
+
+
+def test_converse_kills_the_program_when_the_talk_fails(tmp_path, monkeypatch):
+    started = started_by(monkeypatch)
+    before = open_descriptors()
+
+    def talk(pipe):
+        raise KeyError("ours")
+
+    with pytest.raises(KeyError):
+        proc.converse(python("import time; time.sleep(30)"), cwd=tmp_path, env=ENVIRONMENT, timeout=30, check=lambda: None, talk=talk)
+    assert not group_alive(started["proc"].pid)
+    assert open_descriptors() == before
+
+
+def test_converse_a_program_that_cannot_be_started_is_gone_and_leaves_nothing_open(tmp_path):
+    before = open_descriptors()
+    with pytest.raises(EOFError):
+        proc.converse(["/no/such/program"], cwd=tmp_path, env=ENVIRONMENT, timeout=10, check=lambda: None, talk=lambda pipe: pipe.read())
+    assert open_descriptors() == before
+
+
+def test_run_still_gives_the_program_no_descriptor_of_ours(tmp_path):
+    """`run` (LibreOffice's) is as it was: nothing but the three standard descriptors, all on /dev/null."""
+    out = tmp_path / "fds"
+    script = f"import os; open({str(out)!r}, 'w').write(','.join(sorted(os.listdir('/proc/self/fd'), key=int)[:-2]))"
+    assert proc.run(python(script), cwd=tmp_path, env=ENVIRONMENT, timeout=10, check=lambda: None) == 0
+    assert out.read_text() == "0,1,2"

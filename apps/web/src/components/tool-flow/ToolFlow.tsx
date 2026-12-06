@@ -179,6 +179,8 @@ export type ToolFlowProps = {
   rowOptionsComplete?: boolean;
   /** Merge's own wording for the empty state and the wrong-type error. */
   copyOverrides?: { pickerButton?: string; pickerHint?: string; limits?: string; limitsFull?: string; statusEmpty?: string; errorType?: (name: string) => string };
+  /** Another way in, under the picker on the empty card (PasteSource: text that becomes a file). It hands its file to `apiRef.intake`. */
+  pickerExtra?: ReactNode;
   /** Chip on the Options button below 1024 px ("2 changed"), for `optionsDensity: "full"`. */
   optionsBadge?: string;
   /** Receives the flow API (for keyboard handlers outside render). */
@@ -251,6 +253,7 @@ export function ToolFlow({
   rowOptionsComplete,
   rowOptions,
   copyOverrides,
+  pickerExtra,
   optionsBadge,
   apiRef,
   onFilesChange,
@@ -890,13 +893,14 @@ export function ToolFlow({
     // tiles restyles every one (~0.5s), which must not hold the primary's paint.
     // (A run started meanwhile dims them again after its own frame, which comes later.)
     requestAnimationFrame(() => setTimeout(() => setPagesDim(false)));
-    if (tool.runtime !== "server" && !server) return void pushNotice({ tone: "info", title: copy.cancelledBrowser, timeoutMs: 6000 });
+    // Kept where the error's notice is kept: the next run takes it down, so it never sits over that run's result.
+    if (tool.runtime !== "server" && !server) return void (errorNotice.current = pushNotice({ tone: "info", title: copy.cancelledBrowser, timeoutMs: 6000 }));
     // "Deleted" only once DELETE answered 2xx. Cancelled mid-upload there is no job id yet, so the upload
     // may still land and is deleted by the 2-hour rule. A late reply never speaks over a newer run.
     const runAtCancel = runGen.current;
     const deleted = server ? await server() : false;
     if (runGen.current !== runAtCancel) return;
-    pushNotice({ tone: "info", title: deleted ? copy.cancelledServer : copy.cancelledServerLater, timeoutMs: 8000 });
+    errorNotice.current = pushNotice({ tone: "info", title: deleted ? copy.cancelledServer : copy.cancelledServerLater, timeoutMs: 8000 });
   }, [announce, pushNotice, toRest, tool.runtime]);
   useEffect(() => {
     if (focusPrimaryTick) primaryButton.current?.focus();
@@ -1244,7 +1248,9 @@ export function ToolFlow({
       className={phoneAddMenu ? "shadow-tool-lift max-lg:hidden" : solo ? "size-11 px-0" : flow.multiFile ? "shadow-tool-lift max-[399px]:size-11 max-[399px]:px-0" : "shadow-tool-lift"}
       // Its halves hide below 1024 px (the Add menu takes over); the split's glow goes with them, or it stays
       // behind as a stray dot beside the Add menu.
-      wrapperClassName={phoneAddMenu ? "max-lg:shadow-none" : undefined}
+      // While the slot's main button is "Replace file" (it opens this picker), this one steps out of sight: one
+      // button with that name on screen, and its place kept so nothing in the row moves.
+      wrapperClassName={state === "error" && otherFile.current ? "invisible" : phoneAddMenu ? "max-lg:shadow-none" : undefined}
       labelClassName={solo ? "sr-only" : !phoneAddMenu && flow.multiFile ? "max-[399px]:sr-only" : undefined}
       icon={<PlusIcon size={16} />}
       disabled={state === "processing"}
@@ -1340,6 +1346,7 @@ export function ToolFlow({
             : introPicker()}
           {/* Cloud sources live in the button's caret menu only (one place, as on the toolbar's Add files). */}
           {pickerHint()}
+          {pickerExtra}
           <LimitsNote text={copyOverrides?.limits ?? copy.limits(flow)} full={copyOverrides?.limitsFull ?? copy.limitsFull(flow)} />
           <PrivacyNote runtime={tool.runtime} context="intro" />
           {/* Every file removed or undone (F5 history): no Undo│Redo bar on the picker card. The removal's

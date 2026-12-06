@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { JobFiles } from "./job-files";
 import type { JobQueue } from "./job-queue";
 import { memoryJobStore, type Job } from "./job-store";
+import { serverToolSpec } from "./job-tools";
 import { DELETE_AFTER_MS, jobService, LOST_MS, OUR_FAULT, START_WITHIN_MS, type ServerToolSpec } from "./jobs";
 import type { Admission } from "./limits";
 
@@ -11,7 +12,7 @@ const html: ServerToolSpec = { name: "HTML to PDF", extensions: [".html", ".htm"
 const ORIGIN = "https://web.example";
 const T0 = Date.parse("2026-12-04T12:00:00Z");
 
-function setup(admission: Admission = { ok: true }) {
+function setup(admission: Admission = { ok: true }, htmlSpec: ServerToolSpec = html) {
   let time = T0;
   let n = 0;
   const store = memoryJobStore();
@@ -32,7 +33,7 @@ function setup(admission: Admission = { ok: true }) {
   const queue: JobQueue = { add: vi.fn(async (id: string) => void queued.add(id)), remove: vi.fn(async (id: string) => void queued.delete(id)) };
   const admit = vi.fn(async () => admission);
   const log = vi.fn();
-  const jobs = jobService({ store, files, queue, admit, log, tool: (slug) => ({ "word-to-pdf": word, "html-to-pdf": html })[slug] ?? null, now: () => new Date(time), newId: () => `job${String(++n).padStart(19, "0")}` });
+  const jobs = jobService({ store, files, queue, admit, log, tool: (slug) => ({ "word-to-pdf": word, "html-to-pdf": htmlSpec })[slug] ?? null, now: () => new Date(time), newId: () => `job${String(++n).padStart(19, "0")}` });
   const id = (k: number) => `job${String(k).padStart(19, "0")}`;
   const request = (name = "report.docx", size = 1000) => ({ tool: "word-to-pdf", options: {}, files: [{ name, size, type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }] });
   /** A job created and uploaded. */
@@ -153,6 +154,48 @@ describe("create: a tool's options (AC-1846)", () => {
     const s = setup();
     await s.jobs.create({ ...s.request(), options: { size: "letter" } }, ORIGIN);
     expect(s.store.jobs.get(s.id(1))).not.toHaveProperty("options");
+  });
+});
+
+describe("create: HTML to PDF's own list, as the page sends it (AC-1846, key checks run 1)", () => {
+  const real = () => setup({ ok: true }, serverToolSpec("html-to-pdf")!);
+  const page = (options: unknown) => ({ tool: "html-to-pdf", options, files: [{ name: "pasted.html", size: 10, type: "text/html" }] });
+  const REFUSED = { status: 400, body: { code: "invalid", message: "These options couldn't be read. Reload the page and try again." } };
+
+  it("keeps all six options as chosen: a custom margin with its millimetres, screen styles, one long page", async () => {
+    const s = real();
+    const chosen = { size: "legal", orientation: "landscape", margin: "custom", marginMm: "37", styles: "screen", pages: "long" };
+    expect((await s.jobs.create(page({ ...chosen, viewport: "1920" }), ORIGIN)).status).toBe(201);
+    expect(s.store.jobs.get(s.id(1))?.options).toEqual(chosen);
+    expect(s.store.jobs.get(s.id(1))?.input).toMatchObject({ name: "pasted.html" });
+  });
+
+  it("takes every whole millimetre from 0 to 50, as plain digits", async () => {
+    const s = real();
+    for (let mm = 0; mm <= 50; mm++) expect((await s.jobs.create(page({ margin: "custom", marginMm: String(mm) }), ORIGIN)).status, String(mm)).toBe(201);
+    expect([...s.store.jobs.values()].map((job) => job.options?.marginMm)).toEqual(Array.from({ length: 51 }, (_, mm) => String(mm)));
+  });
+
+  it.each([
+    { marginMm: "51" },
+    { marginMm: "-1" },
+    { marginMm: "05" },
+    { marginMm: "10.5" },
+    { marginMm: "1e1" },
+    { marginMm: " 10" },
+    { marginMm: "" },
+    { marginMm: 10 },
+    { marginMm: "10mm}@page{margin:0" },
+    { margin: "12" },
+    { styles: "dark" },
+    { styles: "print", pages: "scroll" },
+    { pages: ["long"] },
+  ])("refuses %j before the gate is asked, and nothing is opened or stored", async (options) => {
+    const s = real();
+    expect(await s.jobs.create(page(options), ORIGIN)).toEqual(REFUSED);
+    expect(s.admit).not.toHaveBeenCalled();
+    expect(s.files.startUpload).not.toHaveBeenCalled();
+    expect(s.store.jobs.size).toBe(0);
   });
 });
 

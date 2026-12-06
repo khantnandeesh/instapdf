@@ -1,13 +1,12 @@
 "use client";
 import { useEffect } from "react";
 import { useRemembered } from "@/components/page-select/hooks";
-import { OptionFields } from "@/components/tool-flow/OptionFields";
+import { MmField, OptionFields } from "@/components/tool-flow/OptionFields";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import { ChevronDownIcon } from "@/components/ui/icons";
 import type { MenuEntry } from "@/components/ui/Menu";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
-import { TextInput } from "@/components/ui/TextInput";
 import { cx } from "@/components/ui/cx";
 import { sortPages, type SortKey } from "@/lib/page-list";
 import type { ProcessFn } from "@/components/tool-flow/types";
@@ -73,7 +72,7 @@ export function ImageToPdfTool() {
   const changed = (["size", "orientation", "margin", "separate"] as const).filter((k) => opts[k] !== defaults[k] && !(k === "orientation" && fixedShape)).length;
   const customOk = opts.size !== "custom" || (mm(opts.customW) !== null && mm(opts.customH) !== null);
   const side = (id: string, key: "customW" | "customH", compact: boolean) => (
-    <TextInput id={`${id}-${key}`} label={compact ? (key === "customW" ? c.customWidth : c.customHeight) : key === "customW" ? c.width : c.height} hideLabel={compact} value={opts[key]} maxLength={7} inputMode="decimal" invalid={mm(opts[key]) === null} describedBy={`${id}-range`} onChange={(v) => typedMm(v) !== null && setOpts({ [key]: v } as Partial<Remembered>)} className={cx("min-w-0 flex-1", compact && "[&_input]:px-1.5 [&_input]:text-center [&_input]:text-[14px]")} />
+    <MmField id={`${id}-${key}`} label={compact ? (key === "customW" ? c.customWidth : c.customHeight) : key === "customW" ? c.width : c.height} compact={compact} value={opts[key]} maxLength={7} valid={mm(opts[key]) !== null} describedBy={`${id}-range`} onChange={(v) => typedMm(v) !== null && setOpts({ [key]: v } as Partial<Remembered>)} className="flex-1" />
   );
   // The same three fields twice: one compact row from 1280 px, labelled and stacked behind Options below it.
   const selects = (id: string, compact: boolean) => (

@@ -2,6 +2,7 @@
 
 import base64
 import io
+import os
 import socket
 import threading
 import time
@@ -428,3 +429,562 @@ def test_job_fails_in_this_tools_words(store, blobs, queue_job, content, name):
         "message": "This file couldn't be read as a web page. Check that it opens in your browser, then try again.",
     }
     assert blobs.objects == {}
+
+
+# --- AC-1847: screen or print styles, one long page, a custom margin ---
+
+MM = 72 / 25.4  # points
+MAX_PAGE = 14400  # 5080 mm in points
+MODES = [{"styles": "screen"}, {"pages": "long"}, {"styles": "screen", "pages": "long"}]
+mode_ids = ["screen", "long", "screen-long"]
+MEDIA = (
+    "<style>.s, .p { display: none } @media screen { .s { display: block } } @media print { .p { display: block } }</style>"
+    "<p class='s'>SCREEN ONLY</p><p class='p'>PRINT ONLY</p><p>Both</p>"
+)
+THREE_PAGES = "".join(f"<p style='height:250mm;margin:0'>Part {n}</p>" for n in (1, 2, 3))
+
+
+def first_letter(data: bytes, page: int = 0) -> tuple[float, float]:
+    """Where the first letter of a page starts: its left edge, and its top measured down from the page's top, in points."""
+    pdf = pypdfium2.PdfDocument(data)
+    try:
+        left, _bottom, _right, top = pdf[page].get_textpage().get_charbox(0)
+        return left, pdf[page].get_size()[1] - top
+    finally:
+        pdf.close()
+
+
+def starts_at(points: float, margin_mm: float, room: float) -> bool:
+    """True when a letter starts at the margin: within `room` points after it (Chromium places things to 1/300 in)."""
+    return margin_mm * MM - 0.5 <= points < margin_mm * MM + room
+
+
+def pixel(data: bytes, x_mm: float, y_mm: float) -> tuple[int, int, int]:
+    pdf = pypdfium2.PdfDocument(data)
+    try:
+        return pdf[0].render(scale=1).to_pil().convert("RGB").getpixel((round(x_mm * MM), round(y_mm * MM)))
+    finally:
+        pdf.close()
+
+
+@needs_chromium
+@pytest.mark.parametrize(
+    ("options", "shown", "hidden"),
+    [
+        ({}, "PRINT ONLY", "SCREEN ONLY"),
+        ({"styles": "print"}, "PRINT ONLY", "SCREEN ONLY"),
+        ({"styles": "screen"}, "SCREEN ONLY", "PRINT ONLY"),
+        ({"styles": "screen", "pages": "long"}, "SCREEN ONLY", "PRINT ONLY"),
+        ({"pages": "long"}, "PRINT ONLY", "SCREEN ONLY"),
+        ({"styles": "SCREEN"}, "PRINT ONLY", "SCREEN ONLY"),  # not a listed value: the default
+    ],
+)
+def test_screen_styles_draw_what_a_window_shows_and_print_styles_what_a_printer_does(tmp_path, options, shown, hidden):
+    text = pdf_pages(convert(tmp_path, PAGE.format(MEDIA), **options))[0]
+    assert shown in text and "Both" in text
+    assert hidden not in text
+
+
+@needs_chromium
+@pytest.mark.parametrize(
+    ("options", "width"),
+    [
+        ({}, 1280),  # A4 portrait
+        ({"orientation": "landscape"}, 1810),  # 1280 x 297 / 210
+        ({"size": "letter"}, 1316),
+        ({"size": "a3", "margin": "none"}, 1810),
+        ({"pages": "long", "margin": "large"}, 1280),
+    ],
+)
+def test_screen_styles_are_laid_out_in_a_window_in_proportion_to_the_paper(tmp_path, options, width):
+    """The window is 1280 px wide for A4 portrait: a rule for exactly that width applies, and one for a pixel either side does not."""
+    rules = "".join(
+        f"@media (min-width: {w}px) and (max-width: {w}px) {{ .w{w} {{ display: block }} }}" for w in (width - 1, width, width + 1)
+    )
+    words = "".join(f"<p class='w{w}'>WIDTH{w}</p>" for w in (width - 1, width, width + 1))
+    text = pdf_pages(convert(tmp_path, PAGE.format(f"<style>p {{ display: none }} {rules}</style>{words}"), styles="screen", **options))[0]
+    assert text.split() == [f"WIDTH{width}"]
+
+
+@needs_chromium
+@pytest.mark.parametrize(("options", "left", "right"), [({}, 10, 200), ({"margin": "none"}, 0, 210), ({"pages": "long", "margin": "large"}, 25, 185)])
+def test_the_screen_window_fits_the_page_between_its_margins(tmp_path, options, left, right):
+    """A bar as wide as the window ends where the right margin starts: scaled to fit, not cut off and not short."""
+    bar = "<body style='margin:0'><div style='width:100vw;height:400px;background:#c00'></div>"
+    out = convert(tmp_path, "<!doctype html>" + bar, styles="screen", **options)
+    y = 10 + (25 if options.get("margin") == "large" else 10 if "margin" not in options else 0)
+    red, white = (204, 0, 0), (255, 255, 255)
+    assert pixel(out, left + 2, y) == red and pixel(out, right - 2, y) == red
+    if left:
+        assert pixel(out, left - 2, y) == white and pixel(out, right + 2, y) == white
+
+
+@needs_chromium
+@pytest.mark.parametrize("styles", ["print", "screen"])
+def test_one_long_page_is_as_wide_as_the_chosen_size_and_as_tall_as_the_content(tmp_path, styles):
+    paged, long = tmp_path / "paged", tmp_path / "long"
+    paged.mkdir()
+    long.mkdir()
+    assert len(page_sizes(convert(paged, PAGE.format(THREE_PAGES), styles=styles))) == (3 if styles == "print" else 2)
+    out = convert(long, PAGE.format(THREE_PAGES), styles=styles, pages="long")
+    [(width, height)] = page_sizes(out)
+    assert abs(width - A4[0]) <= 1
+    # Print styles: three parts of 250 mm and two margins of 10 mm, with the body's own 8 px either end.
+    if styles == "print":
+        assert 770 * MM < height < 780 * MM
+    else:  # the same content drawn smaller, in a 1280 px window
+        assert 430 * MM < height < 450 * MM
+    assert all(f"Part {n}" in pdf_pages(out)[0] for n in (1, 2, 3))
+
+
+@needs_chromium
+def test_one_long_page_is_only_as_tall_as_a_short_page_needs(tmp_path):
+    [(width, height)] = page_sizes(convert(tmp_path, PAGE.format("<p>Short</p>"), pages="long", size="letter", orientation="landscape"))
+    assert width == LETTER[1]
+    assert 20 * MM + 30 < height < 20 * MM + 60  # two margins and a line with the space around it
+
+
+@needs_chromium
+@pytest.mark.parametrize("margin", ["none", "small"])
+def test_one_long_page_of_nothing_is_still_a_page(tmp_path, margin):
+    [(width, height)] = page_sizes(convert(tmp_path, "<!doctype html><body style='margin:0'><p style='margin:0'></p>", pages="long", margin=margin))
+    assert abs(width - A4[0]) <= 1 and 0 < height < 100
+
+
+@needs_chromium
+@pytest.mark.parametrize(
+    "body",
+    [
+        "<p>One</p><p style='break-before:page'>Two</p><p style='page-break-before:always'>Three</p>",
+        "<style>h2 { break-after: page !important } section { page: wide } @page wide { size: A3 landscape }</style>"
+        "<p>One</p><h2>Two</h2><section>Three</section>",
+        # The file's own page rule, which wins on a paged PDF, does not set the size or the margin of one long page.
+        "<style>@page { size: A5 !important; margin: 3in !important } @page :first { size: A3 }</style><p>One</p><p style='break-before:page'>Two</p><p>Three</p>",
+    ],
+    ids=["break-before", "important-and-named", "own-page-rule"],
+)
+@pytest.mark.parametrize("styles", ["print", "screen"])
+def test_one_long_page_is_not_split_by_a_page_break(tmp_path, body, styles):
+    paged, long = tmp_path / "paged", tmp_path / "long"
+    paged.mkdir()
+    long.mkdir()
+    assert len(page_sizes(convert(paged, PAGE.format(body), styles=styles))) > 1  # the control: it does split a paged PDF
+    out = convert(long, PAGE.format(body), styles=styles, pages="long")
+    [(width, _height)] = page_sizes(out)
+    assert abs(width - A4[0]) <= 1
+    text = pdf_pages(out)[0]
+    assert "One" in text and "Two" in text and "Three" in text
+    left, top = first_letter(out)
+    assert starts_at(left, 10, 8) and starts_at(top, 10, 20)  # our margin, not the file's 3 in
+
+
+@needs_chromium
+@pytest.mark.parametrize("styles", ["print", "screen"])
+def test_one_long_page_stops_at_the_tallest_page_a_pdf_may_have(tmp_path, styles):
+    """Content past 5080 mm goes on to further pages of that height; none is lost."""
+    tall = "<p>Top</p>" + "<div style='height:30000px'></div><p>Middle</p>" * (2 if styles == "print" else 4) + "<p>End</p>"
+    out = convert(tmp_path, PAGE.format(tall), pages="long", styles=styles)
+    sizes = page_sizes(out)
+    assert len(sizes) > 1
+    assert all(abs(width - A4[0]) <= 1 and height == MAX_PAGE for width, height in sizes)
+    text = pdf_pages(out)
+    assert "Top" in text[0] and "End" in text[-1]
+
+
+@pytest.mark.parametrize(
+    ("options", "margin"),
+    [
+        ({"margin": "custom", "marginMm": "40"}, 40),
+        ({"margin": "custom", "marginMm": "0"}, 0),
+        ({"margin": "custom", "marginMm": "50"}, 50),
+        ({"margin": "custom", "marginMm": "7"}, 7),
+        # An unlisted number, or none: the default margin.
+        ({"margin": "custom", "marginMm": "51"}, 10),
+        ({"margin": "custom", "marginMm": "-1"}, 10),
+        ({"margin": "custom", "marginMm": "4.5"}, 10),
+        ({"margin": "custom", "marginMm": "07"}, 10),
+        ({"margin": "custom", "marginMm": " 7"}, 10),
+        ({"margin": "custom", "marginMm": "1e1"}, 10),
+        ({"margin": "custom", "marginMm": "٤٠"}, 10),  # digits, but not ours
+        ({"margin": "custom", "marginMm": 40}, 10),  # options are text
+        ({"margin": "custom", "marginMm": ["40"]}, 10),
+        ({"margin": "custom", "marginMm": "1mm}body{display:none"}, 10),
+        ({"margin": "custom"}, 10),
+        # Only a custom margin reads the number.
+        ({"margin": "large", "marginMm": "40"}, 25),
+        ({"marginMm": "40"}, 10),
+    ],
+)
+def test_a_custom_margin_is_a_whole_number_of_millimetres_from_0_to_50(options, margin):
+    layout = html.Layout.of(options)
+    assert layout.margin_mm == margin
+    css = "0" if margin == 0 else f"{margin}mm"
+    assert f"size:210mm 297mm;margin:{css}}}" in page_css(options)
+    assert f";margin:{css}!important}}" in page_css({**options, "pages": "long"})
+    paper = layout.paper()
+    assert {round(paper[side] * 25.4, 6) for side in ("marginTop", "marginBottom", "marginLeft", "marginRight")} == {margin}
+
+
+@needs_chromium
+@pytest.mark.parametrize(
+    ("options", "margin"),
+    [
+        ({"margin": "custom", "marginMm": "40"}, 40),
+        ({"margin": "custom", "marginMm": "0"}, 0),
+        ({"margin": "custom", "marginMm": "33", "pages": "long"}, 33),
+        ({"margin": "custom", "marginMm": "33", "styles": "screen"}, 33),
+        ({"margin": "custom", "marginMm": "51"}, 10),
+        ({"margin": "custom", "marginMm": "abc", "pages": "long"}, 10),
+        ({"margin": "large", "pages": "long"}, 25),
+    ],
+)
+def test_a_custom_margin_is_where_the_page_starts(tmp_path, options, margin):
+    out = convert(tmp_path, "<!doctype html><body style='margin:0'><p style='margin:0;line-height:1'>Margin</p>", **options)
+    left, top = first_letter(out)
+    assert starts_at(left, margin, 3) and starts_at(top, margin, 6)
+
+
+@needs_chromium
+@pytest.mark.parametrize("styles", ["print", "screen"])
+def test_the_files_own_margin_wins_on_a_paged_pdf_one_side_at_a_time(tmp_path, styles):
+    """The margin that goes with the print command never overrules the file's `@page`."""
+    body = "<style>@page { margin-left: 2in }</style><body style='margin:0'><p style='margin:0;line-height:1'>Margin</p>"
+    left, top = first_letter(convert(tmp_path, "<!doctype html>" + body, margin="custom", marginMm="30", styles=styles))
+    assert starts_at(left, 2 * 25.4, 3) and starts_at(top, 30, 6)
+
+
+def test_only_known_values_of_the_new_options_reach_the_css_and_the_print_command():
+    hostile = {"styles": "screen}x{", "pages": "long;", "margin": "custom", "marginMm": "9}*{display:none"}
+    assert html.Layout.of(hostile) == html.Layout.of({})
+    assert page_css(hostile) == page_css({})
+    assert html.Layout.of({}) == html.Layout(210, 297, "mm", 10, screen=False, long=False)
+    # A paged PDF asks for the CSS page size, so a file's own `@page` still wins; one long page does not.
+    assert html.Layout.of({}).paper()["preferCSSPageSize"] is True
+    assert html.Layout.of({"pages": "long"}).paper(100)["preferCSSPageSize"] is False
+    assert all(html.Layout.of(mode).paper(100)["printBackground"] is True for mode in [{}, *MODES])
+    # Print styles on a paged PDF are Chromium's own print layout, at full size.
+    assert html.Layout.of({}).viewport() is None and html.Layout.of({}).paper()["scale"] == 1
+    # The page size has one owner: the print command for one long page, the `@page` rule otherwise.
+    assert "size:auto!important" in page_css({"pages": "long"}) and "210mm" not in page_css({"pages": "long"})
+
+
+def test_one_long_page_is_never_taller_than_a_pdf_allows():
+    for mode in ({"pages": "long"}, {"pages": "long", "styles": "screen"}, {"pages": "long", "margin": "custom", "marginMm": "50"}):
+        layout = html.Layout.of(mode)
+        assert layout.paper(10**9)["paperHeight"] == 200  # inches
+        assert layout.paper(0)["paperHeight"] > 0
+        assert layout.paper(1000)["paperWidth"] == pytest.approx(210 / 25.4)
+
+
+@needs_chromium
+@pytest.mark.parametrize("options", MODES, ids=mode_ids)
+def test_backgrounds_are_printed_with_screen_styles_and_on_one_long_page(tmp_path, options):
+    out = convert(tmp_path, "<!doctype html><body style='margin:0;background:#00c'><div style='background:#c00;height:400px'></div>", margin="none", **options)
+    assert pixel(out, 20, 10) == (204, 0, 0)
+
+
+@needs_chromium
+def test_job_makes_one_long_page_with_screen_styles_and_a_custom_margin(store, blobs, queue_job):
+    options = {"pages": "long", "styles": "screen", "margin": "custom", "marginMm": "20", "size": "letter"}
+    queue_job(PAGE.format(MEDIA + THREE_PAGES).encode(), "long.html", tool="html-to-pdf", options=options)
+    assert run_job(store, blobs, ENV, JOB_ID) == "done"
+    out = blobs.objects[f"jobs/{JOB_ID}/out"]
+    [(width, height)] = page_sizes(out)
+    assert width == LETTER[0] and height > LETTER[1]
+    assert "SCREEN ONLY" in pdf_pages(out)[0] and "Part 3" in pdf_pages(out)[0]
+    assert starts_at(first_letter(out)[0], 20, 5)
+
+
+# --- AC-1847: every AC-1842 check again, with screen styles and on one long page ---
+
+
+@needs_chromium
+@pytest.mark.parametrize("options", MODES, ids=mode_ids)
+@pytest.mark.parametrize("policy", [True, False])
+def test_scripts_do_not_run_with_screen_styles_or_on_one_long_page(tmp_path, monkeypatch, policy, options):
+    if not policy:  # the control, as above
+        monkeypatch.setattr(html, "POLICY", "default-src 'unsafe-inline'")
+    text = pdf_pages(convert(tmp_path, SCRIPT, **options))[0]
+    assert ("script did not run" in text) is policy
+    assert ("SCRIPT RAN" in text) is not policy
+
+
+@needs_chromium
+@pytest.mark.parametrize("options", MODES, ids=mode_ids)
+@pytest.mark.parametrize("layers", ["both", "policy", "proxy", "none"])
+def test_nothing_is_fetched_with_screen_styles_or_on_one_long_page(tmp_path, monkeypatch, layers, options):
+    listener = Listener()
+    if layers in ("proxy", "none"):
+        monkeypatch.setattr(html, "POLICY", "")
+    if layers in ("policy", "none"):
+        without_proxy(monkeypatch)
+    try:
+        convert(tmp_path, reaching(listener.port), **options)
+    except ConversionError:
+        assert layers in ("proxy", "none")
+    finally:
+        listener.close()
+    if layers == "none":
+        assert listener.requests > 2
+    elif layers == "policy":
+        assert listener.requests == 0
+    else:
+        assert listener.connections == 0
+
+
+def staying_up(monkeypatch, seconds: float) -> None:
+    """Keep Chromium running for a while after the PDF is written, so anything a page set going has time to happen."""
+    real = html.print_page
+
+    def print_page(*args):
+        real(*args)
+        time.sleep(seconds)
+
+    monkeypatch.setattr(html, "print_page", print_page)
+
+
+def has_a_network() -> bool:
+    """True when this machine has a way out other than loopback. Nothing is sent to find out."""
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.connect(("192.0.2.1", 9))  # an address kept for documentation: only the route is looked up
+        return not probe.getsockname()[0].startswith("127.")
+    except OSError:
+        return False
+    finally:
+        probe.close()
+
+
+@needs_chromium
+@pytest.mark.parametrize("options", [{}, *MODES], ids=["paged", *mode_ids])
+@pytest.mark.parametrize("guarded", [True, False])
+def test_no_udp_goes_around_the_proxy_however_long_chromium_stays_up(tmp_path, monkeypatch, guarded, options):
+    """Chromium is killed as soon as the PDF is written, which alone could hide a lookup: here it stays up.
+
+    guarded=False is the control: without the proxy and the WebRTC switches the lookup does arrive."""
+    monkeypatch.setattr(html, "POLICY", "")
+    staying_up(monkeypatch, 1.0)
+    if not guarded:
+        if not has_a_network():
+            pytest.skip("this machine has loopback only: WebRTC has no address to look up from, so the control cannot show anything")
+        real = html.chromium_args
+        monkeypatch.setattr(html, "chromium_args", lambda *a: [x for x in real(*a) if not x.startswith(("--proxy", "--host-resolver", "--force-webrtc", "--webrtc"))])
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    udp.bind(("127.0.0.1", 0))
+    udp.settimeout(1.5)
+    script = (
+        "<script>const c = new RTCPeerConnection({iceServers: [{urls: 'stun:127.0.0.1:%d'}]});"
+        "c.createDataChannel('x'); c.createOffer().then((o) => c.setLocalDescription(o))</script>" % udp.getsockname()[1]
+    )
+    try:
+        convert(tmp_path, PAGE.format("<p>x</p>" + script), **options)
+        if guarded:
+            with pytest.raises(TimeoutError):
+                udp.recvfrom(100)
+        else:
+            assert udp.recvfrom(100)
+    finally:
+        udp.close()
+
+
+@needs_chromium
+@pytest.mark.parametrize("options", MODES, ids=mode_ids)
+def test_files_on_the_worker_are_not_loaded_with_screen_styles_or_on_one_long_page(tmp_path, options):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "private.png").write_bytes(png())
+    (outside / "private.txt").write_text("PRIVATE WORDS")
+    shown = {}
+    for name, source in (("local", (outside / "private.png").as_uri()), ("embedded", "data:image/png;base64," + base64.b64encode(png()).decode())):
+        work = tmp_path / name
+        work.mkdir()
+        # 400 px, so the picture is as large on the page of a 1280 px window as 200 px is in print.
+        body = f"<img src='{source}' width='400' height='400'><iframe src='{(outside / 'private.txt').as_uri()}'></iframe><p>Shown</p>"
+        out = convert(work, PAGE.format(body), **options)
+        assert "PRIVATE WORDS" not in pdf_pages(out)[0] and "Shown" in pdf_pages(out)[0]
+        shown[name] = red_pixels(out)
+    assert shown["local"] == 0
+    assert shown["embedded"] > 1000
+
+
+# --- The DevTools pipe: no port, no script, and nothing left running ---
+
+
+def test_chromium_is_driven_over_the_pipe_and_never_a_port(tmp_path):
+    args = html.chromium_args("chromium", 4321, tmp_path)
+    assert "--remote-debugging-pipe" in args
+    assert not [a for a in args if a.startswith(("--remote-debugging-port", "--remote-debugging-address", "--remote-allow-origins", "--print-to-pdf"))]
+    assert [a for a in args[1:] if not a.startswith("--")] == ["about:blank"]  # the file's address is not on the command line
+
+
+def listening_sockets(workdir: Path) -> tuple[int, list[str]]:
+    """How many Chromium processes of this job there are, and the TCP ports any of them listens on."""
+    listening = {}
+    for table in ("tcp", "tcp6"):
+        try:
+            rows = Path(f"/proc/net/{table}").read_text().splitlines()[1:]
+        except FileNotFoundError:  # a machine without IPv6
+            continue
+        for row in rows:
+            fields = row.split()
+            if fields[3] == "0A":  # listening
+                listening[fields[9]] = fields[1]  # inode -> address:port
+    processes = chromium_processes(workdir)
+    found = []
+    for pid in processes:
+        try:
+            links = [os.readlink(link) for link in Path(f"/proc/{pid}/fd").iterdir()]
+        except OSError:
+            continue
+        found += [listening[link[8:-1]] for link in links if link.startswith("socket:[") and link[8:-1] in listening]
+    return len(processes), found
+
+
+@needs_chromium
+@pytest.mark.parametrize("port", [False, True])
+def test_chromium_listens_on_no_port(tmp_path, monkeypatch, port):
+    """port=True is the control: asked for a debugging port as well, Chromium does listen, and this test sees it."""
+    seen = {}
+    real_print, real_args = html.print_page, html.chromium_args
+
+    def print_page(*args):
+        real_print(*args)
+        # A port is opened a moment after the start: wait for it (the control), or give one half a second to show up.
+        until = time.monotonic() + (10 if port else 0.5)
+        while time.monotonic() < until:
+            seen["processes"], seen["listening"] = listening_sockets(tmp_path)
+            if seen["listening"]:
+                break
+            time.sleep(0.05)
+
+    monkeypatch.setattr(html, "print_page", print_page)
+    if port:
+        monkeypatch.setattr(html, "chromium_args", lambda *a: [*real_args(*a)[:-1], "--remote-debugging-port=0", "about:blank"])
+    convert(tmp_path, PAGE.format("<p>x</p>"))
+    assert seen["processes"] > 0
+    assert bool(seen["listening"]) is port
+
+
+@needs_chromium
+@pytest.mark.parametrize("options", [{}, *MODES], ids=["paged", *mode_ids])
+def test_only_listed_methods_are_sent_and_none_runs_script(tmp_path, monkeypatch, options):
+    sent = []
+    real = html.DevTools.call
+
+    def call(self, method, *args, **kwargs):
+        sent.append(method)
+        return real(self, method, *args, **kwargs)
+
+    monkeypatch.setattr(html.DevTools, "call", call)
+    convert(tmp_path, SCRIPT, **options)
+    assert "Page.printToPDF" in sent and set(sent) <= html.METHODS
+    assert ("Emulation.setEmulatedMedia" in sent) is bool(options)
+    assert ("Page.getLayoutMetrics" in sent) is (options.get("pages") == "long")
+    assert not [m for m in html.METHODS if m.startswith(("Runtime.", "Debugger.", "Page.addScript", "Page.setDocumentContent", "Fetch.", "Network."))]
+    assert not [m for m in html.METHODS if "evaluate" in m.lower() or "script" in m.lower()]
+
+
+def test_a_method_that_is_not_listed_is_never_sent():
+    class NoPipe:
+        def write(self, data):
+            pytest.fail("something was sent")
+
+    with pytest.raises(ValueError, match="Runtime.evaluate"):
+        html.DevTools(NoPipe(), html.METHODS).call("Runtime.evaluate", {"expression": "1"})
+
+
+@needs_chromium
+def test_a_browser_that_opens_no_page_of_its_own_gets_one(tmp_path, monkeypatch):
+    real = html.chromium_args
+    monkeypatch.setattr(html, "chromium_args", lambda *a: [x for x in real(*a) if x != "about:blank"])
+    assert "Made" in pdf_pages(convert(tmp_path, PAGE.format("<p>Made</p>")))[0]
+
+
+@needs_chromium
+@pytest.mark.parametrize("options", MODES, ids=mode_ids)
+def test_over_the_time_limit_kills_chromium_with_screen_styles_or_on_one_long_page(tmp_path, options):
+    started = time.monotonic()
+    with pytest.raises(ConversionError) as caught:
+        convert(tmp_path, PAGE.format("<p>x</p>"), HtmlToPdf(time_limit=0.01, poll=0.005), **options)
+    assert caught.value.code == "timeout"
+    assert time.monotonic() - started < 5
+    assert chromium_processes(tmp_path) == []
+
+
+@needs_chromium
+@pytest.mark.parametrize("after", ["Target.attachToTarget", "Page.navigate", "Page.getLayoutMetrics", "Page.printToPDF", "IO.read"])
+@pytest.mark.parametrize("how", ["stop", "limit"])
+def test_a_stop_or_the_time_limit_at_any_step_kills_chromium(tmp_path, monkeypatch, after, how):
+    """Chromium is up and the pipe is in use when the job has to end: nothing is left, and no read waits on."""
+
+    class Stop(Exception):
+        pass
+
+    state = {"stop": False}
+    real = html.DevTools.call
+
+    def call(self, method, *args, **kwargs):
+        result = real(self, method, *args, **kwargs)
+        if method == after:
+            state["stop"] = True
+            if how == "limit":
+                self._pipe._deadline = time.monotonic()
+        return result
+
+    def check():
+        if state["stop"] and how == "stop":
+            raise Stop
+
+    monkeypatch.setattr(html.DevTools, "call", call)
+    started = time.monotonic()
+    with pytest.raises(Stop if how == "stop" else ConversionError) as caught:
+        convert(tmp_path, PAGE.format("<p>x</p>" * 2_000), HtmlToPdf(poll=0.001), check, pages="long")
+    if how == "limit":
+        assert caught.value.code == "timeout"
+    assert state["stop"] and time.monotonic() - started < 10
+    assert chromium_processes(tmp_path) == []
+    assert not (tmp_path / "out.pdf").exists() or after in ("Page.printToPDF", "IO.read")
+
+
+@needs_chromium
+def test_chromium_dying_in_the_middle_is_a_file_that_could_not_be_read(tmp_path, monkeypatch):
+    import signal
+
+    real = html.DevTools.call
+
+    def call(self, method, *args, **kwargs):
+        if method == "Page.printToPDF":
+            for pid in chromium_processes(tmp_path):
+                os.kill(int(pid), signal.SIGKILL)
+        return real(self, method, *args, **kwargs)
+
+    monkeypatch.setattr(html.DevTools, "call", call)
+    started = time.monotonic()
+    with pytest.raises(ConversionError) as caught:
+        convert(tmp_path, PAGE.format("<p>x</p>"))
+    assert caught.value.code == "unreadable"
+    assert time.monotonic() - started < 10
+    assert chromium_processes(tmp_path) == []
+
+
+@needs_chromium
+def test_no_pipe_is_left_open_after_a_conversion(tmp_path):
+    def open_pipes() -> int:
+        found = 0
+        for link in Path("/proc/self/fd").iterdir():
+            try:
+                found += os.readlink(link).startswith("pipe:")
+            except OSError:  # the descriptor the listing itself used
+                pass
+        return found
+
+    before = open_pipes()
+    for n, options in enumerate([{}, {"pages": "long"}]):
+        work = tmp_path / str(n)
+        work.mkdir()
+        convert(work, PAGE.format("<p>x</p>"), **options)
+    work = tmp_path / "late"
+    work.mkdir()
+    with pytest.raises(ConversionError):
+        convert(work, PAGE.format("<p>x</p>"), HtmlToPdf(time_limit=0.01, poll=0.005))
+    assert open_pipes() == before

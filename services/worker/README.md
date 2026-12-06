@@ -17,6 +17,28 @@ Runs server jobs for the tools a browser cannot do. Today: `word-to-pdf` (LibreO
 
 `attempt` is the one field the worker adds to the spec's job document.
 
+## How Chromium is run (`html-to-pdf`)
+
+The file is a stranger's page. Chromium may draw it and do nothing else (`app/converters/html.py`):
+
+- **What it is given.** One file, served from a loopback port at an address with a random part, under a Content-Security-Policy that switches scripts off and allows no load but embedded `data:`. Every other address goes to a closed proxy, no name resolves, and WebRTC may send no UDP outside the proxy.
+- **How it is started.** Through the shared process runner (`app/proc.py`): its own process group, a clean environment, a fresh profile and home under the job's directory, a short `TMPDIR` under `/tmp`, no crash reporter, 60 s at most. `proc.converse` is `proc.run` (LibreOffice's, unchanged) plus two pipes.
+- **How it is driven.** Over the DevTools pipe (`--remote-debugging-pipe`): JSON messages ended by a zero byte, written to Chromium's descriptor 3 and read from its descriptor 4. No debugging port is opened; only the worker holds the other ends. The client is `app/devtools.py`, standard library only. A few lines of Python between the runner and Chromium put the pipe ends on 3 and 4 and then become Chromium (`Popen` can only place 0 to 2, and `preexec_fn` is not safe with threads).
+- **What is sent, in order.** Find the page Chromium opened (`Target.getTargets`; `Target.createTarget` if it opened none) and attach to it; `Page.enable` and lifecycle events; for Screen styles or one long page a window (`Emulation.setDeviceMetricsOverride`) and the media (`Emulation.setEmulatedMedia`); `Page.navigate` to the one address and wait for that load; for one long page `Page.getLayoutMetrics`; `Page.printToPDF`, read back in pieces with `IO.read`. That list is `METHODS`, and the client refuses to send anything outside it: no method that runs script in the page is ever sent.
+- **How it ends.** Chromium is not asked to leave. When the PDF is written, at the time limit, on Cancel or on any failure, the runner kills the whole process group and waits until it is gone, then closes its pipe ends. Every wait on the pipe is under the time limit and looks for a Cancel every 2 s, so a Chromium that has stopped answering, or has been killed, never holds a read up.
+
+Who decides what on the page (one owner each; `Layout` holds the numbers for both sides):
+
+| | Paged (default) | One long page |
+|---|---|---|
+| Page size | The `@page` rule in the `<style>` we put first in the file. A file's own `@page`, coming later, wins for what it sets; the print command asks for the CSS size (`preferCSSPageSize`) and carries the same size only as a fallback. | The print command: the chosen width, and the measured height of the content up to 5080 mm. Our style says `size: auto`. |
+| Margin | The same `@page` rule; a file's own wins, one side at a time. | Our style, `!important` in the first cascade layer, and the print command, with the same number. |
+| Page breaks | The file's. | None: `break-*` and `page` are reset, `!important` in the first cascade layer. |
+| Backgrounds | The print command (`printBackground`). | The same. |
+| Print or screen styles | DevTools emulation; print is Chromium's own print layout. | The same; print styles are also switched on for the measuring. |
+
+Screen styles are laid out in a window 1280 px wide for a page 210 mm wide (in proportion for other sizes), and printed at the scale that fits that window between the margins. Known limits of one long page: an inline `style="break-before: page !important"` still splits it, and a block sized in viewport heights (`100vh`) grows with the page and pushes what follows onto a second one. If a file's own `@page` changes the size or margin of a paged PDF, Screen styles keep the scale of the chosen page.
+
 ## Environment
 
 | Variable | Meaning |
@@ -40,12 +62,12 @@ Write one class with the `Converter` interface (`app/converters/base.py`) and ad
 cd services/worker
 python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest          # real conversions run when `soffice` and Chromium are installed, and skip when they are not
-./smoke.sh                          # AC-1816, AC-1845: builds the image and converts sample.docx and an HTML page with no network
+./smoke.sh                          # AC-1816, AC-1845, AC-1847: builds the image and converts sample.docx, an HTML page and one long page with no network
 ```
 
 Firestore and the bucket are replaced by in-memory fakes (`tests/conftest.py`); no emulator and no network.
 
-The HTML tests use the first of `chromium-headless-shell`, `chromium` and `google-chrome` on the PATH, or the browser named in `CHROMIUM_BIN`. With `CHROMIUM_BIN` set they never skip (CI sets it).
+The HTML tests use the first of `chromium-headless-shell`, `chromium` and `google-chrome` on the PATH, or the browser named in `CHROMIUM_BIN`. With `CHROMIUM_BIN` set they never skip (CI sets it). The headless shell and full Chrome are both driven the same way and must both pass.
 
 `tests/fixtures/sample.docx` is two pages ("Quarterly report alpha", page break, "Second page omega") made with python-docx. `locked.docx`, `locked.doc` and `locked.odt` are the same document saved by LibreOffice with a password.
 

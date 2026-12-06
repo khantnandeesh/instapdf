@@ -124,7 +124,12 @@ export const ProgressPill = forwardRef(function ProgressPill(
         <span key={label} className="ip-pill__label">
           {label}
         </span>
-        {second && <span className="ip-pill__second">{second}</span>}
+        {/* `data-short`: what a slot too narrow for the whole line shows of it (layout.css), never a cut sentence. */}
+        {second && (
+          <span className="ip-pill__second" data-short={phase === "queue" && eta ? slotCopy.eta(eta) : undefined}>
+            {second}
+          </span>
+        )}
       </span>
       {/* At done Cancel keeps its box, hidden, so "Done" doesn't reflow the pill (no layout shift). */}
       {onCancel &&

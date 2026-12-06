@@ -1,6 +1,6 @@
 #!/bin/sh
-# AC-1816 and AC-1845: build the worker image, then convert the fixture and an HTML page inside it with no
-# network, a read-only file system and only /tmp writable. Needs docker only.
+# AC-1816, AC-1845 and AC-1847: build the worker image, then convert the fixture, an HTML page and one long
+# page inside it with no network, a read-only file system and only /tmp writable. Needs docker only.
 # Usage: services/worker/smoke.sh [image-tag]     (extra build flags: DOCKER_BUILD_ARGS)
 set -eu
 
@@ -50,10 +50,29 @@ with tempfile.TemporaryDirectory() as tmp:
 # The default page is A4 (595 x 842 pt): the image's own Chromium took our page rule.
 grep -aqE '/MediaBox \[0 0 59[45](\.[0-9]+)? 84[12](\.[0-9]+)?\]' "$html" || { echo "smoke: the PDF from HTML is not A4" >&2; exit 1; }
 
+# One long page (AC-1847), with the image's own headless shell driven over the DevTools pipe: three
+# sheets of content and a page break come out as one page, A4 wide and taller than A4.
+long=$(mktemp)
+trap 'rm -f "$out" "$html" "$long"' EXIT
+docker run --rm --network none --read-only --tmpfs /tmp "$image" python -c '
+import sys, tempfile
+from pathlib import Path
+from app.converters import CONVERTERS
+
+with tempfile.TemporaryDirectory() as tmp:
+    src = Path(tmp) / "input"
+    src.write_text("<!doctype html><title>smoke</title>" + "<p style=\"height:250mm;break-before:page\">Part</p>" * 3)
+    pdf = CONVERTERS["html-to-pdf"].convert(src, Path(tmp), lambda: None, {"pages": "long"})
+    sys.stdout.buffer.write(pdf.read_bytes())
+' > "$long"
+[ "$(head -c 5 "$long")" = "%PDF-" ] || { echo "smoke: one long page made no PDF" >&2; exit 1; }
+[ "$(grep -aoE '/MediaBox ?\[' "$long" | wc -l)" -eq 1 ] || { echo "smoke: one long page came out as several" >&2; exit 1; }
+grep -aqE '/MediaBox ?\[0 0 59[4-6](\.[0-9]+)? 2[0-9]{3}(\.[0-9]+)?\]' "$long" || { echo "smoke: the long page is not A4 wide and three sheets tall" >&2; exit 1; }
+
 # Chinese, Japanese and Korean are drawn with the image's Noto CJK fonts by both converters (a PDF
 # names the fonts it embeds; without them LibreOffice drops the text and Chromium draws empty boxes).
 cjk=$(mktemp)
-trap 'rm -f "$out" "$html" "$cjk"' EXIT
+trap 'rm -f "$out" "$html" "$long" "$cjk"' EXIT
 for tool in word-to-pdf html-to-pdf; do
   docker run --rm --network none --read-only --tmpfs /tmp \
     -v "$here/tests/fixtures/cjk.docx:/fixtures/cjk.docx:ro" \

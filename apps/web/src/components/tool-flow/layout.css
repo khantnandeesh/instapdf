@@ -467,6 +467,22 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* A slot too narrow for the whole second line (a phone's bar, beside the options icon and the picker) shows
+     its short form, the estimate alone, instead of a sentence cut mid-word ("About 20 sec. Keep this ta…").
+     The whole line stays in the page for assistive tech; the short form is drawn, not read twice. */
+  .ip-pill__text {
+    container-type: inline-size;
+  }
+  @container (max-width: 196px) {
+    .ip-pill__second[data-short] {
+      font-size: 0;
+    }
+    .ip-pill__second[data-short]::before {
+      content: attr(data-short);
+      content: attr(data-short) / "";
+      font-size: 13px;
+    }
+  }
   .ip-pill__cancel {
     display: inline-flex;
     flex: none;
