@@ -473,3 +473,98 @@ def test_a_process_of_the_jobs_user_that_cannot_be_killed_is_said_to_be_left(mon
 def test_without_a_job_user_nothing_is_killed_and_nothing_is_left(monkeypatch):
     monkeypatch.setattr(proc.os, "fork", lambda: pytest.fail("a process was started"))
     assert proc.end_all_of(None) is True
+
+
+def test_a_program_run_without_pipes_cannot_gain_from_a_set_user_id_file_either(tmp_path):
+    """LibreOffice's way in (`proc.run`)."""
+    out = tmp_path / "said"
+    script = f"open({str(out)!r}, 'w').write([line for line in open('/proc/self/status') if line.startswith('NoNewPrivs')][0].split()[1])"
+    assert proc.run([sys.executable, "-c", script], cwd=tmp_path, env=ENVIRONMENT, timeout=10, check=lambda: None) == 0
+    assert out.read_text() == "1"
+
+
+# --- the third review: the kill by user ends in time whatever the job's processes do, and sees them all ---
+
+# Names itself with bytes that are no text, and sleeps.
+UNREADABLE = "import ctypes, time; ctypes.CDLL(None).prctl(15, b'\\xff\\xfe', 0, 0, 0); time.sleep(60)"
+# Its first thread ends (the `exit` system call, not the process's) and another runs on: it then reads as ended.
+HEADLESS = (
+    "import ctypes, platform, threading, time\n"
+    "threading.Thread(target=time.sleep, args=(60,)).start()\n"
+    "ctypes.CDLL(None).syscall({'x86_64': 60, 'aarch64': 93}[platform.machine()], 0)\n"
+)
+
+
+def state(pid: int) -> bytes:
+    return Path(f"/proc/{pid}/stat").read_bytes().rsplit(b")", 1)[1].split()[0]
+
+
+@pytest.mark.parametrize("script", [UNREADABLE, HEADLESS], ids=["a-name-that-is-no-text", "first-thread-ended"])
+def test_a_process_is_seen_as_its_users_whatever_it_calls_itself_and_whichever_thread_is_left(script):
+    process = stray(script)  # as the user we are: who it is is all this asks
+    try:
+        time.sleep(0.5)
+        if script is HEADLESS:
+            assert state(process.pid) == b"Z" and len(os.listdir(f"/proc/{process.pid}/task")) == 2
+        else:
+            assert b"\xff\xfe" in Path(f"/proc/{process.pid}/status").read_bytes()
+        assert process.pid in proc._running_as(os.getuid())
+        os.kill(process.pid, signal.SIGKILL)
+        process.wait(5)
+    finally:
+        process.kill()
+        process.wait()
+    assert process.pid not in proc._running_as(os.getuid())  # and one that has really ended is not counted
+
+
+@needs_root
+@pytest.mark.parametrize("sender", ["held-up", "cannot-be-started"])
+def test_the_kill_by_user_ends_in_time_without_its_sender(monkeypatch, sender):
+    """A process of the job's user may hold the sender up (how it is scheduled is theirs to change), and with no room
+    for one more process there is no sender. Root's kill by number still gets them all, inside the limit."""
+    uid, gid = proc.job_user()
+    held = []
+
+    def held_up(uid: int, gid: int) -> int:
+        # As good as never scheduled, and it sends nothing: stopped before it does anything.
+        stopped = "import os, signal, time; os.kill(os.getpid(), signal.SIGSTOP); time.sleep(60)"
+        held.append(stray(stopped, **AS_JOB).pid)
+        return held[-1]
+
+    strays = [stray(SLEEPS, **AS_JOB), stray(HIDES, **AS_JOB)]
+    time.sleep(0.3)
+    if sender == "held-up":
+        monkeypatch.setattr(proc, "_send_kill", held_up)
+    else:
+        monkeypatch.setattr(proc.os, "fork", lambda: (_ for _ in ()).throw(BlockingIOError(11, "Resource temporarily unavailable")))
+    try:
+        began = time.monotonic()
+        assert proc.end_all_of((uid, gid)) is True
+        assert time.monotonic() - began < proc.GONE_SECONDS
+        assert [process.wait(5) for process in strays] == [-signal.SIGKILL] * 2
+        assert proc._running_as(uid) == [] and (sender != "held-up" or held)
+        for pid in held:
+            assert not Path(f"/proc/{pid}").exists()  # killed by root, and collected
+    finally:
+        monkeypatch.undo()
+        for process in strays:
+            process.kill()
+            process.wait()
+        proc.end_all_of((uid, gid))
+
+
+@needs_root
+def test_a_sender_that_will_not_die_is_not_waited_for_past_the_limit(monkeypatch):
+    """The wait on the sender is bounded even if root's kill of it did nothing: `end_all_of` says False, in time."""
+    sleeper = subprocess.Popen([sys.executable, "-I", "-S", "-c", SLEEPS])  # noqa: S603 - a child of ours that outlives the call
+    monkeypatch.setattr(proc, "_send_kill", lambda uid, gid: sleeper.pid)
+    monkeypatch.setattr(proc, "_running_as", lambda uid: [sleeper.pid])
+    monkeypatch.setattr(proc.os, "kill", lambda pid, sent: None)
+    try:
+        began = time.monotonic()
+        assert proc.end_all_of(proc.job_user(), limit=0.5) is False
+        assert 0.5 <= time.monotonic() - began < 1.5
+    finally:
+        monkeypatch.undo()
+        sleeper.kill()
+        sleeper.wait()

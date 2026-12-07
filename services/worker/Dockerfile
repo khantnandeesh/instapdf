@@ -40,13 +40,12 @@ RUN python -m compileall -q app \
  && ! python -c "import google.cloud" 2>/dev/null \
  && ! python -c "import fastapi" 2>/dev/null \
  && python -c "import app.render" \
- && find / -xdev -type f -perm /6000 -exec chmod a-s {} + \
- && [ -z "$(find / -xdev -type f -perm /6000)" ] \
  && groupadd --system --gid 10001 render \
- && useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin render
+ && useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin render \
+ && [ -z "$(find / -xdev -type f -perm /6000)" ]
 
 # No file in this image is set-user-ID or set-group-ID (Debian's base brings eleven: su, mount, passwd and the
-# like): the bits are taken off above and the build fails if one is left, so nothing here turns Chromium's
+# like): the bits are taken off by image/packages.sh, in the worker's image too, and the build fails if one is left, so nothing here turns Chromium's
 # user into another. Chromium is also started with no_new_privs (app/proc.py), which says the same to the kernel.
 # No `USER` line: the server and the door run as root, so that they can start Chromium as the user made
 # above (app/proc.py, `job_user`). A page that takes Chromium over is then a different user from the
@@ -81,7 +80,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --disable-pip-version-check --root-user-action=ignore -r requirements.txt
 COPY app ./app
 RUN python -m compileall -q app \
- && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin worker
+ && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin worker \
+ && [ -z "$(find / -xdev -type f -perm /6000)" ]
 
 USER 10001
 ENV PORT=8080 PYTHONUNBUFFERED=1

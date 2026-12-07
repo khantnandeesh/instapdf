@@ -510,3 +510,56 @@ def test_with_a_process_of_the_jobs_user_left_the_port_is_never_let_go_of_and_th
         stray.kill()
         stray.wait(5)
         service.retire()
+
+
+# --- the overall limit: a taken job that is never answered ends the process, with the port still ours ---
+
+
+class Stuck(AddressToPdf):
+    """A renderer that never comes back (something the page started holds the server up)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.release = threading.Event()
+
+    def render(self, address, options, workdir, check):
+        self.release.wait(30)
+        return render_module.Rendering(code="timeout")
+
+
+def test_a_taken_job_that_is_not_answered_in_time_ends_the_process_without_letting_go_of_the_port(caplog):
+    renderer, left = Stuck(), threading.Event()
+    service = serve(0, renderer, None, host="127.0.0.1")
+    port, at_leave = service.server_address[1], []
+
+    def leave() -> None:
+        at_leave.append((service._retired.locked(), refused(port)))
+        left.set()
+
+    try:
+        with caplog.at_level("ERROR", logger="render"):
+            render_module.watch(service, seconds=0.5, leave=leave)
+            assert not left.wait(1.0)  # nothing is counted before a job is taken, however long the container waits
+            caller = threading.Thread(target=lambda: post(port, {"address": "http://site.test/"}), daemon=True)
+            began = time.monotonic()
+            caller.start()
+            assert left.wait(5) and 0.4 < time.monotonic() - began < 2
+        assert at_leave == [(False, False)]  # still listening, and ours, at the moment the process would end
+        assert [record.getMessage() for record in caplog.records] == [render_module.fault_line("render-overdue", TimeoutError)]
+    finally:
+        renderer.release.set()
+        service.served.wait(5)
+        service.retire()
+
+
+def test_a_job_answered_in_time_is_not_ended_by_the_overall_limit():
+    left = threading.Event()
+    service = serve(0, AddressToPdf(), None, host="127.0.0.1")
+    try:
+        watcher = render_module.watch(service, seconds=1.0, leave=left.set)
+        assert post(service.server_address[1], {"address": "http://127.0.0.1/"})[0] == 422
+        watcher.join(5)
+        assert not watcher.is_alive() and not left.is_set()
+        assert render_module.OVERDUE_SECONDS == render_module.TIME_LIMIT_SECONDS + 20 == 80
+    finally:
+        service.retire()

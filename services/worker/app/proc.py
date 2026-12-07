@@ -85,7 +85,7 @@ def run(
     discarded: it can quote the document.
     """
     deadline = time.monotonic() + timeout
-    with _started(args, cwd, env) as proc:
+    with _started([sys.executable, "-I", "-S", "-c", _CONFINED, *args], cwd, env) as proc:
         while True:
             left = deadline - time.monotonic()
             if left <= 0:
@@ -155,11 +155,15 @@ class Pipe:
 # Python (isolated: no site, no environment, no user paths) move them and become the program.
 # Before it becomes the program it gives up, for itself and everything it will ever start, any gain from a
 # set-user-ID file (Linux `PR_SET_NO_NEW_PRIVS`, 38): the program can never be more than the user it starts as.
-_PLACE = (
+_NO_NEW_PRIVS = (
     "import ctypes, os, sys\n"
     "if ctypes.CDLL(None, use_errno=True).prctl(38, 1, 0, 0, 0) != 0:\n"
     "    raise OSError(ctypes.get_errno(), 'prctl(PR_SET_NO_NEW_PRIVS) failed')\n"
-    "reads, writes = int(sys.argv[1]), int(sys.argv[2])\n"
+)
+# The same for a program that needs no pipes (LibreOffice, `run`): a few lines of Python that become the program.
+_CONFINED = _NO_NEW_PRIVS + "os.execvp(sys.argv[1], sys.argv[1:])\n"
+_PLACE = (
+    _NO_NEW_PRIVS + "reads, writes = int(sys.argv[1]), int(sys.argv[2])\n"
     "os.dup2(reads, 3)\nos.dup2(writes, 4)\nos.close(reads)\nos.close(writes)\n"
     "os.execvp(sys.argv[3], sys.argv[3:])\n"
 )
@@ -307,13 +311,55 @@ def _running_as(uid: int) -> list[int]:
         if not entry.name.isdigit():
             continue
         try:
-            status = (entry / "status").read_text()
+            # Bytes: a process names itself, and the name need not be text.
+            status = (entry / "status").read_bytes()
+            fields = dict(line.split(b":", 1) for line in status.splitlines() if b":" in line)
+            if str(uid).encode() not in fields.get(b"Uid", b"").split():
+                continue
+            # Ended, and only waiting to be collected, is gone. But a process whose first thread has ended reads
+            # as ended too while its other threads run on: then there is more than the one entry under `task`.
+            if fields.get(b"State", b"").strip().startswith(b"Z") and len(os.listdir(entry / "task")) <= 1:
+                continue
         except OSError:
             continue  # it ended between the listing and the read
-        fields = dict(line.split(":", 1) for line in status.splitlines() if ":" in line)
-        if str(uid) in fields.get("Uid", "").split() and not fields.get("State", "").strip().startswith("Z"):
-            found.append(int(entry.name))
+        found.append(int(entry.name))
     return found
+
+
+SENDER_SECONDS = 0.25  # how long one sender is given before root ends it and the processes are killed by number
+
+
+def _send_kill(uid: int, gid: int) -> int | None:
+    """Start the child that sends `kill(-1, SIGKILL)` as the job's user (see `end_all_of`); None if none could be started."""
+    nobody = uid + 1  # no process and no file of the image is this user's
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)  # "fork in a process with threads": the child makes four system calls and ends
+            sender = os.fork()
+    except OSError:
+        return None  # no room for one more process: the kill by number, as root, needs none
+    if sender == 0:
+        try:
+            os.setgroups([])
+            os.setresgid(gid, gid, gid)
+            os.setresuid(nobody, uid, nobody)
+            os.kill(-1, signal.SIGKILL)
+        finally:
+            os._exit(0)
+    return sender
+
+
+def _collected(pid: int, until: float) -> bool:
+    """Wait for our child until `until` and no longer. True once it has ended and been collected."""
+    while True:
+        try:
+            if os.waitpid(pid, os.WNOHANG)[0] == pid:
+                return True
+        except ChildProcessError:
+            return True
+        if time.monotonic() >= until:
+            return False
+        time.sleep(0.002)
 
 
 def end_all_of(user: tuple[int, int] | None, limit: float = GONE_SECONDS) -> bool:
@@ -331,35 +377,35 @@ def end_all_of(user: tuple[int, int] | None, limit: float = GONE_SECONDS) -> boo
     which nobody is: it may signal the job's processes, and none of them may signal, stop or trace it (that
     is decided by the target's real and saved users). It is sent again until the list shows none, or `limit`
     is over: then False, and the caller must not go on as if the container were clean.
+
+    The sender cannot be made safe from everything: with the job's user as its effective user, a process of
+    that user may change how it is scheduled (idle priority, one busy processor) and so hold it up. So nothing
+    here waits on it without an end: it is given `SENDER_SECONDS`, then killed by root, and every pass also kills
+    by number, as root, whatever the list still shows (which needs no sender, and is all there is when no
+    process can be started). The sender itself is on that list until it is gone.
     """
     if user is None:
         return True
     uid, gid = user
-    nobody = uid + 1  # no process and no file of the image is this user's
     until = time.monotonic() + limit
     while True:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", DeprecationWarning)  # "fork in a process with threads": the child makes four system calls and ends
-            sender = os.fork()
-        if sender == 0:
+        sender = _send_kill(uid, gid)
+        if sender is not None and not _collected(sender, min(until, time.monotonic() + SENDER_SECONDS)):
             try:
-                os.setgroups([])
-                os.setresgid(gid, gid, gid)
-                os.setresuid(nobody, uid, nobody)
-                os.kill(-1, signal.SIGKILL)
-            finally:
-                os._exit(0)
-        os.waitpid(sender, 0)
+                os.kill(sender, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            _collected(sender, min(until, time.monotonic() + SENDER_SECONDS))  # collected if it dies in time; on the list below if not
         left = _running_as(uid)
         if not left:
             return True
-        if time.monotonic() >= until:
-            return False
-        for pid in left:  # and by number, as root: one that is stopped or slow to die is killed all the same
+        for pid in left:  # by number, as root: one that is stopped, held up or slow to die is killed all the same
             try:
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+        if time.monotonic() >= until:
+            return not _running_as(uid)
         time.sleep(0.01)
 
 

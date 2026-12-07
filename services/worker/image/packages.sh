@@ -45,3 +45,8 @@ rm -rf /usr/lib/libreoffice/program/xpdfimport /usr/lib/libreoffice/program/libp
   /usr/share/libreoffice/share/config/images_*.zip \
   /var/lib/apt/lists/* /var/cache/apt/archives/* /var/log/apt /var/log/dpkg.log
 fc-cache -f
+
+# No file is set-user-ID or set-group-ID (Debian's base brings eleven: su, mount, passwd and the like): nothing
+# of ours uses one, and the user a stranger's document or page is opened as can then never become another.
+# Each stage of the Dockerfile checks that none is left.
+find / -xdev -type f -perm /6000 -exec chmod a-s {} +

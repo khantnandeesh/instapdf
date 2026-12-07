@@ -237,6 +237,7 @@ class _Service(ThreadingHTTPServer):
     def __init__(self, address: tuple[str, int], renderer: AddressToPdf, warmup: Warmup | None) -> None:
         self.renderer, self.warmup = renderer, warmup
         self._taken = threading.Lock()
+        self.taken = threading.Event()  # set when the one job has been taken
         self._retired = threading.Lock()
         self.served = threading.Event()  # set when the one job has been answered, in full
         super().__init__(address, _Api)
@@ -248,7 +249,10 @@ class _Service(ThreadingHTTPServer):
 
     def take(self) -> bool:
         """True for the first job only: one job per container life."""
-        return self._taken.acquire(blocking=False)
+        if not self._taken.acquire(blocking=False):
+            return False
+        self.taken.set()
+        return True
 
     def retire(self) -> None:
         """Stop listening, for good. Called before the one job is answered: a request that arrives while the
@@ -428,6 +432,30 @@ def keep_to_ourselves() -> None:
         raise OSError(ctypes.get_errno(), "prctl(PR_SET_DUMPABLE, 0) failed")
 
 
+# The longest a taken job may take to be answered: its own limit, the waits for what it started to be gone, the
+# answer and the caller's close, and room besides. The worker has stopped waiting by then (75 s).
+OVERDUE_SECONDS = TIME_LIMIT_SECONDS + 20.0
+
+
+def watch(service: _Service, seconds: float = OVERDUE_SECONDS, leave: Callable[[], None] = lambda: os._exit(1)) -> threading.Thread:
+    """End the process if the one job, once taken, is not answered within `seconds`.
+
+    Every wait in a job has its own limit; this is the limit for the case that one of them is wrong, or that
+    something the page started holds the server up. The process is left as it stands: the listening socket is
+    never closed first, so the port is never free for anybody else while this container lives.
+    """
+
+    def overdue() -> None:
+        service.taken.wait()
+        if not service.served.wait(seconds):
+            log.error(fault_line("render-overdue", TimeoutError))
+            leave()
+
+    thread = threading.Thread(target=overdue, name="render-watch", daemon=True)
+    thread.start()
+    return thread
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     keep_to_ourselves()
@@ -441,6 +469,7 @@ def main() -> None:
     if warmup:
         warmup.start()
     service = serve(int(os.environ.get("PORT", "8080")), renderer, warmup)
+    watch(service)
     service.served.wait()
     # One job per container life: the answer is out, so the process ends and Cloud Run starts a fresh
     # container for the next job. Whatever the page left behind (a process, a file, a profile) goes with it.
