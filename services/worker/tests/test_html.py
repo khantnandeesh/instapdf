@@ -603,11 +603,40 @@ def test_one_long_page_stops_at_the_tallest_page_a_pdf_may_have(tmp_path, styles
         ({"margin": "custom", "marginMm": "0"}, 0),
         ({"margin": "custom", "marginMm": "50"}, 50),
         ({"margin": "custom", "marginMm": "7"}, 7),
+        # One decimal, in its one spelling (§4.2): what the page sends for "2.5", "2,5" and "2.50".
+        ({"margin": "custom", "marginMm": "2.5"}, 2.5),
+        ({"margin": "custom", "marginMm": "4.5"}, 4.5),
+        ({"margin": "custom", "marginMm": "0.1"}, 0.1),
+        ({"margin": "custom", "marginMm": "49.9"}, 49.9),
+        ({"margin": "custom", "marginUnit": "mm", "marginMm": "12.3", "marginIn": "1"}, 12.3),
+        # Inches, two decimals, 0 to 2.
+        ({"margin": "custom", "marginUnit": "in", "marginIn": "0.25"}, 6.35),
+        ({"margin": "custom", "marginUnit": "in", "marginIn": "0"}, 0),
+        ({"margin": "custom", "marginUnit": "in", "marginIn": "2"}, 50.8),
+        ({"margin": "custom", "marginUnit": "in", "marginIn": "0.5", "marginMm": "40"}, 12.7),
+        ({"margin": "custom", "marginUnit": "in", "marginIn": "1.99"}, 50.546),
         # An unlisted number, or none: the default margin.
         ({"margin": "custom", "marginMm": "51"}, 10),
+        ({"margin": "custom", "marginMm": "50.1"}, 10),
         ({"margin": "custom", "marginMm": "-1"}, 10),
-        ({"margin": "custom", "marginMm": "4.5"}, 10),
+        ({"margin": "custom", "marginMm": "2.55"}, 10),  # more decimals than millimetres take
+        ({"margin": "custom", "marginMm": "2.50"}, 10),  # not the one spelling: the page sends "2.5"
+        ({"margin": "custom", "marginMm": "2,5"}, 10),
+        ({"margin": "custom", "marginMm": ".5"}, 10),
+        ({"margin": "custom", "marginMm": "5."}, 10),
+        ({"margin": "custom", "marginMm": ""}, 10),
+        ({"margin": "custom", "marginMm": "."}, 10),
         ({"margin": "custom", "marginMm": "07"}, 10),
+        ({"margin": "custom", "marginUnit": "in", "marginIn": "2.01"}, 10),
+        ({"margin": "custom", "marginUnit": "in", "marginIn": "0.255"}, 10),
+        ({"margin": "custom", "marginUnit": "in", "marginIn": "0.50"}, 10),
+        ({"margin": "custom", "marginUnit": "in", "marginIn": "-0.5"}, 10),
+        ({"margin": "custom", "marginUnit": "in", "marginIn": 1}, 10),
+        ({"margin": "custom", "marginUnit": "in"}, 10),
+        ({"margin": "custom", "marginUnit": "in", "marginMm": "40"}, 10),  # inches were chosen: the millimetres are not read
+        ({"margin": "custom", "marginUnit": "cm", "marginMm": "40", "marginIn": "1"}, 40),  # not a unit of ours: millimetres
+        ({"margin": "custom", "marginUnit": "IN", "marginIn": "1"}, 10),
+        ({"margin": "large", "marginUnit": "in", "marginIn": "1"}, 25),
         ({"margin": "custom", "marginMm": " 7"}, 10),
         ({"margin": "custom", "marginMm": "1e1"}, 10),
         ({"margin": "custom", "marginMm": "٤٠"}, 10),  # digits, but not ours
@@ -620,10 +649,12 @@ def test_one_long_page_stops_at_the_tallest_page_a_pdf_may_have(tmp_path, styles
         ({"marginMm": "40"}, 10),
     ],
 )
-def test_a_custom_margin_is_a_whole_number_of_millimetres_from_0_to_50(options, margin):
+def test_a_custom_margin_is_a_length_in_millimetres_or_inches_in_its_range_and_its_one_spelling(options, margin):
+    """Whole millimetres as before (a set remembered from before §4.2 still gives its margin), now with one decimal,
+    or inches with two. Anything else is the default margin and never reaches the CSS."""
     layout = html.Layout.of(options)
     assert layout.margin_mm == margin
-    css = "0" if margin == 0 else f"{margin}mm"
+    css = "0" if margin == 0 else f"{margin:g}mm"
     assert f"size:210mm 297mm;margin:{css}}}" in page_css(options)
     assert f";margin:{css}!important}}" in page_css({**options, "pages": "long"})
     paper = layout.paper()
@@ -638,6 +669,11 @@ def test_a_custom_margin_is_a_whole_number_of_millimetres_from_0_to_50(options, 
         ({"margin": "custom", "marginMm": "0"}, 0),
         ({"margin": "custom", "marginMm": "33", "pages": "long"}, 33),
         ({"margin": "custom", "marginMm": "33", "styles": "screen"}, 33),
+        # AC-1888: a margin of 2.5 mm and one of 0.25 in measure 2.5 mm and 6.35 mm on the page.
+        ({"margin": "custom", "marginMm": "2.5"}, 2.5),
+        ({"margin": "custom", "marginUnit": "in", "marginIn": "0.25"}, 6.35),
+        ({"margin": "custom", "marginUnit": "in", "marginIn": "0.25", "pages": "long"}, 6.35),
+        ({"margin": "custom", "marginUnit": "in", "marginIn": "2", "styles": "screen"}, 50.8),
         ({"margin": "custom", "marginMm": "51"}, 10),
         ({"margin": "custom", "marginMm": "abc", "pages": "long"}, 10),
         ({"margin": "large", "pages": "long"}, 25),
@@ -659,7 +695,10 @@ def test_the_files_own_margin_wins_on_a_paged_pdf_one_side_at_a_time(tmp_path, s
 
 
 def test_only_known_values_of_the_new_options_reach_the_css_and_the_print_command():
-    hostile = {"styles": "screen}x{", "pages": "long;", "margin": "custom", "marginMm": "9}*{display:none"}
+    hostile = {
+        "styles": "screen}x{", "pages": "long;", "margin": "custom", "marginMm": "9}*{display:none", "marginUnit": "in}", "marginIn": "1}",
+        "width": "390}x{", "widthPx": "400}", "orientation": "auto}",
+    }  # fmt: skip
     assert html.Layout.of(hostile) == html.Layout.of({})
     assert page_css(hostile) == page_css({})
     assert html.Layout.of({}) == html.Layout(210, 297, "mm", 10, screen=False, long=False)
@@ -1050,3 +1089,376 @@ def test_no_pipe_is_left_open_after_a_conversion(tmp_path):
     with pytest.raises(ConversionError):
         convert(work, PAGE.format("<p>x</p>"), HtmlToPdf(time_limit=0.01, poll=0.005))
     assert open_pipes() == before
+
+
+# --- AC-1888: the options of §4.1 and §4.2 as numbers (no Chromium) ---
+
+A4_SMALL_PX = 720  # 596 pt of paper less two margins of 28 pt, as Chromium rounds them
+
+
+def test_a2_is_a_paper_size():
+    layout = html.Layout.of({"size": "a2"})
+    assert (layout.width, layout.height, layout.unit) == (420, 594, "mm")
+    assert "size:420mm 594mm;margin:10mm" in page_css({"size": "a2"})
+    assert "size:594mm 420mm" in page_css({"size": "a2", "orientation": "landscape"})
+    paper = layout.paper()
+    assert (paper["paperWidth"], paper["paperHeight"]) == (pytest.approx(420 / 25.4), pytest.approx(594 / 25.4))
+    assert list(html.SIZES) == ["a4", "letter", "a3", "a2", "legal"]
+
+
+@needs_chromium
+@pytest.mark.parametrize(("options", "size"), [({"size": "a2"}, (1191, 1684)), ({"size": "a2", "orientation": "landscape"}, (1684, 1191))])
+def test_a2_gives_its_page(tmp_path, options, size):
+    out = convert(tmp_path, PAGE.format("<p>Sized</p>"), **options)
+    assert page_sizes(out) == [size] and "Sized" in pdf_pages(out)[0]
+
+
+def test_the_lengths_a_margin_may_be_are_every_step_in_one_spelling():
+    assert len(html.MARGIN_MM) == 501 and len(html.MARGIN_IN) == 201
+    assert [*html.MARGIN_MM][:3] == ["0", "0.1", "0.2"] and [*html.MARGIN_MM][-2:] == ["49.9", "50"]
+    assert [*html.MARGIN_IN][:3] == ["0", "0.01", "0.02"] and [*html.MARGIN_IN][-2:] == ["1.99", "2"]
+    # Yesterday's whole millimetres are all still there, and mean what they meant.
+    assert all(html.MARGIN_MM[str(mm)] == mm for mm in range(51))
+    assert all(html.MARGIN_MM[text] == float(text) for text in html.MARGIN_MM) and all(html.MARGIN_IN[text] == float(text) for text in html.MARGIN_IN)
+
+
+@pytest.mark.parametrize(
+    ("options", "window", "scale"),
+    [
+        ({"width": "390"}, 390, A4_SMALL_PX / 390),
+        ({"width": "768"}, 768, A4_SMALL_PX / 768),
+        ({"width": "1280"}, 1280, A4_SMALL_PX / 1280),
+        ({"width": "1920"}, 1920, A4_SMALL_PX / 1920),
+        ({"width": "custom", "widthPx": "1440"}, 1440, A4_SMALL_PX / 1440),
+        ({"width": "custom", "widthPx": "3840"}, 3840, A4_SMALL_PX / 3840),
+        ({"width": "custom", "widthPx": "360"}, 360, 2.0),
+        ({"width": "custom"}, 1280, A4_SMALL_PX / 1280),  # no number: 1280
+        ({"width": "768", "styles": "screen"}, 768, A4_SMALL_PX / 768),  # with either style
+        ({"width": "768", "pages": "long"}, 768, A4_SMALL_PX / 768),
+        ({"width": "1280", "size": "letter", "margin": "none"}, 1280, 816 / 1280),
+        ({"width": "1920", "size": "a2", "margin": "large"}, 1920, (1191 - 2 * 70) * 96 / 72 / 1920),
+    ],
+)
+def test_each_screen_width_gives_its_window_and_the_scale_that_fits_it_between_the_margins(options, window, scale):
+    layout = html.Layout.of(options)
+    assert layout.layout_px == window and layout.viewport()[0] == window
+    assert layout.viewport()[1] == (1 if options.get("pages") == "long" else round(window * layout.height_in / layout.width_in))
+    assert layout.scale() == pytest.approx(scale) and layout.paper(100)["scale"] == pytest.approx(scale)
+    assert html.MIN_SCALE <= layout.scale() <= html.MAX_SCALE
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"widthPx": "390"},  # only Custom reads the number
+        {"width": "1280", "widthPx": "390"},
+        {"width": "auto", "widthPx": "390"},
+        {"width": "391"},
+        {"width": "Custom", "widthPx": "390"},
+        {"width": 390},
+    ],
+)
+def test_the_number_of_pixels_is_read_only_with_custom_and_an_unlisted_width_is_auto(options):
+    assert html.Layout.of(options) == html.Layout.of({"width": options["width"]} if options.get("width") == "1280" else {})
+
+
+@pytest.mark.parametrize("text", ["319", "3841", "0", "-390", "390.5", "0390", " 390", "390px", "1e3", "", "٣٩٠", 390, None, ["390"]])
+def test_a_custom_width_outside_320_to_3840_or_not_a_whole_number_is_1280(text):
+    assert html.Layout.of({"width": "custom", "widthPx": text}).layout_px == 1280
+    assert html.Layout.of({"width": "custom", "widthPx": "320"}).layout_px == 320 and html.Layout.of({"width": "custom", "widthPx": "3840"}).layout_px == 3840
+
+
+def test_with_auto_width_the_window_and_the_scale_are_what_they_were():
+    """§4.1: Auto is the rule from before the option. The numbers below are those the four modes gave then."""
+    auto = [{}, {"width": "auto"}, {"width": "no such"}]
+    for extra in auto:
+        paged = html.Layout.of(extra)
+        assert paged.viewport() is None and paged.scale() == 1 and paged.layout_px is None
+        screen = html.Layout.of({"styles": "screen", **extra})
+        assert screen.viewport() == (1280, 1810) and screen.scale() == pytest.approx(720 / 1280)
+        long = html.Layout.of({"pages": "long", **extra})
+        assert long.viewport() == (720, 1) and long.scale() == 1
+        both = html.Layout.of({"styles": "screen", "pages": "long", "size": "letter", "orientation": "landscape", "margin": "large", **extra})
+        assert both.viewport() == (round(1280 * 279.4 / 210), 1) and both.scale() == pytest.approx((792 - 2 * 70) * 96 / 72 / round(1280 * 279.4 / 210))
+        assert page_css(extra) == "@page{size:210mm 297mm;margin:10mm}"
+        assert {key: value for key, value in paged.paper().items() if key != "scale"} == {
+            "paperWidth": 210 / 25.4, "paperHeight": 297 / 25.4, "marginTop": 10 / 25.4, "marginBottom": 10 / 25.4, "marginLeft": 10 / 25.4,
+            "marginRight": 10 / 25.4, "preferCSSPageSize": True, "printBackground": True, "displayHeaderFooter": False, "transferMode": "ReturnAsStream",
+        }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("options", "paper_points", "side_points"),
+    [
+        ({"width": "390", "orientation": "landscape"}, 842, 129),  # 390 px on landscape A4
+        ({"width": "390", "size": "a3"}, 842, 129),  # and on A3
+        ({"width": "390", "size": "a2", "margin": "none"}, 1191, 303),
+        ({"width": "custom", "widthPx": "320", "margin": "none"}, 596, 58),
+        ({"width": "768", "size": "a2", "orientation": "landscape", "styles": "screen"}, 1684, 266),
+        ({"width": "390", "orientation": "landscape", "pages": "long"}, 842, 129),
+    ],
+)
+def test_a_width_that_would_need_a_scale_over_2_prints_at_2_with_equal_wider_side_margins(options, paper_points, side_points):
+    layout = html.Layout.of(options)
+    px = layout.layout_px
+    paper = layout.paper(100)
+    # At 2, or a hair under it: the margins are whole points, and the layout is exactly the width asked for.
+    assert 1.99 < paper["scale"] <= 2.0
+    assert paper["marginLeft"] == paper["marginRight"] == side_points / 72
+    assert paper["marginLeft"] > layout.margin_in and paper["marginTop"] == layout.margin_in == paper["marginBottom"]
+    printable_px = (paper_points - 2 * side_points) * 96 / 72
+    assert printable_px / paper["scale"] == pytest.approx(px)  # the width the page is laid out at
+    assert layout.viewport()[0] == px
+    # The style a file is given says the same margins as the print command.
+    top = f"{layout.margin_mm:g}mm"
+    assert f"margin:{top} {side_points}pt {top}" in layout.css()
+
+
+def test_a_width_that_fits_under_2_keeps_the_chosen_margins():
+    layout = html.Layout.of({"width": "390"})  # 720 px between A4's small margins: 1.85 times
+    assert layout.side_in == layout.margin_in and "margin:10mm}" in layout.css() and layout.scale() == pytest.approx(720 / 390)
+
+
+def test_every_layout_the_options_can_ask_for_prints_inside_chromiums_scale():
+    """§4.1: 3840 px on the narrowest printable width we allow stays above 0.1, and nothing is ever over 2."""
+    margins = [{"margin": "none"}, {"margin": "custom", "marginMm": "50"}, {"margin": "custom", "marginUnit": "in", "marginIn": "2"}]
+    widths = [{}, {"width": "390"}, {"width": "custom", "widthPx": "320"}, {"width": "custom", "widthPx": "3840"}]
+    least = 1.0
+    for size in html.SIZES:
+        for orientation in html.ORIENTATIONS:
+            for margin in margins:
+                for width in widths:
+                    for styles in html.STYLES:
+                        for stamp in ({}, {"stamp": "on"}):
+                            layout = html.Layout.of({"size": size, "orientation": orientation, "styles": styles, **margin, **width, **stamp}, address=True)
+                            assert html.MIN_SCALE <= layout.scale() <= html.MAX_SCALE
+                            least = min(least, layout.scale())
+    assert 0.1 < least < 0.11  # A4 between two 2 in margins, laid out at 3840 px
+
+
+AUTO = {"orientation": "auto"}
+PORTRAIT, LANDSCAPE = False, True
+
+
+@pytest.mark.parametrize(
+    ("options", "landscape"),
+    [
+        # A4 with the small margin: 718 px printable, so the line is at 1005 px.
+        ({"width": "390"}, PORTRAIT),
+        ({"width": "768"}, PORTRAIT),
+        ({"width": "1280"}, LANDSCAPE),
+        ({"width": "1920"}, LANDSCAPE),
+        ({"styles": "screen"}, LANDSCAPE),  # Auto width with Screen styles is 1280
+        ({}, PORTRAIT),  # Auto width with Print styles is the printable width itself
+        ({"width": "custom", "widthPx": "1005"}, PORTRAIT),
+        ({"width": "custom", "widthPx": "1006"}, LANDSCAPE),
+        # A4, no margin (794 px, the line at 1111) and the large one (605 px, the line at 847).
+        ({"margin": "none", "width": "768"}, PORTRAIT),
+        ({"margin": "none", "width": "custom", "widthPx": "1111"}, PORTRAIT),
+        ({"margin": "none", "width": "custom", "widthPx": "1112"}, LANDSCAPE),
+        ({"margin": "none", "width": "1280"}, LANDSCAPE),
+        ({"margin": "none", "styles": "screen"}, LANDSCAPE),
+        ({"margin": "large", "width": "390"}, PORTRAIT),
+        ({"margin": "large", "width": "768"}, PORTRAIT),
+        ({"margin": "large", "width": "custom", "widthPx": "847"}, LANDSCAPE),
+        ({"margin": "large", "width": "1280"}, LANDSCAPE),
+        ({"margin": "large"}, PORTRAIT),
+        # Letter: 740 px (the line at 1037), 816 px (1142) and 627 px (878).
+        ({"size": "letter", "width": "390"}, PORTRAIT),
+        ({"size": "letter", "width": "768"}, PORTRAIT),
+        ({"size": "letter", "width": "custom", "widthPx": "1036"}, PORTRAIT),
+        ({"size": "letter", "width": "custom", "widthPx": "1037"}, LANDSCAPE),
+        ({"size": "letter", "width": "1280"}, LANDSCAPE),
+        ({"size": "letter", "width": "1920"}, LANDSCAPE),
+        ({"size": "letter", "styles": "screen"}, LANDSCAPE),
+        ({"size": "letter"}, PORTRAIT),
+        ({"size": "letter", "margin": "none", "width": "768"}, PORTRAIT),
+        ({"size": "letter", "margin": "none", "width": "custom", "widthPx": "1142"}, PORTRAIT),
+        ({"size": "letter", "margin": "none", "width": "custom", "widthPx": "1143"}, LANDSCAPE),
+        ({"size": "letter", "margin": "none", "width": "1280"}, LANDSCAPE),
+        ({"size": "letter", "margin": "none", "styles": "screen"}, LANDSCAPE),
+        ({"size": "letter", "margin": "large", "width": "768"}, PORTRAIT),
+        ({"size": "letter", "margin": "large", "width": "custom", "widthPx": "878"}, LANDSCAPE),
+        ({"size": "letter", "margin": "large", "width": "1280"}, LANDSCAPE),
+        ({"size": "letter", "margin": "large"}, PORTRAIT),
+        # A wide sheet takes a wide layout upright.
+        ({"size": "a2", "width": "1920"}, PORTRAIT),
+    ],
+)
+def test_auto_orientation_is_decided_from_the_options_alone(options, landscape):
+    layout = html.Layout.of({**AUTO, **options})
+    upright = html.Layout.of({**options, "orientation": "portrait"})
+    assert (layout.width > layout.height) is landscape
+    assert {layout.width, layout.height} == {upright.width, upright.height}
+    # With Auto, an Auto screen width is worked out from the portrait paper, whichever way the page ends up.
+    assert layout.layout_px == upright.layout_px
+    if landscape:
+        assert layout.scale() == pytest.approx(html.Layout.of({**options, "orientation": "landscape", "width": "custom", "widthPx": str(layout.layout_px)}).scale())
+
+
+def test_an_unlisted_value_of_any_new_name_is_its_default():
+    default = html.Layout.of({})
+    for options in (
+        {"size": "a1"}, {"size": "A2"}, {"orientation": "AUTO"}, {"orientation": "automatic"}, {"margin": "custom", "marginUnit": "pt", "marginMm": "10"},
+        {"margin": "custom", "marginMm": "10.00"}, {"margin": "custom", "marginUnit": "in", "marginIn": "3"}, {"width": "800"}, {"width": "custom", "widthPx": "100"},
+        {"width": ["390"]}, {"stamp": "on", "day": "2026-12-07"}, {"lang": "de", "notices": "show"},
+    ):  # fmt: skip
+        got = html.Layout.of(options)
+        assert got == default or (options.get("width") == "custom" and got == html.Layout.of({"width": "1280"})), options
+
+
+def test_the_address_and_date_are_read_for_an_address_job_only():
+    options = {"stamp": "on", "day": "2026-12-07"}
+    assert html.Layout.of(options).stamp is None and html.Layout.of(options).paper()["displayHeaderFooter"] is False
+    assert "footerTemplate" not in html.Layout.of(options).paper() and page_css(options) == page_css({})
+    assert html.Layout.of(options, address=True).stamp == "2026-12-07"
+    assert html.Layout.of({"day": "2026-12-07"}, address=True).stamp is None  # off unless asked for
+    assert html.Layout.of({"stamp": "ON", "day": "2026-12-07"}, address=True).stamp is None
+
+
+@pytest.mark.parametrize(
+    "day",
+    [
+        None, "", "today", "07/12/2026", "2026-12-7", "2026-1-07", "26-12-07", "2026-12-07 ", " 2026-12-07", "2026-12-07T00:00", "2026-13-01", "2026-02-30",
+        "2026-12-07</span><script>alert(1)</script>", "<b>2026-12-07</b>", "２０２６-12-07", "٢٠٢٦-١٢-٠٧", "2026\u201212\u201207", 20261207, ["2026-12-07"],
+        "2026-12-07\n",
+    ],
+)  # fmt: skip
+def test_a_day_of_another_shape_never_reaches_the_footer(day):
+    layout = html.Layout.of({"stamp": "on", "day": day}, address=True, today="2001-02-03")
+    assert layout.stamp == "2001-02-03"
+    footer = layout.paper()["footerTemplate"]
+    assert ">2001-02-03</span>" in footer and (not isinstance(day, str) or not day.strip() or day.strip() not in footer)
+    assert "script" not in footer and "<b>" not in footer
+
+
+def test_without_a_day_the_footer_says_our_own_utc_day():
+    from datetime import UTC, datetime
+
+    before = datetime.now(UTC).date().isoformat()
+    stamp = html.Layout.of({"stamp": "on"}, address=True).stamp
+    assert stamp in (before, datetime.now(UTC).date().isoformat())
+
+
+def test_the_footer_is_ours_but_for_the_day_and_never_says_the_title():
+    paper = html.Layout.of({"stamp": "on", "day": "2026-12-07", "margin": "none"}, address=True).paper()
+    assert paper["displayHeaderFooter"] is True and paper["headerTemplate"] == "<span></span>"
+    footer = paper["footerTemplate"]
+    assert "class='url'" in footer and "2026-12-07" in footer and "8pt" in footer and "text-overflow:ellipsis" in footer
+    # Chromium fills in elements of these classes; only the address is asked for.
+    assert not [name for name in ("title", "date", "pageNumber", "totalPages") if f"class='{name}'" in footer]
+    # With No margin the bottom margin is 10 mm and the others 0.
+    assert paper["marginBottom"] == pytest.approx(10 / 25.4) and paper["marginTop"] == paper["marginLeft"] == paper["marginRight"] == 0
+    # A larger margin is kept as it is, and one long page's height includes the line's room.
+    large = html.Layout.of({"stamp": "on", "day": "2026-12-07", "margin": "large"}, address=True).paper()
+    assert large["marginBottom"] == pytest.approx(25 / 25.4)
+    tall, plain = (html.Layout.of({"stamp": stamp, "margin": "none", "pages": "long"}, address=True).paper(1000)["paperHeight"] for stamp in ("on", "off"))
+    assert tall - plain == pytest.approx(10 / 25.4)
+
+
+# --- AC-1889: a screen width of the visitor's choosing, on a file (Chromium) ---
+
+NARROW = PAGE.format(
+    "<style>.narrow, .wide { display: none } @media (max-width: 600px) { .narrow { display: block } } @media (min-width: 601px) { .wide { display: block } }"
+    "body { margin: 0 } p { margin: 0; line-height: 1 }</style><p class='narrow'>NARROW RULE</p><p class='wide'>WIDE RULE</p>"
+)
+
+
+@needs_chromium
+@pytest.mark.parametrize("styles", ["print", "screen"])
+@pytest.mark.parametrize("pages", ["paged", "long"])
+def test_a_rule_for_a_narrow_window_is_drawn_at_390_px_and_not_at_1280_px(tmp_path, styles, pages):
+    narrow, wide = tmp_path / "narrow", tmp_path / "wide"
+    narrow.mkdir()
+    wide.mkdir()
+    at_390 = convert(narrow, NARROW, width="390", styles=styles, pages=pages)
+    at_1280 = convert(wide, NARROW, width="1280", styles=styles, pages=pages)
+    assert pdf_pages(at_390)[0].split() == ["NARROW", "RULE"] and pdf_pages(at_1280)[0].split() == ["WIDE", "RULE"]
+    # Both fill the paper between the margins: the narrow layout is drawn larger, the wide one smaller.
+    assert all(abs(width - A4[0]) <= 1 for data in (at_390, at_1280) for width, _ in page_sizes(data))
+    assert len(page_sizes(at_390)) == len(page_sizes(at_1280)) == 1
+
+
+@needs_chromium
+@pytest.mark.parametrize("styles", ["print", "screen"])
+def test_the_layout_is_exactly_the_width_chosen(tmp_path, styles):
+    """A rule for exactly that width applies and one for a pixel either side does not, with either style."""
+    for width in (390, 768, 1440):
+        work = tmp_path / f"w{width}"
+        work.mkdir()
+        rules = "".join(f"@media (min-width: {w}px) and (max-width: {w}px) {{ .w{w} {{ display: block }} }}" for w in (width - 1, width, width + 1))
+        words = "".join(f"<p class='w{w}'>WIDTH{w}</p>" for w in (width - 1, width, width + 1))
+        out = convert(work, PAGE.format(f"<style>p {{ display: none }} {rules}</style>{words}"), styles=styles, width="custom", widthPx=str(width))
+        assert pdf_pages(out)[0].split() == [f"WIDTH{width}"]
+
+
+@needs_chromium
+@pytest.mark.parametrize("styles", ["print", "screen"])
+def test_one_long_page_at_390_px_is_one_page_as_wide_as_the_paper(tmp_path, styles):
+    out = convert(tmp_path, PAGE.format(THREE_PAGES), width="390", pages="long", styles=styles)
+    [(width, height)] = page_sizes(out)
+    assert abs(width - A4[0]) <= 1
+    # The same content drawn 1.85 times as large as at full size: three parts of 250 mm, and the two margins.
+    assert 1380 * MM < height < 1430 * MM
+    assert all(f"Part {n}" in pdf_pages(out)[0] for n in (1, 2, 3))
+
+
+@needs_chromium
+@pytest.mark.parametrize("styles", ["print", "screen"])
+@pytest.mark.parametrize("pages", ["paged", "long"])
+def test_a_narrow_width_on_wide_paper_is_drawn_at_twice_its_size_between_wider_side_margins(tmp_path, styles, pages):
+    """390 px on landscape A4 would need 2.7 times: it prints at 2, 129 pt in from each side, and is still laid out at 390 px."""
+    bar = "<div style='width:100%;height:50px;background:#c00'></div>"
+    out = convert(tmp_path, NARROW.replace("<p class='narrow'>", bar + "<p class='narrow'>"), width="390", orientation="landscape", styles=styles, pages=pages)
+    [(width, _height)] = page_sizes(out)
+    assert width == 842 and pdf_pages(out)[0].split() == ["NARROW", "RULE"]
+    pdf = pypdfium2.PdfDocument(out)
+    try:
+        row = pdf[0].render(scale=1).to_pil().convert("RGB").crop((0, 40, 842, 41))
+    finally:
+        pdf.close()
+    red = [x for x in range(842) if row.getpixel((x, 0)) == (204, 0, 0)]
+    assert abs(red[0] - 129) <= 1 and abs(red[-1] - (842 - 129)) <= 1  # equal margins, and the bar is 390 px at twice its size
+    left, top = first_letter(out)
+    assert starts_at(left, 129 / MM, 3) and starts_at(top, 10 + 100 * 0.75 / MM, 8)  # the top margin is the chosen one
+
+
+@needs_chromium
+def test_chromium_prints_at_a_tenth_to_twice_the_size_and_refuses_the_command_outside_that(tmp_path, monkeypatch):
+    """What §4.1 assumes of Chromium, held here: were the limits to move, `MIN_SCALE` and `MAX_SCALE` are where to say so."""
+    real = html.Layout.paper
+    scale = 1.0
+    monkeypatch.setattr(html.Layout, "paper", lambda self, *args, **kw: {**real(self, *args, **kw), "scale": scale})
+    for scale, printed in ((html.MIN_SCALE, True), (html.MAX_SCALE, True), (html.MIN_SCALE - 0.01, False), (html.MAX_SCALE + 0.01, False)):
+        work = tmp_path / f"s{scale}"
+        work.mkdir()
+        if printed:
+            assert page_sizes(convert(work, PAGE.format("<p>Scaled</p>"))) == [A4]
+        else:
+            with pytest.raises(ConversionError):
+                convert(work, PAGE.format("<p>Scaled</p>"))
+
+
+@needs_chromium
+def test_auto_orientation_turns_the_page_for_a_wide_layout_and_not_for_a_narrow_one(tmp_path):
+    for options, size in (({"width": "768"}, A4), ({"width": "1280"}, A4[::-1]), ({"styles": "screen"}, A4[::-1]), ({}, A4)):
+        work = tmp_path / f"a{len(list(tmp_path.iterdir()))}"
+        work.mkdir()
+        assert page_sizes(convert(work, PAGE.format("<p>Turned</p>"), orientation="auto", **options)) == [size]
+
+
+@needs_chromium
+def test_a_files_own_page_size_still_wins_over_auto_orientation(tmp_path):
+    out = convert(tmp_path, PAGE.format("<style>@page { size: A5 }</style><p>x</p>"), orientation="auto", width="1920")
+    assert page_sizes(out) == [(420, 595)]
+
+
+@needs_chromium
+def test_job_lays_a_file_out_at_the_width_chosen(store, blobs, queue_job):
+    """Through the whole job: the new options reach the converter for a file (and for pasted code, which is a file)."""
+    queue_job(NARROW.encode(), "pasted.html", tool="html-to-pdf", options={"width": "390", "size": "a2", "margin": "custom", "marginUnit": "in", "marginIn": "0.5"})
+    assert run_job(store, blobs, ENV, JOB_ID) == "done"
+    out = blobs.objects[f"jobs/{JOB_ID}/out"]
+    assert page_sizes(out) == [(1191, 1684)] and pdf_pages(out)[0].split() == ["NARROW", "RULE"]
+    left, _top = first_letter(out)
+    assert left > 12.7 * MM + 100  # 390 px at twice its size is 585 pt of A2's 1191: the side margins are wider than the half inch

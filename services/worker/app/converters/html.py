@@ -19,7 +19,9 @@ Who decides what (each thing has one owner; `Layout` holds the numbers for both 
   break, all `!important` in the first cascade layer, which nothing in a style sheet of
   the file's can outrank: one page needs one width and one margin for the measure to hold.
 - Backgrounds: the print command (`printBackground`). The style says nothing about them.
-- Print or screen styles, and the width a page is laid out at: DevTools emulation.
+- Print or screen styles, and the width a page is laid out at: DevTools emulation, and the print
+  command's scale, which fits that width between the side margins.
+- The address and date at the foot of a page from the web: the print command's footer template.
 """
 
 import base64
@@ -33,6 +35,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import MappingProxyType
@@ -59,18 +62,43 @@ POLICY = (
 )
 
 # Option -> allowed values; the first is the default. Paper sizes are width, height and their CSS unit.
-SIZES = {"a4": (210, 297, "mm"), "letter": (8.5, 11, "in"), "a3": (297, 420, "mm"), "legal": (8.5, 14, "in")}
-MARGINS = {"small": 10, "none": 0, "large": 25, "custom": None}  # millimetres; custom takes `marginMm`
-MARGIN_MM = {str(mm): mm for mm in range(51)}  # the text a custom margin may be
-ORIENTATIONS = ("portrait", "landscape")
+SIZES = {"a4": (210, 297, "mm"), "letter": (8.5, 11, "in"), "a3": (297, 420, "mm"), "a2": (420, 594, "mm"), "legal": (8.5, 14, "in")}
+MARGINS = {"small": 10, "none": 0, "large": 25, "custom": None}  # millimetres; custom takes a length in `marginUnit`
+
+
+def _lengths(most: int, steps: int) -> dict[str, float]:
+    """Every length from 0 to `most` in steps of 1/`steps`, by its one spelling: a dot, no leading zero but the one
+    before the dot, no closing zeros ("0", "0.1", "2.5", "50"). The text a visitor's length may be, and nothing else."""
+    return {f"{n / steps:g}": n / steps for n in range(most * steps + 1)}
+
+
+MARGIN_UNITS = ("mm", "in")
+MARGIN_MM = _lengths(50, 10)  # `marginMm`: 0 to 50, one decimal
+MARGIN_IN = _lengths(2, 100)  # `marginIn`: 0 to 2, two decimals
+ORIENTATIONS = ("portrait", "landscape", "auto")
 STYLES = ("print", "screen")
 PAGES = ("paged", "long")
+# `width`: the width the page is laid out at, in CSS pixels. None is worked out: for `auto` from the styles and
+# the paper, for `custom` from `widthPx`.
+WIDTHS = {"auto": None, "390": 390, "768": 768, "1280": 1280, "1920": 1920, "custom": None}
+WIDTH_PX = {str(px): px for px in range(320, 3841)}
+# For a job made from a web address only (`Layout.of(..., address=True)`): a line at the foot of every page.
+STAMPS = ("off", "on")
 
 MM_PER_INCH = 25.4
 POINTS_PER_INCH = 72
 PX_PER_POINT = 96 / POINTS_PER_INCH  # CSS pixels
-SCREEN_WIDTH_PX = 1280  # the window Screen styles are laid out in, for a page 210 mm wide
+SCREEN_WIDTH_PX = 1280  # the window Screen styles are laid out in, for a page 210 mm wide; also `widthPx`'s default
 SCREEN_WIDTH_MM = 210
+# Chromium prints at 0.1 to 2 times and refuses the command outside that (measured on 158, headless shell and full;
+# a test holds it). The widest layout on the narrowest printable width we allow stays above the least; a narrow
+# layout on wide paper would need more than the most, and gets wider side margins instead (`Layout._side_points`).
+MIN_SCALE, MAX_SCALE = 0.1, 2.0
+# Auto orientation: landscape when the layout is wider than this many times the portrait page's printable width
+# (the page would otherwise be printed under about 70% of its size).
+AUTO_LANDSCAPE_RATIO = 1.4
+FOOT_MM = 10  # the least bottom margin while the address and date are printed there
+FOOT_SIDE_MM = 5  # the least the line stands in from the paper's edges
 MAX_PAGE_MM = 5080  # 200 in: the tallest page a PDF may have
 MIN_LONG_PAGE_MM = 10  # an empty page still has a height Chromium will print
 
@@ -98,9 +126,42 @@ ADDRESS_METHODS = METHODS | {"Browser.setDownloadBehavior", "Page.handleJavaScri
 _BINARY_STARTS = (PDF_START, b"PK\x03\x04", bytes.fromhex("d0cf11e0a1b11ae1"), b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"{\\rtf")
 
 
-def _pick(options: Mapping[str, object], key: str, allowed) -> str:
+def pick(options: Mapping[str, object], key: str, allowed) -> str:
     value = options.get(key)
     return value if isinstance(value, str) and value in allowed else next(iter(allowed))
+
+
+def listed[T](options: Mapping[str, object], key: str, table: Mapping[str, T], default: T) -> T:
+    """The value our own table gives for the text under `key`; `default` for anything that is not in it."""
+    text = options.get(key)
+    return table.get(text, default) if isinstance(text, str) else default
+
+
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def _day(text: object, today: str | None) -> str:
+    """The date printed with the address: `text` when it is a calendar day written `2026-12-07`, else our own UTC day.
+
+    Digits and dashes are all that can come out of here, and so all that is ever written into the footer's markup."""
+    if isinstance(text, str) and _DAY.fullmatch(text):
+        try:
+            return date.fromisoformat(text).isoformat()
+        except ValueError:
+            pass
+    return today if today is not None else datetime.now(UTC).date().isoformat()
+
+
+# The footer of an address job's pages. The markup is ours and fixed; the two things that vary are numbers of our
+# own (`side`: inches; `day`: digits and dashes, `_day`). The address is not in it: Chromium writes the page's own
+# address, as text, into the element of class `url`, the one the page ended at after its redirects. A template
+# sets its own font size (Chromium's default for one is too small to read) and nothing of the page's title.
+_FOOTER = (
+    "<div style='box-sizing:border-box;width:100%;padding:0 {side:.3f}in;display:flex;font:8pt sans-serif;color:#666'>"
+    "<span class='url' style='flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'></span>"
+    "<span style='flex:none;padding-left:8pt'>{day}</span></div>"
+)
+_NO_HEADER = "<span></span>"  # without one Chromium prints its own header: the date and the page's title
 
 
 @dataclass(frozen=True)
@@ -110,21 +171,45 @@ class Layout:
     width: float  # the paper, turned for landscape, in `unit`
     height: float
     unit: str
-    margin_mm: int
+    margin_mm: float
     screen: bool
     long: bool
+    # The width the page is laid out at, in CSS pixels. None: print styles at full size, the width between the margins.
+    layout_px: int | None = None
+    stamp: str | None = None  # the day to print with the address at the foot of every page; None prints neither
 
     @classmethod
-    def of(cls, options: Mapping[str, object]) -> "Layout":
-        """Only values from our own lists get in; anything else is that option's default."""
-        width, height, unit = SIZES[_pick(options, "size", SIZES)]
-        if _pick(options, "orientation", ORIENTATIONS) == "landscape":
+    def of(cls, options: Mapping[str, object], *, address: bool = False, today: str | None = None) -> "Layout":
+        """Only values from our own lists get in; anything else is that option's default.
+
+        `address`: the job is made from a web address. Only then are `stamp` and `day` read. `today` stands in
+        for a `day` that is missing or is no date (None: our own UTC day)."""
+        width, height, unit = SIZES[pick(options, "size", SIZES)]
+        orientation = pick(options, "orientation", ORIENTATIONS)
+        if orientation == "landscape":
             width, height = height, width
-        margin = MARGINS[_pick(options, "margin", MARGINS)]
+        margin = MARGINS[pick(options, "margin", MARGINS)]
         if margin is None:
-            text = options.get("marginMm")
-            margin = MARGIN_MM.get(text, MARGINS["small"]) if isinstance(text, str) else MARGINS["small"]
-        return cls(width, height, unit, margin, _pick(options, "styles", STYLES) == "screen", _pick(options, "pages", PAGES) == "long")
+            if pick(options, "marginUnit", MARGIN_UNITS) == "in":
+                inches = listed(options, "marginIn", MARGIN_IN, None)
+                margin = MARGINS["small"] if inches is None else round(inches * MM_PER_INCH, 3)
+            else:
+                margin = listed(options, "marginMm", MARGIN_MM, MARGINS["small"])
+        screen = pick(options, "styles", STYLES) == "screen"
+        to_mm = MM_PER_INCH if unit == "in" else 1
+        choice = pick(options, "width", WIDTHS)
+        layout_px = listed(options, "widthPx", WIDTH_PX, SCREEN_WIDTH_PX) if choice == "custom" else WIDTHS[choice]
+        if layout_px is None and screen:
+            # Auto, with Screen styles: 1280 px for paper 210 mm wide, and in proportion (for Auto orientation, the portrait paper).
+            layout_px = round(SCREEN_WIDTH_PX * width * to_mm / SCREEN_WIDTH_MM)
+        if orientation == "auto":
+            # Decided from the options alone, so it is the same everywhere and needs no page: would the layout,
+            # fitted between the portrait page's margins, be printed under about 70% of its size?
+            printable_px = (width * to_mm - 2 * margin) / MM_PER_INCH * POINTS_PER_INCH * PX_PER_POINT
+            if layout_px is not None and layout_px > AUTO_LANDSCAPE_RATIO * printable_px:
+                width, height = height, width
+        stamp = _day(options.get("day"), today) if address and pick(options, "stamp", STAMPS) == "on" else None
+        return cls(width, height, unit, margin, screen, pick(options, "pages", PAGES) == "long", layout_px, stamp)
 
     @property
     def width_in(self) -> float:
@@ -139,18 +224,45 @@ class Layout:
         return self.margin_mm / MM_PER_INCH
 
     @property
-    def _content_px(self) -> float:
-        """The width Chromium lays a printed page out at, at full size, in CSS pixels.
+    def bottom_mm(self) -> float:
+        """The bottom margin: the chosen one, and room for the address and date when they are printed."""
+        return max(self.margin_mm, FOOT_MM) if self.stamp else self.margin_mm
 
-        Measured on Chromium 158 (headless shell and full Chrome): the print command's paper is
-        rounded up to whole points and each margin down, whatever `@page` says. If a later Chromium
-        rounds another way, the window and the page differ by a point or two and no more.
-        """
-        points = math.ceil(self.width_in * POINTS_PER_INCH - 1e-6) - 2 * math.floor(self.margin_in * POINTS_PER_INCH + 1e-6)
-        return points * PX_PER_POINT
+    # What Chromium makes of the print command's paper and margins, in whole points. Measured on Chromium 158
+    # (headless shell and full Chrome): the paper is rounded up to whole points and each margin down, whatever
+    # `@page` says. If a later Chromium rounds another way, the window and the page differ by a point or two and no more.
+
+    @property
+    def _paper_points(self) -> int:
+        return math.ceil(self.width_in * POINTS_PER_INCH - 1e-6)
+
+    @property
+    def _side_points(self) -> int | None:
+        """The side margins in whole points when they have to be wider than the chosen margin, else None.
+
+        A layout narrower than half the width between the margins would need a print scale over `MAX_SCALE`. It
+        is printed at that scale (or a hair under: the margins are whole points, so that the layout is exactly
+        the width asked for) and the two side margins grow equally to take up the rest."""
+        chosen = math.floor(self.margin_in * POINTS_PER_INCH + 1e-6)
+        if self.layout_px is None or (self._paper_points - 2 * chosen) * PX_PER_POINT <= MAX_SCALE * self.layout_px:
+            return None
+        return math.ceil((self._paper_points - MAX_SCALE * self.layout_px / PX_PER_POINT) / 2 - 1e-6)
+
+    @property
+    def side_in(self) -> float:
+        """The left and the right margin."""
+        wider = self._side_points
+        return self.margin_in if wider is None else wider / POINTS_PER_INCH
+
+    @property
+    def _content_px(self) -> float:
+        """The width Chromium lays a printed page out at, at full size, in CSS pixels."""
+        return (self._paper_points - 2 * math.floor(self.side_in * POINTS_PER_INCH + 1e-6)) * PX_PER_POINT
 
     def css(self) -> str:
-        margin = f"{self.margin_mm}mm" if self.margin_mm else "0"
+        top, bottom, wider = f"{self.margin_mm:g}mm", f"{self.bottom_mm:g}mm", self._side_points
+        side = top if wider is None else f"{wider}pt"
+        margin = ("0" if not self.margin_mm else top) if top == side == bottom else f"{top} {side} {bottom}"
         if self.long:
             # The first layer's `!important` outranks every style sheet rule that follows, `!important` or not.
             return (
@@ -163,11 +275,12 @@ class Layout:
     def viewport(self) -> tuple[int, int] | None:
         """The window the page is laid out in before printing, or None to leave Chromium's own.
 
-        Screen styles: 1280 px for a page 210 mm wide, and in proportion. One long page with print
-        styles: the width between the margins, so the height measured is the height printed.
+        The layout width when there is one (a screen width that was chosen, or Screen styles: 1280 px for a page
+        210 mm wide, and in proportion). One long page with print styles and no chosen width: the width between
+        the margins, so the height measured is the height printed.
         """
-        if self.screen:
-            width = round(SCREEN_WIDTH_PX * self.width_in * MM_PER_INCH / SCREEN_WIDTH_MM)
+        if self.layout_px is not None:
+            width = self.layout_px
         elif self.long:
             width = round(self._content_px)
         else:
@@ -188,25 +301,30 @@ class Layout:
         point, a hair under so the rounding up lands on it, the page is the 595 x 842 an `@page` gives.
         """
         width, height = self.width_in, self.height_in
+        bottom_in = self.bottom_mm / MM_PER_INCH
         if self.long:
             # One pixel to spare, so a height that rounds differently in print cannot start a second page.
             content = ((content_height_px or 0) + 1) * self.scale() / PX_PER_POINT / POINTS_PER_INCH
-            height = min(MAX_PAGE_MM, max(MIN_LONG_PAGE_MM, (content + 2 * self.margin_in) * MM_PER_INCH)) / MM_PER_INCH
+            height = min(MAX_PAGE_MM, max(MIN_LONG_PAGE_MM, (content + self.margin_in + bottom_in) * MM_PER_INCH)) / MM_PER_INCH
         elif whole_points:
             width, height = ((round(side * POINTS_PER_INCH) - 0.01) / POINTS_PER_INCH for side in (width, height))
-        return {
+        settings = {
             "paperWidth": width,
             "paperHeight": height,
             "marginTop": self.margin_in,
-            "marginBottom": self.margin_in,
-            "marginLeft": self.margin_in,
-            "marginRight": self.margin_in,
+            "marginBottom": bottom_in,
+            "marginLeft": self.side_in,
+            "marginRight": self.side_in,
             "scale": self.scale(),
             "preferCSSPageSize": not self.long,
             "printBackground": True,
             "displayHeaderFooter": False,
             "transferMode": "ReturnAsStream",
         }
+        if self.stamp:
+            side = max(self.side_in, FOOT_SIDE_MM / MM_PER_INCH)
+            settings |= {"displayHeaderFooter": True, "headerTemplate": _NO_HEADER, "footerTemplate": _FOOTER.format(side=side, day=self.stamp)}
+        return settings
 
 
 def page_css(options: Mapping[str, object]) -> str:
@@ -343,8 +461,10 @@ def chromium_args(binary: str, port: int, profile: Path) -> list[str]:
 V8_HEAP_MB = 512
 
 
-def address_args(binary: str, door: int, profile: Path, user_agent: str) -> list[str]:
-    """For a web address: the door (app/door.py) on loopback port `door` is Chromium's only route."""
+def address_args(binary: str, door: int, profile: Path, user_agent: str, languages: str) -> list[str]:
+    """For a web address: the door (app/door.py) on loopback port `door` is Chromium's only route.
+
+    `languages` is a list from the renderer's own table (app/render.py `LANGUAGES`), never a visitor's text."""
     return [
         *_common_args(binary, profile),
         f"--proxy-server=http://127.0.0.1:{door}",
@@ -360,6 +480,11 @@ def address_args(binary: str, door: int, profile: Path, user_agent: str) -> list
         "--media-cache-size=1",
         f"--js-flags=--max-old-space-size={V8_HEAP_MB}",
         f"--user-agent={user_agent}",
+        # The languages the site is told (`Accept-Language`) and a script reads (`navigator.language`, `languages`).
+        # This one switch does both, on the headless shell and on a full Chromium (measured on 158); without it the
+        # headless shell sends no such header at all. `--lang` was measured beside it and changes neither, nor what
+        # `Intl` or the browser's own words on a form follow, so it is not sent.
+        f"--accept-lang={languages}",
         *_LAST_ARGS,
     ]
 
@@ -622,7 +747,7 @@ class HtmlToPdf:
         "timeout": "This page took too long to load and convert. Try again in a moment.",
         "too-large": "This page is too large to convert: it loads more than 60 MB or makes a PDF over 50 MB.",
         # A fault of ours on an address job: there is no file to speak of (errors.py has the words for a file).
-        "internal": "The conversion failed on our side and the address was deleted. Please try again.",
+        "internal": "The conversion failed on our side and the address was deleted. Try again.",
     }
 
     def __init__(self, time_limit: float = TIME_LIMIT_SECONDS, poll: float = proc.POLL_SECONDS) -> None:

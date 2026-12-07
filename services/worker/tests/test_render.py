@@ -22,10 +22,11 @@ from app.converters import html
 from app.converters.html import ADDRESS_METHODS, METHODS, Visit, address_args
 from app.devtools import MAX_KEPT_EVENTS, MAX_MESSAGE_BYTES, DevTools
 from app.door import Door, Limits
-from app.render import TOKEN, AddressToPdf, Rendering, parse_address, site_hosts, user_agent
+from app.door import Verdict, decide
+from app.render import LANGUAGES, TOKEN, AddressToPdf, Rendering, parse_address, site_hosts, user_agent
 
 from .conftest import headless_shell, needs_chromium, needs_headless_shell, needs_root
-from .sites import PRIVATE, PUBLIC, Pair, Site, closed_rule, make_certificate, open_rule
+from .sites import NAMES, PRIVATE, PUBLIC, Pair, Site, closed_rule, make_certificate, open_rule, resolver
 from .test_html import A4, LETTER, chromium_processes, has_a_network, listening_sockets, page_sizes, red_pixels
 from .test_word import pdf_pages, png
 
@@ -118,7 +119,7 @@ def test_anything_but_a_public_web_address_is_refused_before_chromium_starts(tmp
     names = {"canary.test.": [PRIVATE], "both.test.": [PUBLIC, PRIVATE]}
     done = AddressToPdf(own_hosts=("www.berrypdf.com", "berrypdf.com"), resolve=lambda name: names.get(name, [])).render(address, {}, tmp_path, lambda: None)
     assert (done.code, done.pdf) == ("blocked", None)
-    assert done.stats == {"connections": 0, "refusals": 0, "fetched": 0, "sent": 0}
+    assert done.stats == {"connections": 0, "refusals": 0, "skipped": 0, "fetched": 0, "sent": 0}
 
 
 def test_an_address_whose_name_has_no_ipv4_answer_could_not_be_loaded(tmp_path, monkeypatch):
@@ -145,12 +146,12 @@ def test_the_user_agent_is_chromes_own_without_headless_and_ends_in_our_token():
 
 
 def test_chromium_for_an_address_has_the_door_as_its_only_route(tmp_path):
-    args = address_args("chromium", 4321, tmp_path, "agent")
+    args = address_args("chromium", 4321, tmp_path, "agent", "pt-BR,pt,en")
     for needed in (
         "--proxy-server=http://127.0.0.1:4321", "--proxy-bypass-list=<-loopback>", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
         "--disable-quic", "--block-new-web-contents", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
         "--webrtc-ip-handling-policy=disable_non_proxied_udp", "--remote-debugging-pipe", "--user-agent=agent", "--js-flags=--max-old-space-size=512",
-        "--disable-breakpad", "--disable-crash-reporter", "--disk-cache-size=1",
+        "--disable-breakpad", "--disable-crash-reporter", "--disk-cache-size=1", "--accept-lang=pt-BR,pt,en",
     ):  # fmt: skip
         assert needed in args, needed
     forbidden = ("--remote-debugging-port", "--remote-debugging-address", "--remote-allow-origins", "--allow-file-access", "--disable-web-security", "--ignore-certificate-errors", "--allow-running-insecure-content")
@@ -450,7 +451,7 @@ def test_an_advertised_http3_sends_no_udp(tmp_path, certificate):
             assert pair.tls_site.paths().count("/again") == 2
         with pytest.raises(TimeoutError):
             udp.recvfrom(100)
-        assert "--disable-quic" in address_args("chromium", 1, tmp_path, "agent")
+        assert "--disable-quic" in address_args("chromium", 1, tmp_path, "agent", "en-US,en")
     finally:
         udp.close()
 
@@ -539,7 +540,7 @@ def test_control_the_same_page_opened_as_a_file_draws_the_file(tmp_path, outside
     pdf = work / "out.pdf"
     binary = html.find_chromium()
     html.run_chromium(
-        lambda profile: [arg for arg in address_args(binary, 9, profile, "agent") if not arg.startswith(("--proxy", "--host-resolver"))],
+        lambda profile: [arg for arg in address_args(binary, 9, profile, "agent", "en-US,en") if not arg.startswith(("--proxy", "--host-resolver"))],
         work,
         timeout=30,
         check=lambda: None,
@@ -788,7 +789,7 @@ def test_nothing_the_page_said_is_in_what_the_job_returns(tmp_path):
     said = repr((done.code, done.stats))
     for secret in ("SECRET", "site.test", "secret-path"):
         assert secret not in said
-    assert set(done.stats) == {"connections", "refusals", "fetched", "sent"} and all(isinstance(value, int) for value in done.stats.values())
+    assert set(done.stats) == {"connections", "refusals", "skipped", "fetched", "sent"} and all(isinstance(value, int) for value in done.stats.values())
 
 
 @pytest.mark.parametrize(
@@ -1200,6 +1201,310 @@ def test_a_picture_embedded_in_the_page_is_drawn(tmp_path):
     with Pair({"/": page(f"<img src='data:image/png;base64,{base64.b64encode(png()).decode()}' width='200' height='200'>")}) as pair:
         done, pdf, _ = render(pair, tmp_path)
         assert done.code is None and red_pixels(pdf) > 1000
+
+
+# --- AC-1890: the language the site is told, and a script reads (§4.1) ---
+
+TELLING = (
+    "<img src='/pic.png'><script>document.body.append(' LANG=' + navigator.language + ' LANGS=' + navigator.languages.join('+') + "
+    "' INTL=' + Intl.DateTimeFormat().resolvedOptions().locale + '/' + new Intl.NumberFormat().resolvedOptions().locale + "
+    "' NUMBER=' + (1234567.5).toLocaleString() + ' DAY=' + new Date(Date.UTC(2026, 11, 7, 12)).toLocaleDateString()); fetch('/fetched')</script>"
+)
+ENGLISH = ["en-US", "en"]
+
+
+def tags(header: str | None) -> list[str] | None:
+    """The languages of an `Accept-Language` header, in order. The headless shell sends the list as it was given;
+    a full Chromium adds a weight to each after the first (`pt-BR,pt;q=0.9,en;q=0.8`), which says the same order."""
+    return None if header is None else [part.split(";")[0].strip() for part in header.split(",")]
+
+
+def test_the_table_of_languages_is_the_specs_and_each_list_is_the_tag_its_base_and_english():
+    assert len(LANGUAGES) == 62 and next(iter(LANGUAGES)) == "en-US"
+    assert sorted(LANGUAGES) == sorted(
+        "ar am bg bn ca cs da de el en-AU en-GB en-US es es-419 et fa fi fil fr gu he hi hr hu id it ja kn ko lt lv ml mr ms nl nb pl pt-BR pt-PT ro ru sk sl "
+        "sr sv sw ta te th tr uk vi zh-CN zh-TW en-IN en-CA fr-CA de-CH ur pa ne si".split()
+    )
+    assert LANGUAGES["pt-BR"] == "pt-BR,pt,en" and LANGUAGES["de"] == "de,en" and LANGUAGES["en-US"] == "en-US,en" and LANGUAGES["en-GB"] == "en-GB,en"
+    assert LANGUAGES["es-419"] == "es-419,es,en" and LANGUAGES["zh-TW"] == "zh-TW,zh,en" and LANGUAGES["fil"] == "fil,en" and LANGUAGES["de-CH"] == "de-CH,de,en"
+    for tag, accepted in LANGUAGES.items():
+        assert accepted.split(",")[0] == tag and accepted.split(",")[-1] == "en"
+        # Letters, digits, dashes and commas: nothing that could end the switch or start another.
+        assert all(char.isascii() and (char.isalnum() or char in "-,") for char in accepted)
+
+
+@pytest.mark.parametrize(
+    ("options", "languages"),
+    [
+        ({"lang": "de"}, ["de", "en"]),
+        ({"lang": "pt-BR"}, ["pt-BR", "pt", "en"]),
+        ({"lang": "zh-TW"}, ["zh-TW", "zh", "en"]),
+        ({"lang": "si"}, ["si", "en"]),
+        ({"lang": "en-US"}, ENGLISH),
+        ({}, ENGLISH),  # the default for everyone: never the visitor's own browser's language
+        ({"lang": "xx"}, ENGLISH),  # not in the table
+        ({"lang": "de-DE"}, ENGLISH),
+        ({"lang": "DE"}, ENGLISH),
+        ({"lang": "de,fr;q=0.9 --remote-debugging-port=9222"}, ENGLISH),
+        ({"lang": ["de"]}, ENGLISH),
+    ],
+)
+def test_the_language_chosen_is_what_the_site_is_told_and_what_a_script_reads(tmp_path, sent, options, languages):
+    given: list[list[str]] = []
+
+    def record(args: list[str]) -> list[str]:
+        given.append(args)
+        return args
+
+    with Pair({"/": page(TELLING), "/pic.png": (200, {"Content-Type": "image/png"}, png())}) as pair:
+        done, pdf, _ = render(pair, tmp_path, options=options, args=record)
+        assert done.code is None
+        # On the page's own request, on a subresource's and on a script's fetch.
+        heard = {path: tags(headers.get("Accept-Language")) for _method, path, headers, _body in pair.site.heard}
+        assert heard == {"/": languages, "/pic.png": languages, "/fetched": languages}
+    said = " ".join(text(pdf).split())
+    assert f"LANG={languages[0]} LANGS={'+'.join(languages)} " in said
+    # Recorded, not promised (§4.1): what a script's dates and numbers follow when it names no language is Chromium's
+    # own locale, which no switch of ours moves: English (United States) whatever language is chosen.
+    assert "INTL=en-US/en-US NUMBER=1,234,567.5 DAY=12/7/2026" in said
+    # The switch's value is the table's, and never the option's text.
+    (args,) = given
+    chosen = options.get("lang")
+    listed = LANGUAGES.get(chosen, LANGUAGES["en-US"]) if isinstance(chosen, str) else LANGUAGES["en-US"]
+    assert [arg for arg in args if arg.startswith(("--accept-lang", "--lang"))] == [f"--accept-lang={listed}"] and listed == ",".join(languages)
+    assert not [arg for arg in args if "9222" in arg or "q=0.9" in arg]
+    # No DevTools method was added for it.
+    assert set(sent) <= ADDRESS_METHODS and set(sent) - METHODS == {"Browser.setDownloadBehavior"}
+    assert not [method for method in sent if "UserAgent" in method or method.startswith(NEVER)]
+
+
+def test_without_the_switch_the_headless_shell_tells_a_site_no_language_at_all(tmp_path):
+    """The control, and what §4.1 ends ("today no header is sent at all"): the header is there because of the switch.
+    A full Chromium sends its own `en-US,en` without it."""
+    with Pair({"/": page(TELLING), "/pic.png": (200, {"Content-Type": "image/png"}, png())}) as pair:
+        done, pdf, _ = render(pair, tmp_path, options={"lang": "de"}, args=drop("--accept-lang"))
+        assert done.code is None
+        heard = {tuple(tags(headers.get("Accept-Language")) or ()) for _method, _path, headers, _body in pair.site.heard}
+    assert heard == ({()} if headless_shell() else {("en-US", "en")})
+    assert "LANG=en-US " in " ".join(text(pdf).split())
+
+
+def test_the_other_switch_the_spec_named_moves_nothing(tmp_path):
+    """`--lang` was to be the second half (§4.1 as first written). Measured: with it and without `--accept-lang`, neither the
+    header nor `navigator.language` nor `Intl` follows it, so it is not sent. Should a later Chromium read it, this fails."""
+    assert not [arg for arg in address_args("chromium", 1, tmp_path, "agent", "de,en") if arg.startswith("--lang")]
+    with Pair({"/": page(TELLING), "/pic.png": (200, {"Content-Type": "image/png"}, png())}) as pair:
+        done, pdf, _ = render(pair, tmp_path, args=lambda args: add("--lang=de")(drop("--accept-lang")(args)))
+        assert done.code is None
+        assert {(tags(headers.get("Accept-Language")) or [None])[0] for _method, _path, headers, _body in pair.site.heard} <= {None, "en-US"}
+    assert "LANG=en-US " in " ".join(text(pdf).split()) and "INTL=en-US/en-US" in " ".join(text(pdf).split())
+
+
+# --- AC-1892: a notice drawn by a consent service's script is skipped; one the page serves itself is not ---
+
+CONSENT_HOST = "consent.cookiebot.com"  # an entry of app/consent_hosts.py
+NOTICE = b"document.body.insertAdjacentHTML('beforeend', '<div style=\"position:fixed;bottom:0;left:0;right:0;background:#ff0\">SERVICE NOTICE accept all cookies</div>')"
+OWN = b"document.body.insertAdjacentHTML('beforeend', '<div style=\"background:#0ff\">OWN NOTICE we use cookies</div>')"
+WITH_NOTICES = f"<h1>The article</h1><p>Its text.</p><script src='https://{CONSENT_HOST}/uc.js'></script><script src='/own-consent.js'></script>"
+SCRIPT = {"Content-Type": "text/javascript"}
+
+
+def consent_rule(host: str) -> Verdict:
+    """`closed_rule`, in a world where the consent service is a public site like any other (as it is)."""
+    return decide(host, resolver({**NAMES, f"{CONSENT_HOST}.": [PUBLIC], "www.cookiebot.com.": [PUBLIC]}), lambda ip: str(ip) == PUBLIC)
+
+
+def notices(tmp_path, certificate, options, pages=None, path="/", address=None, secure_pages=None):
+    pages = pages or {"/": page(WITH_NOTICES), "/own-consent.js": (200, SCRIPT, OWN)}
+    with Pair(pages, tls=certificate, tls_pages={"/uc.js": (200, SCRIPT, NOTICE), **(secure_pages or {})}) as pair:
+        done, pdf, _ = render(pair, tmp_path, path, address=address, options=options, rule=consent_rule, args=add("--ignore-certificate-errors"))
+        time.sleep(0.2)
+        return done, " ".join(text(pdf).split()), pair.tls_site.paths(), pair.site.paths()
+
+
+@pytest.mark.parametrize("mode", [{}, {"styles": "screen", "pages": "long"}], ids=["paged", "screen-long"])
+@pytest.mark.parametrize("skip", [{}, {"notices": "skip"}, {"notices": "no such"}], ids=["default", "skip", "unlisted"])
+def test_a_notice_drawn_by_a_listed_services_script_is_not_in_the_pdf(tmp_path, certificate, sent, asked, mode, skip):
+    done, said, service_heard, _site_heard = notices(tmp_path, certificate, {**mode, **skip})
+    assert done.code is None and "The article" in said and "Its text." in said
+    assert "SERVICE NOTICE" not in said and service_heard == []  # the script never arrived, so the notice was never drawn
+    # The limit, held here so it is never claimed away: a notice the page serves from its own address is still there.
+    assert "OWN NOTICE we use cookies" in said
+    assert done.stats["skipped"] >= 1 and done.stats["refusals"] == 0
+    assert f"CONNECT {CONSENT_HOST}:443" in asked  # it was asked for, at the door, and turned away there
+    # Nothing of ours went into the page for it: the methods are those of every address job.
+    assert set(sent) <= ADDRESS_METHODS and set(sent) - METHODS == {"Browser.setDownloadBehavior"}
+    assert not [method for method in sent if method.startswith(NEVER)]
+
+
+@pytest.mark.parametrize("mode", [{}, {"styles": "screen", "pages": "long"}], ids=["paged", "screen-long"])
+def test_control_with_show_the_same_page_prints_with_the_notice(tmp_path, certificate, sent, mode):
+    done, said, service_heard, _site_heard = notices(tmp_path, certificate, {**mode, "notices": "show"})
+    assert done.code is None and "The article" in said
+    assert "SERVICE NOTICE accept all cookies" in said and service_heard == ["/uc.js"]
+    assert "OWN NOTICE we use cookies" in said
+    assert done.stats["skipped"] == 0 and done.stats["refusals"] == 0
+    assert set(sent) <= ADDRESS_METHODS
+
+
+def test_a_first_load_that_ends_at_a_skipped_host_could_not_be_loaded_and_is_not_called_blocked(tmp_path, certificate):
+    """Counted apart (§4.1): `blocked` says the page reached for something private, and this did not."""
+    pages = {"/": (302, {"Location": f"https://{CONSENT_HOST}/uc.js"}, b""), "/plain": (302, {"Location": f"http://{CONSENT_HOST}/"}, b"")}
+    for path in ("/", "/plain"):
+        done, _said, service_heard, _ = notices(tmp_path, certificate, {}, pages, path)
+        assert (done.code, done.pdf) == ("unreachable", None) and service_heard == []
+        assert done.stats["skipped"] >= 1 and done.stats["refusals"] == 0
+    # The control: sent on to something private instead, the same load is `blocked`.
+    done, _said, _, _ = notices(tmp_path, certificate, {}, {"/": (302, {"Location": "http://127.0.0.1/"}, b"")})
+    assert done.code == "blocked" and done.stats["refusals"] >= 1 and done.stats["skipped"] == 0
+
+
+def test_a_consent_services_own_site_converts(tmp_path, certificate):
+    """Never the page asked for: a listed name that the named address's host is (or is under) is not skipped for that job."""
+    own = {"/": page(f"<h1>The service's own page</h1><script src='https://{CONSENT_HOST}/uc.js'></script>")}
+    done, said, service_heard, _ = notices(tmp_path, certificate, {}, address=f"https://{CONSENT_HOST}/", secure_pages=own)
+    assert done.code is None and "The service's own page" in said and "SERVICE NOTICE" in said
+    assert service_heard == ["/", "/uc.js"] and done.stats["skipped"] == 0
+    # A site above the entry is not the entry: its page converts, and the entry still holds for it.
+    done, said, service_heard, _ = notices(tmp_path, certificate, {}, address="https://www.cookiebot.com/", secure_pages=own)
+    assert done.code is None and "The service's own page" in said and "SERVICE NOTICE" not in said and service_heard == ["/"]
+    assert done.stats["skipped"] >= 1
+
+
+# --- AC-1893: the address and the date at the foot of every page ---
+
+DAY = "2026-12-07"
+TWO_PAGES = "<title>SECRET-TITLE</title><body style='margin:0'><p>First</p><p style='break-before:page'>Second</p>"
+
+
+def squeezed(pdf: bytes) -> list[str]:
+    """Each page's text without its white space (the reader used here breaks a footer's line in odd places)."""
+    return ["".join(words.split()) for words in pdf_pages(pdf)]
+
+
+def test_with_the_stamp_every_page_ends_with_the_address_the_page_ended_at_and_the_day(tmp_path, sent):
+    hops = {"/start": (302, {"Location": "/moved?a=1"}, b""), "/moved": (301, {"Location": "http://site.test/final?q=1#part"}, b""), "/final": page(TWO_PAGES)}
+    with Pair(hops) as pair:
+        done, pdf, _ = render(pair, tmp_path, "/start", options={"stamp": "on", "day": DAY})
+        assert done.code is None and page_sizes(pdf) == [A4, A4]
+        first, second = squeezed(pdf)
+        # The last address after the redirects, as Chromium has it, and never the one that was typed.
+        assert first == f"Firsthttp://site.test/final?q=1#part{DAY}" and second == f"Secondhttp://site.test/final?q=1#part{DAY}"
+        assert "/start" not in first and "SECRET-TITLE" not in "".join(squeezed(pdf))  # the title is in no footer (and no header)
+    # The footer is two parameters of the print command: no method was added for it.
+    assert set(sent) <= ADDRESS_METHODS and set(sent) - METHODS == {"Browser.setDownloadBehavior"}
+
+
+def test_without_the_stamp_neither_the_address_nor_the_day_is_in_the_pdf(tmp_path):
+    with Pair({"/": page(TWO_PAGES)}) as pair:
+        for options in ({}, {"stamp": "off", "day": DAY}, {"day": DAY}, {"stamp": "yes", "day": DAY}):
+            done, pdf, _ = render(pair, tmp_path, options=options)
+            assert done.code is None and squeezed(pdf) == ["First", "Second"]
+
+
+def footer_letters(pdf: bytes, page: int = 0) -> list[tuple[str, float, float, float, float]]:
+    """Each letter of the page's last line: the character, and its box's left, bottom, right and top in points from the page's top left."""
+    document = pypdfium2.PdfDocument(pdf)
+    try:
+        height = document[page].get_size()[1]
+        words = document[page].get_textpage()
+        letters = []
+        for index in range(words.count_chars()):
+            left, bottom, right, top = words.get_charbox(index)
+            char = words.get_text_range(index, 1)
+            if char.strip():
+                letters.append((char, left, height - bottom, right, height - top))
+        lowest = max(letter[2] for letter in letters)
+        return [letter for letter in letters if lowest - letter[2] < 6]
+    finally:
+        document.close()
+
+
+def test_a_long_address_is_cut_with_an_ellipsis_and_the_date_is_whole(tmp_path):
+    long_query = "q=" + "x" * 400
+    with Pair({"/": page(TWO_PAGES)}) as pair:
+        done, pdf, _ = render(pair, tmp_path, f"/?{long_query}", options={"stamp": "on", "day": DAY})
+        assert done.code is None
+        for words in squeezed(pdf):
+            assert words.endswith("…" + DAY) and "http://site.test/?q=xxxx" in words and long_query not in words
+        letters = footer_letters(pdf)
+        # One line: the address from the left margin, the date ending at the right one (10 mm is 28 pt), 8 pt high.
+        assert 27 <= letters[0][1] <= 32 and A4[0] - 32 <= letters[-1][3] <= A4[0] - 27
+        assert "".join(letter[0] for letter in letters[-10:]) == DAY
+        assert A4[1] - 28 < letters[0][2] < A4[1] and 3.5 < letters[-1][2] - letters[-1][4] < 8.5  # in the bottom margin; a digit of 8 pt type
+
+
+@pytest.mark.parametrize("mode", [{}, {"styles": "screen"}, {"width": "390"}, {"width": "1920", "orientation": "landscape"}], ids=["print", "screen", "narrow", "wide"])
+def test_the_line_is_8_pt_whatever_scale_the_page_is_printed_at(tmp_path, mode):
+    with Pair({"/": page(TWO_PAGES)}) as pair:
+        done, pdf, _ = render(pair, tmp_path, options={"stamp": "on", "day": DAY, **mode})
+        assert done.code is None and all(words.endswith("http://site.test/" + DAY) for words in squeezed(pdf))
+        digit = footer_letters(pdf)[-1]
+        assert digit[0] == "7" and 4.5 < digit[2] - digit[4] < 7.5  # a digit of 8 pt type is about 5.8 pt tall
+
+
+def test_with_no_margin_the_stamp_keeps_10_mm_at_the_foot_and_nothing_at_the_other_sides(tmp_path):
+    red = "<body style='margin:0;background:#fff'><div style='background:#f00;height:3000px;width:100%'></div>"
+    with Pair({"/": page(red)}) as pair:
+        done, pdf, _ = render(pair, tmp_path, options={"stamp": "on", "day": DAY, "margin": "none"})
+        assert done.code is None
+        document = pypdfium2.PdfDocument(pdf)
+        try:
+            picture = document[0].render(scale=1).to_pil().convert("RGB")
+        finally:
+            document.close()
+        width, height = picture.size
+        full, white = (255, 0, 0), (255, 255, 255)
+        assert picture.getpixel((1, 1)) == full and picture.getpixel((width - 2, 1)) == full  # no margin at the top or the sides
+        assert picture.getpixel((1, height - 32)) == full and picture.getpixel((width - 2, height - 32)) == full  # 10 mm is 28 pt
+        assert picture.getpixel((1, height - 25)) == white and picture.getpixel((width // 2, height - 3)) == white
+        assert squeezed(pdf)[0].endswith("http://site.test/" + DAY)
+        # And with the large margin the foot is the margin chosen: the line stands in it.
+        done, pdf, _ = render(pair, tmp_path, options={"stamp": "on", "day": DAY, "margin": "large"})
+        assert footer_letters(pdf)[0][2] > A4[1] - 71 and squeezed(pdf)[0].endswith("http://site.test/" + DAY)
+
+
+@pytest.mark.parametrize("styles", ["print", "screen"])
+def test_one_long_page_carries_the_line_once_and_stays_one_page(tmp_path, styles):
+    three = "<body style='margin:0'>" + "".join(f"<p style='height:250mm;margin:0'>Part {n}</p>" for n in (1, 2, 3))
+    with Pair({"/": page(three)}) as pair:
+        done, pdf, _ = render(pair, tmp_path, options={"stamp": "on", "day": DAY, "pages": "long", "styles": styles, "margin": "none"})
+        assert done.code is None
+        [(width, height)] = page_sizes(pdf)
+        (words,) = squeezed(pdf)
+        assert width in (595, 596) and words.count(DAY) == 1 and words.count("http://site.test/") == 1 and words.endswith(DAY)
+        assert all(f"Part{n}" in words for n in (1, 2, 3))
+        # Its height includes the line's room: 10 mm more than the same page without the stamp.
+        _, plain, _ = render(pair, tmp_path, options={"pages": "long", "styles": styles, "margin": "none"})
+        [(_, plain_height)] = page_sizes(plain)
+        assert 26 <= height - plain_height <= 30
+
+
+@pytest.mark.parametrize("day", ["<b>EVIL</b>", "07.12.2026", "2026-12-07<script>document.title='EVIL'</script>", "{side}", "2026-13-45", "", None])
+def test_a_day_of_another_shape_is_never_printed_and_our_own_utc_day_is(tmp_path, monkeypatch, day):
+    seen = {}
+    real = html.Layout.paper
+    monkeypatch.setattr(html.Layout, "paper", lambda self, *args, **kw: seen.setdefault("paper", real(self, *args, **kw)))
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    with Pair({"/": page("<p>Body</p>")}) as pair:
+        done, pdf, _ = render(pair, tmp_path, options={"stamp": "on", "day": day})
+        after = time.strftime("%Y-%m-%d", time.gmtime())
+        assert done.code is None
+        (words,) = squeezed(pdf)
+        assert words in {f"Bodyhttp://site.test/{date}" for date in (today, after)}
+    footer = seen["paper"]["footerTemplate"]
+    assert "EVIL" not in footer and "script" not in footer and (not day or day not in footer)
+    assert footer.count("<") == footer.count(">") == 6  # the template's own three elements and nothing else
+
+
+def test_the_address_is_written_as_text_and_what_it_holds_is_never_markup(tmp_path):
+    """The footer's address is Chromium's own `url` field. An address that spells markup is printed as its letters."""
+    with Pair({"/": page("<p>Body</p>")}) as pair:
+        done, pdf, _ = render(pair, tmp_path, "/?<b>bold</b>&x='\"><i>", options={"stamp": "on", "day": DAY})
+        assert done.code is None
+        (words,) = squeezed(pdf)
+        assert words.startswith("Bodyhttp://site.test/?") and words.endswith(DAY) and "bold" in words
+        assert "%3Cb%3E" in words or "<b>" in words  # as letters, in whichever spelling Chromium keeps the address
 
 
 def test_site_is_used():

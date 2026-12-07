@@ -394,10 +394,34 @@ def test_the_words_for_an_address_are_the_specs():
         "unreachable": "We couldn't load a web page from that address. Check that it opens in your browser without signing in, or change the address.",
         "timeout": "This page took too long to load and convert. Try again in a moment.",
         "too-large": "This page is too large to convert: it loads more than 60 MB or makes a PDF over 50 MB.",
-        "internal": "The conversion failed on our side and the address was deleted. Please try again.",
+        "internal": "The conversion failed on our side and the address was deleted. Try again.",  # §4.4
     }
     # No words for an address speak of a file: there is none (run 3 of the key checks read "your file was deleted").
     assert not [words for words in HtmlToPdf.address_messages.values() if "file" in words]
+
+
+def test_the_mark_that_a_job_was_an_address_job_outlives_the_address_and_holds_nothing_of_it(store, blobs):
+    """§4.4: the web app writes `input.kind` when it makes the job; the worker's final write removes the address, the
+    name and its own mark, and leaves that one, so the job API can still pick an address's words."""
+    made = {"address": ADDRESS, "name": "example.com-secret-path.url", "kind": "address"}
+    for converter, state in ((AddressConverter(), "done"), (AddressConverter(raise_code("unreachable")), "failed")):
+        store.put({"tool": "html-to-pdf", "state": "queued", "input": dict(made), "options": {}})
+        assert run_address(store, blobs, converter) == state
+        assert store.data()["input"] == {"kind": "address"} and "rendering" not in store.data()
+    assert jobs.is_from_address({"input": made}) and jobs.is_from_address({"input": {"kind": "address"}}) and jobs.is_from_address({"input": {"address": ADDRESS}})
+    for other in ({}, {"input": {}}, {"input": {"object": "jobs/x/in", "name": "a.html"}}, {"input": {"kind": "file"}}, {"input": {"address": 7}}, {"input": None}):
+        assert not jobs.is_from_address(other)
+    # A file's job is not touched by any of this.
+    assert jobs.ended_without({"input": {"object": "jobs/x/in", "name": "a.html"}}) == () and "input.kind" not in jobs.ENDED_WITHOUT
+
+
+def test_a_fault_of_ours_on_a_job_that_has_only_its_mark_left_is_still_said_in_an_addresss_words(store, blobs):
+    """Should the address be gone already when the worker fails the job (it never should), the mark still picks the words."""
+    store.put({"tool": "html-to-pdf", "state": "queued", "input": {"kind": "address", "name": "x.url"}, "options": {}})
+    converter = AddressConverter()
+    assert run_address(store, blobs, converter) == "failed"
+    assert store.data()["error"] == {"code": "internal", "message": HtmlToPdf.address_messages["internal"]}
+    assert store.data()["input"] == {"kind": "address"} and converter.seen == []
 
 
 def test_a_fault_of_ours_on_the_last_try_of_an_address_job_is_said_in_an_addresss_words(store, blobs, queue_address):
