@@ -76,13 +76,15 @@ const refuse = (status: number, code: string, message: string): Answer => ({ sta
 /**
  * What a job made from a web address must not keep once it is over: the address, the worker's mark of its
  * one call, and its name, which is made from the address (the site's host and the last part of the path).
- * The result's name is made from that one: it goes when the result does (Cancel, the sweep). A file's job
- * has no address and keeps its name, as the privacy page says. The worker's final write removes the same
+ * The result's name is made from that one: it goes when the result does (Cancel, the sweep; `result`). It is
+ * named there whether or not the copy we read had a result: the worker's final write may land between our
+ * read and our write, and deleting a path that is not there changes nothing. A file's job has no address
+ * and keeps its name, as the privacy page says. The worker's final write removes the same
  * (services/worker/app/jobs.py `ended_without`).
  */
 const ADDRESS_ENDED_WITHOUT: readonly JobField[] = ["input.address", "rendering", "input.name"];
 const endedWithout = (job: Job, result = false): readonly JobField[] =>
-  job.input.object !== undefined ? [] : result && job.output ? [...ADDRESS_ENDED_WITHOUT, "output.name"] : ADDRESS_ENDED_WITHOUT;
+  job.input.object !== undefined ? [] : result ? [...ADDRESS_ENDED_WITHOUT, "output.name"] : ADDRESS_ENDED_WITHOUT;
 const GONE: Answer = refuse(404, "gone", "This job no longer exists. Its files were deleted.");
 
 /** The answer when this server cannot run a job: the gate's own "paused" words. One for the job API's routes (job-api.ts `pausedResponse`) and for an address job on a server with no renderer. */

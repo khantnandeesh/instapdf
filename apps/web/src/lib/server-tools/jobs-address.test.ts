@@ -272,6 +272,35 @@ describe("start, status and the end of an address job (AC-1868)", () => {
     expect(s.store.jobs.get(s.id)!.output).toEqual({ object: `jobs/${s.id}/out`, size: 8 });
   });
 
+  it("Cancel that read the job as working, with the worker's final write landing before its own, still leaves no name", async () => {
+    const s = setup();
+    await s.create();
+    await s.jobs.start(s.id);
+    s.patch({ state: "working", rendering: true });
+    // The worker finishes between Cancel's read and Cancel's write: the copy Cancel holds has no `output`.
+    const move = s.store.move.bind(s.store);
+    vi.spyOn(s.store, "move").mockImplementationOnce(async (...args) => {
+      s.patch({ state: "done", input: {}, rendering: undefined, output: { object: `jobs/${s.id}/out`, name: "example.com-pricing.pdf", size: 8 } });
+      return move(...args);
+    });
+    expect(await s.jobs.cancel(s.id)).toEqual({ status: 204 });
+    const job = s.store.jobs.get(s.id)!;
+    expect(job.state).toBe("cancelled");
+    expect(job.output).toEqual({ object: `jobs/${s.id}/out`, size: 8 });
+    expect(JSON.stringify(job)).not.toMatch(/example\.com|pricing/);
+    expect(s.files.remove).toHaveBeenCalledWith(`jobs/${s.id}/out`);
+  });
+
+  it("naming the result's name on a job that has no result makes no empty `output`", async () => {
+    const s = setup();
+    await s.create();
+    await s.jobs.cancel(s.id);
+    expect("output" in s.store.jobs.get(s.id)!).toBe(false);
+    s.tick(DELETE_AFTER_MS);
+    expect(await s.jobs.sweep()).toBe(1);
+    expect("output" in s.store.jobs.get(s.id)!).toBe(false);
+  });
+
   it("a job that lost its task or its worker fails in our words and keeps no address and no name made from one", async () => {
     const queued = setup();
     await queued.create();

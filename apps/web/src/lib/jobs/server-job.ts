@@ -60,8 +60,8 @@ export const jobCopy = {
   upload: "The upload didn't finish. Check your connection, then try again.",
   /**
    * What the flow says after Cancel (F25 §6), here so no page carries it in its first load. Each names what
-   * was deleted and no more: the job's record keeps the result's name (and a file's size) for about a day,
-   * as the privacy page says. In order: the run had sent nothing yet; the job was deleted, with the upload
+   * was deleted and no more: a file's job keeps the file's name and size on its record for about a day, and
+   * an address job keeps no name once it is cancelled, as the privacy page says. In order: the run had sent nothing yet; the job was deleted, with the upload
    * or the web address it was made from; there was no job yet, or the delete did not get through, and what
    * was sent goes by the 2-hour rule.
    */
