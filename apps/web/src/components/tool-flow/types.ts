@@ -138,9 +138,11 @@ export type FlowApi = {
   /**
    * Runs the primary action as a press would, when the flow can run (files ready, nothing
    * processing): Enter in a dock field. The tool checks its own settings first, from their live
-   * values (the field's text as typed), since its `canRun` may not have rendered them yet.
+   * values (the field's text as typed), since its `canRun` may not have rendered them yet. `quiet`: the
+   * run was started from a dialog that has closed, not by a press on the main button, so focus goes to
+   * the tool's heading and not to the pill, where a second Enter would press Cancel.
    */
-  submit: () => void;
+  submit: (quiet?: boolean) => void;
 };
 
 export type FlowNoticeInput = {

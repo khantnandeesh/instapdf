@@ -5,6 +5,7 @@ import { CloseIcon, LockIcon } from "../ui/icons";
 import { Spinner } from "../ui/Spinner";
 import { copy } from "./copy";
 import { TileBadge, TilePage, TileRemove } from "../tile/parts";
+import { sourceFiles } from "./source-file";
 import { PageThumb } from "./Thumbnail";
 import type { LoadedFile } from "./types";
 
@@ -24,21 +25,23 @@ const SHEET = { width: 595, height: 842 };
 
 export function FileCard({ file, onRemove }: { file: LoadedFile; onRemove: () => void }) {
   const plain = file.kind === "document";
+  // A file a source other than the picker made (a web address) says how it is shown: its words in the size's place, its badge, and what it stands for as the tile's name.
+  const own = sourceFiles.get(file.source);
   const meta =
     file.status === "loading"
       ? "Reading…"
       : file.status === "locked"
         ? "Password needed"
         : plain
-          ? formatBytes(file.size)
+          ? (own?.meta ?? formatBytes(file.size))
           : `${file.damaged ? copy.damaged : copy.pages(file.pageCount)} · ${formatBytes(file.size)}`;
   return (
-    <div role="listitem" className="group/tile ip-tile flex min-w-0 flex-col gap-1" data-testid="file-card">
+    <div role="listitem" aria-label={own?.title} className="group/tile ip-tile flex min-w-0 flex-col gap-1" data-testid="file-card">
       <div className="ip-tile__box relative grid place-items-center">
         {file.status === "ready" && plain ? (
           // No page to draw: a blank sheet that names the format, where a PDF shows its first page.
           <TilePage size={SHEET} data-testid="file-sheet">
-            <TileBadge muted>{file.name.split(".").pop()!.toUpperCase()}</TileBadge>
+            <TileBadge muted>{own?.badge ?? file.name.split(".").pop()!.toUpperCase()}</TileBadge>
           </TilePage>
         ) : file.status === "ready" && file.pages ? (
           <TilePage size={file.pages[0]}>
@@ -53,7 +56,7 @@ export function FileCard({ file, onRemove }: { file: LoadedFile; onRemove: () =>
       </div>
       {/* Below 1024 px the remove button sits beside the name, never on the page (PT-1 rule 6). */}
       <span className="mt-0.5 flex min-w-0 items-center gap-1">
-        <span className="min-w-0 flex-1 truncate text-sm font-bold text-ink" title={file.name}>
+        <span className="min-w-0 flex-1 truncate text-sm font-bold text-ink" title={own?.title ?? file.name}>
           {file.name}
         </span>
         <IconButton label={`Remove ${file.name}`} variant="soft" className="size-11 shrink-0 lg:hidden" icon={<CloseIcon size={18} />} onClick={onRemove} />

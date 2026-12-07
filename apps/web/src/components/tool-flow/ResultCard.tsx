@@ -76,7 +76,10 @@ export function ResultDownload({
   useEffect(() => {
     if (url && !focused.current) {
       focused.current = true;
-      download.current?.focus({ preventScroll: true });
+      // The flow parks focus on the tool's heading while the result arrives: from there, or from nowhere,
+      // it goes to Download. Focus the visitor moved elsewhere meanwhile stays where they put it.
+      const at = document.activeElement;
+      if (!at || at === document.body || at.tagName === "H1") download.current?.focus({ preventScroll: true });
     }
   }, [url]);
   const [downloaded, setDownloaded] = useState(false);

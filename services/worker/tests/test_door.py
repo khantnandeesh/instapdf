@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from app import consent_hosts
 from app import door as door_module
 from app.door import BLOCKED, REFUSED_NETWORKS, UNRESOLVED, Door, Limits, Verdict, decide, is_public, resolve_ipv4
 
@@ -144,8 +145,8 @@ def test_a_name_with_no_ipv4_answer_fails_to_load():
 class Opened:
     """A door in front of a `Pair` of sites, and a plain socket client for it."""
 
-    def __init__(self, pair: Pair, rule=closed_rule, limits: Limits = Limits()) -> None:
-        self.door = Door(rule=rule, limits=limits, ports=pair.ports)
+    def __init__(self, pair: Pair, rule=closed_rule, limits: Limits = Limits(), skip=None) -> None:
+        self.door = Door(rule=rule, limits=limits, ports=pair.ports, skip=skip)
         self.port = self.door.start()
 
     def connect(self) -> socket.socket:
@@ -207,7 +208,7 @@ def test_a_plain_request_for_a_public_site_is_carried(pair, opened):
     answer = opened.ask(get("site.test"))
     assert status(answer) == 200 and answer.endswith(b"<p>public page</p>")
     assert pair.site.paths() == ["/"] and pair.canary.paths() == []
-    assert opened.door.stats == {"connections": 1, "refusals": 0, "fetched": len(answer) - len(b"Connection: close\r\n"), "sent": opened.door.stats["sent"]}
+    assert opened.door.stats == {"connections": 1, "refusals": 0, "skipped": 0, "fetched": len(answer) - len(b"Connection: close\r\n"), "sent": opened.door.stats["sent"]}
     assert opened.door.stats["sent"] > 0
 
 
@@ -671,7 +672,7 @@ def test_quiet_for_says_how_long_nothing_has_moved(pair, opened):
 def test_the_door_listens_on_loopback_only_and_keeps_nothing_but_numbers(pair, opened):
     assert opened.door._server.server_address[0] == "127.0.0.1"
     opened.ask(get("site.test", "/?secret=token"))
-    assert set(opened.door.stats) == {"connections", "refusals", "fetched", "sent"}
+    assert set(opened.door.stats) == {"connections", "refusals", "skipped", "fetched", "sent"}
     assert all(isinstance(value, int) for value in opened.door.stats.values())
     kept = {name: value for name, value in vars(opened.door).items() if isinstance(value, (str, bytes))}
     assert kept == {}  # no host, no path, no header is held on the door
@@ -733,3 +734,170 @@ def test_the_shared_table_of_addresses_is_decided_here_as_the_web_app_decides_it
         # A name is the host as it stands; a number is connected to as the number it is, however it was spelled.
         assert verdict == Verdict(vector["host"] if vector["host"][0].isdigit() else "93.184.216.34")
         assert vector["host"][0].isdigit() or host.rstrip(".") == vector["host"]
+
+
+# --- AC-1891: "Skip common cookie notices" at the door (§4.1) ---
+
+LISTED = "consent.cookiebot.com"  # an entry of the list
+UNDER = "geo.privacymanager.cdn.cookielaw.org"  # a name under an entry
+# For these tests every name of a consent service is a public site, as it is in the world: the rule lets it
+# through, and it is only the job's `skip` that turns it away.
+CONSENT_NAMES = {**NAMES, **{f"{name}.": [PUBLIC] for name in (LISTED, UNDER, "www.cookiebot.com", "cookiebot.com", "notcookielaw.org", "cdn.cookielaw.org.example.com")}}
+
+
+def consent_rule(host: str) -> Verdict:
+    return decide(host, resolver(CONSENT_NAMES), lambda ip: str(ip) == PUBLIC)
+
+
+def tunnel(host: str) -> bytes:
+    return f"CONNECT {host}:443 HTTP/1.1\r\nHost: {host}:443\r\n\r\n".encode()
+
+
+@pytest.fixture
+def tls_pair():
+    """The public site's port 443 is a bare listener here: a tunnel that is let through connects to it."""
+    canary, site = Listener(PRIVATE), None
+    for _ in range(50):
+        try:
+            site = Listener(PUBLIC, canary.port)
+            break
+        except OSError:
+            canary.close()
+            canary = Listener(PRIVATE)
+    assert site is not None
+    with Pair({"/": b"<p>public page</p>"}) as made:
+        made.ports = {80: made.site.port, 443: site.port}
+        made.tls_public, made.tls_private = site, canary
+        yield made
+    site.close()
+    canary.close()
+
+
+@pytest.mark.parametrize("host", [LISTED, UNDER, LISTED.upper(), LISTED + "."])
+def test_with_skip_a_tunnel_for_a_listed_host_or_a_name_under_it_is_answered_403_and_nothing_is_connected(tls_pair, host):
+    asked: list[str] = []
+    rule = lambda name: decide(name, resolver(CONSENT_NAMES, asked), lambda ip: str(ip) == PUBLIC)  # noqa: E731
+    opened = Opened(tls_pair, rule=rule, skip=consent_hosts.skipping("site.test"))
+    try:
+        assert status(opened.ask(tunnel(host), b"hello")) == 403
+        time.sleep(0.2)
+        assert tls_pair.tls_public.connections == 0 and tls_pair.tls_private.connections == 0
+        assert asked == []  # not even looked up
+        # Counted apart: it is not one of the door's refusals, which say a page reached for something private.
+        assert opened.door.stats == {"connections": 1, "refusals": 0, "skipped": 1, "fetched": 0, "sent": 0}
+        assert opened.door.over is None
+    finally:
+        opened.door.shut()
+
+
+@pytest.mark.parametrize("host", [LISTED, UNDER])
+@pytest.mark.parametrize("skip", [None, "the page is the service's own"])
+def test_control_with_show_the_same_tunnel_connects(tls_pair, host, skip):
+    """`notices: show` gives the door no `skip` at all; and a `skip` made for the service's own page leaves its entry out."""
+    page_host = host if skip else "site.test"
+    opened = Opened(tls_pair, rule=consent_rule, skip=consent_hosts.skipping(page_host) if skip else None)
+    try:
+        with opened.connect() as client:
+            client.sendall(tunnel(host))
+            assert client.recv(4096).startswith(b"HTTP/1.1 200")
+            client.sendall(b"hello")
+            time.sleep(0.2)
+        assert tls_pair.tls_public.connections == 1 and tls_pair.tls_public.first == [b"hello"]
+        assert opened.door.stats["skipped"] == 0 and opened.door.stats["refusals"] == 0
+    finally:
+        opened.door.shut()
+
+
+def test_a_plain_request_for_a_listed_host_is_hung_up_on_and_counted_as_skipped(tls_pair):
+    """As for any plain request the door turns away: no answer, which Chromium reads as a load that failed and never as an empty page."""
+    opened = Opened(tls_pair, rule=consent_rule, skip=consent_hosts.skipping("site.test"))
+    try:
+        assert status(opened.ask(get(LISTED, "/uc.js"))) == HUNG_UP
+        assert status(opened.ask(get("site.test"))) == 200  # everything else is carried as before
+        time.sleep(0.2)
+        assert tls_pair.site.paths() == ["/"]
+        assert opened.door.stats["skipped"] == 1 and opened.door.stats["refusals"] == 0
+    finally:
+        opened.door.shut()
+    shown = Opened(tls_pair, rule=consent_rule)
+    try:
+        assert shown.ask(get(LISTED, "/uc.js")).endswith(b"public")  # the control: with `show` the site is asked, and answers
+        assert "/uc.js" in tls_pair.site.paths()
+    finally:
+        shown.door.shut()
+
+
+@pytest.mark.parametrize("skip", [None, "skip"])
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "canary.test", "169.254.169.254", "both.test"])
+def test_a_private_address_is_refused_as_before_in_both_settings(tls_pair, skip, host):
+    opened = Opened(tls_pair, rule=consent_rule, skip=consent_hosts.skipping("site.test") if skip else None)
+    try:
+        assert status(opened.ask(tunnel(host), b"hello")) == 403
+        assert status(opened.ask(get(host, "/secret"))) == HUNG_UP
+        time.sleep(0.2)
+        assert opened.door.stats["refusals"] == 2 and opened.door.stats["skipped"] == 0
+        assert tls_pair.canary.paths() == [] and tls_pair.tls_private.connections == 0 and tls_pair.tls_public.connections == 0
+    finally:
+        opened.door.shut()
+
+
+@pytest.mark.parametrize(
+    ("page_host", "host", "skipped"),
+    [
+        ("site.test", "consent.cookiebot.com", True),
+        ("site.test", "a.b.consent.cookiebot.com", True),
+        ("site.test", "CONSENT.Cookiebot.COM.", True),
+        ("site.test", "cookiebot.com", False),  # above an entry is not the entry
+        ("site.test", "www.cookiebot.com", False),
+        ("site.test", "notconsent.cookiebot.com", False),  # a look-alike is somebody else's name
+        ("site.test", "consent.cookiebot.com.example.com", False),
+        ("site.test", "trustarc.com", True),
+        ("site.test", "consent.trustarc.com", True),
+        ("site.test", "nottrustarc.com", False),
+        ("site.test", "site.test", False),
+        # Never the page asked for: an entry the named address's host is, or is under, is left out for that job.
+        ("consent.cookiebot.com", "consent.cookiebot.com", False),
+        ("deep.consent.cookiebot.com", "consent.cookiebot.com", False),
+        ("deep.consent.cookiebot.com", "other.consent.cookiebot.com", False),
+        ("Consent.Cookiebot.com.", "consent.cookiebot.com", False),
+        ("consent.cookiebot.com", "cdn.cookielaw.org", True),  # the other services' entries still hold
+        ("www.cookiebot.com", "consent.cookiebot.com", True),  # the page is not under this entry
+        ("www.trustarc.com", "consent.trustarc.com", False),
+        ("trustarc.com", "consent.trustarc.com", False),
+    ],
+)
+def test_a_host_matches_when_it_is_a_listed_name_or_under_it_and_never_for_the_page_asked_for(page_host, host, skipped):
+    assert consent_hosts.skipping(page_host)(host) is skipped
+
+
+def test_the_list_is_host_names_of_ours_each_with_its_source():
+    """Our own list (charter rules 1 and 3): every entry is a plain host name the door could be asked for, written
+    once, and the file names the documentation it was taken from. No filter list's syntax is anywhere in it."""
+    assert len(consent_hosts.HOSTS) == len(set(consent_hosts.HOSTS)) >= 20
+    for name in consent_hosts.HOSTS:
+        assert door_module.HOST_NAME.fullmatch(name), name
+        assert not door_module.private_name(name), name
+        # No entry is so wide that it names a whole public suffix or one of the hosts everybody's pages load from.
+        assert name.count(".") >= 1 and name.rsplit(".", 1)[-1] in ("com", "org", "eu", "net", "io"), name
+    source = Path(consent_hosts.__file__).read_text()
+    entries = source[source.index("HOSTS = (") : source.index("\n)\n")]
+    blocks = [block for block in entries.split("    # ") if "https://" in block]
+    listed = [line.strip().strip('",') for line in entries.splitlines() if line.strip().startswith('"')]
+    assert listed == list(consent_hosts.HOSTS)
+    # Every name stands under a comment that ends in the address of the service's own documentation.
+    for name in consent_hosts.HOSTS:
+        assert any(f'"{name}"' in block for block in blocks), name
+    for marker in ("||", "##", "$third-party", "@@", "[Adblock"):
+        assert marker not in source
+    assert not list(Path(consent_hosts.__file__).parent.rglob("*.txt"))  # and no list file rides along in the package
+
+
+def test_the_readme_says_whose_the_list_is_and_names_every_host_with_its_source():
+    readme = (Path(consent_hosts.__file__).parents[1] / "README.md").read_text()
+    licences = readme[readme.index("## Licences in the image") :]
+    assert "`app/consent_hosts.py`" in licences and "under our licence" in licences and "not a filter list" in licences
+    table = readme[readme.index("### Skip common cookie notices") : readme.index("Not listed, because no page")]
+    for name in consent_hosts.HOSTS:
+        assert f"`{name}`" in table, name
+    rows = [row for row in table.splitlines() if row.startswith("| ") and "`" in row]
+    assert all("https://" in row for row in rows) and sum(row.count("`") // 2 for row in rows) == len(consent_hosts.HOSTS)

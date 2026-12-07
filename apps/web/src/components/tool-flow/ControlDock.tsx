@@ -2,9 +2,10 @@
 import "../ui/dialog.css";
 import "./tool-flow.css";
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { isValidElement, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../ui/Button";
 import { ActionSlot } from "./ActionSlot";
+import { OptionsPending } from "./options-pending";
 
 // The options sheet (below 1024px) and the More options popover (from 1024px) open only on a tap: lazy
 // chunks (ToolFlow prefetches them on intent).
@@ -66,7 +67,11 @@ export function ControlDock({
   /** The row options are every option: from 1280 px the More options trigger would repeat them, so it goes. */
   rowOptionsComplete?: boolean;
 }) {
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetAsked, setSheetOpen] = useState(false);
+  // The tool's options are a lazy part still on its way (options-pending.ts): a press on Options is kept,
+  // the button shows the shared busy look, and the sheet opens when they arrive.
+  const pending = isValidElement(options) && options.type === OptionsPending;
+  const sheetOpen = sheetAsked && !pending;
   const optionsButton = useRef<HTMLButtonElement>(null);
   const full = density === "full";
   const bar = layout === "bar";
@@ -126,6 +131,7 @@ export function ControlDock({
       data-tight={bar ? tight : undefined}
       aria-haspopup="dialog"
       aria-expanded={sheetOpen}
+      busy={sheetAsked && pending}
       aria-label={`${bar ? "Options" : "More options"}${sheet?.badge ? `, ${sheet.badge}` : ""}`}
       onClick={() => setSheetOpen((o) => !o)}
       data-testid={bare ? undefined : "options-button"}

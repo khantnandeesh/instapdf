@@ -1,4 +1,5 @@
 /** Intake checks that run before any parsing. Pure functions, unit tested. */
+import { sourceFiles } from "@/components/tool-flow/source-file";
 
 export type AcceptSpec = { mime: readonly string[]; extensions: readonly string[] };
 
@@ -23,6 +24,8 @@ export type ScreenResult<F> = {
 type FileLike = { name: string; size: number; type: string };
 
 export function hasAcceptedType(file: FileLike, accept: AcceptSpec): boolean {
+  // A file one of the page's own sources made (a web address) is the tool's own, whatever it is called.
+  if (sourceFiles.has(file)) return true;
   const name = file.name.toLowerCase();
   const extOk = accept.extensions.some((ext) => name.endsWith(ext.toLowerCase()));
   // The extension decides: browsers often report "" or a generic type, and a

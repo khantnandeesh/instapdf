@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import { sourceFiles } from "@/components/tool-flow/source-file";
 import type { ReadyFile } from "@/components/tool-flow/types";
 import type { JobApi, JobInput } from "./server-job";
 import { USER_ERROR } from "@/lib/pdf/user-error";
+import { hasAcceptedType } from "@/lib/pdf/validation";
+import { flowTool } from "@/tools/registry";
 import { addressFile } from "./address-file";
 import { filesComing, serverProcess } from "./server-process";
 
@@ -24,10 +27,10 @@ function fakeApi() {
 }
 
 const loaded = (file: File) => ({ id: "f1", name: file.name, size: file.size, source: file }) as unknown as ReadyFile;
-const run = (file: File, options?: () => Record<string, unknown>) => {
+const run = (file: File, options?: Parameters<typeof serverProcess>[1]) => {
   const { created, api } = fakeApi();
   const job = { onPhase: () => {}, onCancel: () => {} };
-  return serverProcess("html-to-pdf", options, { api: () => api, pollMs: 0, wrongType: (name) => `${name} isn't an HTML file.` })([loaded(file)], new AbortController().signal, () => {}, job).then((out) => ({ out, created }));
+  return serverProcess("html-to-pdf", options, { api: () => api, pollMs: 0 })([loaded(file)], new AbortController().signal, () => {}, job).then((out) => ({ out, created }));
 };
 
 describe("serverProcess: what a server tool's run sends (F14, f14-html-to-pdf §3.5)", () => {
@@ -46,24 +49,27 @@ describe("serverProcess: what a server tool's run sends (F14, f14-html-to-pdf §
     expect(created[0]).toEqual({ tool: "html-to-pdf", options: { size: "letter" }, files: [], address: "https://www.example.com/docs/pricing?x=1" });
   });
 
-  it("a file that only looks like an address (a shortcut from a desktop, a file with the address type) is refused before any call, whether or not the page took it out first", async () => {
-    // The ordering where `filesComing` never ran (its part was held, or failed to load) and Convert is pressed:
-    // nothing is created, not even with the file's name and size, and the failure offers another file.
-    const wrongType = (name: string) => `${name} isn't an HTML file.`;
-    for (const file of [new File(["[InternetShortcut]\r\nURL=https://example.com/a\r\n"], "Example.URL", { type: "" }), new File(["https://example.com/a"], "example.com-a.url", { type: "text/uri-list" })]) {
-      const { created, api } = fakeApi();
-      const calls = vi.fn();
-      const watched: JobApi = { create: (...a) => (calls(), api.create(...a)), status: (...a) => (calls(), api.status(...a)), result: (...a) => (calls(), api.result(...a)), cancel: (...a) => (calls(), api.cancel(...a)) };
-      const load = vi.fn(async () => ({ offerChange: vi.fn(async () => {}) }));
-      const error: unknown = await serverProcess("html-to-pdf", undefined, { api: () => watched, pollMs: 0, wrongType, change: { load, flow: { current: null }, show: vi.fn() } })([loaded(file)], new AbortController().signal, () => {}, { onPhase: () => {}, onCancel: () => {} }).catch((e: unknown) => e);
-      expect(error, file.type).toMatchObject({ message: `${USER_ERROR}${file.name} isn't an HTML file.`, otherFile: true });
-      expect(created, file.type).toEqual([]);
-      expect(calls, file.type).not.toHaveBeenCalled();
-      // It is a file's failure ("Replace file"), not an address's: the dialog is not offered.
-      expect(load).not.toHaveBeenCalled();
+  it("a file that only looks like an address (a shortcut from a desktop, a file with the address type) is never the job's `address`", async () => {
+    // Section 4.4: such a file is a wrong type at the flow's intake, like any file the tool does not take,
+    // so it never gets here. If one did, it would go up as a file, which the job API refuses by its type:
+    // its text is never sent as an address.
+    for (const file of [new File(["[InternetShortcut]\r\nURL=https://example.com/a\r\n"], "Example.URL", { type: "" }), new File(["https://example.com/a"], "example.com-a.url", { type: "text/uri-list" }), new File(["https://example.com/a"], "example.com-a", { type: "text/uri-list" })]) {
+      expect(hasAcceptedType(file, flowTool("html-to-pdf").flow.accept), file.name).toBe(false);
+      const { created } = await run(file);
+      expect(created[0].address, file.name).toBeUndefined();
+      expect(created[0].files, file.name).toEqual([{ name: file.name, blob: file }]);
     }
-    // The dialog's own file and an ordinary file go through with the same words set.
-    expect((await run(new File(["<p>x</p>"], "page.html", { type: "text/html" }))).created).toHaveLength(1);
+    // The dialog's own file is taken by the flow, whatever it is called: the dialog marks it as it makes it (source-file.ts).
+    const own = addressFile("https://example.com/a", "berrypdf.test") as File;
+    sourceFiles.set(own, { meta: "Web address", badge: "Web" });
+    expect(hasAcceptedType(own, flowTool("html-to-pdf").flow.accept)).toBe(true);
+  });
+
+  it("the options are asked for with the source, and may be a lazy part's work (section 4.5)", async () => {
+    const options = vi.fn(async ({ address }: { address: boolean }) => ({ from: address ? "address" : "file" }));
+    expect((await run(addressFile("https://example.com/", "berrypdf.test") as File, options)).created[0].options).toEqual({ from: "address" });
+    expect((await run(new File(["<p>x</p>"], "page.html", { type: "text/html" }), options)).created[0].options).toEqual({ from: "file" });
+    expect(options.mock.calls).toEqual([[{ address: true }], [{ address: false }]]);
   });
 
   it("a cancel before the job client has made its first call says nothing was sent", async () => {
@@ -84,24 +90,25 @@ describe("serverProcess: what a server tool's run sends (F14, f14-html-to-pdf §
 
 describe("serverProcess: after a failure the same address would meet again, the source offers its own way out (§3.5 Change address)", () => {
   const failing = (code?: string): JobApi => ({ ...fakeApi().api, status: async () => ({ state: "failed", message: "No.", ...(code ? { code } : {}) }) });
-  const attempt = async (file: File, code: string | undefined, load = vi.fn(async () => ({ offerChange })), withChange = true) => {
+  const attempt = async (file: File, code: string | undefined, load = vi.fn(async () => ({ offerChange, replaceButton: () => null })), withChange = true) => {
     offerChange.mockClear();
     const flow = { current: null };
     const show = vi.fn();
     const error: unknown = await serverProcess("html-to-pdf", undefined, { api: () => failing(code), pollMs: 0, change: withChange ? { load, flow, show } : undefined })([loaded(file)], new AbortController().signal, () => {}, { onPhase: () => {}, onCancel: () => {} }).catch((e: unknown) => e);
     return { error, load, flow, show };
   };
-  const offerChange = vi.fn(async () => {});
+  const way = { label: "Change address", open: () => {} };
+  const offerChange = vi.fn<(...asked: unknown[]) => typeof way | undefined>(() => way);
   const address = () => addressFile("https://example.com/", "berrypdf.test") as File;
   const page = () => new File(["<p>x</p>"], "page.html", { type: "text/html" });
 
-  it("asks the source's part for it, with the failure, the file, the flow and where to show the dialog", async () => {
+  it("asks the source's part for it, with the file, the flow and where to show the dialog, and the failure carries what it gave", async () => {
     for (const code of ["blocked", "unreachable", "too-large"]) {
       const { error, load, flow, show } = await attempt(address(), code);
       expect(load, code).toHaveBeenCalledTimes(1);
       expect(offerChange, code).toHaveBeenCalledTimes(1);
-      expect(offerChange.mock.calls[0]).toEqual([error, [expect.objectContaining({ name: "example.com.url" })], flow.current, show]);
-      expect(error, code).toMatchObject({ message: USER_ERROR + "No.", otherFile: true });
+      expect(offerChange.mock.calls[0]).toEqual([[expect.objectContaining({ name: "example.com" })], flow.current, show]);
+      expect(error, code).toMatchObject({ message: USER_ERROR + "No.", otherFile: way });
     }
   });
 
@@ -125,73 +132,25 @@ describe("serverProcess: after a failure the same address would meet again, the 
     expect(lost.error).toMatchObject({ message: USER_ERROR + "No.", otherFile: true });
     const shortcut = await attempt(new File(["URL=http://10.0.0.1/"], "x.url", { type: "" }), "blocked");
     expect(shortcut.load).not.toHaveBeenCalled();
+    // A part that has no way out for this file leaves "Replace file".
+    offerChange.mockReturnValueOnce(undefined);
+    expect((await attempt(address(), "blocked")).error).toMatchObject({ otherFile: true });
   });
 });
 
-describe("filesComing: the page's sign that a file is on its way, or in (F14 §4, f14-html-to-pdf §3.5)", () => {
-  const wrongType = (name: string) => `${name} isn't an HTML file.`;
-  const flow = () => ({ removeFiles: vi.fn(), pushNotice: vi.fn(() => "n1") });
-  /** A fetch that counts the wakes sent. */
-  const waking = () => {
+describe("filesComing: the page's sign that a file is on its way, or in (F14 §4)", () => {
+  it("wakes the worker, unless server tools are paused; it takes no file and turns none away (section 4.4: a wrong type is the flow's intake's to refuse)", () => {
+    vi.useFakeTimers({ now: Date.parse("2026-12-06T11:00:00Z") });
     const fetcher = vi.fn(async () => new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetcher);
-    return fetcher;
-  };
-  const entry = (file: File, id = "f1") => ({ id, name: file.name, source: file });
-
-  it("a `.url` shortcut that was picked or dropped is taken out again and told as a wrong type, and nobody is woken for it", () => {
-    vi.useFakeTimers({ now: Date.parse("2026-12-06T10:00:00Z") });
-    const fetcher = waking();
-    for (const [i, file] of [new File(["[InternetShortcut]\r\nURL=https://example.com/a\r\n"], "Example site.url", { type: "" }), new File(["https://example.com/a"], "TYPED.URL", { type: "text/uri-list" })].entries()) {
-      const f = flow();
-      filesComing(() => true, [entry(file, `f${i}`)], f, wrongType);
-      // A task later, so a run that is due at the same moment refuses it first (below).
-      expect(f.removeFiles).not.toHaveBeenCalled();
-      vi.runAllTimers();
-      expect(f.removeFiles).toHaveBeenCalledWith([`f${i}`]);
-      expect(f.pushNotice).toHaveBeenCalledWith({ tone: "danger", title: `${file.name} isn't an HTML file.` });
-    }
+    filesComing(() => "Server tools are paused");
     expect(fetcher).not.toHaveBeenCalled();
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
-
-  it("this part arriving with Convert already pressed: the run refuses the file in words, and it is not taken out from under that failure", async () => {
-    vi.useFakeTimers({ now: Date.parse("2026-12-06T10:30:00Z") });
-    const fetcher = waking();
-    const file = new File(["[InternetShortcut]\r\nURL=https://example.com/a\r\n"], "Example site.url", { type: "" });
-    const f = flow();
-    const { created, api } = fakeApi();
-    // Both were waiting for the part: the page's sign is answered first, the run right after it.
-    filesComing(() => true, [entry(file)], f, wrongType);
-    const error: unknown = await serverProcess("html-to-pdf", undefined, { api: () => api, pollMs: 0, wrongType })([loaded(file)], new AbortController().signal, () => {}, { onPhase: () => {}, onCancel: () => {} }).catch((e: unknown) => e);
-    expect(error).toMatchObject({ message: `${USER_ERROR}Example site.url isn't an HTML file.`, otherFile: true });
-    vi.runAllTimers();
-    expect(f.removeFiles).not.toHaveBeenCalled();
-    expect(f.pushNotice).not.toHaveBeenCalled();
-    expect(created).toEqual([]);
-    expect(fetcher).not.toHaveBeenCalled();
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
-
-  it("the address dialog's own file and an ordinary file stay, and the worker is woken unless server tools are paused", () => {
-    vi.useFakeTimers({ now: Date.parse("2026-12-06T11:00:00Z") });
-    const fetcher = waking();
-    const f = flow();
-    filesComing(() => "Server tools are paused", [entry(addressFile("https://example.com/", "berrypdf.test") as File)], f, wrongType);
-    expect(fetcher).not.toHaveBeenCalled();
-    filesComing(() => true, [entry(addressFile("https://example.com/", "berrypdf.test") as File)], f, wrongType);
+    filesComing(() => true);
     expect(fetcher).toHaveBeenCalledTimes(1);
     vi.setSystemTime(Date.parse("2026-12-06T11:05:00Z"));
-    filesComing(() => true, [entry(new File(["<p>x</p>"], "page.html", { type: "text/html" }))], f, wrongType);
-    expect(fetcher).toHaveBeenCalledTimes(2);
-    // A sign alone (a chooser opened, a drag came in): a wake and nothing else.
-    vi.setSystemTime(Date.parse("2026-12-06T11:10:00Z"));
     filesComing(() => true);
-    expect(fetcher).toHaveBeenCalledTimes(3);
-    expect(f.removeFiles).not.toHaveBeenCalled();
-    expect(f.pushNotice).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(filesComing.length).toBe(1);
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });

@@ -26,6 +26,7 @@ from app.render import AddressToPdf, serve
 from .conftest import needs_chromium, needs_root
 from .sites import Pair, closed_rule
 from .test_html import chromium_processes
+from .test_html import page_sizes as sizes
 from .test_render import page, text
 
 WORKER = Path(__file__).resolve().parents[1]
@@ -202,9 +203,30 @@ def test_the_service_answers_one_job_with_the_pdf_and_stops_listening(caplog):
     said = json.loads(line)
     assert said["outcome"] == "done" and said["code"] is None and said["connections"] >= 1 and said["fetched"] > 0
     # Numbers and our own words only (AC-1877): nothing of the address, the page or its dialog.
-    assert set(said) == {"message", "severity", "outcome", "code", "ms", "held", "connections", "refusals", "fetched", "sent"}
-    assert all(isinstance(said[key], int) for key in ("ms", "held", "connections", "refusals", "fetched", "sent"))
+    assert set(said) == {"message", "severity", "outcome", "code", "ms", "held", "connections", "refusals", "skipped", "fetched", "sent"}
+    assert all(isinstance(said[key], int) for key in ("ms", "held", "connections", "refusals", "skipped", "fetched", "sent"))
     for secret in ("site.test", "secret-path", "secret-query", SECRET_TITLE, "dialog-words", "Hello"):
+        assert secret not in caplog.text
+
+
+@needs_chromium
+def test_the_options_of_an_address_job_reach_the_page_through_the_service_and_none_is_logged(caplog):
+    """§4.1 through `POST /render`: the language, the stamp and the paper are used; the log line is still numbers only."""
+    body = "<h1>Hello</h1><script src='http://consent.cookiebot.com/uc.js'></script><script>document.body.append(' LANG=' + navigator.language)</script>"
+    options = {"size": "a2", "lang": "pt-BR", "stamp": "on", "day": "2031-01-02", "notices": "skip", "width": "390", "margin": "custom", "marginUnit": "in", "marginIn": "0.5"}
+    with Pair({"/": page(body)}) as pair, caplog.at_level("INFO", logger="render"):
+        service = started(pair)
+        status, kind, pdf = post(service.server_address[1], {"address": "http://site.test/", "options": options})
+        assert (status, kind) == (200, "application/pdf")
+        said = "".join(text(pdf).split())
+        assert "LANG=pt-BR" in said and said.endswith("http://site.test/2031-01-02")
+        assert sizes(pdf) == [(1191, 1684)]
+        assert pair.site.heard[0][2]["Accept-Language"].startswith("pt-BR,pt")
+        assert service.served.wait(10)
+    (line,) = [record.getMessage() for record in caplog.records if record.name == "render"]
+    logged = json.loads(line)
+    assert logged["outcome"] == "done" and logged["skipped"] == 1 and logged["refusals"] == 0
+    for secret in ("pt-BR", "2031-01-02", "cookiebot", "site.test", "stamp", "lang"):
         assert secret not in caplog.text
 
 

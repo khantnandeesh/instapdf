@@ -12,7 +12,8 @@ it may fetch.
 `unreachable`, `timeout`, `too-large`), or 500 `{"code": "internal"}` for a fault of ours, or
 503 `{"code": "busy"}` when this container has had its one job (the caller asks again and gets a
 fresh one). `GET /health` is the startup probe and the wake. One line is logged per job, with
-numbers only: never the address, the host, the page's title or anything Chromium said.
+numbers only: never the address, the host, the page's title or anything Chromium said, and none of the
+job's options (not the language either).
 
 How the one job begins: Chromium's process is started, and is given the address no sooner than
 `HOLD_SECONDS` after the request was taken (`_hold`; the wait runs alongside Chromium's own start, which
@@ -47,7 +48,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import proc
+from . import consent_hosts, proc
 from .converters.base import is_pdf
 from .converters.html import (
     ADDRESS_CODES as CODES,
@@ -58,6 +59,8 @@ from .converters.html import (
     Layout,
     NotLoaded,
     Visit,
+    listed,
+    pick,
     address_args,
     dismiss_dialogs,
     find_chromium,
@@ -77,6 +80,24 @@ PORTS = {"http": 80, "https": 443}
 # Our token, for site owners: who this is, where to read about it, and what to block.
 TOKEN = "BerryPDF/1"
 DEFAULT_SITE_HOST = "www.berrypdf.com"
+
+# `lang`: the languages a visitor may choose for an address job (spec §4.1), the first being the default for
+# everyone: never the visitor's own browser's, which would tell the site something about them.
+_TAGS = (
+    "en-US ar am bg bn ca cs da de el en-AU en-GB es es-419 et fa fi fil fr gu he hi hr hu id it ja kn ko lt lv ml mr ms nl nb pl "
+    "pt-BR pt-PT ro ru sk sl sr sv sw ta te th tr uk vi zh-CN zh-TW en-IN en-CA fr-CA de-CH ur pa ne si"
+).split()
+
+
+def _accepted(tag: str) -> str:
+    """What a browser set to `tag` tells a site: the tag, its base language when it has a region, then English."""
+    return ",".join(dict.fromkeys((tag, tag.split("-")[0], "en")))
+
+
+# Tag -> the list given to Chromium (`--accept-lang`). The command line gets a value of this table, looked up by
+# the option's text; the text itself never goes anywhere.
+LANGUAGES = {tag: _accepted(tag) for tag in _TAGS}
+NOTICES = ("skip", "show")  # `notices`: leave out the hosts of app/consent_hosts.py (the default), or not
 
 log = logging.getLogger("render")
 
@@ -141,7 +162,7 @@ class Rendering:
 
     pdf: Path | None = None
     code: str | None = None
-    stats: dict[str, int] = field(default_factory=lambda: {"connections": 0, "refusals": 0, "fetched": 0, "sent": 0})
+    stats: dict[str, int] = field(default_factory=lambda: {"connections": 0, "refusals": 0, "skipped": 0, "fetched": 0, "sent": 0})
 
 
 class AddressToPdf:
@@ -191,9 +212,12 @@ class AddressToPdf:
         if binary is None:
             raise RuntimeError("chromium is not installed")
         agent = user_agent(chrome_major(binary), self.own_hosts[0] if self.own_hosts else DEFAULT_SITE_HOST)
-        layout = Layout.of(options)
+        layout = Layout.of(options, address=True)
+        languages = listed(options, "lang", LANGUAGES, LANGUAGES[_TAGS[0]])
+        # Cookie notices drawn by a consent service's script are left out by never fetching the script (spec §4.1).
+        skip = consent_hosts.skipping(host) if pick(options, "notices", NOTICES) == "skip" else None
         pdf = workdir / "out.pdf"
-        door = Door(rule=self._rule, limits=self._limits, ports=self._ports)
+        door = Door(rule=self._rule, limits=self._limits, ports=self._ports, skip=skip)
         port = door.start()
 
         def check_all() -> None:
@@ -207,7 +231,7 @@ class AddressToPdf:
 
         try:
             run_chromium(
-                lambda profile: self._args(address_args(binary, port, profile, agent)),
+                lambda profile: self._args(address_args(binary, port, profile, agent, languages)),
                 workdir,
                 timeout=self.time_limit,
                 check=check_all,
@@ -216,7 +240,8 @@ class AddressToPdf:
             )
         except NotLoaded:
             # The first load failed. If the door refused something by then, that was it (a redirect to a private
-            # address): nothing else is fetched before a page exists. Otherwise the site is not there, or is no page.
+            # address): nothing else is fetched before a page exists. Otherwise the site is not there, or is no page
+            # (or it sent us on to a host this job skips, which is counted apart and is not a refusal).
             done.code = "blocked" if door.stats["refusals"] else "unreachable"
         except ConversionError as error:
             done.code = error.code if error.code in CODES else "unreachable"
@@ -436,6 +461,7 @@ class _Api(BaseHTTPRequestHandler):
                         "code": done.code,
                         "ms": round((time.monotonic() - began) * 1000),
                         # How long Chromium, started, was kept from the address (`_hold`); None when the job ended before that.
+                        # The door's numbers follow: connections, refusals, `skipped` (hosts of consent services left out), bytes.
                         "held": held[0] if held else None,
                         **done.stats,
                     }

@@ -1,7 +1,9 @@
 "use client";
 import { useEffect } from "react";
 import { useRemembered } from "@/components/page-select/hooks";
-import { MmField, MmSlot, OptionFields, typedMm } from "@/components/tool-flow/OptionFields";
+import { MmField, MmSlot } from "@/components/tool-flow/MmFields";
+import { OptionFields } from "@/components/tool-flow/OptionFields";
+import { lengthOf, typedLength } from "@/lib/units/length-text";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import { ChevronDownIcon } from "@/components/ui/icons";
 import type { MenuEntry } from "@/components/ui/Menu";
@@ -28,14 +30,13 @@ const PREVIEW: ImageLayout = { size: "fit", orientation: "auto", margin: 0 };
 type Remembered = { size: ImagePageSizeName; orientation: ImageLayout["orientation"]; margin: "0" | "36" | "72"; /** The maker's own page, in millimetres as typed. */ customW: string; customH: string; separate: boolean };
 const defaults: Remembered = { size: "a4", orientation: "auto", margin: "0", customW: "210", customH: "297", separate: false };
 const SIZES = (["fit", ...Object.keys(IMAGE_PAGE_SIZES), "custom"] as ImagePageSizeName[]).map((value) => ({ value, label: c.sizes[value] }));
+/** A side in millimetres, with the one rule for typed lengths (lib/units/length-text.ts): "148.5" and "148,5" are the same side. */
+const SIDE = { ...CUSTOM_PAGE_MM, decimals: 2 };
 /** A typed side in millimetres, or null when it is not a size a page can have. */
-const mm = (text: string) => {
-  const v = Number(text.replace(",", "."));
-  return text.trim() && Number.isFinite(v) && v >= CUSTOM_PAGE_MM.min && v <= CUSTOM_PAGE_MM.max ? v : null;
-};
+const mm = (text: string) => lengthOf(text, SIDE);
 /** A side as it was typed and kept: what the field itself takes. */
 const SIDE_LENGTH = 7;
-const typedSide = (v: unknown) => typeof v === "string" && typedMm(v, SIDE_LENGTH) !== null;
+const typedSide = (v: unknown) => typeof v === "string" && typedLength(v, SIDE_LENGTH, SIDE.decimals) !== null;
 const ORIENTATIONS = (["auto", "portrait", "landscape"] as const).map((value) => ({ value, label: c.orientations[value] }));
 const MARGINS = (["0", "36", "72"] as const).map((value) => ({ value, label: c.margins[value] }));
 const check = (s: Record<string, unknown>): Partial<Remembered> => ({
@@ -74,11 +75,11 @@ export function ImageToPdfTool() {
   const changed = (["size", "orientation", "margin", "separate"] as const).filter((k) => opts[k] !== defaults[k] && !(k === "orientation" && fixedShape)).length;
   const custom = opts.size === "custom";
   const customOk = !custom || (mm(opts.customW) !== null && mm(opts.customH) !== null);
-  const side = (id: string, key: "customW" | "customH", compact: boolean) => (
-    <MmField id={`${id}-${key}`} label={compact ? (key === "customW" ? c.customWidth : c.customHeight) : key === "customW" ? c.width : c.height} compact={compact} value={opts[key]} maxLength={SIDE_LENGTH} valid={mm(opts[key]) !== null} describedBy={`${id}-range`} onChange={(v) => setOpts({ [key]: v } as Partial<Remembered>)} className="flex-1" />
+  const side = (id: string, key: "customW" | "customH", compact: boolean, say: (words: string) => void) => (
+    <MmField id={`${id}-${key}`} label={compact ? (key === "customW" ? c.customWidth : c.customHeight) : key === "customW" ? c.width : c.height} compact={compact} value={opts[key]} maxLength={SIDE_LENGTH} valid={mm(opts[key]) !== null} describedBy={`${id}-range`} onChange={(v) => setOpts({ [key]: v } as Partial<Remembered>)} onRefused={() => say(c.customRange)} className="flex-1" />
   );
   // The same three fields twice: one compact row from 1280 px, labelled and stacked behind Options below it.
-  const selects = (id: string, compact: boolean) => (
+  const selects = (id: string, compact: boolean, say: (words: string) => void) => (
     <>
       <Select id={`${id}-size`} label={c.size} hideLabel={compact} value={opts.size} options={SIZES} onChange={(size) => setOpts({ size })} />
       <Select id={`${id}-margin`} label={c.margin} hideLabel={compact} value={opts.margin} options={MARGINS} onChange={(margin) => setOpts({ margin })} />
@@ -88,9 +89,9 @@ export function ImageToPdfTool() {
       <MmSlot id={id} compact={compact} on={custom} valid={customOk} range={c.customRange} title={c.customUnitTitle} unit={compact && c.customUnit}>
         {custom ? (
           <>
-            {side(id, "customW", compact)}
+            {side(id, "customW", compact, say)}
             <span className="pb-2.5 text-muted" aria-hidden="true">×</span>
-            {side(id, "customH", compact)}
+            {side(id, "customH", compact, say)}
           </>
         ) : (
           <div className={cx("min-w-0 flex-1", opts.size === "fit" && "invisible")} aria-hidden={opts.size === "fit" || undefined} inert={opts.size === "fit"}>
@@ -145,10 +146,10 @@ export function ImageToPdfTool() {
         toolbarEnd={(w) => <AddMenus ws={ws} w={w} loaded={[]} />}
         dockStart={ws.renderHistory}
         optionsBadge={changed ? mergeCopy.changed(changed) : undefined}
-        rowOptions={() => <OptionFields row>{selects("i2p-row", true)}</OptionFields>}
-        renderOptions={() => (
+        rowOptions={(ctx) => <OptionFields row>{selects("i2p-row", true, ctx.announce)}</OptionFields>}
+        renderOptions={(ctx) => (
           <OptionFields>
-            {selects("i2p", false)}
+            {selects("i2p", false, ctx.announce)}
             <Switch id="i2p-separate" label={c.separate} checked={opts.separate} onChange={(separate) => setOpts({ separate })} spread describedBy="i2p-separate-help" />
             <p id="i2p-separate-help" className="-mt-2.5 text-[14px] text-muted">{c.separateHelp}</p>
           </OptionFields>

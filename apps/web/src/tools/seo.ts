@@ -12,6 +12,8 @@
  * Tool-page content (how-to steps and FAQ) lives in `seoContent` and is required before a tool
  * ships (docs/process/workflow.md, SEO checklist). Facts in it must match the tool's behaviour.
  */
+import { addressPrivacy, pagesLoadFrom } from "@/components/legal/facts";
+
 export type ToolSeo = {
   keyword: string;
   title: string;
@@ -2324,14 +2326,14 @@ export const seoContent: Record<string, ToolSeoContent> = {
     featuresTitle: "HTML to PDF with your styles and colours kept",
     features: [
       { title: "Drawn by a real browser engine", text: "The page is laid out by Chromium, so modern CSS works as it does on screen: flexbox, grid, web colours, tables and print rules such as page breaks. Background colours and pictures are printed too, which a browser's own print dialog leaves out unless you ask." },
-      { title: "A4, Letter, A3 or Legal", text: "Choose the page size, portrait or landscape, and the margin: none, small, large or your own, from 0 to 50 mm. If the page sets its own size or margin with a CSS @page rule, the page wins for what it sets, so a template made for one paper size prints on it." },
-      { title: "Print or screen styles, one long page", text: "By default the page is printed with its print styles. Choose Screen for the page as it looks in a browser window, 1280 px wide for A4 portrait. One long page gives a single page as tall as the content, up to 5,080 mm; page breaks and the page's own size are ignored." },
-      { title: "A web address is loaded, a file is not", text: "A public web address is loaded from our server with its pictures, fonts and scripts. For a file or pasted code, the converter reads what you send and nothing else. It does not go to the internet for pictures, fonts or style sheets, and JavaScript in the file is not run." },
+      { title: "A4, Letter, A3, A2 or Legal", text: "Choose the page size, the orientation and the margin. Auto orientation turns the paper when the layout is too wide for it. The margin is none, small, large or your own, up to 50 mm or 2 in. A CSS @page rule in the page wins for what it sets." },
+      { title: "Print or screen styles, any screen width", text: "Print styles are the default; Screen prints the page as a browser window shows it. Screen width sets that window: Phone 390, Tablet 768, Laptop 1280, Desktop 1920 or your own, from 320 to 3840 px. One long page gives a single page as tall as the content." },
+      { title: "A web address is loaded, a file is not", text: `A public web address is loaded with its pictures, fonts and scripts. ${pagesLoadFrom} Choose its language, skip common cookie notices, or print the address and date on every page. A file or pasted code is read as sent: nothing is fetched and its JavaScript is not run.` },
     ],
     howTo: "How to convert HTML to PDF",
     steps: [
-      { name: "Add a web address or an HTML file", text: "Select Web address and type or paste the address of a public page. Or drop an .html or .htm file on the page, choose it from your device, or select Paste HTML and paste the code. One page at a time; a file can be up to 10 MB." },
-      { name: "Choose the page", text: "Pick the page size, the orientation and the margin, print or screen styles, and separate pages or one long page. The choices are remembered for next time." },
+      { name: "Add a web address or an HTML file", text: "Select Web address and type or paste the address of a public page, or paste the address anywhere on the page. Convert to PDF there converts it at once; Add address lets you set the options first. Or drop an .html or .htm file on the page, choose it from your device, or select Paste HTML and paste the code. One page at a time; a file can be up to 10 MB." },
+      { name: "Choose the page", text: "Pick the page size, the orientation and the margin, print or screen styles, separate pages or one long page, and the screen width. For a web address there are three more: Language, Skip common cookie notices, and Address and date. The choices are remembered for next time." },
       { name: "Convert", text: "Select Convert to PDF. A file is uploaded and printed to PDF on our server. For a web address, our server loads the page and prints it. If others are ahead of you, the button shows your place in line." },
       { name: "Download", text: "Preview the PDF and download it. It has the file's name with .pdf at the end. Pasted code comes back as pasted.pdf, and a web page is named after its site, for example example.com-pricing.pdf." },
     ],
@@ -2342,19 +2344,19 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "Can I convert a web address?",
-        a: "Yes. Select Web address, enter the address of a public page, then select Convert to PDF. One address at a time, starting with http or https. A page can load up to 60 MB and has about a minute to load and print; past that the page tells you so and no half-made PDF comes back. Convert only pages you have the right to save.",
+        a: "Yes. Select Web address, enter the address of a public page, then select Convert to PDF. You can also paste the address anywhere on the page. One address at a time, starting with http or https. A page can load up to 60 MB and has about a minute to load and print; past that the page tells you so and no half-made PDF comes back. Convert only pages you have the right to save. The site is asked for the page in English (United States) unless you choose another of the 62 languages in Options; it is never taken from your own browser, so one address gives the same PDF everywhere. Address and date, off by default, prints the address the page ended at and the date at the foot of every page. The date is your own calendar day, written like 2026-12-07, not our server's.",
       },
       {
         q: "What happens to a web address I enter?",
-        a: "This tool sends the address to our server, which loads the page from there. The site sees our server, not you: no cookie, no referrer and nothing about your browser goes with the request. So the page has to be public. A page behind a sign-in comes back as its sign-in page, and we do not take cookies or passwords to get past it. The address is deleted when your PDF is ready and the PDF within 2 hours. A short record of the task keeps the PDF's name, which holds the site's name, for a day or two.",
+        a: `This tool sends the address to our server, which loads the page from there. The site sees our server, not you: no cookie, no referrer and nothing about your browser goes with the request except the language chosen in Options, English unless you change it. So the page has to be public. A page behind a sign-in comes back as its sign-in page, and we do not take cookies or passwords to get past it. ${addressPrivacy} The PDF's name holds the site's name and the last part of the address. ${pagesLoadFrom}`,
       },
       {
-        q: "Why are some pictures or styles missing from my PDF?",
-        a: "For a file or pasted code, the converter does not fetch anything, so a picture, font or style sheet that the file only links to is left out. Put the CSS in a style element and embed pictures and fonts as data URIs, and they are drawn. Files in a folder next to the HTML file are not uploaded with it. On a web address, pictures that a page loads only while you scroll can be missing.",
+        q: "Why is there still a cookie notice in my PDF, or why is the page empty?",
+        a: "Skip common cookie notices is on by default for a web address. It leaves out notices that come from known consent services: our server does not connect to those services, so their notice is never drawn. It cannot catch a notice that a site serves from its own address, or one from a service that is not on our list, so those still print. We press no button for you and accept nothing. Some pages hide their content until the notice is answered, and can then print empty or dimmed. If that happens, switch the option off in Options and convert again.",
       },
       {
-        q: "Does JavaScript run?",
-        a: "On a web address, yes. Most pages are drawn by their scripts, so they run, and the page is printed once it has loaded and gone quiet. In a file or pasted code, no. Scripts are switched off, so the PDF shows the page as its HTML and CSS describe it. Content that a script would have added, such as a chart drawn at load time, is not there. Render that content into the HTML first.",
+        q: "Why are pictures, styles or scripted content missing from my PDF?",
+        a: "For a file or pasted code, the converter does not fetch anything, so a picture, font or style sheet that the file only links to is left out. Put the CSS in a style element and embed pictures and fonts as data URIs, and they are drawn. Files in a folder next to the HTML file are not uploaded with it. Scripts in a file are switched off too, so content a script would have added, such as a chart drawn at load time, is not there: render it into the HTML first. On a web address scripts do run, since most pages are drawn by them, and the page is printed once it has loaded and gone quiet. Pictures that a page loads only while you scroll can be missing.",
       },
       {
         q: "How do I control where pages break?",

@@ -15,6 +15,9 @@ connection, on the address the connection is opened to and never on the text of 
   plain request that is refused, or whose site is not there, is hung up on with no answer at all: an
   answer would be a document to Chromium, empty but real, and a page that was sent on to a private
   address would be printed as a blank sheet instead of failing.
+- a job may also name hosts to skip (`skip`: the consent services a cookie notice is drawn from, §4.1). Such a
+  host is turned away the same way, before any lookup, and counted apart (`skipped`): it is not one of the
+  refusals above, which say that a page reached for something private.
 
 Standard library only. The numbers in `Door.stats` are all that leaves; the one thing ever logged is that
 a connection ended in an exception nobody expected, as the kind of the exception and nothing else.
@@ -213,10 +216,14 @@ class Door:
         limits: Limits = Limits(),
         ports: Mapping[int, int] | None = None,
         rule: Callable[[str], Verdict] | None = None,
+        skip: Callable[[str], bool] | None = None,
     ) -> None:
-        """`ports` and `rule` are for tests: the port really connected to for 80 and for 443 (a test site cannot
+        """`skip(host)` is True for a host this job leaves out (app/consent_hosts.py); None skips nothing.
+
+        `ports` and `rule` are for tests: the port really connected to for 80 and for 443 (a test site cannot
         listen on those), and the whole rule handed in, so a control can run with it open."""
         self._rule = rule or (lambda host: decide(host, resolve, allowed, tuple(own_hosts)))
+        self._skip = skip
         self.limits = limits
         self._ports = dict(ports or {})
         self._lock = threading.Lock()
@@ -228,6 +235,7 @@ class Door:
         self._last = time.monotonic()
         self.connections = 0  # requests Chromium brought, allowed or not
         self.refusals = 0  # of those, how many the rule refused
+        self.skipped = 0  # and how many were for a host this job skips: not a refusal
         self.fetched = 0  # bytes from the internet
         self.sent = 0  # bytes to the internet
         self.over: str | None = None  # the limit a job went past: "fetched", "sent" or "connections"
@@ -263,7 +271,7 @@ class Door:
     @property
     def stats(self) -> dict[str, int]:
         with self._lock:
-            return {"connections": self.connections, "refusals": self.refusals, "fetched": self.fetched, "sent": self.sent}
+            return {"connections": self.connections, "refusals": self.refusals, "skipped": self.skipped, "fetched": self.fetched, "sent": self.sent}
 
     # --- counting ---
 
@@ -412,6 +420,12 @@ class Door:
         return head, rest
 
     def _connect(self, host: str, port: int) -> socket.socket:
+        if self._skip is not None and self._skip(host):
+            # Left out, not refused: nothing is looked up or connected, and Chromium is told what it is told for
+            # any subresource it may not have (403 to a tunnel, a hang-up on a plain request).
+            with self._lock:
+                self.skipped += 1
+            raise _Refused(403)
         verdict = self._rule(host)
         if verdict.ip is None:
             raise _Refused(403 if verdict.refusal == "blocked" else 502, counted=verdict.refusal == "blocked")

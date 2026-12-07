@@ -13,7 +13,9 @@ renderer: a job that has it is never run again, whatever became of the attempt
 that set it. When the job ends, the address and that field are removed, and so is
 `input.name`: it was made from the address (the site's host and the last part of the
 path). The result's name, made from it, stays on `output` for as long as the result
-does; the web app's sweep removes it with the file.
+does; the web app's sweep removes it with the file. What stays is the web app's mark
+that this was an address job (`input.kind: "address"`, §4.4), which holds nothing of
+the address: it is how the words for a fault of ours are picked once the address is gone.
 """
 
 import hashlib
@@ -33,8 +35,15 @@ from .errors import MESSAGES, ConversionError
 MAX_INPUT_BYTES = 100 * 1024 * 1024
 FINAL_ATTEMPT = 2  # retry count of the third try: a fault there ends the job as failed
 # What an address job must not keep once it has ended: the address itself, the mark of its one call, and
-# the name made from the address. A file's job (it has `input.object`) keeps its name.
+# the name made from the address. A file's job (it has `input.object`) keeps its name. `input.kind` stays.
 ENDED_WITHOUT = ("input.address", "rendering", "input.name")
+ADDRESS_KIND = "address"  # `input.kind` of a job made from a web address: written by the web app when the job is made
+
+
+def is_from_address(job: Mapping[str, Any]) -> bool:
+    """Was this job made from a web address? By the address while it is there, and by the mark when it is not."""
+    source = job.get("input")
+    return isinstance(source, Mapping) and (isinstance(source.get("address"), str) or source.get("kind") == ADDRESS_KIND)
 
 
 def ended_without(job: Mapping[str, Any]) -> Sequence[str]:
@@ -197,6 +206,8 @@ class _Job:
         address = job["input"].get("address")
         if isinstance(address, str):
             return self.convert_address(job, converter, address)
+        if is_from_address(job):
+            raise ConversionError("internal")  # an address job whose address is gone: nothing is left to convert, and it is no file
         name = str(job["input"]["name"])
         if name.rpartition(".")[2].lower() not in converter.extensions:
             raise ConversionError("unreadable")
@@ -241,7 +252,7 @@ def run_job(
     else:
         try:
             converter = converters[claimed["tool"]]
-            from_address = isinstance(claimed.get("input", {}).get("address"), str)
+            from_address = is_from_address(claimed)
             if claimed.get("rendering"):
                 # Taken over from an attempt that died after its call to the renderer had begun: not run again.
                 raise ConversionError("timeout")
