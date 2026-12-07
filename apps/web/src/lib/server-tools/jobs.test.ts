@@ -298,7 +298,7 @@ describe("status (AC-1803)", () => {
     s.tick(14_000);
     expect(await eta()).toBe(20); // 35 s
     s.tick(14_000);
-    expect(await eta()).toBe(10); // 49 s
+    expect(await eta()).toBe(20); // 49 s: 10 s of the start are left, and never less than the first figure
     s.tick(2000);
     expect(await eta()).toBe(60); // 51 s: past that too. 60 s more
     s.tick(45_000);
@@ -317,6 +317,22 @@ describe("status (AC-1803)", () => {
     // It stops doubling: past all of that, four minutes more each time, and never a figure under 10 s or a negative one.
     expect(said([220, 459, 460, 100_000]).every((eta) => eta >= 10 && eta <= 240)).toBe(true);
     expect(STARTING_SECONDS).toBe(30);
+  });
+
+  it("the estimate of a late job still counts the jobs ahead of it, and is never under the plain figure for its place", () => {
+    // Place 5 at 20 s a job: 60 s while the line moves. At 61 s the old late figure forgot the two turns ahead and said 30.
+    expect(queueEstimate(5, 20, 60)).toBe(60);
+    expect(queueEstimate(5, 20, 61)).toBe(70); // two turns ahead (40 s) and 30 s for a start
+    expect(queueEstimate(5, 20, 85)).toBe(60); // 40 s and 10 s of the start left: not under the plain 60
+    expect(queueEstimate(5, 20, 91)).toBe(100); // past that too: 40 s and 60 s more
+    // Place 9: 100 s.
+    expect(queueEstimate(9, 20, 100)).toBe(100);
+    expect(queueEstimate(9, 20, 101)).toBe(110); // four turns ahead (80 s) and 30 s
+    expect(queueEstimate(9, 20, 125)).toBe(100);
+    for (const secondsPerJob of [10, 20])
+      for (let position = 1; position <= 12; position++)
+        for (let waited = 0; waited <= 900; waited += 7)
+          expect(queueEstimate(position, secondsPerJob, waited)).toBeGreaterThanOrEqual(Math.ceil(position / 2) * secondsPerJob);
   });
 
   it("working, done and failed map to the client's states", async () => {

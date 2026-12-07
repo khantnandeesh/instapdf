@@ -64,14 +64,16 @@ export const STARTING_SECONDS = 30;
  * The estimate shown to a job in line, in seconds: its place, the pool's width and a fair time a job.
  *
  * That figure is true while the line moves. A job that has already waited longer than it is waiting on a
- * container that is starting (the queue has handed it to a worker that is not up yet), and saying the first
+ * container that is starting (the queue has handed a job to a worker that is not up yet), and saying the first
  * figure again would be untrue: run 3 of HTML to PDF's key checks read "1st in line, about 10 seconds" for
- * 80 s. So from then on the estimate is what is left of `STARTING_SECONDS` more, then of twice that, and so on
- * up to eight times, counted down in tens. It errs long, never short: a job that reached the front from deep in a
- * line has waited its turn too, and is told a little more than it will need.
+ * 80 s. So from then on the estimate is the jobs still ahead of it, as before, and in place of its own turn
+ * what is left of `STARTING_SECONDS` more, then of twice that, and so on up to eight times, counted down in
+ * tens. It is never less than the first figure for the same place, so it errs long, never short: a job that
+ * reached the front from deep in a line has waited its turn too, and is told a little more than it will need.
  */
 export function queueEstimate(position: number, secondsPerJob: number, waitedSeconds: number): number {
-  const moving = Math.ceil(position / POOL) * secondsPerJob;
+  const turns = Math.ceil(position / POOL);
+  const moving = turns * secondsPerJob;
   if (!(waitedSeconds > moving)) return moving;
   let more = STARTING_SECONDS;
   let until = moving + more;
@@ -79,7 +81,8 @@ export function queueEstimate(position: number, secondsPerJob: number, waitedSec
     more = Math.min(more * 2, 8 * STARTING_SECONDS);
     until += more;
   }
-  return Math.max(10, Math.ceil((until - waitedSeconds) / 10) * 10);
+  const starting = Math.max(10, Math.ceil((until - waitedSeconds) / 10) * 10);
+  return Math.max(moving, (turns - 1) * secondsPerJob + starting);
 }
 
 /** Objects are deleted from this age; with the sweep every 15 minutes nothing lives past 2 hours. */

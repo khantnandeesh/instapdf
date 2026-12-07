@@ -252,10 +252,11 @@ def test_a_503_that_is_not_the_renderers_and_came_at_once_is_asked_again_and_the
         fetch(renderer.url, out, begun=lambda: marked.append(1))
         assert out.read_bytes() == PDF and len(renderer.heard) == 5 and marked == [1]
     (line,) = [json.loads(record.getMessage()) for record in caplog.records]
+    assert isinstance(line.pop("gone_ms"), int)  # how long the run of them lasted
     assert {key: line[key] for key in ("message", "ended", "sends", "gone", "busy", "no-room", "no-connection")} == {
         "message": "render-call", "ended": "done", "sends": 5, "gone": 4, "busy": 0, "no-room": 0, "no-connection": 0,
     }  # fmt: skip
-    assert set(line) == {"message", "ended", "sends", "gone", "busy", "no-room", "no-connection", "ms"} and isinstance(line["ms"], int)
+    assert set(line) == {"message", "ended", "sends", "gone", "busy", "no-room", "no-connection", "ms"} and isinstance(line["ms"], int)  # and `gone_ms`, above
     assert "example.com" not in caplog.text and "secret" not in caplog.text  # numbers and our own words only
 
 
@@ -263,6 +264,48 @@ def test_instances_that_keep_being_gone_end_as_too_slow_when_the_wait_is_over_ne
     with Renderer(GONE) as renderer:
         assert code_of(renderer.url, tmp_path / "out.pdf", wait=0.4) == "timeout"
         assert len(renderer.heard) > remote.TRIES
+
+
+def test_ended_instances_and_nothing_else_for_a_while_is_an_outage_said_soon_and_as_our_fault(tmp_path, caplog):
+    """A renderer that is down answers like this for ever. The job must not hold a worker for the whole 75 s and then
+    say "this page took too long": after `GONE_SECONDS` of nothing else it ends as a fault of ours."""
+    with Renderer(GONE) as renderer, caplog.at_level("INFO", logger="worker"):
+        began = time.monotonic()
+        assert code_of(renderer.url, tmp_path / "out.pdf", wait=30.0, gone=0.3) == "internal"
+        assert 0.3 <= time.monotonic() - began < 3 and len(renderer.heard) > remote.TRIES
+    (line,) = [json.loads(record.getMessage()) for record in caplog.records]
+    assert line["ended"] == "internal" and line["gone_ms"] >= 300 and line["gone"] == line["sends"] == len(renderer.heard)
+    assert remote.GONE_SECONDS == 15.0 < remote.WAIT_SECONDS
+
+
+@pytest.mark.parametrize("between", [said(503, "busy"), (429, "text/html", b"Rate exceeded.")])
+def test_busy_or_no_room_between_them_means_work_is_ahead_and_the_whole_wait_stands(tmp_path, between, caplog):
+    """A burst: ended instances, and containers that are taken or not there yet. That run is broken each time, so
+    it lasts far longer than the outage limit and still ends with the page printed."""
+    answers = [GONE, GONE, between] * 12
+    with Renderer(*answers, (200, "application/pdf", PDF)) as renderer, caplog.at_level("INFO", logger="worker"):
+        began = time.monotonic()
+        fetch(renderer.url, tmp_path / "out.pdf", gone=0.15)
+        assert time.monotonic() - began > 0.6 and len(renderer.heard) == len(answers) + 1
+    (line,) = [json.loads(record.getMessage()) for record in caplog.records]
+    assert line["ended"] == "done" and line["gone"] == 24 and line["gone_ms"] < 150
+
+
+def test_no_send_is_written_when_the_wait_would_be_over_before_it(tmp_path, monkeypatch):
+    """The pause that does not fit in what is left of the wait ends the call there: a send written then would be
+    dropped at once, and a renderer might take it."""
+    sends, real = [], remote._send
+
+    def send(*args):
+        sends.append(time.monotonic())
+        return real(*args)
+
+    monkeypatch.setattr(remote, "_send", send)
+    with Renderer(said(503, "busy")) as renderer:
+        began = time.monotonic()
+        assert code_of(renderer.url, tmp_path / "out.pdf", wait=0.5, pause=0.2) == "timeout"
+        # Sends at 0 and after 0.2 s; the next pause (0.4 s) does not fit, so there is no third and no waiting it out.
+        assert len(sends) == len(renderer.heard) == 2 and time.monotonic() - began < 0.45
 
 
 @pytest.mark.parametrize("late", [LATE, 1.0])

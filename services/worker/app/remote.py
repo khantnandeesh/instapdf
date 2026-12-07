@@ -16,16 +16,23 @@ proves that no page was begun:
 - the front end answered 503 with nothing of our renderer's in it, less than `NOT_BEGUN_SECONDS` after the
   request was written. The status alone proves nothing (the same 503 is said for a container that died with
   a request in hand). The time does, because of what the renderer promises (`ADDRESS_HOLD_SECONDS`, twice
-  as long): it gives Chromium the address no sooner than that after taking a request, and only with its
-  caller still connected. Whatever happened to a container this soon, no page had been asked for;
+  as long): it gives Chromium the address no sooner than that after taking a request. Whatever happened to
+  a container this soon, no page had been asked for. (It also looks, at the end of that wait, whether its
+  caller is still connected, and stops if not: a second safeguard, for a container that still held the
+  request while the front end answered for it. Whether Cloud Run passes a caller's going on that fast is
+  not yet measured on staging, so the proof does not rest on it);
 - the connection could not be opened: the request was never written. That one is tried `TRIES` times and no
   more, since it is Google's front end that is not there.
 
-Anything else ends the job there. Once the request has been written, a dropped connection, or an answer that
-is not our renderer's and came later than that, may be a renderer that had begun on the page and died: the
+An unbroken run of the third kind for `GONE_SECONDS` (no `busy`, no 429 between them) is not a burst but a
+renderer that is down: the job ends there as `internal`, a fault of ours, and does not hold a worker for the
+whole wait. The line logged for each call says how long the longest such run was (`gone_ms`).
+
+Anything else ends the job there. Once the request has been written, a dropped connection, a 502 or a 500 at
+any time, or a 503 that is not our renderer's and came later than that, may be a renderer that had begun on the page and died: the
 job is never run again, so a page cannot cost three runs, however quickly it kills its renderer. Which words
 it ends in: a connection dropped with no answer is `unreachable`; an answer that is not our renderer's (a
-front end's 502, a late 503, a 500) is `internal`, because nothing then says that the address is at fault.
+front end's 502 or 500, a late 503) is `internal`, because nothing then says that the address is at fault.
 There is no call ahead of this one to see whether the renderer is up: on Cloud Run a request waiting on a
 starting container makes the next one start a second container, so the job's own call is the only call.
 
@@ -56,6 +63,9 @@ PAUSE_GROWTH = 8
 # An answer that is not our renderer's and came this soon after the request was written: no page was begun
 # (the renderer holds the address back for twice as long, app/render.py `_hold`).
 NOT_BEGUN_SECONDS = ADDRESS_HOLD_SECONDS / 2
+# An unbroken run of such answers (no `busy` and no 429 between them) for this long is no burst: the renderer is
+# down, and waiting out the whole 75 s would hold a worker for nothing and end in the wrong words.
+GONE_SECONDS = 15.0
 _METADATA = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience="
 _RUN_APP = re.compile(r"https://[a-z0-9-]+(\.[a-z0-9-]+)*\.run\.app")
 # What one send came to, besides a code of CODES or None (the PDF is saved): no page was begun, for one of four
@@ -140,11 +150,13 @@ def fetch_pdf(
     wait: float = WAIT_SECONDS,
     poll: float = 2.0,
     pause: float = PAUSE_SECONDS,
+    gone: float = GONE_SECONDS,
 ) -> None:
     """Have the renderer at `url` print `address` and save the PDF to `out`.
 
     Raises ConversionError with the renderer's code, `unreachable` when it died or hung up, `internal` when
-    something that is not our renderer answered, `timeout` when it took longer than `wait` or had no room for
+    something that is not our renderer answered (or the front end answered for ended instances and nothing else
+    for `gone` seconds: the renderer is down), `timeout` when it took longer than `wait` or had no room for
     that long. `check` is called every `poll` seconds and may raise (Cancel): the connection is then dropped,
     which is how the renderer learns of it. `begun()` is called once, just before the first send: from then on
     the job is never run by another attempt of the worker. A failure before that (no token) is a fault of ours
@@ -160,6 +172,8 @@ def fetch_pdf(
     code: str | None = "timeout"
     asked = dict.fromkeys(_NOT_BEGUN, 0)  # how often each proof that no page was begun came back
     sends, ended = 0, "stopped"
+    gone_since: float | None = None  # when the unbroken run of `gone` answers began
+    gone_ms = 0  # the longest such run, for the log line
     try:
         while True:
             sends += 1
@@ -188,11 +202,21 @@ def fetch_pdf(
             asked[code] += 1
             if asked[_NOT_THERE] >= TRIES:
                 break
+            if code == _GONE:
+                gone_since = time.monotonic() if gone_since is None else gone_since
+                gone_ms = max(gone_ms, round((time.monotonic() - gone_since) * 1000))
+                if time.monotonic() - gone_since >= gone:
+                    # Ended instances and nothing else for this long: no container is coming. A fault of ours,
+                    # said as one and said soon; `busy` and 429 mean work is ahead of us and keep the whole wait.
+                    code = "internal"
+                    break
+            elif code in (_BUSY, _NO_ROOM):
+                gone_since = None
             # No page was begun: ask again, a little later each time (a fresh container is on its way), until
             # the wait is over. Never a sleep through a Cancel: the check runs first and in every slice.
-            rest = min(pause * min(2 ** (sum(asked.values()) - 1), PAUSE_GROWTH), deadline - time.monotonic())
-            if rest <= 0:
-                break
+            rest = pause * min(2 ** (sum(asked.values()) - 1), PAUSE_GROWTH)
+            if rest >= deadline - time.monotonic():
+                break  # the wait would be over before the next send: none is written only to be dropped at once
             until = time.monotonic() + rest
             while True:
                 check()
@@ -204,7 +228,7 @@ def fetch_pdf(
         ended = "done" if code is None else "unreachable" if code == _NOT_THERE else "timeout" if code in _NOT_BEGUN else code
     finally:
         # One line a call, numbers and our own words only: how often it was asked again and why. Never the address.
-        log.info(json.dumps({"message": "render-call", "ended": ended, "sends": sends, **asked, "ms": round((time.monotonic() - started) * 1000)}))
+        log.info(json.dumps({"message": "render-call", "ended": ended, "sends": sends, **asked, "gone_ms": gone_ms, "ms": round((time.monotonic() - started) * 1000)}))
     if code is not None:
         raise ConversionError(ended)
 
