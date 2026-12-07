@@ -29,11 +29,13 @@ trap 'rm -f "$said"' EXIT
 # The renderer's three files, and every test file that marks a test as needing root or the headless shell
 # (found by the mark, so a new one cannot be left out of the only run where it does not skip).
 files=$(cd "$here" && { echo tests/test_door.py; echo tests/test_render.py; echo tests/test_render_service.py; grep -lE 'needs_(root|headless_shell)' tests/test_*.py; } | sort -u)
+# RENDER_CONTAINER is emptied: the image's mark lets its server kill everything in the container as it ends
+# (app/render.py, `end_everything`), and pytest is not that server. smoke-render.sh runs the real one.
 status=0
 # shellcheck disable=SC2086 # one file name per word is what is wanted
 docker run --rm --read-only --tmpfs /tmp:exec \
   -v "$here":/w:ro -v "$packages":/sp:ro \
-  -e PYTHONPATH=/sp -e PYTHONDONTWRITEBYTECODE=1 -e HOME=/tmp -e CHROMIUM_BIN=chromium-headless-shell \
+  -e PYTHONPATH=/sp -e PYTHONDONTWRITEBYTECODE=1 -e HOME=/tmp -e CHROMIUM_BIN=chromium-headless-shell -e RENDER_CONTAINER= \
   -w /w "$image" \
   python -m pytest -q -p no:cacheprovider --basetemp=/tmp/pytest -rs \
     $files > "$said" 2>&1 || status=$?

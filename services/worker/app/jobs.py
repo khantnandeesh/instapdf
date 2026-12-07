@@ -10,7 +10,10 @@ A job made from a web address (docs/specs/f14-html-to-pdf.md §3) has no upload:
 `input.address` is handed to the converter, which has the renderer load it. Such a
 job gets a second field, `rendering`, written just before the one call to the
 renderer: a job that has it is never run again, whatever became of the attempt
-that set it. When the job ends, the address and that field are removed.
+that set it. When the job ends, the address and that field are removed, and so is
+`input.name`: it was made from the address (the site's host and the last part of the
+path). The result's name, made from it, stays on `output` for as long as the result
+does; the web app's sweep removes it with the file.
 """
 
 import hashlib
@@ -29,8 +32,15 @@ from .errors import MESSAGES, ConversionError
 
 MAX_INPUT_BYTES = 100 * 1024 * 1024
 FINAL_ATTEMPT = 2  # retry count of the third try: a fault there ends the job as failed
-# What an address job must not keep once it has ended: the address itself, and the mark of its one call.
-ENDED_WITHOUT = ("input.address", "rendering")
+# What an address job must not keep once it has ended: the address itself, the mark of its one call, and
+# the name made from the address. A file's job (it has `input.object`) keeps its name.
+ENDED_WITHOUT = ("input.address", "rendering", "input.name")
+
+
+def ended_without(job: Mapping[str, Any]) -> Sequence[str]:
+    """The fields the final write removes (the web app's `endedWithout`, lib/server-tools/jobs.ts)."""
+    source = job.get("input")
+    return () if isinstance(source, Mapping) and "object" in source else ENDED_WITHOUT
 UPLOAD_TRIES = 3  # of a rendered PDF, which cannot be made a second time
 UPLOAD_PAUSE_SECONDS = 1.0
 
@@ -119,8 +129,7 @@ class _Job:
         while True:
             snap = self._get()
             status = self._status(snap)
-            # A file's job has neither of these fields; deleting what is not there changes nothing.
-            if status != "mine" or self.store.update(self.env, self.id, fields, snap.version, ENDED_WITHOUT):
+            if status != "mine" or self.store.update(self.env, self.id, fields, snap.version, ended_without(snap.data)):
                 break
         if status == "other":  # a retry holds the job now and needs the upload
             return "superseded"

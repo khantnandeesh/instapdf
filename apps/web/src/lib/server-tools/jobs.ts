@@ -73,8 +73,18 @@ export const OUR_FAULT = "The conversion failed on our side and your file was de
 
 export type Answer = { status: number; body?: unknown; headers?: Record<string, string>; stream?: ReadableStream<Uint8Array> };
 const refuse = (status: number, code: string, message: string): Answer => ({ status, body: { code, message } });
-/** What a job made from a web address must not keep once it is over: the address, and the worker's mark of its one call. */
-const ENDED_WITHOUT: readonly JobField[] = ["input.address", "rendering"];
+/**
+ * What a job made from a web address must not keep once it is over: the address, the worker's mark of its
+ * one call, and its name, which is made from the address (the site's host and the last part of the path).
+ * The result's name is made from that one: it goes when the result does (Cancel, the sweep; `result`). It is
+ * named there whether or not the copy we read had a result: the worker's final write may land between our
+ * read and our write, and deleting a path that is not there changes nothing. A file's job has no address
+ * and keeps its name, as the privacy page says. The worker's final write removes the same
+ * (services/worker/app/jobs.py `ended_without`).
+ */
+const ADDRESS_ENDED_WITHOUT: readonly JobField[] = ["input.address", "rendering", "input.name"];
+const endedWithout = (job: Job, result = false): readonly JobField[] =>
+  job.input.object !== undefined ? [] : result ? [...ADDRESS_ENDED_WITHOUT, "output.name"] : ADDRESS_ENDED_WITHOUT;
 const GONE: Answer = refuse(404, "gone", "This job no longer exists. Its files were deleted.");
 
 /** The answer when this server cannot run a job: the gate's own "paused" words. One for the job API's routes (job-api.ts `pausedResponse`) and for an address job on a server with no renderer. */
@@ -118,7 +128,7 @@ export function jobService({ store, files, queue, tool, admit, address: checkAdd
   /** A job that lost its worker or its task: failed in our words, and its files deleted now, as those words say. */
   async function fail(job: Job, from: Job["state"]): Promise<Answer> {
     // Lost to another writer (a worker took the job in this instant): answer from what the job is now.
-    if (!(await store.move(job.id, [from], { state: "failed", finishedAt: now().toISOString(), error: { code: "internal", message: OUR_FAULT } }, ENDED_WITHOUT))) return service.status(job.id);
+    if (!(await store.move(job.id, [from], { state: "failed", finishedAt: now().toISOString(), error: { code: "internal", message: OUR_FAULT } }, endedWithout(job)))) return service.status(job.id);
     await purge(job).catch((error) => log("jobs: a failed job's files could not be deleted; the sweep will", error));
     return { status: 200, body: { state: "failed", message: OUR_FAULT, code: "internal" } };
   }
@@ -211,7 +221,7 @@ export function jobService({ store, files, queue, tool, admit, address: checkAdd
       } catch (error) {
         // Never leave a job waiting for a task that does not exist.
         log("jobs: the task could not be queued; the job is failed and its upload deleted", error);
-        await store.move(id, ["queued"], { state: "failed", finishedAt: now().toISOString(), error: { code: "failed", message: OUR_FAULT } }, ENDED_WITHOUT);
+        await store.move(id, ["queued"], { state: "failed", finishedAt: now().toISOString(), error: { code: "failed", message: OUR_FAULT } }, endedWithout(job));
         if (job.input.object !== undefined) await files.remove(job.input.object);
         return refuse(503, "failed", OUR_FAULT);
       }
@@ -268,7 +278,11 @@ export function jobService({ store, files, queue, tool, admit, address: checkAdd
       };
     },
 
-    /** `DELETE /api/jobs/{id}`: out of the line, stopped, every file deleted. Answers 204 even when there was nothing left. */
+    /**
+     * `DELETE /api/jobs/{id}`: out of the line, stopped, every file deleted. Answers 204 even when there was
+     * nothing left, and 202 when the upload session could not be ended: the job is cancelled, but bytes could
+     * still land until the sweep ends it, so the page must not say "deleted" (lib/jobs/server-job.ts `cancel`).
+     */
     async cancel(id: string): Promise<Answer> {
       const job = isJobId(id) ? await store.get(id) : null;
       if (!job) return { status: 204 };
@@ -284,9 +298,9 @@ export function jobService({ store, files, queue, tool, admit, address: checkAdd
         }
       }
       // The worker watches for this state and stops; `deleteAt` stays, so the sweep deletes anything it still wrote.
-      await store.move(id, ANY_STATE, { state: "cancelled", finishedAt: now().toISOString() }, [...ENDED_WITHOUT, ...(ended ? (["upload"] as const) : [])]);
+      await store.move(id, ANY_STATE, { state: "cancelled", finishedAt: now().toISOString() }, [...endedWithout(job, true), ...(ended ? (["upload"] as const) : [])]);
       await purge({ ...job, upload: undefined });
-      return { status: 204 };
+      return { status: ended ? 204 : 202 };
     },
 
     /** The 15-minute sweep: deletes the files of every job past its `deleteAt`. Returns how many. */
@@ -299,10 +313,11 @@ export function jobService({ store, files, queue, tool, admit, address: checkAdd
           // first, so a worker still on it writes nothing more, then its files go, and only then is it
           // taken off the sweep's list: a file that slipped in between is found by the next sweep.
           const over = job.state === "uploading" || job.state === "queued" || job.state === "working";
-          if (over) await store.move(job.id, ["uploading", "queued", "working"], { state: "cancelled", finishedAt: now().toISOString() }, ENDED_WITHOUT);
+          if (over) await store.move(job.id, ["uploading", "queued", "working"], { state: "cancelled", finishedAt: now().toISOString() }, endedWithout(job));
           await purge(job);
-          // Whatever state it is in, no address outlives `deleteAt` (the worker removes it when its job ends; this is for the one it never ended).
-          await store.move(job.id, ANY_STATE, {}, ["deleteAt", "upload", ...ENDED_WITHOUT]);
+          // Whatever state it is in, no address outlives `deleteAt` (the worker removes it when its job ends; this is for the one
+          // it never ended), and neither does a name made from one: the result is gone, so its name goes too.
+          await store.move(job.id, ANY_STATE, {}, ["deleteAt", "upload", ...endedWithout(job, true)]);
           swept++;
         } catch (error) {
           // One job that cannot be deleted must not stop the others; it stays due and is tried again in 15 minutes.

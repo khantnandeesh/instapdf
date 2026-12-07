@@ -5,12 +5,15 @@
 import { all, decodeFields, encodeFields, where, type Doc, type Firestore, type Plain } from "./firestore";
 
 export type JobState = "uploading" | "queued" | "working" | "done" | "failed" | "cancelled";
+/** `name` is absent only on an address job's result once the sweep has deleted the file (see `JobInput`). */
 export type JobFile = { object: string; name: string; size: number };
 /**
  * What a job is made from: an uploaded file, or a web address (docs/specs/f14-html-to-pdf.md §3), which
- * has no object and no size. `address` is there from Convert until the job ends, then removed; `name` stays.
+ * has no object and no size. `address` is there from Convert until the job ends, then removed. A file's
+ * `name` stays for the record's life. An address job's name holds the site's host and the last part of
+ * the path, so it goes when the job ends too; the result's name (made from it) goes with the result.
  */
-export type JobInput = { name: string; object?: string; size?: number; address?: string };
+export type JobInput = { name?: string; object?: string; size?: number; address?: string };
 
 /** Times are ISO text. */
 export type Job = {
@@ -36,8 +39,8 @@ export type Job = {
   rendering?: boolean;
 };
 
-/** A field to delete: one of the job's own, or the address inside `input`. */
-export type JobField = keyof Job | "input.address";
+/** A field to delete: one of the job's own, or one inside `input` or `output` (a dotted path, as Firestore takes it). */
+export type JobField = keyof Job | "input.address" | "input.name" | "output.name";
 
 type Patch = Partial<Omit<Job, "id">>;
 
@@ -66,8 +69,10 @@ function toJob(id: string, doc: Doc | null): Job | null {
   if (!doc?.fields) return null;
   const job = { ...decodeFields(doc.fields), id } as Job;
   // A document without the fields every job has is not a job (never trust a half-written one).
-  // The input is a file's object, or (for a job made from a web address) only a name once the address is gone.
-  return typeof job.state === "string" && typeof job.tool === "string" && job.input && typeof job.input.name === "string" && (job.input.object === undefined || typeof job.input.object === "string") ? job : null;
+  // The input is a file's object and name, or (for a job made from a web address) a name, and nothing at all once that job is over.
+  const input = job.input;
+  const named = input && (typeof input.name === "string" || (input.name === undefined && input.object === undefined));
+  return typeof job.state === "string" && typeof job.tool === "string" && named && (input.object === undefined || typeof input.object === "string") ? job : null;
 }
 
 const MOVE_TRIES = 4;
@@ -137,10 +142,14 @@ export function memoryJobStore(): JobStore & { jobs: Map<string, Job> } {
       if (!job || !from.includes(job.state)) return false;
       const next = { ...job, ...structuredClone(patch) } as Job;
       for (const key of remove) {
-        if (key === "input.address") {
-          next.input = { ...next.input };
-          delete next.input.address;
-        } else delete next[key];
+        const [map, field] = key.split(".") as ["input" | "output", "address" | "name" | undefined];
+        if (field === undefined) delete next[key as keyof Job];
+        else if (next[map]) {
+          // A copy: the job a reader holds is not changed under it. A map that is not there is not made.
+          const inside: { address?: string; name?: string } = { ...next[map] };
+          delete inside[field];
+          (next as Record<"input" | "output", object>)[map] = inside;
+        }
       }
       jobs.set(id, next);
       return true;

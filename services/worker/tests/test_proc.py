@@ -473,3 +473,199 @@ def test_a_process_of_the_jobs_user_that_cannot_be_killed_is_said_to_be_left(mon
 def test_without_a_job_user_nothing_is_killed_and_nothing_is_left(monkeypatch):
     monkeypatch.setattr(proc.os, "fork", lambda: pytest.fail("a process was started"))
     assert proc.end_all_of(None) is True
+
+
+def test_a_program_run_without_pipes_cannot_gain_from_a_set_user_id_file_either(tmp_path):
+    """LibreOffice's way in (`proc.run`)."""
+    out = tmp_path / "said"
+    script = f"open({str(out)!r}, 'w').write([line for line in open('/proc/self/status') if line.startswith('NoNewPrivs')][0].split()[1])"
+    assert proc.run([sys.executable, "-c", script], cwd=tmp_path, env=ENVIRONMENT, timeout=10, check=lambda: None) == 0
+    assert out.read_text() == "1"
+
+
+# --- the third review: the kill by user ends in time whatever the job's processes do, and sees them all ---
+
+# Names itself with bytes that are no text, and sleeps.
+UNREADABLE = "import ctypes, time; ctypes.CDLL(None).prctl(15, b'\\xff\\xfe', 0, 0, 0); time.sleep(60)"
+# Its first thread ends (the `exit` system call, not the process's) and another runs on: it then reads as ended.
+HEADLESS = (
+    "import ctypes, platform, threading, time\n"
+    "threading.Thread(target=time.sleep, args=(60,)).start()\n"
+    "ctypes.CDLL(None).syscall({'x86_64': 60, 'aarch64': 93}[platform.machine()], 0)\n"
+)
+
+
+def state(pid: int) -> bytes:
+    return Path(f"/proc/{pid}/stat").read_bytes().rsplit(b")", 1)[1].split()[0]
+
+
+@pytest.mark.parametrize("script", [UNREADABLE, HEADLESS], ids=["a-name-that-is-no-text", "first-thread-ended"])
+def test_a_process_is_seen_as_its_users_whatever_it_calls_itself_and_whichever_thread_is_left(script):
+    process = stray(script)  # as the user we are: who it is is all this asks
+    try:
+        time.sleep(0.5)
+        if script is HEADLESS:
+            assert state(process.pid) == b"Z" and len(os.listdir(f"/proc/{process.pid}/task")) == 2
+        else:
+            assert b"\xff\xfe" in Path(f"/proc/{process.pid}/status").read_bytes()
+        assert process.pid in proc._running_as(os.getuid())
+        os.kill(process.pid, signal.SIGKILL)
+        process.wait(5)
+    finally:
+        process.kill()
+        process.wait()
+    assert process.pid not in proc._running_as(os.getuid())  # and one that has really ended is not counted
+
+
+NO_ROOM = BlockingIOError(11, "Resource temporarily unavailable")
+# One process that forks and ends, over and over: at each moment it is either not yet or no longer under the number
+# the process list is being read at. It counts its hops in a file, so "alive" is never read from that list.
+CHAIN = (
+    "import mmap, os, struct, sys\n"
+    "beat = mmap.mmap(os.open(sys.argv[1], os.O_RDWR), 8)\n"
+    "while True:\n"
+    "    beat[:8] = struct.pack('Q', struct.unpack('Q', beat[:8])[0] + 1)\n"
+    "    if os.fork():\n"
+    "        os._exit(0)\n"
+)
+
+
+class Chain:
+    def __init__(self, folder: Path) -> None:
+        folder.chmod(0o755)
+        self.file = folder / "beat"
+        self.file.write_bytes(bytes(8))
+        self.file.chmod(0o666)
+        subprocess.Popen([sys.executable, "-I", "-S", "-c", CHAIN, str(self.file)], cwd="/", start_new_session=True, stdin=subprocess.DEVNULL, **AS_JOB).wait()  # noqa: S603
+        assert self.moving(), "the chain did not start"
+
+    def hops(self) -> int:
+        return int.from_bytes(self.file.read_bytes(), "little")
+
+    def moving(self, seconds: float = 0.3) -> bool:
+        before = self.hops()
+        time.sleep(seconds)
+        return self.hops() != before
+
+
+def held_up(uid: int, gid: int) -> int:
+    """A sender that is as good as never scheduled, and sends nothing: stopped before it does anything."""
+    return stray("import os, signal, time; os.kill(os.getpid(), signal.SIGSTOP); time.sleep(60)", **AS_JOB).pid
+
+
+@needs_root
+def test_a_sender_held_up_once_is_ended_by_root_and_the_next_one_gets_through(monkeypatch):
+    """A process of the job's user may hold the sender up: how it is scheduled is theirs to change."""
+    senders, real = [], proc._send_kill
+
+    def first_held(uid: int, gid: int) -> int:
+        senders.append(held_up(uid, gid) if not senders else real(uid, gid))
+        return senders[-1]
+
+    strays = [stray(SLEEPS, **AS_JOB), stray(HIDES, **AS_JOB)]
+    time.sleep(0.3)
+    monkeypatch.setattr(proc, "_send_kill", first_held)
+    try:
+        began = time.monotonic()
+        assert proc.end_all_of(proc.job_user()) is True
+        assert proc.SENDER_SECONDS <= time.monotonic() - began < proc.GONE_SECONDS and len(senders) >= 2
+        assert [process.wait(5) for process in strays] == [-signal.SIGKILL] * 2 and proc._running_as(proc.JOB_UID) == []
+    finally:
+        monkeypatch.undo()
+        for process in strays:
+            process.kill()
+            process.wait()
+        proc.end_all_of(proc.job_user())
+
+
+@needs_root
+@pytest.mark.parametrize("sender", ["always-held-up", "cannot-be-started"])
+def test_without_a_sender_that_got_through_the_answer_is_never_that_all_are_gone(monkeypatch, tmp_path, sender):
+    """The must-fix of the fourth review. With no `kill(-1)` delivered, the list is all there is, and the list does not
+    show a chain of forks: the processes it does show are killed by number, it then reads empty, and the chain may run on.
+    So the answer is False, in time, whatever the list says."""
+    chain, sleeper = Chain(tmp_path), stray(SLEEPS, **AS_JOB)
+    if sender == "always-held-up":
+        monkeypatch.setattr(proc, "_send_kill", held_up)
+    else:
+        monkeypatch.setattr(proc.os, "fork", lambda: (_ for _ in ()).throw(NO_ROOM))
+    try:
+        began = time.monotonic()
+        assert proc.end_all_of(proc.job_user(), limit=1.0) is False
+        assert 1.0 <= time.monotonic() - began < 2.5
+        assert sleeper.wait(5) == -signal.SIGKILL  # what the list showed was killed by number, as a help
+        # (The chain is why the list proves nothing: it usually runs on here, as it did in 15 of the reviewer's 15 runs.
+        # Not asserted: the kill by number catches it now and then, and nothing may rest on that either way.)
+        monkeypatch.undo()
+        # The control: with its sender, the same call ends the chain and says so.
+        assert proc.end_all_of(proc.job_user()) is True
+        assert not chain.moving()
+    finally:
+        monkeypatch.undo()
+        sleeper.kill()
+        sleeper.wait()
+        proc.end_all_of(proc.job_user())
+
+
+@needs_root
+def test_a_sender_that_ends_without_having_sent_is_not_taken_for_one_that_did(monkeypatch):
+    """It says 0 only after its `kill(-1)` returned: one that could not become the job's user says 1, and nothing is concluded from it."""
+    monkeypatch.setattr(proc.os, "setresuid", lambda *ids: (_ for _ in ()).throw(PermissionError(1, "Operation not permitted")))
+    began = time.monotonic()
+    assert proc.end_all_of(proc.job_user(), limit=0.4) is False  # nobody of that user is running, and still
+    assert 0.4 <= time.monotonic() - began < 1.5
+    monkeypatch.undo()
+    assert proc.end_all_of(proc.job_user()) is True
+
+
+@needs_root
+def test_a_sender_that_will_not_die_is_not_waited_for_past_the_limit(monkeypatch):
+    """The wait on the sender is bounded even if root's kill of it did nothing: `end_all_of` says False, in time."""
+    sleeper = subprocess.Popen([sys.executable, "-I", "-S", "-c", SLEEPS])  # noqa: S603 - a child of ours that outlives the call
+    monkeypatch.setattr(proc, "_send_kill", lambda uid, gid: sleeper.pid)
+    monkeypatch.setattr(proc, "_running_as", lambda uid: [sleeper.pid])
+    monkeypatch.setattr(proc.signal, "pidfd_send_signal", lambda held, sent: None)
+    try:
+        began = time.monotonic()
+        assert proc.end_all_of(proc.job_user(), limit=0.5) is False
+        assert 0.5 <= time.monotonic() - began < 1.5
+    finally:
+        monkeypatch.undo()
+        sleeper.kill()
+        sleeper.wait()
+
+
+# --- a kill by number goes to the process that was meant, or to nobody ---
+
+
+def test_a_number_that_is_now_somebody_else_or_a_thread_of_ours_is_not_signalled():
+    """As root every number can be signalled, and a number read a moment ago may have a new owner: a thread of our own
+    (a signal to it ends the whole process), or a process that is not what was looked for."""
+    ours, other = stray(SLEEPS), stray(SLEEPS)
+    waiting, thread_id = threading.Event(), []
+    thread = threading.Thread(target=lambda: (thread_id.append(threading.get_native_id()), waiting.wait(10)))
+    thread.start()
+    try:
+        while not thread_id:
+            time.sleep(0.01)
+        proc._kill_if(thread_id[0], lambda: True)  # no hold can be had on a thread that is not a process's first: nothing is sent
+        assert thread.is_alive()
+        proc._kill_if(other.pid, lambda: str(os.getuid() + 12345).encode() in proc._users_of(other.pid))  # looked at again: not that user's
+        assert other.poll() is None
+        proc._kill_if(ours.pid, lambda: str(os.getuid()).encode() in proc._users_of(ours.pid))
+        assert ours.wait(5) == -signal.SIGKILL
+        proc._kill_if(ours.pid, lambda: True)  # gone and collected: nothing to hold, nothing sent
+        assert proc._users_of(ours.pid) == []
+    finally:
+        waiting.set()
+        thread.join()
+        for process in (ours, other):
+            process.kill()
+            process.wait()
+
+
+def test_a_program_that_could_not_be_started_is_our_fault_and_not_the_documents(tmp_path):
+    """The launcher says 127 and `run` raises: the visitor is never told that the file could not be read."""
+    with pytest.raises(RuntimeError, match="could not be started"):
+        proc.run([str(tmp_path / "no-such-program")], cwd=tmp_path, env=ENVIRONMENT, timeout=10, check=lambda: None)
+    assert proc.run([sys.executable, "-c", "raise SystemExit(3)"], cwd=tmp_path, env=ENVIRONMENT, timeout=10, check=lambda: None) == 3  # the program's own code is the program's

@@ -14,6 +14,9 @@ docker build ${DOCKER_BUILD_ARGS:-} -f "${DOCKERFILE:-$here/Dockerfile}" -t "$im
 
 uid=$(docker run --rm --network none "$image" id -u)
 [ "$uid" != 0 ] || { echo "smoke: the container runs as root" >&2; exit 1; }
+# As root, so that no folder is closed to the search: a plain user gets "Permission denied" and a non-zero exit.
+left=$(docker run --rm --network none --user 0 "$image" find / -xdev -type f -perm /6000)
+[ -z "$left" ] || { echo "smoke: a set-user-ID or set-group-ID file is in the image: $left" >&2; exit 1; }
 
 docker run --rm --network none --read-only --tmpfs /tmp \
   -v "$here/tests/fixtures/sample.docx:/fixtures/sample.docx:ro" \

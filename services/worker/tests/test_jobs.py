@@ -119,6 +119,8 @@ def test_two_deliveries_run_one_conversion(store, blobs, queue_job):
     assert sorted(outcomes) == ["done", "skipped"]
     assert converter.calls == 1
     assert store.data()["state"] == "done"
+    # A file's job keeps its name on the record: only a name made from a web address goes with the job's end.
+    assert store.data()["input"]["name"] == "a.docx"
 
 
 # --- AC-1813: a cancelled job stops and leaves no objects ---
@@ -368,8 +370,8 @@ def test_an_address_job_has_no_upload_and_ends_without_its_address(store, blobs,
     job = store.data()
     assert job["state"] == "done"
     assert job["output"] == {"object": OUT, "name": "example.com-secret-path.pdf", "size": len(b"%PDF-1.7 from an address")}
-    # The address is gone with the job's end, and so is the mark (AC-1877).
-    assert job["input"] == {"name": "example.com-secret-path.url"} and "rendering" not in job
+    # The address is gone with the job's end, and so are the mark (AC-1877) and the name made from the address; the result keeps its own while it exists.
+    assert job["input"] == {} and "rendering" not in job
     assert blobs.objects == {OUT: b"%PDF-1.7 from an address"}
 
 
@@ -380,7 +382,7 @@ def test_a_failed_address_job_has_this_tools_words_and_no_address(store, blobs, 
     job = store.data()
     assert job["state"] == "failed" and job["error"] == {"code": code, "message": HtmlToPdf.address_messages[code]}
     assert job["error"]["message"] != HtmlToPdf.messages.get(code)  # an address's words, not a file's
-    assert "address" not in job["input"] and "rendering" not in job and "output" not in job
+    assert job["input"] == {} and "rendering" not in job and "output" not in job
     assert blobs.objects == {}
     # What stays is the download's name (§3.1: the host and the last part of the path), never the address or its query.
     assert "https://" not in json.dumps(job, default=str) and "token=secret" not in json.dumps(job, default=str)
@@ -401,7 +403,7 @@ def test_a_fault_after_the_call_began_ends_the_job_and_is_not_tried_again(store,
     converter = AddressConverter(raise_fault)
     assert run_address(store, blobs, converter) == "failed"  # on the first try: no raise, so no retry by Cloud Tasks
     assert store.data()["error"]["code"] == "unreachable"
-    assert "address" not in store.data()["input"]
+    assert store.data()["input"] == {}
     assert run_address(store, blobs, converter, attempt=1) == "skipped"
     assert len(converter.seen) == 1
 
@@ -437,7 +439,7 @@ def test_a_bucket_that_keeps_failing_is_our_fault_in_our_words_and_the_page_is_n
     assert run_job(store, bucket, ENV, JOB_ID, 0, {"html-to-pdf": converter}) == "failed"  # no raise: nothing for the task to retry
     job = store.data()
     assert job["error"] == {"code": "internal", "message": MESSAGES["internal"]} and bucket.tries == 3
-    assert "address" not in job["input"] and "rendering" not in job and blobs.objects == {}
+    assert job["input"] == {} and "rendering" not in job and blobs.objects == {}
     assert run_address(store, blobs, converter, attempt=1) == "skipped" and len(converter.seen) == 1
 
 
@@ -463,7 +465,7 @@ def test_a_retry_never_runs_a_job_whose_call_had_begun(store, blobs, queue_addre
     assert converter.seen == []
     job = store.data()
     assert job["error"] == {"code": "timeout", "message": HtmlToPdf.address_messages["timeout"]}
-    assert "address" not in job["input"] and "rendering" not in job
+    assert job["input"] == {} and "rendering" not in job
 
 
 def test_two_deliveries_of_an_address_job_make_one_call(store, blobs, queue_address):
@@ -483,13 +485,13 @@ def test_cancel_during_the_call_stops_it_and_writes_nothing(store, blobs, queue_
         if delete_document:
             store.docs.clear()
         else:
-            store.put({"tool": "html-to-pdf", "state": "cancelled", "input": {"name": "example.com-secret-path.url"}})  # as the web app leaves it
+            store.put({"tool": "html-to-pdf", "state": "cancelled", "input": {}})  # as the web app leaves it
         check()
 
     assert run_address(store, blobs, AddressConverter(cancelled_meanwhile)) == "cancelled"
     assert blobs.objects == {}
     if not delete_document:
-        assert store.data() == {"tool": "html-to-pdf", "state": "cancelled", "input": {"name": "example.com-secret-path.url"}}
+        assert store.data() == {"tool": "html-to-pdf", "state": "cancelled", "input": {}}
 
 
 def test_cancel_before_the_call_sends_nothing(store, blobs, queue_address):
@@ -503,7 +505,7 @@ def test_cancel_before_the_call_sends_nothing(store, blobs, queue_address):
 def test_an_address_for_a_tool_that_takes_none_is_not_run(store, blobs, queue_address):
     queue_address()
     assert run_job(store, Untouched(blobs), ENV, JOB_ID, 0, {"html-to-pdf": StubConverter()}) == "failed"
-    assert store.data()["error"]["code"] == "internal" and "address" not in store.data()["input"]
+    assert store.data()["error"]["code"] == "internal" and store.data()["input"] == {}
 
 
 def test_the_log_of_an_address_job_carries_numbers_only(store, blobs, queue_address, caplog):
