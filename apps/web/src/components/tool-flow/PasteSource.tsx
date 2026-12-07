@@ -13,12 +13,15 @@ type Pasted<K> = { source: K; text: string; n: number };
 function PasteSource<K extends string>({ button, source, parts, open, pasted, onOpen, onClose, onFile }: { button: string; source: K; parts: PasteParts<K> | null; open: boolean; pasted: Pasted<K> | null; onOpen: () => void; onClose: () => void; onFile: (file: File, trigger: HTMLElement | null, run?: boolean) => void }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const mine = pasted?.source === source ? pasted : null;
+  // The dialog mounts anew only at a paste of its own: one that went to the other source leaves this one's text as it is.
+  const [own, setOwn] = useState<number>();
+  if (mine && mine.n !== own) setOwn(mine.n);
   return (
     <>
       <Button ref={trigger} variant="soft" aria-haspopup="dialog" busy={open && !parts} onClick={onOpen} className="max-lg:min-h-(--ip-tap-min)" data-testid={`paste-source-${source}`}>
         {button}
       </Button>
-      {parts && <parts.PasteDialog key={mine?.n} words={parts.sources[source]} open={open} initial={mine?.text} pasted={!!mine} onClose={onClose} onFile={(file, run) => onFile(file, trigger.current, run)} returnFocusRef={trigger} />}
+      {parts && <parts.PasteDialog key={own} words={parts.sources[source]} open={open} initial={mine?.text} pasted={!!mine} onClose={onClose} onFile={(file, run) => onFile(file, trigger.current, run)} returnFocusRef={trigger} />}
     </>
   );
 }

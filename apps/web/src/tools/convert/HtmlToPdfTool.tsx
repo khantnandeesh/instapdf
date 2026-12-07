@@ -66,6 +66,8 @@ const fromAddress = (ctx: FlowContext) => !!ctx.files[0] && sourceFiles.has(ctx.
 export function HtmlToPdfTool() {
   const [opts, setOpts, optsLive] = useRemembered(tool.slug, ROW_DEFAULTS, check);
   const [panel, setPanel] = useState<Panel | null>(null);
+  // A part that did not arrive is asked for again at the visitor's next move, so Options is not left busy for the visit.
+  const [tries, setTries] = useState(0);
   useEffect(
     () =>
       onIntent(() =>
@@ -73,9 +75,9 @@ export function HtmlToPdfTool() {
           setPanel(part);
           const patch = part.tidy(optsLive.current);
           if (Object.keys(patch).length) setOpts(patch);
-        }, () => {}),
+        }, () => setTries(tries + 1)),
       ),
-    [optsLive, setOpts],
+    [optsLive, setOpts, tries],
   );
   const fields = (id: string, say: FlowContext["announce"]) => ({ id, opts, set: setOpts, say });
   const select = (key: Row): ReactNode => (
