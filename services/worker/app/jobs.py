@@ -255,7 +255,7 @@ def run_job(
             if attempt < FINAL_ATTEMPT:
                 raise
             code = "internal"
-            outcome = job.fail(code)
+            outcome = job.fail(code, converter, from_address)  # an address job has no file to speak of
     # No file names and no job id (the id is the key to the result): a digest is enough to trace.
     log.info(
         json.dumps(

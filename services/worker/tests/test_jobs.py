@@ -375,7 +375,7 @@ def test_an_address_job_has_no_upload_and_ends_without_its_address(store, blobs,
     assert blobs.objects == {OUT: b"%PDF-1.7 from an address"}
 
 
-@pytest.mark.parametrize("code", ["blocked", "unreachable", "timeout", "too-large"])
+@pytest.mark.parametrize("code", ["blocked", "unreachable", "timeout", "too-large", "internal"])
 def test_a_failed_address_job_has_this_tools_words_and_no_address(store, blobs, queue_address, code):
     queue_address()
     assert run_address(store, blobs, AddressConverter(raise_code(code))) == "failed"
@@ -394,7 +394,20 @@ def test_the_words_for_an_address_are_the_specs():
         "unreachable": "We couldn't load a web page from that address. Check that it opens in your browser without signing in, or change the address.",
         "timeout": "This page took too long to load and convert. Try again in a moment.",
         "too-large": "This page is too large to convert: it loads more than 60 MB or makes a PDF over 50 MB.",
+        "internal": "The conversion failed on our side and the address was deleted. Please try again.",
     }
+    # No words for an address speak of a file: there is none (run 3 of the key checks read "your file was deleted").
+    assert not [words for words in HtmlToPdf.address_messages.values() if "file" in words]
+
+
+def test_a_fault_of_ours_on_the_last_try_of_an_address_job_is_said_in_an_addresss_words(store, blobs, queue_address):
+    def no_token():
+        raise OSError("no token")
+
+    queue_address()
+    assert run_address(store, blobs, AddressConverter(before=no_token), attempt=jobs.FINAL_ATTEMPT) == "failed"
+    assert store.data()["error"] == {"code": "internal", "message": HtmlToPdf.address_messages["internal"]}
+    assert store.data()["input"] == {}
 
 
 def test_a_fault_after_the_call_began_ends_the_job_and_is_not_tried_again(store, blobs, queue_address):
@@ -438,7 +451,8 @@ def test_a_bucket_that_keeps_failing_is_our_fault_in_our_words_and_the_page_is_n
     converter, bucket = AddressConverter(), FailingBucket(blobs, failures=99)
     assert run_job(store, bucket, ENV, JOB_ID, 0, {"html-to-pdf": converter}) == "failed"  # no raise: nothing for the task to retry
     job = store.data()
-    assert job["error"] == {"code": "internal", "message": MESSAGES["internal"]} and bucket.tries == 3
+    assert job["error"] == {"code": "internal", "message": HtmlToPdf.address_messages["internal"]} and bucket.tries == 3
+    assert "file" not in job["error"]["message"] and MESSAGES["internal"] != job["error"]["message"]  # a file's words are the Word spec's
     assert job["input"] == {} and "rendering" not in job and blobs.objects == {}
     assert run_address(store, blobs, converter, attempt=1) == "skipped" and len(converter.seen) == 1
 
