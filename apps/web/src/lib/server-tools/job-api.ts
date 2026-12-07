@@ -11,15 +11,46 @@ import { bucketFiles } from "./job-files";
 import { taskQueue } from "./job-queue";
 import { firestoreJobStore, type JobStore } from "./job-store";
 import { serverToolSpec } from "./job-tools";
-import { isJobId, jobService, type Answer, type JobService } from "./jobs";
-import { refusalForState } from "./limits";
+import { isJobId, jobService, PAUSED, type Answer, type JobService } from "./jobs";
+import { checkPublicAddress, hostList, type AddressCheck } from "../net/public-address";
+import { SITE_HOST } from "../seo/site";
 
 type Env = Record<string, string | undefined>;
 
 /** The worker's address, only if it is one of ours: an https Cloud Run address, nothing else. */
 export function workerUrlFrom(env: Env): string | null {
   const url = env.WORKER_URL?.replace(/\/+$/, "");
-  return url && /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.run\.app$/.test(url) ? url : null;
+  return url && RUN_APP.test(url) ? url : null;
+}
+
+const RUN_APP = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.run\.app$/;
+
+/** The renderer's address (the service that loads a web page for HTML to PDF), under the same rule. Null: this server takes no web address. */
+export function renderUrlFrom(env: Env): string | null {
+  const url = env.RENDER_URL?.replace(/\/+$/, "");
+  return url && RUN_APP.test(url) ? url : null;
+}
+
+const hostOf = (url: string | null | undefined): string[] => {
+  try {
+    return url ? [new URL(url).host] : [];
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * The check of a web address for this request (docs/specs/f14-html-to-pdf.md §3.5), or undefined when
+ * there is no renderer to load one. Our own hosts are refused: the host this request came to, the
+ * site's own name (with and without `www.`), and our services' addresses; and the hosts we were asked to leave alone
+ * (`FETCH_BLOCKED_HOSTS`). It runs on the server whatever the page ran: the page's copy is a courtesy.
+ */
+export function addressCheckFor(request: Request, env: Env = process.env): ((text: string) => AddressCheck) | undefined {
+  if (!renderUrlFrom(env)) return undefined;
+  // The site's name without `www.` covers both spellings and every name under it.
+  const ownHosts = [request.headers.get("host") ?? "", SITE_HOST.replace(/^www\./, ""), ...hostOf(workerUrlFrom(env)), ...hostOf(renderUrlFrom(env))].filter(Boolean);
+  const blockedHosts = hostList(env.FETCH_BLOCKED_HOSTS);
+  return (text) => checkPublicAddress(text, { ownHosts, blockedHosts });
 }
 
 /** The parts every request shares: the store, the bucket and the queue. Null when this server cannot run jobs. */
@@ -167,7 +198,7 @@ let shared: ReturnType<typeof backend> | undefined;
 export function jobsFor(request: Request, env: Env = process.env): JobService | null {
   shared = shared === undefined ? backend(env) : shared;
   if (!shared) return null;
-  const jobs = jobService({ ...shared, store: countingMisses(shared.store, visitorKey(request, env)), tool: serverToolSpec, admit: (units) => admitServerJob(request, units, env) });
+  const jobs = jobService({ ...shared, store: countingMisses(shared.store, visitorKey(request, env)), tool: serverToolSpec, admit: (units) => admitServerJob(request, units, env), address: addressCheckFor(request, env) });
   // Only something shaped like a job's id is kept: anything else is answered without a read anyway, and takes no place.
   return { ...jobs, status: (id) => (isJobId(id) ? keptStatus(id, () => jobs.status(id)) : jobs.status(id)) };
 }
@@ -192,11 +223,8 @@ export function respond(answer: Answer): Response {
   return answer.body === undefined ? new Response(null, { status: answer.status, headers }) : Response.json(answer.body, { status: answer.status, headers });
 }
 
-/** The answer when this server cannot run jobs: the gate's own "paused" words. */
-export function pausedResponse(): Response {
-  const refusal = refusalForState({ available: false, reason: "paused", detail: "off" });
-  return Response.json({ code: refusal.code, message: refusal.message }, { status: refusal.status, headers: NO_STORE });
-}
+/** The answer when this server cannot run jobs: the gate's own "paused" words (jobs.ts `PAUSED`). */
+export const pausedResponse = (): Response => respond(PAUSED);
 
 /**
  * A call that changes something must come from our own pages: the browser's `Origin` has to be this

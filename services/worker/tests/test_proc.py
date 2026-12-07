@@ -1,5 +1,6 @@
 """proc.run: a program past its time is killed with everything it started, and gone on return."""
 
+import json
 import os
 import signal
 import subprocess
@@ -12,6 +13,8 @@ import pytest
 
 from app import proc
 from app.errors import ConversionError
+
+from .conftest import needs_root
 
 
 def group_alive(pgid: int) -> bool:
@@ -353,3 +356,120 @@ def test_a_failed_pipe_leaves_no_descriptor_open_and_closes_none_twice(tmp_path,
     with pytest.raises(OSError):
         proc.converse(["true"], cwd=tmp_path, env={}, timeout=5, check=lambda: None, talk=lambda pipe: None)
     assert sorted(closed) == sorted(made)
+
+
+# --- who the program runs as (docs/specs/f14-html-to-pdf.md §3.2, "two users") ---
+
+WHO = "import json, os; os.write(4, json.dumps([os.getuid(), os.geteuid(), os.getgid(), os.getegid(), os.getgroups()]).encode() + b'\\n')"
+
+
+def test_a_program_runs_as_we_do_unless_a_user_is_named(tmp_path):
+    said = proc.converse(python(WHO), cwd=tmp_path, env=ENVIRONMENT, timeout=10, check=lambda: None, talk=read_line)
+    assert json.loads(said)[:4] == [os.getuid(), os.geteuid(), os.getgid(), os.getegid()]
+
+
+def test_only_root_starts_a_job_as_somebody_else(monkeypatch):
+    monkeypatch.setattr(proc.os, "geteuid", lambda: 0)
+    assert proc.job_user() == (proc.JOB_UID, proc.JOB_GID) == (10001, 10001)
+    monkeypatch.setattr(proc.os, "geteuid", lambda: 10001)
+    assert proc.job_user() is None  # the worker's image, CI's runner: nobody to become
+
+
+@needs_root
+def test_as_root_a_program_is_started_as_the_named_user_in_that_group_and_no_other(tmp_path):
+    tmp_path.chmod(0o711)
+    said = proc.converse(python(WHO), cwd=tmp_path, env=ENVIRONMENT, timeout=10, check=lambda: None, talk=read_line, user=proc.job_user())
+    assert json.loads(said) == [proc.JOB_UID, proc.JOB_UID, proc.JOB_GID, proc.JOB_GID, []]
+
+
+@needs_root
+def test_a_program_started_as_the_job_user_is_still_killed_with_everything_it_started(tmp_path, monkeypatch):
+    tmp_path.chmod(0o711)
+    started = started_by(monkeypatch)
+    script = "import os, subprocess, sys, time; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); os.write(4, b'up\\n'); time.sleep(60)"
+    with pytest.raises(ConversionError):
+        proc.converse(python(script), cwd=tmp_path, env=ENVIRONMENT, timeout=1.0, check=lambda: None, talk=lambda pipe: (read_line(pipe), pipe.read()), user=proc.job_user())
+    assert not group_alive(started["proc"].pid)
+
+
+def test_a_process_that_left_the_group_is_ended_by_the_name_of_the_jobs_directory(tmp_path):
+    """A full Chrome's crash handler is such a process: a session of its own, and the job's home on its command line.
+    The control beside it names no directory of the job's and is left alone."""
+    home, other = tmp_path / "home", tmp_path / "other"
+    sleeper = [sys.executable, "-I", "-S", "-c", "import time; time.sleep(60)"]
+    stray = subprocess.Popen([*sleeper, f"--database={home}/Crash Reports"], start_new_session=True)  # noqa: S603
+    control = subprocess.Popen([*sleeper, f"--database={other}"], start_new_session=True)  # noqa: S603
+    try:
+        started = time.monotonic()
+        proc.end_strays([home, tmp_path / "profile"])
+        assert stray.wait(5) == -signal.SIGKILL and time.monotonic() - started < proc.GONE_SECONDS
+        assert control.poll() is None
+        proc.end_strays([home])  # and with nothing left to end it returns at once
+    finally:
+        for process in (stray, control):
+            process.kill()
+            process.wait()
+
+
+def test_a_program_we_start_can_never_gain_from_a_set_user_id_file(tmp_path):
+    """`PR_SET_NO_NEW_PRIVS`, set before the program is started and kept by everything it starts."""
+    script = (
+        "import os, subprocess\n"
+        "mine = [line for line in open('/proc/self/status') if line.startswith('NoNewPrivs')][0].split()[1]\n"
+        "child = subprocess.run(['grep', 'NoNewPrivs', '/proc/self/status'], capture_output=True).stdout.split()[1].decode()\n"
+        "os.write(4, (mine + child + '\\n').encode())\n"
+    )
+    assert proc.converse(python(script), cwd=tmp_path, env=ENVIRONMENT, timeout=10, check=lambda: None, talk=read_line).strip() == b"11"
+
+
+# --- everything of the job's user is killed, wherever it went ---
+
+AS_JOB = {"user": proc.JOB_UID, "group": proc.JOB_GID, "extra_groups": []}
+SLEEPS = "import time; time.sleep(60)"
+# Marks itself not to be read (its /proc entry is then root's, and it shows no owner there) and sleeps.
+HIDES = "import ctypes, time; ctypes.CDLL(None).prctl(4, 0, 0, 0, 0); time.sleep(60)"
+# Keeps starting processes, each in a session of its own.
+BREEDS = "import os, time\nfor _ in range(400):\n    if os.fork() == 0:\n        os.setsid(); time.sleep(60); os._exit(0)\n    time.sleep(0.002)\ntime.sleep(60)"
+# Stops, then kills, everything it may signal, for as long as it lives: our sender would be among them if it could be.
+FIGHTS = "import os, signal\nwhile True:\n    for sent in (signal.SIGSTOP, signal.SIGKILL):\n        try:\n            os.kill(-1, sent)\n        except OSError:\n            pass"
+
+
+def stray(script: str, **who) -> subprocess.Popen:
+    """In a session of its own and with nothing of a job on its command line: neither the group's kill nor `end_strays` finds it."""
+    return subprocess.Popen([sys.executable, "-I", "-S", "-c", script], cwd="/", start_new_session=True, stdin=subprocess.DEVNULL, **who)  # noqa: S603
+
+
+@needs_root
+@pytest.mark.parametrize("scripts", [[SLEEPS], [SLEEPS, HIDES], [BREEDS, SLEEPS], [FIGHTS, SLEEPS, HIDES]], ids=["one", "hidden", "breeding", "fighting-back"])
+def test_every_process_of_the_jobs_user_is_killed_wherever_it_went_and_nobody_else(scripts):
+    strays = [stray(script, **AS_JOB) for script in scripts]
+    control = stray(SLEEPS)  # ours: the same program, as the user we are
+    try:
+        time.sleep(0.3)  # they are up, and the breeder has bred
+        assert proc._running_as(proc.JOB_UID)
+        began = time.monotonic()
+        assert proc.end_all_of(proc.job_user()) is True
+        assert time.monotonic() - began < proc.GONE_SECONDS
+        assert proc._running_as(proc.JOB_UID) == []
+        assert [process.wait(5) for process in strays] == [-signal.SIGKILL] * len(strays)
+        assert control.poll() is None
+    finally:
+        for process in (*strays, control):
+            process.kill()
+            process.wait()
+        proc.end_all_of(proc.job_user())
+
+
+@needs_root
+def test_a_process_of_the_jobs_user_that_cannot_be_killed_is_said_to_be_left(monkeypatch):
+    """It cannot happen to a process (SIGKILL is not refused); the answer for when the list still shows one is tested with a list that does."""
+    monkeypatch.setattr(proc, "_running_as", lambda uid: [1])
+    monkeypatch.setattr(proc.os, "kill", lambda pid, sent: None)
+    began = time.monotonic()
+    assert proc.end_all_of(proc.job_user(), limit=0.3) is False
+    assert 0.3 <= time.monotonic() - began < 2
+
+
+def test_without_a_job_user_nothing_is_killed_and_nothing_is_left(monkeypatch):
+    monkeypatch.setattr(proc.os, "fork", lambda: pytest.fail("a process was started"))
+    assert proc.end_all_of(None) is True

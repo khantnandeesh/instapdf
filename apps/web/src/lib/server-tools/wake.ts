@@ -14,12 +14,19 @@
  * - one call to the worker per instance per `WAKE_GAP_MS`, however many ask, and `WAKES_PER_ADDRESS_HOUR`
  *   an hour from one address, which slows one source down (it does not stop a patient one: what is at
  *   stake there is other visitors' head start, not money);
- * - `WAKES_PER_DAY` calls to the worker a day for the whole site, counted in the store.
+ * - `WAKES_PER_DAY` calls to a service a day for the whole site, counted in the store.
  * The worker's pool (`var.worker_pool` in infra/main.tf) bounds the containers as before.
+ *
+ * The renderer (docs/specs/f14-html-to-pdf.md §3.2), the service that loads a web page for HTML to PDF,
+ * is woken the same way when the address dialog opens: the page's call names it (`{ "target": "render" }`)
+ * and both services are called, each at most once per gap. It is one wake against the ceilings by address
+ * and two calls against the day's (one for each service it calls), so a day's wakes can never start more
+ * than `WAKES_PER_DAY` containers. It still carries nothing of the visitor's: no address is typed yet, and
+ * none is ever sent here.
  */
 import { gcp, type Gcp } from "./gcp";
 import { serverTools, visitorKey } from "./index";
-import { minuteMeter, workerUrlFrom } from "./job-api";
+import { minuteMeter, readSmallJson, renderUrlFrom, workerUrlFrom } from "./job-api";
 import type { Gate } from "./limits";
 import type { ServerToolsStore } from "./store";
 
@@ -27,7 +34,12 @@ import type { ServerToolsStore } from "./store";
 export const WAKES_PER_MINUTE = 6;
 /** A container that was started or answered stays for minutes; asking again sooner than this buys nothing. */
 export const WAKE_GAP_MS = 20_000;
-/** The site makes 150 jobs a day at most (Q3 §2): one wake a job. The spec's worst-case cost is this number times one cold start. */
+/**
+ * The site makes 150 jobs a day at most (Q3 §2): one wake a job. What is counted against this is each call
+ * to a service, since each can start one container: a wake for the renderer that calls the worker and the
+ * renderer counts two. So the spec's worst-case cost stays this number times one cold start, whatever is
+ * asked for (f14-word-to-pdf.md §4, f14-html-to-pdf.md §3.2).
+ */
 export const WAKES_PER_DAY = 150;
 /** Calls to the worker one address may cause in an hour (per instance, from memory): a job limit's worth. */
 export const WAKES_PER_ADDRESS_HOUR = 6;
@@ -52,11 +64,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export type WakeOutcome = "sent" | "recent" | "paused" | "limit" | "too-many" | "off";
 
+/** A service a wake can start. A wake for the renderer is also one for the worker, which the same job needs first. */
+export type WakeTarget = "worker" | "render";
+const SERVICES: Record<WakeTarget, readonly WakeTarget[]> = { worker: ["worker"], render: ["worker", "render"] };
+
 type Parts = {
   gate: Pick<Gate, "state" | "spent">;
   store: Pick<ServerToolsStore, "bump">;
-  /** Calls the worker; resolves when it has answered. */
-  ping: () => Promise<unknown>;
+  /** Calls one service; resolves when it has answered. */
+  ping: (service: WakeTarget) => Promise<unknown>;
   perDay?: number;
   waitMs?: number;
   now?: () => number;
@@ -65,21 +81,25 @@ type Parts = {
 
 export function waker({ gate, store, ping, perDay = WAKES_PER_DAY, waitMs = WAKE_WAIT_MS, now = Date.now, log = console.error }: Parts) {
   const meter = minuteMeter(WAKES_PER_MINUTE, now);
-  let last = -Infinity;
+  const last: Record<WakeTarget, number> = { worker: -Infinity, render: -Infinity };
   // Calls to the worker by address, for the hour in `hour`; emptied when the hour turns, so it stays small.
   let hour = "";
   const caused = new Map<string, number>();
   let daySpent: string | undefined;
 
-  return async function wake(network: string): Promise<WakeOutcome> {
+  /** `target` may be a question still to ask (the request's body): it is asked only once every limit that needs no body has let the call through. */
+  return async function wake(network: string, target: WakeTarget | (() => Promise<WakeTarget>) = "worker"): Promise<WakeOutcome> {
     // First, and from memory: a flood from one address is answered without a read.
     if (meter.add(network)) return "too-many";
     const at = new Date(now());
     if (!(await gate.state(at)).available) return "paused";
     const day = at.toISOString().slice(0, 10);
     if (daySpent === day || gate.spent(network, at)) return "limit";
+    // Only now is the body read: a flood, a paused site and a spent limit are answered without it.
+    const services = SERVICES[typeof target === "function" ? await target() : target];
     // No await between this check and the line after it: two calls arriving together make one ping.
-    if (now() - last < WAKE_GAP_MS) return "recent";
+    const due = services.filter((service) => now() - last[service] >= WAKE_GAP_MS);
+    if (due.length === 0) return "recent";
     const thisHour = at.toISOString().slice(0, 13);
     if (thisHour !== hour) {
       hour = thisHour;
@@ -89,9 +109,10 @@ export function waker({ gate, store, ping, perDay = WAKES_PER_DAY, waitMs = WAKE
     if (before >= WAKES_PER_ADDRESS_HOUR) return "too-many";
     caused.set(network, before + 1);
     // Set before the count is written: a write that fails also keeps this instance quiet for the gap.
-    last = now();
+    for (const service of due) last[service] = now();
     try {
-      const [total] = await store.bump([{ id: `wake-${day}`, by: 1, expireAt: new Date(Date.parse(`${day}T00:00:00Z`) + 2 * DAY_MS) }]);
+      // One for each service called: a wake that would take the day past its count calls nobody, and ends the day's wakes.
+      const [total] = await store.bump([{ id: `wake-${day}`, by: due.length, expireAt: new Date(Date.parse(`${day}T00:00:00Z`) + 2 * DAY_MS) }]);
       if (total > perDay) {
         daySpent = day;
         return "limit";
@@ -101,9 +122,13 @@ export function waker({ gate, store, ping, perDay = WAKES_PER_DAY, waitMs = WAKE
       return "paused";
     }
     // The answer only matters to the worker. A failure changes nothing: the job starts it, as before.
-    const answered = ping().then(
-      () => undefined,
-      () => undefined,
+    const answered = Promise.all(
+      due.map((service) =>
+        ping(service).then(
+          () => undefined,
+          () => undefined,
+        ),
+      ),
     );
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([answered, new Promise<void>((resolve) => (timer = setTimeout(resolve, waitMs)))]);
@@ -112,7 +137,7 @@ export function waker({ gate, store, ping, perDay = WAKES_PER_DAY, waitMs = WAKE
   };
 }
 
-/** One GET to the worker's `/health`, signed as this service. Nothing else is sent: no body, no visitor's header. */
+/** One GET to a service's `/health` (the worker's, or the renderer's), signed as this service. Nothing else is sent: no body, no visitor's header. */
 export function workerPing(workerUrl: string, gcp: Pick<Gcp, "identity">, fetcher: typeof fetch = fetch): () => Promise<void> {
   return async () => {
     const r = await fetcher(`${workerUrl}/health`, { headers: { Authorization: `Bearer ${await gcp.identity(workerUrl)}` }, signal: AbortSignal.timeout(PING_TIMEOUT_MS), redirect: "manual" });
@@ -124,14 +149,27 @@ type Env = Record<string, string | undefined>;
 
 let shared: ReturnType<typeof waker> | null | undefined;
 
-/** The route's whole work: who asks is the address Google's front end saw, and nothing else of the request is read. */
-export function wakeFor(request: Request, env: Env = process.env): Promise<WakeOutcome> {
+/** The two services' pings as one: a server with no renderer wakes the worker alone, whatever is asked for. */
+export function servicePings(workerUrl: string, renderUrl: string | null, gcp: Pick<Gcp, "identity">, fetcher: typeof fetch = fetch): (service: WakeTarget) => Promise<void> {
+  const pings = { worker: workerPing(workerUrl, gcp, fetcher), render: renderUrl ? workerPing(renderUrl, gcp, fetcher) : async () => {} };
+  return (service) => pings[service]();
+}
+
+/** The body may name the renderer, and that word is all that is read of it: anything else is the worker's wake. */
+export async function wakeTarget(request: Request): Promise<WakeTarget> {
+  const body = (await readSmallJson(request, 64)) as { target?: unknown } | null;
+  return body && typeof body === "object" && body.target === "render" ? "render" : "worker";
+}
+
+/** The route's whole work: who asks is the address Google's front end saw, and which service is the one word read of the request. */
+export async function wakeFor(request: Request, env: Env = process.env): Promise<WakeOutcome> {
   if (shared === undefined) {
     const { gate, store, mode } = serverTools(env);
     const workerUrl = workerUrlFrom(env);
-    shared = mode.kind === "cloud" && workerUrl ? waker({ gate, store, ping: workerPing(workerUrl, gcp()) }) : null;
+    shared = mode.kind === "cloud" && workerUrl ? waker({ gate, store, ping: servicePings(workerUrl, renderUrlFrom(env), gcp()) }) : null;
   }
-  return shared ? shared(visitorKey(request, env)) : Promise.resolve("off");
+  // The body is read inside, after the per-address meter and the limits: never for a call that is refused anyway.
+  return shared ? shared(visitorKey(request, env), () => wakeTarget(request)) : "off";
 }
 
 /** 204 when the worker was called or was called moments ago; otherwise the reason as a code. The page shows none of it. */

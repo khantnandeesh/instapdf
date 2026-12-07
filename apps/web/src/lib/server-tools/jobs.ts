@@ -5,12 +5,18 @@
  *
  *   create (gate, upload session) → start (bytes checked, queued) → worker → done | failed
  *   Cancel at any point; the sweep deletes what is left after 1 h 45 min.
+ *
+ * A job made from a web address (docs/specs/f14-html-to-pdf.md §3) is the same job without the file:
+ * `create` checks the address and stores it (`input.address`), nothing is uploaded, and `start` puts
+ * it in line. The address is in the job's document and in request bodies only: never in a URL, never
+ * in a log line, and it is taken off the document whenever the job ends here (Cancel, a lost job, the sweep).
  */
 import { randomBytes } from "node:crypto";
+import { ADDRESS_FILE_EXTENSION, type AddressCheck } from "../net/public-address";
 import type { JobFiles } from "./job-files";
 import type { JobQueue } from "./job-queue";
-import { ANY_STATE, type Job, type JobStore } from "./job-store";
-import type { Admission } from "./limits";
+import { ANY_STATE, type Job, type JobField, type JobStore } from "./job-store";
+import { refusalForState, type Admission } from "./limits";
 import { listed } from "../text/listed";
 
 /** What the job API needs to know about a server tool; read from the registry (`job-tools.ts`). */
@@ -25,6 +31,8 @@ export type ServerToolSpec = {
   secondsPerJob: number;
   /** The tool's options and the values each may take. A tool without options has none. */
   options?: Readonly<Record<string, readonly string[]>>;
+  /** True for a tool whose source may be a web address in place of a file. */
+  address?: boolean;
 };
 
 export type JobDeps = {
@@ -34,6 +42,11 @@ export type JobDeps = {
   tool: (slug: string) => ServerToolSpec | null;
   /** The Q3 gate, asked once per job, after the request is known to be valid. */
   admit: (units: number) => Promise<Admission>;
+  /**
+   * The check of a web address, with this site's own hosts already in it (lib/net/public-address.ts).
+   * Left out on a server with no renderer to load a page: an address job is then answered "paused".
+   */
+  address?: (text: string) => AddressCheck;
   now?: () => Date;
   newId?: () => string;
   log?: (line: string, error?: unknown) => void;
@@ -60,7 +73,12 @@ export const OUR_FAULT = "The conversion failed on our side and your file was de
 
 export type Answer = { status: number; body?: unknown; headers?: Record<string, string>; stream?: ReadableStream<Uint8Array> };
 const refuse = (status: number, code: string, message: string): Answer => ({ status, body: { code, message } });
+/** What a job made from a web address must not keep once it is over: the address, and the worker's mark of its one call. */
+const ENDED_WITHOUT: readonly JobField[] = ["input.address", "rendering"];
 const GONE: Answer = refuse(404, "gone", "This job no longer exists. Its files were deleted.");
+
+/** The answer when this server cannot run a job: the gate's own "paused" words. One for the job API's routes (job-api.ts `pausedResponse`) and for an address job on a server with no renderer. */
+export const PAUSED: Answer = (({ status, code, message }) => ({ status, body: { code, message } }))(refusalForState({ available: false, reason: "paused", detail: "off" }));
 
 export const isJobId = (id: string) => /^[A-Za-z0-9_-]{22}$/.test(id);
 const objects = (id: string) => ({ input: `jobs/${id}/in`, output: `jobs/${id}/out` });
@@ -90,7 +108,7 @@ function cleanOptions(sent: unknown, allowed: ServerToolSpec["options"] = {}): R
 
 const megabytes = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 
-export function jobService({ store, files, queue, tool, admit, now = () => new Date(), newId = () => randomBytes(16).toString("base64url"), log = console.error }: JobDeps) {
+export function jobService({ store, files, queue, tool, admit, address: checkAddress, now = () => new Date(), newId = () => randomBytes(16).toString("base64url"), log = console.error }: JobDeps) {
   /** Deletes everything a job has in the bucket, and its place in line. Safe to run twice. */
   async function purge(job: Job) {
     const { input, output } = objects(job.id);
@@ -100,18 +118,72 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
   /** A job that lost its worker or its task: failed in our words, and its files deleted now, as those words say. */
   async function fail(job: Job, from: Job["state"]): Promise<Answer> {
     // Lost to another writer (a worker took the job in this instant): answer from what the job is now.
-    if (!(await store.move(job.id, [from], { state: "failed", finishedAt: now().toISOString(), error: { code: "internal", message: OUR_FAULT } }))) return service.status(job.id);
+    if (!(await store.move(job.id, [from], { state: "failed", finishedAt: now().toISOString(), error: { code: "internal", message: OUR_FAULT } }, ENDED_WITHOUT))) return service.status(job.id);
     await purge(job).catch((error) => log("jobs: a failed job's files could not be deleted; the sweep will", error));
     return { status: 200, body: { state: "failed", message: OUR_FAULT, code: "internal" } };
   }
   const olderThan = (time: string | undefined, ms: number) => time !== undefined && now().getTime() - Date.parse(time) > ms;
 
+  /**
+   * The end of every `create`, for a file and for a web address alike: the options, the gate, then the job's
+   * record. `source` is asked only for a request the gate let through, with the new job's id: it gives the
+   * record's `input` and, for a file, the upload session it opened.
+   */
+  async function admitAndWrite(spec: ServerToolSpec, slug: string, sent: unknown, source: (id: string) => Promise<{ input: Job["input"]; upload?: string }>): Promise<Answer> {
+    const options = cleanOptions(sent, spec.options);
+    if (!options) return refuse(400, "invalid", "These options couldn't be read. Reload the page and try again.");
+
+    // Only a request that could run is counted against the visitor's and the site's limits.
+    const admission = await admit(spec.units);
+    if (!admission.ok) return { status: admission.status, body: { code: admission.code, message: admission.message, retryAt: admission.retryAt } };
+
+    const id = newId();
+    const at = now();
+    const { input, upload } = await source(id);
+    try {
+      await store.create({
+        id,
+        tool: slug,
+        state: "uploading",
+        createdAt: at.toISOString(),
+        input,
+        ...(Object.keys(options).length > 0 ? { options } : {}),
+        deleteAt: new Date(at.getTime() + DELETE_AFTER_MS).toISOString(),
+        expireAt: new Date(at.getTime() + DOC_TTL_MS).toISOString(),
+        ...(upload === undefined ? {} : { upload }),
+      });
+    } catch (error) {
+      // No document means no sweep would ever find this session: end it now.
+      if (upload !== undefined) await files.cancelUpload(upload).catch(() => {});
+      throw error;
+    }
+    return { status: 201, body: { id, uploads: upload === undefined ? [] : [{ url: upload }] } };
+  }
+
+  /**
+   * `POST /api/jobs { tool, options, address }`: a job whose source is a web address. No file, no upload
+   * session. The address is checked here whatever the page checked (it is the same function, and the
+   * page is not trusted to have run it), before the gate: a refused address is no job and counts nothing.
+   */
+  async function createFromAddress(spec: ServerToolSpec, slug: string, input: { files?: unknown; options?: unknown; address?: unknown }): Promise<Answer> {
+    // Only a tool that takes addresses, and never a file beside one: the source is one thing.
+    if (!spec.address) return refuse(400, "invalid", `${spec.name} takes a file, not a web address.`);
+    if (input.files !== undefined) return refuse(400, "invalid", `${spec.name} takes a file or a web address, not both.`);
+    if (typeof input.address !== "string") return refuse(400, "invalid", "This address couldn't be read. Type it again.");
+    if (!checkAddress) return PAUSED;
+    const checked = checkAddress(input.address);
+    if (!checked.ok) return refuse(400, "address", checked.message);
+    // The name is ours, made from the address (§3.1); one sent by the page is not read. The worker names the result after it.
+    return admitAndWrite(spec, slug, input.options, async () => ({ input: { name: `${checked.name}${ADDRESS_FILE_EXTENSION}`, address: checked.address } }));
+  }
+
   const service = {
     /** `POST /api/jobs`: the gate, a job document and an upload session for the one file. */
     async create(body: unknown, origin: string): Promise<Answer> {
-      const input = body as { tool?: unknown; files?: unknown; options?: unknown } | null;
+      const input = body as { tool?: unknown; files?: unknown; options?: unknown; address?: unknown } | null;
       const spec = input && typeof input === "object" && typeof input.tool === "string" ? tool(input.tool) : null;
       if (!spec) return refuse(400, "invalid", "This tool is not available.");
+      if (input?.address !== undefined) return createFromAddress(spec, input.tool as string, input);
       const list = Array.isArray(input?.files) ? (input.files as { name?: unknown; size?: unknown }[]) : [];
       if (list.length !== 1) return refuse(400, "invalid", `${spec.name} takes one file at a time.`);
       const name = cleanName(list[0]?.name);
@@ -119,35 +191,7 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
       if (!name || typeof size !== "number" || !Number.isInteger(size) || size < 1) return refuse(400, "invalid", "This file couldn't be read. Pick it again.");
       if (!spec.extensions.some((ext) => name.toLowerCase().endsWith(ext))) return refuse(415, "type", `${spec.name} takes ${listed(spec.extensions)} files.`);
       if (size > spec.maxBytes) return refuse(413, "too-large", `This file is larger than ${megabytes(spec.maxBytes)}.`);
-      const options = cleanOptions(input?.options, spec.options);
-      if (!options) return refuse(400, "invalid", "These options couldn't be read. Reload the page and try again.");
-
-      // Only a request that could run is counted against the visitor's and the site's limits.
-      const admission = await admit(spec.units);
-      if (!admission.ok) return { status: admission.status, body: { code: admission.code, message: admission.message, retryAt: admission.retryAt } };
-
-      const id = newId();
-      const at = now();
-      const upload = await files.startUpload(objects(id).input, size, origin);
-      const created = store.create({
-        id,
-        tool: input!.tool as string,
-        state: "uploading",
-        createdAt: at.toISOString(),
-        input: { object: objects(id).input, name, size },
-        ...(Object.keys(options).length > 0 ? { options } : {}),
-        deleteAt: new Date(at.getTime() + DELETE_AFTER_MS).toISOString(),
-        expireAt: new Date(at.getTime() + DOC_TTL_MS).toISOString(),
-        upload,
-      });
-      try {
-        await created;
-      } catch (error) {
-        // No document means no sweep would ever find this session: end it now.
-        await files.cancelUpload(upload).catch(() => {});
-        throw error;
-      }
-      return { status: 201, body: { id, uploads: [{ url: upload }] } };
+      return admitAndWrite(spec, input!.tool as string, input?.options, async (id) => ({ input: { object: objects(id).input, name, size }, upload: await files.startUpload(objects(id).input, size, origin) }));
     },
 
     /** `POST /api/jobs/{id}/start`: the bytes are there, so the job joins the line. */
@@ -159,15 +203,16 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
         await service.cancel(id);
         return refuse(410, "expired", "This upload waited too long and was deleted. Add the file again.");
       }
-      if ((await files.size(job.input.object)) !== job.input.size) return refuse(409, "upload", "The upload didn't finish. Try again.");
+      // A job made from a web address has no upload to wait for.
+      if (job.input.object !== undefined && (await files.size(job.input.object)) !== job.input.size) return refuse(409, "upload", "The upload didn't finish. Try again.");
       if (!(await store.move(id, ["uploading"], { state: "queued", queuedAt: now().toISOString() }, ["upload"]))) return (await store.get(id))?.state === "cancelled" ? GONE : { status: 204 };
       try {
         await queue.add(id);
       } catch (error) {
         // Never leave a job waiting for a task that does not exist.
         log("jobs: the task could not be queued; the job is failed and its upload deleted", error);
-        await store.move(id, ["queued"], { state: "failed", finishedAt: now().toISOString(), error: { code: "failed", message: OUR_FAULT } });
-        await files.remove(job.input.object);
+        await store.move(id, ["queued"], { state: "failed", finishedAt: now().toISOString(), error: { code: "failed", message: OUR_FAULT } }, ENDED_WITHOUT);
+        if (job.input.object !== undefined) await files.remove(job.input.object);
         return refuse(503, "failed", OUR_FAULT);
       }
       return { status: 204 };
@@ -239,7 +284,7 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
         }
       }
       // The worker watches for this state and stops; `deleteAt` stays, so the sweep deletes anything it still wrote.
-      await store.move(id, ANY_STATE, { state: "cancelled", finishedAt: now().toISOString() }, ended ? ["upload"] : []);
+      await store.move(id, ANY_STATE, { state: "cancelled", finishedAt: now().toISOString() }, [...ENDED_WITHOUT, ...(ended ? (["upload"] as const) : [])]);
       await purge({ ...job, upload: undefined });
       return { status: 204 };
     },
@@ -254,9 +299,10 @@ export function jobService({ store, files, queue, tool, admit, now = () => new D
           // first, so a worker still on it writes nothing more, then its files go, and only then is it
           // taken off the sweep's list: a file that slipped in between is found by the next sweep.
           const over = job.state === "uploading" || job.state === "queued" || job.state === "working";
-          if (over) await store.move(job.id, ["uploading", "queued", "working"], { state: "cancelled", finishedAt: now().toISOString() });
+          if (over) await store.move(job.id, ["uploading", "queued", "working"], { state: "cancelled", finishedAt: now().toISOString() }, ENDED_WITHOUT);
           await purge(job);
-          await store.move(job.id, ANY_STATE, {}, ["deleteAt", "upload"]);
+          // Whatever state it is in, no address outlives `deleteAt` (the worker removes it when its job ends; this is for the one it never ended).
+          await store.move(job.id, ANY_STATE, {}, ["deleteAt", "upload", ...ENDED_WITHOUT]);
           swept++;
         } catch (error) {
           // One job that cannot be deleted must not stop the others; it stays due and is tried again in 15 minutes.

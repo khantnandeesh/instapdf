@@ -1,5 +1,6 @@
 # InstaPDF worker: FastAPI + LibreOffice Writer (headless build, no GUI, no Java) + headless Chromium.
 # Build context: this directory.   docker build -t instapdf-worker services/worker
+# A second image comes from the same file: the renderer.   docker build --target render -t instapdf-render services/worker
 # The base is pinned by digest, so a rebuild changes it only when this line is changed on purpose.
 # Security updates still arrive: every build upgrades the Debian packages, LibreOffice among them,
 # and the deploy workflow rebuilds the image at least once a week (deploy-staging.yml).
@@ -14,49 +15,58 @@ RUN apt-get update && apt-get install -y --no-install-recommends clang lld
 COPY stubs/jbig.c /src/jbig.c
 RUN clang -O2 -Wall -Wextra -Werror -fPIC -shared -nostdlib -fuse-ld=lld -Wl,-soname,libjbig.so.0 -o /libjbig.so.0 /src/jbig.c
 
+# The renderer (docs/specs/f14-html-to-pdf.md §3.2): the second image from this code base, for the
+# one service that loads pages from the web and runs their scripts.   docker build --target render ...
+# It holds Chromium's headless shell, the same fonts, and Python with no package installed: no
+# LibreOffice, no Google library, no web framework (app/render.py is standard library only).
+# What is installed and which GPL libraries go is image/packages.sh, the same script the worker runs.
+# Chromium alone brings no Poppler, no GnuPG and no JBIG-KIT, so no stand-in is needed here;
+# the build fails if one of them, LibreOffice or a Python package gets in.
+FROM base AS render
+COPY image/packages.sh /tmp/packages.sh
+RUN sh /tmp/packages.sh && rm /tmp/packages.sh
+RUN [ -z "$(ls /usr/lib/x86_64-linux-gnu/libpoppler* /usr/lib/x86_64-linux-gnu/libreadline* /usr/lib/x86_64-linux-gnu/libgdbm* /usr/lib/x86_64-linux-gnu/libjbig* 2>/dev/null)" ] \
+ && ! dpkg-query -W -f='${Package} ${Status}\n' 'libjbig*' 'libpoppler*' 'libreadline*' 'libgdbm*' 'gnupg*' gpg 'libreoffice*' 2>/dev/null | grep -q ' installed' \
+ && ! command -v soffice \
+ && ldconfig \
+ && chromium-headless-shell --version
+
+WORKDIR /srv
+COPY app ./app
+# No `pip install` in this stage, and the check that it stays so: neither the Google clients nor the
+# worker's web framework can be imported here.
+RUN python -m compileall -q app \
+ && ! python -c "import google.auth" 2>/dev/null \
+ && ! python -c "import google.cloud" 2>/dev/null \
+ && ! python -c "import fastapi" 2>/dev/null \
+ && python -c "import app.render" \
+ && find / -xdev -type f -perm /6000 -exec chmod a-s {} + \
+ && [ -z "$(find / -xdev -type f -perm /6000)" ] \
+ && groupadd --system --gid 10001 render \
+ && useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin render
+
+# No file in this image is set-user-ID or set-group-ID (Debian's base brings eleven: su, mount, passwd and the
+# like): the bits are taken off above and the build fails if one is left, so nothing here turns Chromium's
+# user into another. Chromium is also started with no_new_privs (app/proc.py), which says the same to the kernel.
+# No `USER` line: the server and the door run as root, so that they can start Chromium as the user made
+# above (app/proc.py, `job_user`). A page that takes Chromium over is then a different user from the
+# server: it cannot stop it (a stopped server would never end after its one job), trace it or read its
+# memory. Root here opens nothing: the service account has no role, the file system is the image's own,
+# and the container ends after one job. The worker below keeps running as 10001.
+ENV PORT=8080 PYTHONUNBUFFERED=1
+EXPOSE 8080
+# tini collects what a killed Chromium leaves behind, for the seconds this container lives.
+ENTRYPOINT ["/usr/bin/tini", "--"]
+# One process, one job, and then it ends (Cloud Run starts a fresh container for the next).
+CMD ["python", "-m", "app.render"]
+
+# The worker: the default target (the last stage), so `docker build services/worker` builds it as before.
 FROM base
 
-# LibreOffice Writer only, and the fonts the spec names: metric-compatible faces
-# for Calibri (Carlito), Cambria (Caladea), Arial / Times New Roman / Courier New
-# (Liberation), Noto for other scripts (Noto CJK for Chinese, Japanese and Korean),
-# DejaVu as the last fallback.
-# Font licences: OFL-1.1 (Carlito, Caladea, Liberation 2, Noto), Bitstream Vera
-# (DejaVu). /usr/share/doc/*/copyright stays in the image.
-#
-# Chromium's headless shell (BSD-3-Clause, with permissive and LGPL parts) prints HTML to PDF:
-# the print-only build, with no browser window code. It draws with the same fonts.
-#
-# Then out go the GPL parts Debian's LibreOffice pulls in and a conversion never
-# uses (charter rule 3): Poppler with the PDF import that links it, and GnuPG
-# (document signing). The toolbar icon sets go too: nothing is ever drawn.
-# Three GPL libraries go as well: JBIG-KIT (libtiff links it; our stand-in is copied in
-# below), and GNU readline and gdbm with the two Python modules that load them (the
-# interactive prompt's line editing and `dbm.gnu`), which the base image carries. Python's
-# `dbm.ndbm` module goes too, so that no code of ours can load Berkeley DB (see the README).
-# What stays under the GPL is Debian's own base system (the shell, coreutils, dpkg and the
-# like) and three small helper programs LibreOffice's packages bring (ucf, sensible-utils,
-# procps): separate programs that nothing of ours links to.
-RUN apt-get update \
- && apt-get upgrade -y \
- && apt-get install -y --no-install-recommends \
-      libreoffice-writer-nogui \
-      chromium-headless-shell \
-      fonts-crosextra-carlito \
-      fonts-crosextra-caladea \
-      fonts-liberation2 \
-      fonts-noto-core \
-      fonts-noto-cjk \
-      fonts-dejavu-core \
-      tini \
- && dpkg --purge --force-depends \
-      $(dpkg-query -W -f='${Package}\n' 'libpoppler*' 'gnupg*' gpg gpg-agent gpgsm gpgconf dirmngr 'pinentry*' \
-          'libjbig0*' 'libreadline8*' readline-common 'libgdbm6*') \
- && rm -f /usr/local/lib/python3.12/lib-dynload/readline.*.so /usr/local/lib/python3.12/lib-dynload/_gdbm.*.so \
-      /usr/local/lib/python3.12/lib-dynload/_dbm.*.so \
- && rm -rf /usr/lib/libreoffice/program/xpdfimport /usr/lib/libreoffice/program/libpdfimportlo.so \
-      /usr/share/libreoffice/share/config/images_*.zip \
-      /var/lib/apt/lists/* /var/cache/apt/archives/* /var/log/apt /var/log/dpkg.log \
- && fc-cache -f
+# LibreOffice Writer only, beside what both images hold (image/packages.sh: Chromium's headless shell,
+# which prints HTML to PDF and draws with the same fonts; the fonts; and the GPL parts taken out again).
+COPY image/packages.sh /tmp/packages.sh
+RUN sh /tmp/packages.sh libreoffice-writer-nogui && rm /tmp/packages.sh
 COPY --from=stubs /libjbig.so.0 /usr/lib/x86_64-linux-gnu/libjbig.so.0
 # The GPL libraries are gone (a later package that brings one back fails the build here), and
 # both programs still start.

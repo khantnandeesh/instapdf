@@ -47,3 +47,8 @@ output "worker_urls" {
   description = "Worker addresses per environment. The deploy workflows read them from Cloud Run and set WORKER_URL on the web services."
   value       = { for env, s in google_cloud_run_v2_service.worker : env => s.uri }
 }
+
+output "render_urls" {
+  description = "Renderer addresses per environment. The deploy workflows read them from Cloud Run and set RENDER_URL on the worker and web services."
+  value       = { for env, s in google_cloud_run_v2_service.render : env => s.uri }
+}

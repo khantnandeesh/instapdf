@@ -7,6 +7,7 @@ import { Code, Fill, LegalPage, List, Section, Summary, TextLink } from "@/compo
 import { legalFacts as f } from "@/components/legal/facts";
 import { listed, liveServerTools } from "@/components/legal/server-tools";
 import { pageMetadata } from "@/lib/seo/metadata";
+import { serverToolSpec } from "@/lib/server-tools/job-tools";
 
 export const metadata: Metadata = pageMetadata({
   path: "/security",
@@ -15,6 +16,8 @@ export const metadata: Metadata = pageMetadata({
 });
 
 export default function SecurityPage() {
+  // The server tool that also takes a web address (f14-html-to-pdf §3; the job API's own mark), named only while it is live.
+  const addressTool = liveServerTools().find((t) => serverToolSpec(t.slug)?.address);
   return (
     <LegalPage
       title="Security"
@@ -85,7 +88,14 @@ export default function SecurityPage() {
         <p>
           A few jobs, such as Office conversions, can&apos;t be done well in a browser. Today: {listed(liveServerTools().map((t) => t.name))}. The page says so
           before you add a file. The file travels over an encrypted connection straight to private storage that only our own services can read. The converter is a
-          private service that only our own services may call. It never runs macros and is set not to fetch what a document links to. Your upload is deleted when the
+          private service that only our own services may call. It never runs macros and is set not to fetch what a document links to.{" "}
+          {addressTool && (
+            <>
+              {addressTool.name} can also load a public web address you give it. A separate service does that: it has no access to anyone&apos;s files and can reach
+              only public addresses.{" "}
+            </>
+          )}
+          Your upload is deleted when the
           result is ready, the result within {f.serverFileHours} hours, and both at once if you cancel. That page&apos;s policy allows one more connection, to the
           upload storage only. The <TextLink href="/privacy#server-tools">privacy policy</TextLink> has the details.
         </p>

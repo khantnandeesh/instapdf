@@ -16,7 +16,44 @@ Runs server jobs for the tools a browser cannot do. Today: `word-to-pdf` (LibreO
 9. Limits: 100 MB upload (measured in the bucket before download), 120 s of LibreOffice or 60 s of Chromium (an HTML file over 10 MB is not read) (the whole process group is killed). The job's `options` reach its converter, which takes the values it knows and its default for the rest.
 10. Logs carry an outcome, a code, a duration and a digest of the id. Never a file name, the id itself or file contents.
 
-`attempt` is the one field the worker adds to the spec's job document.
+`attempt` is the one field the worker adds to the spec's job document; an address job (below) gets one more, `rendering`.
+
+### A job made from a web address
+
+Spec `docs/specs/f14-html-to-pdf.md` §3. Such a job has `input.address` and no upload. The worker does not load the page: its HTML converter makes one call to the renderer (next section) and stores the PDF that comes back, exactly as for a file.
+
+1. Just before the call is sent the job is marked `rendering: true`, in a guarded write. A job with that mark is never run again: a retry that takes it over ends it as `timeout`, and any fault after the mark ends it as `unreachable`. A page costs one run, never three. A fault before the mark (no identity token) is ours and is retried as usual.
+2. The call (`app/remote.py`, standard library only): `POST <RENDER_URL>/render {"address", "options"}` with the worker's identity token for the renderer. The address is in the body only. The worker waits 75 s and looks for a Cancel every 2 s; on Cancel it hangs up, which is how the renderer learns of it.
+3. The call is sent again, three times in all and inside the same 75 s, only when the renderer provably began nothing: it answered `503 {"code": "busy"}` (that container had had its job), Google's front end answered 429 (no instance free), or the connection could not be opened, so the request was never written. Once the request has been written every other failure ends the job there, however soon it came: a dropped connection or an answer that is not our renderer's (a 502 or 503 page of the front end) may be a renderer that had begun on the page, so the job ends and is never run a second time: `unreachable` when the connection was dropped with no answer, `internal` (our fault, try again) when something that is not our renderer answered.
+4. Codes: `blocked`, `unreachable`, `timeout`, `too-large` (the words are `HtmlToPdf.address_messages`), and `internal`.
+5. When the job ends, `input.address` and `rendering` are removed from the document in the same write as the final state. `input.name` (`<host>-<last part of the path>.url`, made by the web app) stays and names the result.
+6. There is no call ahead of the job's own to see whether the renderer is up: on Cloud Run a request waiting on a starting container makes the next request start a second one.
+
+## The renderer (`render-<env>`, the second image)
+
+The same code base, built with `--target render`: `python -m app.render`. It is the only place where a stranger's scripts run, so it is given nothing: its service account has no role, it holds no bucket, no database and no Google library, and **its process ends after one job**. Standard library only; the image installs no Python package.
+
+- **Two users.** The image has no `USER` line: the server and the door run as root, and Chromium is started as the image's unprivileged user (uid and gid 10001, no other group; `app/proc.py`, `job_user`), with its profile, home and scratch folders handed to that user. A page that takes Chromium over is then not the user the server is: it cannot stop, kill or trace the server or read its memory, and the server switches `PR_SET_DUMPABLE` off first thing. Root opens nothing here (no role, the image's own file system, one job and the container ends). Where the process is not root (the worker image, a developer's machine) Chromium runs as the process does.
+- **After the job, before the port is let go of**, every process of Chromium's user is killed by user (`proc.end_all_of`: one `kill(-1)` from a child that only that user's processes can be signalled by, repeated until none is left), so nothing a page started can listen on the server's port once the server has stopped. One left alive is a fault (`internal`) and the server keeps its socket to the end. The image has no set-user-ID file, and Chromium is started with `no_new_privs` (both images).
+
+- **Surface.** `POST /render {"address", "options"}` answers 200 with the PDF, 422 `{"code"}` (`blocked`, `unreachable`, `timeout`, `too-large`), 500 `{"code": "internal"}`, or 503 `{"code": "busy"}` for a second job. `GET /health` is the startup probe and the wake; it answers 503 until Chromium has started once on a page of ours (`app/warmup.py`), because every job gets a new container and an idle one has no CPU to warm up with.
+- **One job.** The listening socket is closed before the answer is written, the answer is sent in full and the caller's close is waited for (2 s at most), then the process ends with code 0 and Cloud Run starts a fresh container.
+- **The door** (`app/door.py`): a forward proxy on a loopback port, started for the job, and Chromium's only route. For every connection it takes the host, refuses private names before any lookup, looks the name up once (IPv4, as a full name with a closing dot), refuses unless every answer is public by two tables (`ipaddress.is_global` and our own list), and connects to the checked answer by number. Ports 80 (plain, one request per connection) and 443 (`CONNECT`) only. A refused `CONNECT` is answered 403; a refused plain request is hung up on with no answer (an empty 403 would be printed as a blank page and called a success). Limits: 60 MB fetched, 2 MB sent, 500 connections (32 at once), 5 s to connect, 10 s of silence, a 16 kB request head.
+- **Chromium** is started as for a file (`app/proc.py`, the DevTools pipe) with the door as `--proxy-server`, `--proxy-bypass-list=<-loopback>`, `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1` (without the exclusion the rule hides the door itself), `--disable-quic`, `--block-new-web-contents`, the two WebRTC flags, a 512 MB V8 heap and our user agent (`... BerryPDF/1 (+https://<site>/html-to-pdf)`; a site can still tell the browser is automated, spec §3.3). The page is loaded from its real address and its scripts run. Two DevTools methods are added to the file path's list: `Browser.setDownloadBehavior` (deny) and `Page.handleJavaScriptDialog` (dismiss).
+- **When it prints.** After `load` (30 s at most), once the door has carried nothing for 0.5 s and Chromium reports the network idle, or after 5 s. The door stays open while the PDF is written, because Chromium fetches `loading="lazy"` pictures only then; it is shut the moment the PDF is read. 60 s for the whole job.
+- **Cancel.** Every 0.5 s the job looks at its caller's connection; a caller that has hung up ends it, Chromium's process group is killed and the door shut.
+- **Log.** One line a job: outcome, code, milliseconds, connections, refusals, bytes each way. Never the address, the host, the title or anything Chromium said.
+
+| Variable | Meaning |
+|---|---|
+| `PORT` | Optional. Defaults to 8080. |
+| `SITE_HOSTS` | Our own public host names, comma-separated, the site's first: the link in the user agent, and names the door refuses. Set by the deploy. |
+| `WARMUP` | Optional. `off` skips the warm-up at start. |
+| `CHROMIUM_BIN` | Optional, as for the worker. |
+
+Nothing else is read (a test checks the list). `APP_ENV` and `APP_VERSION` are set on the service for the console's sake and are not read.
+
+The worker's own `RENDER_URL` is the renderer's address (an https `run.app` address, or address jobs are not run).
 
 ## Warm-up at container start
 
@@ -36,8 +73,8 @@ The file is a stranger's page. Chromium may draw it and do nothing else (`app/co
 - **What it is given.** One file, served from a loopback port at an address with a random part, under a Content-Security-Policy that switches scripts off and allows no load but embedded `data:`. Every other address goes to a closed proxy, no name resolves, and WebRTC may send no UDP outside the proxy.
 - **How it is started.** Through the shared process runner (`app/proc.py`): its own process group, a clean environment, a fresh profile and home under the job's directory, a short `TMPDIR` under `/tmp`, no crash reporter, 60 s at most. `proc.converse` is `proc.run` (LibreOffice's, unchanged) plus two pipes.
 - **How it is driven.** Over the DevTools pipe (`--remote-debugging-pipe`): JSON messages ended by a zero byte, written to Chromium's descriptor 3 and read from its descriptor 4. No debugging port is opened; only the worker holds the other ends. The client is `app/devtools.py`, standard library only. A few lines of Python between the runner and Chromium put the pipe ends on 3 and 4 and then become Chromium (`Popen` can only place 0 to 2, and `preexec_fn` is not safe with threads).
-- **What is sent, in order.** Find the page Chromium opened (`Target.getTargets`; `Target.createTarget` if it opened none) and attach to it; `Page.enable` and lifecycle events; for Screen styles or one long page a window (`Emulation.setDeviceMetricsOverride`) and the media (`Emulation.setEmulatedMedia`); `Page.navigate` to the one address and wait for that load; for one long page `Page.getLayoutMetrics`; `Page.printToPDF`, read back in pieces with `IO.read`. That list is `METHODS`, and the client refuses to send anything outside it: no method that runs script in the page is ever sent.
-- **How it ends.** Chromium is not asked to leave. When the PDF is written, at the time limit, on Cancel or on any failure, the runner kills the whole process group and waits until it is gone, then closes its pipe ends. Every wait on the pipe is under the time limit and looks for a Cancel every 2 s, so a Chromium that has stopped answering, or has been killed, never holds a read up.
+- **What is sent, in order.** Find the blank page Chromium was started on (`Target.getTargets`; `Target.createTarget` if there is none: a full browser may show a first page of its own, which is never printed on) and attach to it; `Page.enable` and lifecycle events; for Screen styles or one long page a window (`Emulation.setDeviceMetricsOverride`) and the media (`Emulation.setEmulatedMedia`); `Page.navigate` to the one address and wait for that load; for one long page `Page.getLayoutMetrics`; `Page.printToPDF`, read back in pieces with `IO.read`. That list is `METHODS`, and the client refuses to send anything outside it: no method that runs script in the page is ever sent.
+- **How it ends.** Chromium is not asked to leave. When the PDF is written, at the time limit, on Cancel or on any failure, the runner kills the whole process group and waits until it is gone, then closes its pipe ends. Then any process whose command line names the job's profile or home is killed too (`proc.end_strays`): a full Chrome keeps crash handlers outside the group whatever switches it is given; the headless shell has none. Every wait on the pipe is under the time limit and looks for a Cancel every 2 s, so a Chromium that has stopped answering, or has been killed, never holds a read up.
 
 Who decides what on the page (one owner each; `Layout` holds the numbers for both sides):
 
@@ -62,6 +99,7 @@ Screen styles are laid out in a window 1280 px wide for a page 210 mm wide (in p
 | `SOFFICE_BIN` | Optional. Defaults to `soffice` on `PATH`. |
 | `CHROMIUM_BIN` | Optional. Defaults to the first of `chromium-headless-shell`, `chromium` and `google-chrome` on `PATH`. |
 | `WARMUP` | Optional. `off` skips the warm-up at start. |
+| `RENDER_URL` | Optional. The renderer's address, for jobs made from a web address. Set by the deploy. |
 
 Credentials come from the runtime service account (or `GOOGLE_APPLICATION_CREDENTIALS` locally). Nothing secret is read from files in the repository.
 
@@ -76,11 +114,16 @@ cd services/worker
 python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest          # real conversions run when `soffice` and Chromium are installed, and skip when they are not
 ./smoke.sh                          # AC-1816, AC-1845, AC-1847: builds the image and converts sample.docx, an HTML page and one long page with no network
+./smoke-render.sh                   # AC-1878: builds the render image, prints a page through the door with no network, and sees the one job end the process
 ```
+
+The renderer's tests reach nothing outside the machine: the "public" site listens on `127.0.0.2` and the private canary on `127.0.0.1` at the same port (`tests/sites.py`), names come from a table, and the rule is handed in. Every test that shows something refused has a control beside it in which the same request, with the rule open or the flag or DevTools step taken out, arrives. `tests/test_door.py` is the door alone, `tests/test_render.py` Chromium behind it, `tests/test_render_service.py` the service and its process, `tests/test_remote.py` the worker's call against a fake renderer. The https tests make a certificate with the `openssl` program.
 
 Firestore and the bucket are replaced by in-memory fakes (`tests/conftest.py`); no emulator and no network.
 
-The HTML tests use the first of `chromium-headless-shell`, `chromium` and `google-chrome` on the PATH, or the browser named in `CHROMIUM_BIN`. With `CHROMIUM_BIN` set they never skip (CI sets it). The headless shell and full Chrome are both driven the same way and must both pass.
+The HTML tests use the first of `chromium-headless-shell`, `chromium` and `google-chrome` on the PATH, or the browser named in `CHROMIUM_BIN`. With `CHROMIUM_BIN` set they never skip (CI sets it, to the runner's open-source `chromium`). The headless shell and a full Chromium are both driven the same way and must both pass. Google Chrome is not a browser these tests are run on: it is a proprietary build, and at every start it asks `accounts.google.com` who is signed in, through the door, with nothing to switch that off. What a full Chromium fetches for itself is switched off by name for every job (`QUIET_FEATURES` in `app/converters/html.py`: the network time query, the Safe Browsing key fetch, the search engine's start-up request and preconnects), and the tests hold that the door is asked for the page's own requests and nothing else. A full browser also opens spare connections to a site it is loading, so on one the tests count requests and hosts, and exact socket counts only on the headless shell.
+
+Some tests need root (that Chromium is another user than the server, and cannot touch it) or the headless shell; they skip elsewhere and run, never skipped, inside the render image: `./test-render-image.sh` fails if any test skips.
 
 `tests/fixtures/sample.docx` is two pages ("Quarterly report alpha", page break, "Second page omega") made with python-docx. `locked.docx`, `locked.doc` and `locked.odt` are the same document saved by LibreOffice with a password.
 
@@ -101,3 +144,7 @@ Checked on 5 Dec 2026 against charter rule 3, by listing the packages whose libr
 - Still GPL, allowed by the same exception: Debian's base system (bash, coreutils, dpkg, apt, tar, sed, grep and the like), present in every Debian image, and three helper programs that LibreOffice's packages bring in: `ucf` (GPL-2), `sensible-utils` (GPL-2+) and `procps` (GPL-2+ programs, LGPL library). All are separate programs; nothing of ours links to them, and the image is run, not handed out. The throwaway build stage also holds GNU binutils, which Debian's clang depends on; it is not run and does not reach the image.
 
 Run the check again when a package is added to the Dockerfile.
+
+What both images install and take out again is one script, `image/packages.sh`, run by both stages of the Dockerfile.
+
+**The render image** (`--target render`), checked on 6 Dec 2026: every Debian package in it is also in the worker image (compared by `dpkg-query` over both: 196 packages against 297, none only in the renderer), so the list above covers it with less to cover. It has Chromium's headless shell, fontconfig, the same fonts and tini; no LibreOffice, so no `ucf`, `sensible-utils` or `procps`, and no libtiff, so no JBIG-KIT and no stand-in for it. Berkeley DB is still there as part of Debian's base system (PAM and SASL link it); nothing Chromium or our code loads uses it, and Python's module for it is removed as in the worker. Poppler, GnuPG, GNU readline and gdbm are taken out as in the worker and the build fails if one comes back. No Python package is installed (`pip` itself, MIT, is the base image's); the build fails if `google.auth`, `google.cloud` or `fastapi` can be imported.

@@ -5,6 +5,18 @@ from pathlib import Path
 from typing import Protocol
 
 
+PDF_START = b"%PDF-"
+
+
+def is_pdf(path: Path) -> bool:
+    """Does the file at `path` exist and begin as a PDF does? The one check every converter and caller makes of a result."""
+    try:
+        with path.open("rb") as handle:
+            return handle.read(len(PDF_START)) == PDF_START
+    except OSError:
+        return False
+
+
 class Converter(Protocol):
     extensions: frozenset[str]  # accepted input extensions, lower case, no dot
     output_extension: str
@@ -25,3 +37,6 @@ class Converter(Protocol):
         Raise ConversionError for a file that cannot be converted.
         """
         ...
+
+    # A converter that also takes a web address has `convert_address(address, workdir, check, options, begun)`
+    # and `address_messages`, its words for the codes such a job can fail with (see HtmlToPdf).

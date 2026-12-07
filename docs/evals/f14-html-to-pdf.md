@@ -2,6 +2,8 @@
 
 **Verdict (run 2, 2026-12-06): FAIL.** One micro-check is lost and three are still not compared. M2 (ways in): the reference takes web addresses; ours takes a file or pasted code. No owner waiver is on record, so by the pass rule it is a loss. M3, M7 and the reference half of M8 are **not compared**: the reference answered my one task with its human check again, this time on the first task call in six hours, so automation cannot get its output. Two run 1 losses are closed: Chinese, Japanese and Korean text is drawn (M8), and the three options I named (Screen styles, One long page, a custom margin) are built and work (M6, now a tie). Ours converts in 4.2–4.9 s, Lighthouse is 99 and axe is clean.
 
+**Owner's waiver (bhargav, 2026-12-06, in the project chat, asked for one reference conversion timed by hand or a waiver): "skip do yuor best now we will beat sejtain time but not at an scale so that my be an issue".** The reference half of M3, M7 and M8, which its human check kept from being compared, is waived. His note on throughput under load stands as an open point for both server tools.
+
 Run 1 (2026-12-05) was FAIL; it is kept below.
 
 ## Run 2 (2026-12-06)

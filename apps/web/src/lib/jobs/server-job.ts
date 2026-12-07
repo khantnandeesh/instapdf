@@ -2,7 +2,9 @@
  * The client side of a server tool's job (F25 §6 "Server phases", F14 §3 "Job API"):
  *
  * - `POST   {base}`             JSON `{ tool, options, files: [{ name, size, type }] }` → `201 { id, uploads: [{ url }] }`,
- *                               one upload address per file, in order
+ *                               one upload address per file, in order. A job made from a web address
+ *                               (f14-html-to-pdf.md §3.5) is `{ tool, options, address }` → `201 { id, uploads: [] }`:
+ *                               no `files`, no upload, and the address travels in this body only, never in a URL
  * - `PUT    {uploads[i].url}`   the file's bytes, straight to the bucket, upload progress reported through XHR
  * - `POST   {base}/{id}/start`  → `204`: the bytes are there and the job is in the queue
  * - `GET    {base}/{id}`        → `{ state: "queued", position, etaSeconds? }` | `{ state: "working", progress? }`
@@ -38,13 +40,15 @@ export interface JobApi {
   cancel(id: string): Promise<boolean>;
 }
 
-export type JobInput = { tool: string; files: { name: string; blob: Blob }[]; options: Record<string, unknown> };
+/** `address`: the job's source is a web address, fetched by our server; it takes the place of `files`, and nothing is uploaded. */
+export type JobInput = { tool: string; files: { name: string; blob: Blob }[]; options: Record<string, unknown>; address?: string };
 
 export type JobHooks = {
   signal: AbortSignal;
   onPhase: (p: PillProgress) => void;
   /** Registers what Cancel must do once the job exists (send DELETE); resolves true when deleted. */
-  onCancel: (cancel: () => Promise<boolean>) => void;
+  /** Given what Cancel does: it resolves to the words to show for it (one of `jobCopy`'s `cancelled…`). */
+  onCancel: (cancel: () => Promise<string>) => void;
   /** The longest time between two status calls (1500 ms by default); `pollDelay` says when they come sooner. */
   pollMs?: number;
 };
@@ -54,6 +58,17 @@ const abortError = () => new DOMException("Aborted", "AbortError");
 /** Our words for a failure the server did not word itself. */
 export const jobCopy = {
   upload: "The upload didn't finish. Check your connection, then try again.",
+  /**
+   * What the flow says after Cancel (F25 §6), here so no page carries it in its first load. Each names what
+   * was deleted and no more: the job's record keeps the result's name (and a file's size) for about a day,
+   * as the privacy page says. In order: the run had sent nothing yet; the job was deleted, with the upload
+   * or the web address it was made from; there was no job yet, or the delete did not get through, and what
+   * was sent goes by the 2-hour rule.
+   */
+  cancelledUnsent: "Cancelled. Nothing was sent.",
+  cancelledUpload: "Cancelled. Your upload was deleted.",
+  cancelledAddress: "Cancelled. The address was deleted.",
+  cancelledLater: "Cancelled. Anything sent is deleted within 2 hours.",
   gone: "This task is no longer on our server, so there is no file to fetch. Please try again.",
 };
 
@@ -63,19 +78,27 @@ export const jobCopy = {
  * spends one of the visitor's jobs for the hour (key checks G-6).
  */
 export const SAME_FILE: readonly unknown[] = ["password", "unreadable", "timeout", "type", "too-large"];
+/**
+ * The same for a job made from a web address (f14-html-to-pdf.md §3.5): the job API's `address`, the
+ * renderer's `blocked` and `unreachable`, and `too-large` come back for the same address however often
+ * it is sent. `timeout` does not: a page that was slow to load may load in time on a second try.
+ */
+export const SAME_ADDRESS: readonly unknown[] = ["address", "blocked", "unreachable", "too-large"];
+/** The codes that sending this same job again would meet again. */
+const sameAgain = (input: Pick<JobInput, "address">) => (input.address === undefined ? SAME_FILE : SAME_ADDRESS);
 
-/** A failure in our words; with a `SAME_FILE` code it tells the flow that only another file can help (`ProcessError`). */
-function userError(message: string, code?: unknown): ProcessError {
+/** A failure in our words; with a code in `same` it tells the flow that only another file (or address) can help (`ProcessError`). */
+function userError(message: string, code?: unknown, same = SAME_FILE): ProcessError {
   const error: ProcessError = new Error(USER_ERROR + message);
-  if (SAME_FILE.includes(code)) error.otherFile = true;
+  if (same.includes(code)) error.otherFile = true;
   return error;
 }
 
 /** A refusal's own `message` as a user-facing error; `fallback` when the body carries none. */
-async function refusal(r: Response, fallback: Error): Promise<Error> {
+async function refusal(r: Response, fallback: Error, same = SAME_FILE): Promise<Error> {
   const body: unknown = await r.json().catch(() => null);
   const { message, code } = body && typeof body === "object" ? (body as { message?: unknown; code?: unknown }) : ({} as { message?: unknown; code?: unknown });
-  return typeof message === "string" && message ? userError(message, code) : fallback;
+  return typeof message === "string" && message ? userError(message, code, same) : fallback;
 }
 
 /** One file's bytes to its upload address. XHR, because fetch reports no upload progress. Abort stops it at once. */
@@ -128,19 +151,22 @@ export function httpJobApi(base = "/api/jobs", key: () => Promise<string | null>
         method: "POST",
         signal,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tool: input.tool, options: input.options, files: input.files.map((f) => ({ name: f.name, size: f.blob.size, type: f.blob.type })) }),
+        // An address is the whole source: no `files` beside it (the job API refuses the two together).
+        body: JSON.stringify({ tool: input.tool, options: input.options, ...(input.address === undefined ? { files: input.files.map((f) => ({ name: f.name, size: f.blob.size, type: f.blob.type })) } : { address: input.address }) }),
       });
-      if (!r.ok) throw await refusal(r, new Error(`Job refused (${r.status})`));
+      if (!r.ok) throw await refusal(r, new Error(`Job refused (${r.status})`), sameAgain(input));
       const job = (await r.json().catch(() => null)) as { id?: unknown; uploads?: { url?: unknown }[] } | null;
       if (typeof job?.id !== "string" || !job.id) throw new Error("Job answer has no id");
       const id = job.id;
       try {
-        const urls = input.files.map((_, i) => job.uploads?.[i]?.url);
+        // Nothing is uploaded for an address, whatever the answer lists.
+        const files = input.address === undefined ? input.files : [];
+        const urls = files.map((_, i) => job.uploads?.[i]?.url);
         if (!urls.every((u): u is string => typeof u === "string" && !!u)) throw new Error("Job answer has no upload address");
         // One fraction across every file, by bytes.
-        const total = input.files.reduce((n, f) => n + f.blob.size, 0);
+        const total = files.reduce((n, f) => n + f.blob.size, 0);
         let sent = 0;
-        for (const [i, f] of input.files.entries()) {
+        for (const [i, f] of files.entries()) {
           await putBytes(urls[i], f.blob, (bytes) => onUpload(total ? Math.min(1, (sent + bytes) / total) : 1), signal);
           sent += f.blob.size;
         }
@@ -204,9 +230,16 @@ export function pollDelay(status: JobStatus, sinceMs: number, pollMs: number): n
 
 /** Upload, wait in the queue, work, done: each step reported as a pill phase. Polling stops at once on abort. */
 export async function runServerJob(api: JobApi, input: JobInput, { signal, onPhase, onCancel, pollMs = 1500 }: JobHooks): Promise<{ blob: Blob; name: string }> {
-  onPhase({ phase: "upload", fraction: 0 });
+  // Nothing is uploaded for a web address: the pill says the tool's own verb ("Converting…") until the queue answers.
+  onPhase(input.address === undefined ? { phase: "upload", fraction: 0 } : { phase: "work" });
+  // From the first moment, so the flow has the words for a cancel at any point. Before the job exists there is
+  // nothing to delete: an upload under way may still land. "Deleted" only once DELETE answered 2xx, and of what
+  // this job was made from: a file's upload, or a web address.
+  const made: { id?: string } = {};
+  const deleted = input.address === undefined ? jobCopy.cancelledUpload : jobCopy.cancelledAddress;
+  onCancel(async () => (made.id !== undefined && (await api.cancel(made.id)) ? deleted : jobCopy.cancelledLater));
   const { id } = await api.create(input, (fraction) => onPhase({ phase: "upload", fraction }), signal);
-  onCancel(() => api.cancel(id));
+  made.id = id;
   if (signal.aborted) throw abortError();
   /**
    * One dropped connection or one bad answer must not end a run that is going well on the server: ask
@@ -237,7 +270,7 @@ export async function runServerJob(api: JobApi, input: JobInput, { signal, onPha
     if (s.state === "queued") onPhase({ phase: "queue", position: s.position, etaSeconds: s.etaSeconds });
     else if (s.state === "working") onPhase({ phase: "work", fraction: s.progress });
     // The server says what to do ("Server tools are paused until tomorrow…"): shown as is.
-    else if (s.state === "failed") throw userError(s.message, s.code);
+    else if (s.state === "failed") throw userError(s.message, s.code, sameAgain(input));
     else return { blob: await asking(() => api.result(s.url, signal)), name: s.name };
     const now = s.state === "queued" && s.position > 1 ? "behind" : s.state;
     if (now !== step) since = 0;

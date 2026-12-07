@@ -61,13 +61,22 @@ jobs:
       # split; a job already running finishes on the old revision.
       - name: Require the worker image for this commit
         env:
-          WORKER_IMAGE: us-central1-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/instapdf/worker:${{ github.sha }}
-        run: |
-          if ! gcloud artifacts docker images describe "$WORKER_IMAGE" >/dev/null 2>&1; then
-            echo "::error::${WORKER_IMAGE} not found. Let deploy-staging finish for ${GITHUB_SHA} first, then re-run."
-            exit 1
-          fi
-          echo "WORKER_IMAGE=${WORKER_IMAGE}" >> "$GITHUB_ENV"
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: .github/scripts/require-image.sh worker WORKER_IMAGE
+
+      # The renderer goes out before the worker, which is told its address. Like the worker it is
+      # private and takes no traffic of its own to split. If it does not take the new version, the
+      # worker and the web app still go out with web addresses switched off (deploy-render.sh), and
+      # the run fails at its last step.
+      - name: Require the render image for this commit
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: .github/scripts/require-image.sh render RENDER_IMAGE
+
+      - name: Deploy the renderer
+        env:
+          SITE_HOST: ${{ vars.SITE_HOST_PROD }}
+        run: .github/scripts/deploy-render.sh render-prod "$RENDER_IMAGE" "$GITHUB_SHA" "$SERVICE"
 
       - name: Deploy the worker
         run: .github/scripts/deploy-worker.sh worker-prod "$WORKER_IMAGE" "$GITHUB_SHA"
@@ -89,7 +98,7 @@ jobs:
           gcloud run deploy "$SERVICE" \
             --image "$IMAGE" \
             --region "$REGION" \
-            --update-env-vars "APP_VERSION=${GITHUB_SHA},SITE_INDEXABLE=1,WORKER_URL=${WORKER_URL}" \
+            --update-env-vars "APP_VERSION=${GITHUB_SHA},SITE_INDEXABLE=1,WORKER_URL=${WORKER_URL},RENDER_URL=${RENDER_URL}" \
             --no-traffic \
             --tag candidate \
             --quiet
@@ -131,3 +140,11 @@ jobs:
           echo "::warning::Rolling ${SERVICE} back to ${PREV_REVISION}"
           gcloud run services update-traffic "$SERVICE" --region "$REGION" \
             --to-revisions "${PREV_REVISION}=100" --quiet
+
+      # Last, after the roll back above (which it must never cause): the web app and the worker are
+      # out, and the run still ends red when the renderer was not deployed.
+      - name: Fail if the renderer was not deployed
+        if: ${{ !cancelled() && env.RENDER_FAILED == '1' }}
+        run: |
+          echo "::error::The renderer was not deployed (see 'Deploy the renderer'). Web addresses are off until a deploy of it succeeds."
+          exit 1

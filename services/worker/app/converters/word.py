@@ -15,6 +15,7 @@ from xml.sax.saxutils import escape, quoteattr
 
 from .. import proc
 from ..errors import ConversionError
+from .base import is_pdf
 
 TIME_LIMIT_SECONDS = 120.0
 
@@ -193,9 +194,6 @@ class WordToPdf:
             poll=self.poll,
         )
         pdf = out / "input.pdf"
-        if code != 0 or not pdf.is_file():
+        if code != 0 or not is_pdf(pdf):
             raise ConversionError("unreadable")
-        with pdf.open("rb") as handle:
-            if handle.read(5) != b"%PDF-":
-                raise ConversionError("unreadable")
         return pdf

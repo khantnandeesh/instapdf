@@ -375,8 +375,8 @@ The browser tools use only `work`, then `done`.
 **After Cancel:**
 - The slot returns to its rest content, pages un-dim and focus returns to the primary.
 - The live region says "Cancelled".
-- NoticeStack shows "Cancelled. Your file is unchanged." (browser) or "Cancelled. Your upload was deleted." (server, once `DELETE` returns 2xx).
-- If `DELETE` fails, the notice reads "Cancelled. Your upload will be deleted within 2 hours." That is honest under CLAUDE.md rule 5.
+- NoticeStack shows "Cancelled. Your file is unchanged." (browser) or "Cancelled. Your upload was deleted." for a file or "Cancelled. The address was deleted." for a web address (server, once `DELETE` returns 2xx). The words name what was deleted and no more: the job's record keeps the result's name, and a file's size, for about a day, as the privacy page says. Before the run has sent anything: "Cancelled. Nothing was sent."
+- If `DELETE` fails, the notice reads "Cancelled. Anything sent is deleted within 2 hours." That is honest under CLAUDE.md rule 5.
 
 Cancel is hidden during `done`.
 
@@ -451,7 +451,7 @@ Cancel is hidden during `done`.
   - Server phases, using a Playwright route mock of the job API: upload 0→100%, queue 25→3→1, then work, then done.
   - `data-progress` steps through `upload`, `queue`, `work`, `done`.
   - The queue lead shows "#25". "About 2 min" appears only when the mock sends an estimate, and the second line is otherwise "Keep this tab open.".
-  - Cancel in the queue sends one `DELETE /jobs/{id}` and shows "Cancelled. Your upload was deleted.". With a 500 response it shows "Cancelled. Your upload will be deleted within 2 hours.".
+  - Cancel in the queue sends one `DELETE /jobs/{id}` and shows "Cancelled. Your upload was deleted.". With a 500 response it shows "Cancelled. Anything sent is deleted within 2 hours.".
 - **AC-638.**
   - Errors: a damaged-file fixture on Delete puts the danger line and "Try again" in the slot, with focus on "Try again", and `data-state="error"`.
   - "Repair PDF" shows only when a `repair-pdf` tool is `ready` (mocked registry in a unit test).

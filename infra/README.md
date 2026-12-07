@@ -60,6 +60,7 @@ If an org policy (`iam.allowedPolicyMemberDomains`) blocks `allUsers`, the
 | `gh-deploy-prod` | deploy + shift traffic on `web-prod`, tag images | impersonable only by `attribute.environment = production` (which the condition allows only on `v*` tags) |
 | `web-runtime-<env>` | objectAdmin on `<project>-jobs-<env>`, sign URLs as itself, read and write Firestore (`roles/datastore.user`), call its own env's worker (`run.invoker`, for the wake: `docs/specs/f14-word-to-pdf.md` §4) | Firestore access is project-wide (it has no per-document IAM); the code keeps each env to `env/<env>/` |
 | `worker-runtime-<env>` | objectUser on `<project>-jobs-<env>`, read and write the Firestore database `jobs-<env>` only (an IAM condition on the database) | nothing else, so a document that tricked LibreOffice into reading the instance's token would reach only its env's job files and job documents, not the budget reading or the limit counters in the default database |
+| `render-runtime-<env>` | **nothing**: no role on the project, a bucket, a database, a queue or another account | the renderer runs strangers' scripts (`docs/specs/f14-html-to-pdf.md` §3.2), so its token opens nothing of ours. Never add it as a `member`; `infra/check_render.py` (CI) fails if it is |
 | `jobs-invoker` | call `worker-staging` and `worker-prod` (`run.invoker`); sign the sweep calls | used only by Cloud Tasks and Cloud Scheduler; the web runtimes may attach it to tasks (`serviceAccountUser`) |
 | `budget-push` | nothing: it only signs budget deliveries | tokens minted by Pub/Sub's service agent; the web service accepts them only for its own env's audience |
 | `gh-fonts-publish` | objectAdmin on `<project>-fonts` | impersonable only by `attribute.ref = refs/heads/main` |
@@ -100,6 +101,7 @@ Spec: `docs/specs/f14-word-to-pdf.md`. Per environment:
 | Piece | What it is |
 |---|---|
 | `worker-<env>` | Private Cloud Run service (LibreOffice). No `allUsers`: only `jobs-invoker` (jobs) and its own env's `web-runtime-<env>` (the wake, spec §4) may call it. One job per instance, at most `worker_pool` (2) instances, scale to zero, 1 vCPU / 2 GiB, 300 s |
+| `render-<env>` | Private Cloud Run service (Chromium only, the second image from `services/worker`): loads a web page for HTML to PDF. No `allUsers`: only its env's `worker-runtime-<env>` (the job's one call) and `web-runtime-<env>` (the wake) may call it. Runs as `render-runtime-<env>`, no VPC access, one request an instance, at most `worker_pool` instances, scale to zero, 1 vCPU / 2 GiB, 90 s, second-generation environment. Its process ends after every job, so each job gets a new container |
 | `jobs-<env>` | Cloud Tasks queue: at most `worker_pool` jobs dispatched at once (the pool), 3 attempts |
 | `jobs-sweep-<env>` | Cloud Scheduler job, every 15 minutes: `POST /api/internal/jobs/sweep` on the web service, signed as `jobs-invoker` for the audience `instapdf-jobs-<env>` |
 | Firestore | a database per env, `jobs-<env>`, holding `env/<env>/jobs/<id>` documents, a TTL on `expireAt`, and the index `(state, queuedAt)` behind the place in line. Apart from the default database so the worker's account can be held to it |
@@ -116,6 +118,14 @@ address from Cloud Run and set `WORKER_URL` on the web service (`.github/scripts
 No address, no server tools: the job API answers "paused". So the order after this lands is:
 `terraform apply` (creates the worker services with a placeholder image), then the next deploy fills
 them in. Until then web deploys go on as before and server tools stay off.
+
+**The renderer** is found the same way: `.github/scripts/deploy-render.sh` runs before the worker's
+deploy and sets `RENDER_URL` on the worker and the web service, and `SITE_HOSTS` on the renderer.
+Until `terraform apply` has created `render-<env>`, it says so, `RENDER_URL` stays empty, and a web
+address as the source answers "paused" while files convert as before. After the first deploy
+(AC-1884): `curl -s -o /dev/null -w '%{http_code}\n' https://<render-staging>/health` answers 403, and
+`gcloud projects get-iam-policy <project> --flatten='bindings[].members' --filter='bindings.members:render-runtime-'`
+lists nothing (the same for the jobs bucket and the Firestore databases).
 
 **Changing the pool.** `worker_pool` sets both the queue's width and the worker's instances. Change
 `POOL` in `apps/web/src/lib/server-tools/jobs.ts` with it: it is only the estimate shown in the queue.
@@ -233,8 +243,8 @@ budget ── spend, several times a day ──> Pub/Sub topic `budget`
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `deploy-staging.yml` | CI succeeded for a push to `main`; every Monday; manual (main only) | build `apps/web/Dockerfile` at the tested sha, push `web:<sha>`; build the worker image if `services/worker` changed or it is a new week (else re-tag the existing one; the weekly rebuild takes in Debian's security updates for LibreOffice) and deploy `worker-staging` (a failed worker deploy stops here, before the web service); deploy `web-staging` with `APP_VERSION=<sha>` and `WORKER_URL`, smoke test `/api/health` (200 and matching version) |
-| `deploy-prod.yml` | tag `v*` | require the tagged commit to be on `main` and `web:<sha>` and `worker:<sha>` to exist (prod never builds), deploy `worker-prod`, record the live revision, deploy `web-prod` with **0% traffic** tagged `candidate`, smoke test it, tag the image `web:<vX.Y.Z>`, shift 100% traffic, smoke test the live URL. If anything fails after the shift, traffic goes back to the recorded revision automatically. |
+| `deploy-staging.yml` | CI succeeded for a push to `main`; every Monday; manual (main only) | build `apps/web/Dockerfile` at the tested sha, push `web:<sha>`; build the worker image if `services/worker` changed or it is a new week (else re-tag the existing one; the weekly rebuild takes in Debian's security updates for LibreOffice) and the render image by the same rule (`.github/scripts/build-image.sh`); deploy `render-staging` (a failed renderer deploy does not stop the run: web addresses are switched off, the worker and the web service still go out, and the run fails at its last step) and `worker-staging` (a failed worker deploy stops here, before the web service); deploy `web-staging` with `APP_VERSION=<sha>` and `WORKER_URL`, smoke test `/api/health` (200 and matching version) |
+| `deploy-prod.yml` | tag `v*` | require the tagged commit to be on `main` and `web:<sha>`, `worker:<sha>` and `render:<sha>` to exist (prod never builds), deploy `render-prod` (a failure switches web addresses off and fails the run at its last step, after everything else) and `worker-prod`, record the live revision, deploy `web-prod` with **0% traffic** tagged `candidate`, smoke test it, tag the image `web:<vX.Y.Z>`, shift 100% traffic, smoke test the live URL. If anything fails after the shift, traffic goes back to the recorded revision automatically. |
 
 Terraform ignores the image, env vars, revision name, template labels/annotations
 and the traffic split, so CI deploys and rollbacks are not reverted by the next
@@ -258,10 +268,11 @@ Prices for us-central1 (Tier 1), USD 1 ≈ INR 85.
 
 | Item | Free tier | Expected use | Cost |
 |---|---|---|---|
-| Cloud Run (2 services, request-based billing, min 0) | 180k vCPU-s, 360k GiB-s, 2M requests | idle: 0; light testing well inside free tier | ₹0 |
-| Artifact Registry storage | 0.5 GB | last 10 versions + release (`v*`) images, shared layers; the worker image (LibreOffice) is rebuilt only when `services/worker` changes, ~1–3 GB in all | ₹0–25 |
+| Cloud Run (web, worker and renderer per env, request-based billing, min 0) | 180k vCPU-s, 360k GiB-s, 2M requests | idle: 0; light testing well inside free tier | ₹0 |
+| Artifact Registry storage | 0.5 GB | three images: `web`, `worker` and `render`. Each keeps its last 10 versions (the web image its `v*` releases too). The worker and render images are rebuilt when `services/worker` changes and once a week, and a rebuild shares almost no layer with the one before (every build upgrades the Debian packages). Measured compressed, 6 Dec 2026: worker about 0.5 GB, render about 0.37 GB. So a few GB while the images are young, and once ten weekly rebuilds of each are kept about 5 GB for the worker and 3.7 GB for the renderer, at about ₹8.5 a GB-month | ₹0–25 at first; about ₹75 at ten kept versions of each (the renderer's share about ₹30). Keeping fewer versions of these two images is the way down |
 | GCS jobs buckets (2) | 5 GB-month (US regions) | files live minutes to 2 hours, no soft delete | ₹0 |
 | Worker (Cloud Run, 1 vCPU / 2 GiB, min 0) | shares Cloud Run's free tier | about 20 s a job, about ₹0.05; at the daily cap of 150 jobs about ₹8 a day before the free tier | ₹0–240, bounded by the daily cap and the hard stop |
+| Renderer (Cloud Run, 1 vCPU / 2 GiB, min 0) | shares Cloud Run's free tier | a container start and a few seconds a job, about ₹0.05 with the worker's wait; a hostile page at most 60 s, about ₹0.30. Counted inside the same 150 jobs a day, not on top | ₹0 fixed; inside the worker's line above |
 | Cloud Tasks, Cloud Scheduler | 1M task operations; 3 scheduler jobs | 2 queues, 2 scheduler jobs, 96 sweeps a day each | ₹0 |
 | GCS state bucket | same | a few KB × ≤10 versions | ₹0 |
 | Logging | 50 GiB ingest | far below | ₹0 |
@@ -270,7 +281,7 @@ Prices for us-central1 (Tier 1), USD 1 ≈ INR 85.
 | Firestore, job documents (`jobs-<env>`) | none: a named database has no free tier | per job about 6 writes and one read per poll (every 1.5 s while it runs, about 15); at 150 jobs a day about 3k reads and 1k writes. Ids that are not jobs are capped at 10 reads a minute per visitor and instance (`job-api.ts`), so a script cannot run this up | under ₹1 |
 | Firestore (reading + job counters) | 50k reads, 20k writes, 20k deletes a day | per admitted job up to 3 writes; per instance 1 read every 30 s and 1 a day for the day's key; a visitor past a limit is answered from memory (at most one write per instance, per visitor, per hour) | ₹0 |
 | Egress | 1 GB/month free (North America) | light | ₹0–10 |
-| **Total** | | | **~₹0–40 idle; with server tools at their daily cap every day up to about ₹300; the hard stop is at ₹900** |
+| **Total** | | | **~₹0–40 idle at first, up to about ₹90 idle once ten versions of the worker and render images are kept; with server tools at their daily cap every day up to about ₹300; the hard stop is at ₹900** |
 
 Worst-case ceiling: max instances are capped (3 staging, 5 prod), the budget
 alerts at ₹500 / ₹800 / ₹1000, and server tools stop by themselves at ₹900 (hard stop, above).

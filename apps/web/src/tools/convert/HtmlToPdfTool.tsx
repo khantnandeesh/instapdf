@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { useRemembered } from "@/components/page-select/hooks";
 import { MmField, MmSlot, OptionFields, OptionPair } from "@/components/tool-flow/OptionFields";
-import { PasteSource, type PasteWords } from "@/components/tool-flow/PasteSource";
+import { PasteSource, PasteSources } from "@/components/tool-flow/PasteSource";
 import { Select } from "@/components/ui/Select";
 import { fromImageCopy as pageCopy } from "@/tools/from-image/copy";
 import { mergeCopy } from "@/tools/merge/copy";
@@ -10,30 +10,29 @@ import { flowTool } from "@/tools/registry";
 import { HTML_PAGE_DEFAULTS, HTML_PAGE_OPTIONS, type HtmlPageOptions } from "./html-options";
 import { ServerConvertTool, type ServerConvertCopy } from "./ServerConvertTool";
 
-const tool = flowTool("html-to-pdf");
+const entry = flowTool("html-to-pdf");
+// A web address is a `.url` file to the flow (spec §3.5), so the flow takes that ending beside the ones the
+// registry lists. The registry's list stays what the server takes as an upload. Only the address dialog's
+// own file is an address: a `.url` shortcut picked or dropped from a desktop is turned away as a wrong type
+// (server-process.ts `filesComing`). The ending is written out here: `ADDRESS_FILE_EXTENSION`
+// (lib/net/public-address.ts) is in the dialog's lazy part, and a test holds the two together.
+const tool = { ...entry, flow: { ...entry.flow, accept: { ...entry.flow.accept, extensions: [...entry.flow.accept.extensions, ".url"] } } };
+export { tool as htmlToPdfTool };
 const MB = Math.round(tool.flow.maxFileBytes / 1024 / 1024);
 
 const copy: ServerConvertCopy = {
   pickerButton: "Choose HTML file",
   pickerHint: "or drop an HTML file here",
-  limits: `One HTML file, up to ${MB} MB`,
-  limitsFull: `One HTML file (.html or .htm) or pasted HTML code, up to ${MB} MB. Pictures and styles must be inside the file`,
-  statusEmpty: "Add an HTML file to start",
+  limits: `One HTML file, up to ${MB} MB, or a public web address`,
+  limitsFull: `One HTML file (.html or .htm) or pasted HTML code, up to ${MB} MB, or a public web address. Pictures and styles must be inside a file or pasted code`,
+  statusEmpty: "Add an HTML file or a web address to start",
   errorType: (name: string) => `${name} isn't an HTML file, so it was skipped. This tool accepts .html and .htm files.`,
 };
 
-/** Pasted code is a file from here on (spec §1): the same limits, the same upload, and `pasted.pdf` comes back. */
-const paste: PasteWords = {
-  button: "Paste HTML",
-  title: "Paste HTML",
-  label: "HTML code",
-  placeholder: "<!doctype html>…",
-  hint: "Added as pasted.html. Your code is not sent until you select Convert to PDF.",
-  empty: "Paste or type some HTML first.",
-  confirm: "Add HTML",
-  fileName: "pasted.html",
-  type: "text/html",
-};
+// The two other ways in (spec §1, §3.5): their dialog, their checks and their words are one lazy part
+// (html-sources.ts), asked for at the first press of either button. A web address is a `.url` file to the flow.
+const loadSources = () => import("./html-sources");
+const buttons = { code: "Paste HTML", address: "Web address" };
 
 const words = {
   customMargin: "Custom",
@@ -67,7 +66,7 @@ const check = (stored: Record<string, unknown>): Partial<HtmlPageOptions> => Obj
 /**
  * HTML to PDF (spec f14-html-to-pdf.md): one HTML file, picked or pasted, is uploaded and printed to PDF
  * by Chromium on our server, on the page size, orientation and margin chosen here, with its print or its
- * screen styles, in pages or as one long page.
+ * screen styles, in pages or as one long page. Or one public web address, which our server loads and prints.
  */
 export function HtmlToPdfTool() {
   const [opts, setOpts, optsLive] = useRemembered(tool.slug, HTML_PAGE_DEFAULTS, check);
@@ -116,7 +115,13 @@ export function HtmlToPdfTool() {
           </OptionPair>
         </OptionFields>
       )}
-      pickerExtra={(add) => <PasteSource words={paste} onFile={add} />}
+      pickerExtra={(add) => (
+        <PasteSources>
+          <PasteSource button={buttons.code} source="code" load={loadSources} onFile={add} />
+          <PasteSource button={buttons.address} source="address" load={loadSources} onFile={add} />
+        </PasteSources>
+      )}
+      sources={loadSources}
     />
   );
 }

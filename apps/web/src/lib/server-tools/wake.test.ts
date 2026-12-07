@@ -3,7 +3,7 @@ import type { BudgetReading } from "./budget";
 import { gcpClient } from "./gcp";
 import { createGate, type Limits } from "./limits";
 import { memoryStore } from "./store";
-import { PING_TIMEOUT_MS, WAKE_GAP_MS, WAKE_WAIT_MS, WAKES_PER_ADDRESS_HOUR, WAKES_PER_DAY, WAKES_PER_MINUTE, waker, wakeResponse, workerPing } from "./wake";
+import { PING_TIMEOUT_MS, servicePings, WAKE_GAP_MS, WAKE_WAIT_MS, WAKES_PER_ADDRESS_HOUR, WAKES_PER_DAY, WAKES_PER_MINUTE, waker, wakeResponse, wakeTarget, workerPing } from "./wake";
 
 const start = Date.parse("2026-12-06T12:10:00Z");
 const open: BudgetReading = { costAmount: 100, budgetAmount: 1000, currencyCode: "INR", costIntervalStart: "2026-12-01T08:00:00.000Z", publishTime: "2026-12-06T11:00:00.000Z", receivedAt: "2026-12-06T11:00:05.000Z" };
@@ -209,5 +209,142 @@ describe("what the page's call is answered", () => {
     expect(r.headers.get("Cache-Control")).toBe("no-store");
     if (status === 204) expect(r.body).toBeNull();
     else expect(await r.json()).toEqual({ code: outcome });
+  });
+});
+
+describe("the renderer's wake (f14-html-to-pdf §3.2): the address dialog opened", () => {
+  const WORKER = "https://worker-staging-qzq5fa2g7q-uc.a.run.app";
+  const RENDER = "https://render-staging-qzq5fa2g7q-uc.a.run.app";
+  const post = (body?: string) => new Request("https://web.example/api/jobs/wake", { method: "POST", ...(body === undefined ? {} : { body, headers: { "Content-Type": "application/json" } }) });
+
+  it("calls the worker and the renderer, and counts two against the day: one for each service it can start", async () => {
+    const t = setup();
+    expect(await t.wake(A, "render")).toBe("sent");
+    expect((t.ping as ReturnType<typeof vi.fn>).mock.calls).toEqual([["worker"], ["render"]]);
+    expect([...t.store.counters]).toEqual([["wake-2026-12-06", 2]]);
+    // Moments after a file's wake only the renderer is called: that is one.
+    const after = setup();
+    await after.wake(A);
+    expect(await after.wake(A, "render")).toBe("sent");
+    expect([...after.store.counters]).toEqual([["wake-2026-12-06", 2]]);
+  });
+
+  it("the day's count bounds the containers started, not the wakes: with one call left a wake for two services calls nobody", async () => {
+    // Four calls a day: two wakes for the renderer use them all, and each started at most two containers.
+    const t = setup({ perDay: 4 });
+    expect(await t.wake(A, "render")).toBe("sent");
+    t.pass(WAKE_GAP_MS);
+    expect(await t.wake("198.51.100.9", "render")).toBe("sent");
+    expect(t.ping).toHaveBeenCalledTimes(4);
+    t.pass(WAKE_GAP_MS);
+    expect(await t.wake("198.51.100.10")).toBe("limit");
+    expect(t.ping).toHaveBeenCalledTimes(4);
+
+    // Three calls a day: after one wake for the renderer one call is left, and the next such wake is refused
+    // as a spent day is. Neither service is called, and nothing more is woken that day.
+    const odd = setup({ perDay: 3 });
+    expect(await odd.wake(A, "render")).toBe("sent");
+    odd.pass(WAKE_GAP_MS);
+    expect(await odd.wake("198.51.100.9", "render")).toBe("limit");
+    expect(odd.ping).toHaveBeenCalledTimes(2);
+    odd.pass(WAKE_GAP_MS);
+    expect(await odd.wake("198.51.100.10")).toBe("limit");
+    expect(await odd.wake("198.51.100.11", "render")).toBe("limit");
+    expect(odd.ping).toHaveBeenCalledTimes(2);
+    // The whole day at its real size: never more calls than the day's count, however the wakes are mixed.
+    const day = setup();
+    for (let i = 0; i < WAKES_PER_DAY; i++) {
+      await day.wake(`198.51.${Math.floor(i / 200)}.${i % 200}`, i % 3 ? "render" : "worker");
+      day.pass(WAKE_GAP_MS);
+    }
+    expect((day.ping as ReturnType<typeof vi.fn>).mock.calls.length).toBeLessThanOrEqual(WAKES_PER_DAY);
+    expect((day.ping as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(WAKES_PER_DAY - 2);
+  });
+
+  it("a file's wake still calls the worker alone", async () => {
+    const t = setup();
+    expect(await t.wake(A)).toBe("sent");
+    expect((t.ping as ReturnType<typeof vi.fn>).mock.calls).toEqual([["worker"]]);
+  });
+
+  it("each service is called once per gap: after a file's wake the dialog's calls only the renderer, and then nobody", async () => {
+    const t = setup();
+    await t.wake(A);
+    expect(await t.wake(A, "render")).toBe("sent");
+    expect((t.ping as ReturnType<typeof vi.fn>).mock.calls).toEqual([["worker"], ["render"]]);
+    expect(await t.wake(A, "render")).toBe("recent");
+    expect(await t.wake("198.51.100.9")).toBe("recent");
+    expect(t.ping).toHaveBeenCalledTimes(2);
+    t.pass(WAKE_GAP_MS);
+    expect(await t.wake(A, "render")).toBe("sent");
+    expect(t.ping).toHaveBeenCalledTimes(4);
+  });
+
+  it("is inside every ceiling of the wake: paused, the day's count, the address's hour", async () => {
+    const paused = setup({ reading: spentBudget });
+    expect(await paused.wake(A, "render")).toBe("paused");
+    expect(paused.ping).not.toHaveBeenCalled();
+    const day = setup({ perDay: 2 });
+    expect(await day.wake(A, "render")).toBe("sent");
+    day.pass(WAKE_GAP_MS);
+    expect(await day.wake("198.51.100.9", "render")).toBe("limit");
+    expect(day.ping).toHaveBeenCalledTimes(2);
+    const hour = setup();
+    for (let i = 0; i < WAKES_PER_ADDRESS_HOUR; i++) {
+      expect(await hour.wake(A, "render")).toBe("sent");
+      hour.pass(WAKE_GAP_MS);
+    }
+    expect(await hour.wake(A, "render")).toBe("too-many");
+    expect(hour.ping).toHaveBeenCalledTimes(2 * WAKES_PER_ADDRESS_HOUR);
+  });
+
+  it("one word of the body is read, and anything else is the worker's wake", async () => {
+    expect(await wakeTarget(post('{"target":"render"}'))).toBe("render");
+    for (const body of [undefined, "", "{}", '{"target":"worker"}', '{"target":["render"]}', '"render"', "not json", "null", `{"target":"render","address":"${"a".repeat(100)}"}`]) expect(await wakeTarget(post(body))).toBe("worker");
+  });
+
+  it("the body is read only after the address's meter and the limits that need no body let the call through", async () => {
+    const reading = () => vi.fn(async () => "render" as const);
+    // Past the minute's meter: answered from memory, the body unread.
+    const flood = setup();
+    for (let i = 0; i < WAKES_PER_MINUTE; i++) await flood.wake(A);
+    const unread = reading();
+    expect(await flood.wake(A, unread)).toBe("too-many");
+    expect(unread).not.toHaveBeenCalled();
+    // Paused, and a network past its job limit: the same.
+    const paused = reading();
+    expect(await setup({ reading: spentBudget }).wake(A, paused)).toBe("paused");
+    expect(paused).not.toHaveBeenCalled();
+    const spent = setup();
+    for (let i = 0; i < 3; i++) await spent.gate.admit({ network: A, browser: null }, spent.at());
+    const refused = reading();
+    expect(await spent.wake(A, refused)).toBe("limit");
+    expect(refused).not.toHaveBeenCalled();
+    // Let through: read once, after the meter counted the call, and both services are called.
+    const t = setup();
+    const order: string[] = [];
+    const state = t.gate.state.bind(t.gate);
+    vi.spyOn(t.gate, "state").mockImplementation(async (at) => (order.push("limits"), state(at)));
+    const read = vi.fn(async () => (order.push("body"), "render" as const));
+    expect(await t.wake(A, read)).toBe("sent");
+    expect(order).toEqual(["limits", "body"]);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect((t.ping as ReturnType<typeof vi.fn>).mock.calls).toEqual([["worker"], ["render"]]);
+  });
+
+  it("the renderer's call is the same one GET to /health, signed for the renderer, and a server without one calls the worker alone", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const fetcher = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      calls.push({ url: String(input), init });
+      return String(input).startsWith("http://metadata.google.internal/") ? new Response(`h.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64url")}.s`) : new Response('{"ok":true}');
+    }) as typeof fetch;
+    const ping = servicePings(WORKER, RENDER, gcpClient(fetcher, async () => "p"), fetcher);
+    await ping("render");
+    expect(calls.map((c) => c.url)).toEqual([`http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience=${encodeURIComponent(RENDER)}`, `${RENDER}/health`]);
+    expect(calls[1].init.body).toBeUndefined();
+    expect(Object.keys(calls[1].init.headers as object)).toEqual(["Authorization"]);
+    calls.length = 0;
+    await servicePings(WORKER, null, gcpClient(fetcher, async () => "p"), fetcher)("render");
+    expect(calls).toEqual([]);
   });
 });

@@ -335,7 +335,7 @@ for (const size of SIZES) {
       await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
       // The card it is opened from, and rendered in, centres its lines.
       expect(await page.getByTestId("drop-card").evaluate((el) => getComputedStyle(el).textAlign)).toBe("center");
-      await page.getByTestId("paste-source").click();
+      await page.getByTestId("paste-source-code").click();
       const dialog = openDialog(page);
       const box = dialog.getByRole("textbox", { name: "HTML code" });
       await expect(box).toBeFocused();
@@ -362,7 +362,49 @@ for (const size of SIZES) {
       const after = (await dialog.boundingBox())!;
       expect([after.y, after.height], "the dialog does not jump when the error shows").toEqual([before.y, before.height]);
       await expectEscapeCloses(page, "paste");
-      await expect(page.getByTestId("paste-source")).toBeFocused();
+      await expect(page.getByTestId("paste-source-code")).toBeFocused();
+    });
+
+    test("address dialog (HTML to PDF): the small dialog, one line, left-aligned; a reason takes the hint's place and the dialog keeps its height", async ({ page }) => {
+      await mockServerTools(page, { available: true });
+      await page.route("**/api/jobs/wake", (route) => route.fulfill({ status: 204, body: "" }));
+      await page.goto("/html-to-pdf");
+      await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
+      await page.getByTestId("paste-source-address").click();
+      const dialog = openDialog(page);
+      const field = dialog.getByRole("textbox", { name: "Web address" });
+      await expect(field).toBeFocused();
+      await dialog.evaluate((d) => Promise.all(d.getAnimations().map((a) => a.finished)));
+      await expectNormalButtons(dialog, "address", size.project === "desktop");
+      await expectQuietTop(dialog, dialog.locator("[data-testid=dialog-body] > :first-child"), "address");
+      await expectClearCorner(dialog, "address");
+      const lefts = await dialog.evaluate((d) => {
+        const left = (el: Element) => {
+          const r = document.createRange();
+          r.selectNodeContents(el);
+          return Math.round(r.getBoundingClientRect().left);
+        };
+        const input = d.querySelector("input")!;
+        const [hint, privacy] = input.getAttribute("aria-describedby")!.split(" ").map((id) => d.querySelector(`[id="${id}"]`)!);
+        return { title: left(d.querySelector("h2")!), hint: left(hint), privacy: left(privacy), hintAlign: getComputedStyle(hint).textAlign, box: Math.round(input.getBoundingClientRect().left) };
+      });
+      expect(["start", "left"], "the hint is start-aligned").toContain(lefts.hintAlign);
+      for (const part of ["title", "hint", "privacy"] as const) expect(Math.abs(lefts[part] - lefts.box), `${part} and field share a left edge ${JSON.stringify(lefts)}`).toBeLessThanOrEqual(1);
+      // Each reason (one line, or two) takes the place of the hint and the dialog keeps its height.
+      const before = (await dialog.boundingBox())!;
+      for (const [text, reason] of [
+        ["", "Type or paste a web address first."],
+        ["nope", "That isn't a web address."],
+        ["http://10.0.0.1/", "Only public web pages can be converted"],
+      ]) {
+        await field.fill(text);
+        await dialog.getByTestId("paste-confirm").click();
+        await expect(dialog).toContainText(reason);
+        const after = (await dialog.boundingBox())!;
+        expect([after.y, after.height], `the dialog does not jump when "${reason}" shows`).toEqual([before.y, before.height]);
+      }
+      await expectEscapeCloses(page, "address");
+      await expect(page.getByTestId("paste-source-address")).toBeFocused();
     });
 
     test("leave guard", async ({ page }) => {

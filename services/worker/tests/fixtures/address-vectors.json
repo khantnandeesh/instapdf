@@ -1,0 +1,632 @@
+{
+ "about": [
+  "Addresses, and whether a job may ever fetch them: one table for the web app's check (apps/web/src/lib/net/public-address.ts, checkPublicAddress)",
+  "and the renderer's (services/worker/app/render.py parse_address, then app/door.py decide on the host). docs/specs/f14-html-to-pdf.md 3.1, 3.5.",
+  "Each address has its scheme and nothing around it. 'fetched' true: both sides accept it and agree on 'host' (lower case, no closing dot; a number in dotted form).",
+  "'fetched' false: both sides turn it away (for which reason, and in which words, is each side's own test).",
+  "'own_hosts' are this site's own names for the run. Names resolve to a public address (the worker's test hands in a resolver; nothing is looked up).",
+  "Not here, because the two sides rightly differ: text without a scheme and text with white space around it (the web app completes it before sending),",
+  "names in another script and a backslash (the web app sends the parsed form; the renderer takes ASCII only and refuses a backslash)."
+ ],
+ "own_hosts": [
+  "berrypdf.test"
+ ],
+ "vectors": [
+  {
+   "address": "https://www.example.com/docs/pricing?x=1",
+   "fetched": true,
+   "host": "www.example.com"
+  },
+  {
+   "address": "http://example.com/",
+   "fetched": true,
+   "host": "example.com"
+  },
+  {
+   "address": "HTTPS://Example.COM./a#part",
+   "fetched": true,
+   "host": "example.com"
+  },
+  {
+   "address": "http://example.com:80/",
+   "fetched": true,
+   "host": "example.com"
+  },
+  {
+   "address": "https://example.com:443/",
+   "fetched": true,
+   "host": "example.com"
+  },
+  {
+   "address": "http://93.184.216.34/",
+   "fetched": true,
+   "host": "93.184.216.34"
+  },
+  {
+   "address": "https://mylocal.example/",
+   "fetched": true,
+   "host": "mylocal.example"
+  },
+  {
+   "address": "https://internal.example.com/",
+   "fetched": true,
+   "host": "internal.example.com"
+  },
+  {
+   "address": "https://notlocalhost.example/",
+   "fetched": true,
+   "host": "notlocalhost.example"
+  },
+  {
+   "address": "https://notberrypdf.test/",
+   "fetched": true,
+   "host": "notberrypdf.test"
+  },
+  {
+   "address": "https://berrypdf.test.example.com/",
+   "fetched": true,
+   "host": "berrypdf.test.example.com"
+  },
+  {
+   "address": "http://1.0.0.0/",
+   "fetched": true,
+   "host": "1.0.0.0"
+  },
+  {
+   "address": "http://9.255.255.255/",
+   "fetched": true,
+   "host": "9.255.255.255"
+  },
+  {
+   "address": "http://11.0.0.0/",
+   "fetched": true,
+   "host": "11.0.0.0"
+  },
+  {
+   "address": "http://100.63.255.255/",
+   "fetched": true,
+   "host": "100.63.255.255"
+  },
+  {
+   "address": "http://100.128.0.0/",
+   "fetched": true,
+   "host": "100.128.0.0"
+  },
+  {
+   "address": "http://126.255.255.255/",
+   "fetched": true,
+   "host": "126.255.255.255"
+  },
+  {
+   "address": "http://128.0.0.0/",
+   "fetched": true,
+   "host": "128.0.0.0"
+  },
+  {
+   "address": "http://169.253.255.255/",
+   "fetched": true,
+   "host": "169.253.255.255"
+  },
+  {
+   "address": "http://169.255.0.0/",
+   "fetched": true,
+   "host": "169.255.0.0"
+  },
+  {
+   "address": "http://172.15.255.255/",
+   "fetched": true,
+   "host": "172.15.255.255"
+  },
+  {
+   "address": "http://172.32.0.0/",
+   "fetched": true,
+   "host": "172.32.0.0"
+  },
+  {
+   "address": "http://192.0.1.0/",
+   "fetched": true,
+   "host": "192.0.1.0"
+  },
+  {
+   "address": "http://192.0.3.0/",
+   "fetched": true,
+   "host": "192.0.3.0"
+  },
+  {
+   "address": "http://192.88.98.255/",
+   "fetched": true,
+   "host": "192.88.98.255"
+  },
+  {
+   "address": "http://192.88.100.0/",
+   "fetched": true,
+   "host": "192.88.100.0"
+  },
+  {
+   "address": "http://192.167.255.255/",
+   "fetched": true,
+   "host": "192.167.255.255"
+  },
+  {
+   "address": "http://192.169.0.0/",
+   "fetched": true,
+   "host": "192.169.0.0"
+  },
+  {
+   "address": "http://198.17.255.255/",
+   "fetched": true,
+   "host": "198.17.255.255"
+  },
+  {
+   "address": "http://198.20.0.0/",
+   "fetched": true,
+   "host": "198.20.0.0"
+  },
+  {
+   "address": "http://198.51.99.255/",
+   "fetched": true,
+   "host": "198.51.99.255"
+  },
+  {
+   "address": "http://198.51.101.0/",
+   "fetched": true,
+   "host": "198.51.101.0"
+  },
+  {
+   "address": "http://203.0.112.255/",
+   "fetched": true,
+   "host": "203.0.112.255"
+  },
+  {
+   "address": "http://203.0.114.0/",
+   "fetched": true,
+   "host": "203.0.114.0"
+  },
+  {
+   "address": "http://223.255.255.255/",
+   "fetched": true,
+   "host": "223.255.255.255"
+  },
+  {
+   "address": "http://0x08080808/",
+   "fetched": true,
+   "host": "8.8.8.8"
+  },
+  {
+   "address": "http://134744072/",
+   "fetched": true,
+   "host": "8.8.8.8"
+  },
+  {
+   "address": "http://010.010.010.010/",
+   "fetched": true,
+   "host": "8.8.8.8"
+  },
+  {
+   "address": "http://8.8.2056/",
+   "fetched": true,
+   "host": "8.8.8.8"
+  },
+  {
+   "address": "http://8.8.8.8./",
+   "fetched": true,
+   "host": "8.8.8.8"
+  },
+  {
+   "address": "http://example.com:8080/",
+   "fetched": false
+  },
+  {
+   "address": "https://example.com:8443/",
+   "fetched": false
+  },
+  {
+   "address": "http://example.com:443/",
+   "fetched": false
+  },
+  {
+   "address": "https://example.com:80/",
+   "fetched": false
+  },
+  {
+   "address": "http://example.com:22/",
+   "fetched": false
+  },
+  {
+   "address": "file:///etc/passwd",
+   "fetched": false
+  },
+  {
+   "address": "file://localhost/etc/passwd",
+   "fetched": false
+  },
+  {
+   "address": "data:text/html,<p>x</p>",
+   "fetched": false
+  },
+  {
+   "address": "blob:https://example.com/0b0e2d4c",
+   "fetched": false
+  },
+  {
+   "address": "ftp://example.com/a",
+   "fetched": false
+  },
+  {
+   "address": "chrome://settings",
+   "fetched": false
+  },
+  {
+   "address": "view-source:https://example.com",
+   "fetched": false
+  },
+  {
+   "address": "javascript:alert(1)",
+   "fetched": false
+  },
+  {
+   "address": "about:blank",
+   "fetched": false
+  },
+  {
+   "address": "mailto:someone@example.com",
+   "fetched": false
+  },
+  {
+   "address": "ws://example.com/",
+   "fetched": false
+  },
+  {
+   "address": "gopher://example.com/",
+   "fetched": false
+  },
+  {
+   "address": "https://exa mple.com/",
+   "fetched": false
+  },
+  {
+   "address": "https://example.com/a b",
+   "fetched": false
+  },
+  {
+   "address": "https://",
+   "fetched": false
+  },
+  {
+   "address": "http:///",
+   "fetched": false
+  },
+  {
+   "address": "https://example/",
+   "fetched": false
+  },
+  {
+   "address": "https://user@example.com/",
+   "fetched": false
+  },
+  {
+   "address": "https://user:secret@example.com/",
+   "fetched": false
+  },
+  {
+   "address": "http://:secret@example.com/",
+   "fetched": false
+  },
+  {
+   "address": "https://example.com@127.0.0.1/",
+   "fetched": false
+  },
+  {
+   "address": "http://[::1]/",
+   "fetched": false
+  },
+  {
+   "address": "https://[::ffff:127.0.0.1]/",
+   "fetched": false
+  },
+  {
+   "address": "https://[2606:4700:4700::1111]/",
+   "fetched": false
+  },
+  {
+   "address": "http://[fe80::1]/",
+   "fetched": false
+  },
+  {
+   "address": "http://[fd00::1]/",
+   "fetched": false
+  },
+  {
+   "address": "http://[::]/",
+   "fetched": false
+  },
+  {
+   "address": "http://0.0.0.0/",
+   "fetched": false
+  },
+  {
+   "address": "http://0.255.255.255/",
+   "fetched": false
+  },
+  {
+   "address": "http://10.0.0.0/",
+   "fetched": false
+  },
+  {
+   "address": "http://10.255.255.255/",
+   "fetched": false
+  },
+  {
+   "address": "http://100.64.0.0/",
+   "fetched": false
+  },
+  {
+   "address": "http://100.127.255.255/",
+   "fetched": false
+  },
+  {
+   "address": "http://127.0.0.0/",
+   "fetched": false
+  },
+  {
+   "address": "http://127.0.0.1/",
+   "fetched": false
+  },
+  {
+   "address": "http://127.255.255.255/",
+   "fetched": false
+  },
+  {
+   "address": "http://169.254.0.0/",
+   "fetched": false
+  },
+  {
+   "address": "http://169.254.169.254/",
+   "fetched": false
+  },
+  {
+   "address": "http://169.254.170.2/",
+   "fetched": false
+  },
+  {
+   "address": "http://169.254.255.255/",
+   "fetched": false
+  },
+  {
+   "address": "http://172.16.0.0/",
+   "fetched": false
+  },
+  {
+   "address": "http://172.31.255.255/",
+   "fetched": false
+  },
+  {
+   "address": "http://192.0.0.0/",
+   "fetched": false
+  },
+  {
+   "address": "http://192.0.0.9/",
+   "fetched": false
+  },
+  {
+   "address": "http://192.0.0.255/",
+   "fetched": false
+  },
+  {
+   "address": "http://192.0.2.0/",
+   "fetched": false
+  },
+  {
+   "address": "http://192.0.2.255/",
+   "fetched": false
+  },
+  {
+   "address": "http://192.88.99.0/",
+   "fetched": false
+  },
+  {
+   "address": "http://192.88.99.255/",
+   "fetched": false
+  },
+  {
+   "address": "http://192.168.0.0/",
+   "fetched": false
+  },
+  {
+   "address": "http://192.168.1.1/",
+   "fetched": false
+  },
+  {
+   "address": "http://192.168.255.255/",
+   "fetched": false
+  },
+  {
+   "address": "http://198.18.0.0/",
+   "fetched": false
+  },
+  {
+   "address": "http://198.19.255.255/",
+   "fetched": false
+  },
+  {
+   "address": "http://198.51.100.0/",
+   "fetched": false
+  },
+  {
+   "address": "http://198.51.100.255/",
+   "fetched": false
+  },
+  {
+   "address": "http://203.0.113.0/",
+   "fetched": false
+  },
+  {
+   "address": "http://203.0.113.255/",
+   "fetched": false
+  },
+  {
+   "address": "http://224.0.0.0/",
+   "fetched": false
+  },
+  {
+   "address": "http://239.255.255.255/",
+   "fetched": false
+  },
+  {
+   "address": "http://240.0.0.0/",
+   "fetched": false
+  },
+  {
+   "address": "http://255.255.255.255/",
+   "fetched": false
+  },
+  {
+   "address": "http://2130706433/",
+   "fetched": false
+  },
+  {
+   "address": "http://0x7f000001/",
+   "fetched": false
+  },
+  {
+   "address": "http://0x7f.1/",
+   "fetched": false
+  },
+  {
+   "address": "http://0x7F.1/",
+   "fetched": false
+  },
+  {
+   "address": "http://0x7f.0.0.1/",
+   "fetched": false
+  },
+  {
+   "address": "http://0177.0.0.1/",
+   "fetched": false
+  },
+  {
+   "address": "http://017700000001/",
+   "fetched": false
+  },
+  {
+   "address": "http://127.1/",
+   "fetched": false
+  },
+  {
+   "address": "http://127.0.1/",
+   "fetched": false
+  },
+  {
+   "address": "http://127.0.0.1./",
+   "fetched": false
+  },
+  {
+   "address": "http://0/",
+   "fetched": false
+  },
+  {
+   "address": "http://0x0/",
+   "fetched": false
+  },
+  {
+   "address": "http://2852039166/",
+   "fetched": false
+  },
+  {
+   "address": "http://0xa9fea9fe/",
+   "fetched": false
+  },
+  {
+   "address": "http://0251.0376.0251.0376/",
+   "fetched": false
+  },
+  {
+   "address": "http://169.254.43518/",
+   "fetched": false
+  },
+  {
+   "address": "http://169.254.169.254./",
+   "fetched": false
+  },
+  {
+   "address": "http://10.1/",
+   "fetched": false
+  },
+  {
+   "address": "http://\uff11\uff12\uff17.\uff10.\uff10.\uff11/",
+   "fetched": false
+  },
+  {
+   "address": "http://127\u30020\u30020\u30021/",
+   "fetched": false
+  },
+  {
+   "address": "http://localhost/",
+   "fetched": false
+  },
+  {
+   "address": "http://LOCALHOST/",
+   "fetched": false
+  },
+  {
+   "address": "http://localhost./",
+   "fetched": false
+  },
+  {
+   "address": "http://app.localhost/",
+   "fetched": false
+  },
+  {
+   "address": "http://printer.local/",
+   "fetched": false
+  },
+  {
+   "address": "http://metadata.google.internal/",
+   "fetched": false
+  },
+  {
+   "address": "http://METADATA.GOOGLE.INTERNAL./",
+   "fetched": false
+  },
+  {
+   "address": "http://db.corp.internal/",
+   "fetched": false
+  },
+  {
+   "address": "http://a.b.LOCAL./",
+   "fetched": false
+  },
+  {
+   "address": "http://metadata/",
+   "fetched": false
+  },
+  {
+   "address": "http://intranet/",
+   "fetched": false
+  },
+  {
+   "address": "http://router/",
+   "fetched": false
+  },
+  {
+   "address": "http://berrypdf.test/",
+   "fetched": false
+  },
+  {
+   "address": "http://www.berrypdf.test/",
+   "fetched": false
+  },
+  {
+   "address": "http://staging.eu.berrypdf.test/",
+   "fetched": false
+  },
+  {
+   "address": "http://BerryPDF.test./",
+   "fetched": false
+  },
+  {
+   "address": "http://169.254.169.254/computeMetadata/v1/",
+   "fetched": false
+  }
+ ]
+}

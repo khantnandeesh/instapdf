@@ -7,6 +7,7 @@ import signal
 import subprocess
 import sys
 import time
+import warnings
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
@@ -16,9 +17,36 @@ from .errors import ConversionError
 POLL_SECONDS = 2.0
 
 
+# The unprivileged user of both images (`useradd --uid 10001` in the Dockerfile).
+JOB_UID = JOB_GID = 10001
+
+
+def job_user() -> tuple[int, int] | None:
+    """Who a program that meets a stranger's page runs as: `(uid, gid)`, or None for "as ourselves".
+
+    The renderer's server runs as root in its container, which holds nothing and whose account can do
+    nothing, for one reason: to start Chromium as somebody else. A page that takes Chromium over is
+    then another user than the server and the door. It cannot signal them (stopped, the server would
+    never end after its one job, and the container would meet the next visitor), trace them or read
+    their memory. Anywhere we are not root (the worker's image, a developer's machine, CI's runner) a
+    process cannot change who it is, and the program runs as we do.
+    """
+    return (JOB_UID, JOB_GID) if os.geteuid() == 0 else None
+
+
+class Late(Exception):
+    """A wait on a `Pipe` passed the nearer limit its caller gave it (`until`); the run's own limit still stands."""
+
+
 @contextmanager
-def _started(args: Sequence[str], cwd: Path, env: Mapping[str, str], pass_fds: tuple[int, ...] = ()) -> Iterator[subprocess.Popen]:
-    """The program, started. However the block ends, its whole process group is killed, and gone, on the way out."""
+def _started(
+    args: Sequence[str], cwd: Path, env: Mapping[str, str], pass_fds: tuple[int, ...] = (), user: tuple[int, int] | None = None
+) -> Iterator[subprocess.Popen]:
+    """The program, started. However the block ends, its whole process group is killed, and gone, on the way out.
+
+    With `user` (a uid and a gid; we must be root) it runs as that user, in that group and no other.
+    """
+    as_user = {} if user is None else {"user": user[0], "group": user[1], "extra_groups": []}
     proc = subprocess.Popen(  # noqa: S603 - argument list, never a shell
         list(args),
         cwd=cwd,
@@ -28,6 +56,7 @@ def _started(args: Sequence[str], cwd: Path, env: Mapping[str, str], pass_fds: t
         stderr=subprocess.DEVNULL,
         start_new_session=True,
         pass_fds=pass_fds,
+        **as_user,
     )
     try:
         yield proc
@@ -79,23 +108,30 @@ class Pipe:
         self._deadline, self._check, self._poll = deadline, check, poll
         self._next_check = time.monotonic() + poll
 
-    def _wait(self, fd: int, to_write: bool) -> None:
-        """Until `fd` is ready. Raises ConversionError("timeout") at the limit, or whatever `check` raises."""
+    def _wait(self, fd: int, to_write: bool, until: float | None = None) -> None:
+        """Until `fd` is ready. Raises ConversionError("timeout") at the limit, Late at `until`, or whatever `check` raises."""
         while True:
             now = time.monotonic()
             if now >= self._deadline:
                 raise ConversionError("timeout")
+            if until is not None and now >= until:
+                if select.select([] if to_write else [fd], [fd] if to_write else [], [], 0)[to_write]:
+                    return
+                raise Late
             if now >= self._next_check:  # also while the program keeps talking
                 self._next_check = now + self._poll
                 self._check()
-            wait = max(0.0, min(self._next_check, self._deadline) - now)
+            wait = max(0.0, min(self._next_check, self._deadline, until if until is not None else self._deadline) - now)
             ready = select.select([] if to_write else [fd], [fd] if to_write else [], [], wait)
             if ready[0] or ready[1]:
                 return
 
-    def read(self) -> bytes:
-        """What the program wrote next. Raises EOFError once it has closed its end (it ended, or was killed)."""
-        self._wait(self._reads, to_write=False)
+    def read(self, until: float | None = None) -> bytes:
+        """What the program wrote next. Raises EOFError once it has closed its end (it ended, or was killed).
+
+        `until` (a `time.monotonic()` value) is a nearer limit for this one wait: Late is raised when it passes with nothing to read.
+        """
+        self._wait(self._reads, to_write=False, until=until)
         data = os.read(self._reads, 1 << 16)
         if not data:
             raise EOFError
@@ -117,8 +153,12 @@ class Pipe:
 # Starts the program with the two pipe ends where it looks for them: descriptors 3 and 4. Popen can
 # only place 0 to 2, and its `preexec_fn` is not safe in a process with threads, so a few lines of
 # Python (isolated: no site, no environment, no user paths) move them and become the program.
+# Before it becomes the program it gives up, for itself and everything it will ever start, any gain from a
+# set-user-ID file (Linux `PR_SET_NO_NEW_PRIVS`, 38): the program can never be more than the user it starts as.
 _PLACE = (
-    "import os, sys\n"
+    "import ctypes, os, sys\n"
+    "if ctypes.CDLL(None, use_errno=True).prctl(38, 1, 0, 0, 0) != 0:\n"
+    "    raise OSError(ctypes.get_errno(), 'prctl(PR_SET_NO_NEW_PRIVS) failed')\n"
     "reads, writes = int(sys.argv[1]), int(sys.argv[2])\n"
     "os.dup2(reads, 3)\nos.dup2(writes, 4)\nos.close(reads)\nos.close(writes)\n"
     "os.execvp(sys.argv[3], sys.argv[3:])\n"
@@ -154,8 +194,11 @@ def converse[T](
     check: Callable[[], None],
     talk: Callable[[Pipe], T],
     poll: float = POLL_SECONDS,
+    user: tuple[int, int] | None = None,
 ) -> T:
     """Run a program that is driven over a pair of pipes, and return what `talk` returns.
+
+    `user`: who it runs as (`job_user()`), or None for ourselves.
 
     The program reads what we write on its descriptor 3 and writes to us on its descriptor 4
     (Chromium's `--remote-debugging-pipe`). `talk` gets a `Pipe`; its waits raise
@@ -172,7 +215,7 @@ def converse[T](
         theirs = [_clear_of_3_and_4(fd, held) for fd in (to_program, to_us)]
         os.set_blocking(from_us, False)
         launcher = [sys.executable, "-I", "-S", "-c", _PLACE, str(theirs[0]), str(theirs[1]), *args]
-        with _started(launcher, cwd, env, pass_fds=tuple(theirs)):
+        with _started(launcher, cwd, env, pass_fds=tuple(theirs), user=user):
             # Ours are now the only copies outside the program: when it dies, a read ends at once.
             for fd in theirs:
                 held.remove(fd)
@@ -208,6 +251,116 @@ def _group_running(pgid: int) -> bool:
         if int(pgrp) == pgid and state != b"Z":
             return True
     return False
+
+
+def _named_by(marks: Sequence[bytes]) -> list[int]:
+    """The running processes, other than this one, whose command line names one of `marks`."""
+    found = []
+    try:
+        entries = list(Path("/proc").iterdir())
+    except OSError:
+        return found
+    for entry in entries:
+        if not entry.name.isdigit() or int(entry.name) == os.getpid():
+            continue
+        try:
+            command = (entry / "cmdline").read_bytes()  # empty for a process that has ended and waits to be collected
+        except OSError:
+            continue
+        if any(mark in command for mark in marks):
+            found.append(int(entry.name))
+    return found
+
+
+def end_strays(directories: Sequence[Path], limit: float = GONE_SECONDS) -> None:
+    """Kill every process whose command line names one of a job's own directories, and wait until none is left.
+
+    For what leaves the process group, which the group's kill does not reach: a full Chrome keeps two crash
+    handlers in sessions of their own, whatever switches it is given (158: `chrome_crashpad_handler`, with the
+    job's home as `--database`); they end by themselves once the browser is gone, a moment after the job has
+    returned. The headless shell of both images has none, so there this finds nothing. The directories are a
+    job's fresh ones (a path nobody else has), so no other job and no program of ours can be named by them.
+    Bounded like the wait for the group, and for the same reason.
+    """
+    marks = [os.fsencode(directory) for directory in directories]
+    until = time.monotonic() + limit
+    while True:
+        strays = _named_by(marks)
+        if not strays or time.monotonic() >= until:
+            return
+        for pid in strays:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+        time.sleep(0.01)
+
+
+def _running_as(uid: int) -> list[int]:
+    """The processes that are, in any of their four user ids, `uid`, and have not ended.
+
+    Read from each process's `status`, which says who it is whatever it says about itself: the owner of its
+    /proc entry is root's once a process has marked itself not to be read, and its command line is its own to write.
+    """
+    found = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            status = (entry / "status").read_text()
+        except OSError:
+            continue  # it ended between the listing and the read
+        fields = dict(line.split(":", 1) for line in status.splitlines() if ":" in line)
+        if str(uid) in fields.get("Uid", "").split() and not fields.get("State", "").strip().startswith("Z"):
+            found.append(int(entry.name))
+    return found
+
+
+def end_all_of(user: tuple[int, int] | None, limit: float = GONE_SECONDS) -> bool:
+    """Kill every process of the job's user, wherever it went, and say whether none is left. True at once for None.
+
+    The group's kill reaches what stayed in the group and `end_strays` what names the job's directory. A
+    Chromium that a page has taken over can do neither: start a process in a session of its own, under any
+    name. Left alive, it would be there when the server stops listening and could listen on the server's
+    port itself, for the next visitor's address. Only root starts anything as this user, and nothing of ours
+    runs as it outside a job, so every process of that user is the job's, and all of them go.
+
+    One `kill(-1, SIGKILL)` sent by a process that may signal that user and nobody else reaches them all in
+    one pass of the kernel's list, so a process that keeps starting others cannot stay ahead of it. The sender
+    is a child of ours whose effective user is the job's and whose real and saved users are a third one,
+    which nobody is: it may signal the job's processes, and none of them may signal, stop or trace it (that
+    is decided by the target's real and saved users). It is sent again until the list shows none, or `limit`
+    is over: then False, and the caller must not go on as if the container were clean.
+    """
+    if user is None:
+        return True
+    uid, gid = user
+    nobody = uid + 1  # no process and no file of the image is this user's
+    until = time.monotonic() + limit
+    while True:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)  # "fork in a process with threads": the child makes four system calls and ends
+            sender = os.fork()
+        if sender == 0:
+            try:
+                os.setgroups([])
+                os.setresgid(gid, gid, gid)
+                os.setresuid(nobody, uid, nobody)
+                os.kill(-1, signal.SIGKILL)
+            finally:
+                os._exit(0)
+        os.waitpid(sender, 0)
+        left = _running_as(uid)
+        if not left:
+            return True
+        if time.monotonic() >= until:
+            return False
+        for pid in left:  # and by number, as root: one that is stopped or slow to die is killed all the same
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        time.sleep(0.01)
 
 
 def _wait_for_group(pgid: int, limit: float = GONE_SECONDS) -> None:

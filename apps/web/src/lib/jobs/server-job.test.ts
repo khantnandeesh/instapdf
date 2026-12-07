@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PillProgress } from "@/components/tool-flow/announce";
 import { USER_ERROR } from "@/lib/pdf/user-error";
-import { httpJobApi, jobCopy, pollDelay, runServerJob, SAME_FILE, type JobApi, type JobStatus } from "./server-job";
+import { httpJobApi, jobCopy, pollDelay, runServerJob, SAME_ADDRESS, SAME_FILE, type JobApi, type JobStatus } from "./server-job";
 
 function fakeApi(statuses: JobStatus[]): JobApi & { cancelled: string[] } {
   const cancelled: string[] = [];
@@ -28,7 +28,7 @@ function fakeApi(statuses: JobStatus[]): JobApi & { cancelled: string[] } {
 const input = { tool: "compress-pdf", files: [{ name: "a.pdf", blob: new Blob(["x"]) }], options: {} };
 
 describe("runServerJob (F25 §6 server phases)", () => {
-  it("reports upload, queue, work, then returns the result; registers Cancel once the job exists", async () => {
+  it("reports upload, queue, work, then returns the result; registers Cancel once", async () => {
     const api = fakeApi([{ state: "queued", position: 3, etaSeconds: 90 }, { state: "working", progress: 0.4 }, { state: "done", url: "/r", name: "a-compressed.pdf" }]);
     const phases: PillProgress[] = [];
     const onCancel = vi.fn();
@@ -37,8 +37,44 @@ describe("runServerJob (F25 §6 server phases)", () => {
     expect(phases[3]).toMatchObject({ position: 3, etaSeconds: 90 });
     expect(out.name).toBe("a-compressed.pdf");
     expect(onCancel).toHaveBeenCalledTimes(1);
-    await onCancel.mock.calls[0][0]();
+    expect(await onCancel.mock.calls[0][0]()).toBe("Cancelled. Your upload was deleted.");
     expect(api.cancelled).toEqual(["j1"]);
+  });
+
+  it("Cancel is registered before the first call and answers in the words to show: deleted only once the job is, and named as what it was (an upload, an address)", async () => {
+    // Before the job exists there is nothing to delete, and what is on its way may still land.
+    let made!: (job: { id: string }) => void;
+    const slow = { ...fakeApi([{ state: "done", url: "/r", name: "a.pdf" }]), cancelled: [] as string[], create: () => new Promise<{ id: string }>((done) => (made = done)) };
+    slow.cancel = async (id) => (slow.cancelled.push(id), true);
+    const onCancel = vi.fn<(cancel: () => Promise<string>) => void>();
+    const run = runServerJob(slow, input, { signal: new AbortController().signal, onPhase: () => {}, onCancel, pollMs: 0 });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    const cancel = onCancel.mock.calls[0][0];
+    expect(await cancel()).toBe("Cancelled. Anything sent is deleted within 2 hours.");
+    expect(slow.cancelled).toEqual([]);
+    // Once it exists, the same hook deletes it.
+    made({ id: "j9" });
+    await run;
+    expect(await cancel()).toBe(jobCopy.cancelledUpload);
+    expect(slow.cancelled).toEqual(["j9"]);
+    // A delete that did not get through: the 2-hour rule, said so.
+    const failing = { ...fakeApi([{ state: "done", url: "/r", name: "a.pdf" }]), cancel: async () => false };
+    const hook = vi.fn<(cancel: () => Promise<string>) => void>();
+    await runServerJob(failing, input, { signal: new AbortController().signal, onPhase: () => {}, onCancel: hook, pollMs: 0 });
+    expect(await hook.mock.calls[0][0]()).toBe(jobCopy.cancelledLater);
+    // A job made from a web address uploaded nothing: its words name the address.
+    const fromAddress = vi.fn<(cancel: () => Promise<string>) => void>();
+    const address = fakeApi([{ state: "done", url: "/r", name: "a.pdf" }]);
+    await runServerJob(address, { tool: "html-to-pdf", files: [], options: {}, address: "https://example.com/" }, { signal: new AbortController().signal, onPhase: () => {}, onCancel: fromAddress, pollMs: 0 });
+    expect(await fromAddress.mock.calls[0][0]()).toBe("Cancelled. The address was deleted.");
+    expect(address.cancelled).toEqual(["j1"]);
+    // None of them says that nothing is kept: the job's record holds the result's name for a day.
+    expect([jobCopy.cancelledUnsent, jobCopy.cancelledUpload, jobCopy.cancelledAddress, jobCopy.cancelledLater]).toEqual([
+      "Cancelled. Nothing was sent.",
+      "Cancelled. Your upload was deleted.",
+      "Cancelled. The address was deleted.",
+      "Cancelled. Anything sent is deleted within 2 hours.",
+    ]);
   });
 
   it("a failed job throws the server's message as a user-facing error", async () => {
@@ -52,6 +88,24 @@ describe("runServerJob (F25 §6 server phases)", () => {
     for (const code of ["password", "unreadable", "timeout"]) expect(await run(code), code).toMatchObject({ message: USER_ERROR + "No.", otherFile: true });
     for (const code of ["internal", "failed", undefined]) expect(await run(code), String(code)).not.toHaveProperty("otherFile");
     expect(SAME_FILE).toEqual(["password", "unreadable", "timeout", "type", "too-large"]);
+  });
+
+  it("f14-html-to-pdf §3.5: a web address that was refused, did not load or is too large asks for another address; one that was slow may be tried again", async () => {
+    const fromAddress = { tool: "html-to-pdf", files: [], options: {}, address: "https://example.com/" };
+    const run = (code?: string) =>
+      runServerJob(fakeApi([{ state: "failed", message: "No.", ...(code ? { code } : {}) }]), fromAddress, { signal: new AbortController().signal, onPhase: () => {}, onCancel: () => {}, pollMs: 0 }).catch((error: unknown) => error);
+    for (const code of ["blocked", "unreachable", "too-large"]) expect(await run(code), code).toMatchObject({ message: USER_ERROR + "No.", otherFile: true });
+    // `timeout` is a file's own fault (the same file is as slow again) but not an address's; a file's codes mean nothing here.
+    for (const code of ["timeout", "internal", "password", "unreadable", undefined]) expect(await run(code), String(code)).not.toHaveProperty("otherFile");
+    expect(SAME_ADDRESS).toEqual(["address", "blocked", "unreachable", "too-large"]);
+  });
+
+  it("f14-html-to-pdf §3.5: a job from a web address never shows an upload: the tool's own verb until the queue answers", async () => {
+    const api: JobApi = { ...fakeApi([{ state: "queued", position: 2 }, { state: "working" }, { state: "done", url: "/r", name: "example.com.pdf" }]), create: async () => ({ id: "j1" }) };
+    const phases: PillProgress[] = [];
+    const out = await runServerJob(api, { tool: "html-to-pdf", files: [], options: {}, address: "https://example.com/" }, { signal: new AbortController().signal, onPhase: (p) => phases.push(p), onCancel: () => {}, pollMs: 0 });
+    expect(phases).toEqual([{ phase: "work" }, { phase: "queue", position: 2, etaSeconds: undefined }, { phase: "work", fraction: undefined }]);
+    expect(out.name).toBe("example.com.pdf");
   });
 
   it("stops polling at once on abort", async () => {
@@ -250,6 +304,37 @@ describe("httpJobApi.create (F14 §3: create, upload to the bucket, start)", () 
     expect(await refused("type", 415)).toMatchObject({ message: USER_ERROR + "No.", otherFile: true });
     expect(await refused("too-large", 413)).toMatchObject({ otherFile: true });
     for (const [code, status] of [["visitor-hour", 429], ["paused", 503], ["invalid", 400]] as const) expect(await refused(code, status), code).not.toHaveProperty("otherFile");
+  });
+
+  it("f14-html-to-pdf §3.5: a job from a web address carries `address` in place of `files`, uploads nothing, and is started", async () => {
+    const calls = stubJobRoutes({ created: new Response(JSON.stringify({ id: "j1", uploads: [] }), { status: 201 }) });
+    const fractions: number[] = [];
+    const address = "https://www.example.com/docs/pricing?x=1";
+    const out = await httpJobApi().create({ tool: "html-to-pdf", options: { size: "a4" }, files: [], address }, (f) => fractions.push(f), new AbortController().signal);
+    expect(out).toEqual({ id: "j1" });
+    // Exactly these three: no `files` beside the address.
+    expect(calls[0]).toEqual({ url: "/api/jobs", method: "POST", body: { tool: "html-to-pdf", options: { size: "a4" }, address }, keepalive: undefined });
+    expect(FakeXhr.sent).toHaveLength(0);
+    expect(fractions).toEqual([]);
+    expect(calls.slice(1)).toEqual([{ url: "/api/jobs/j1/start", method: "POST", body: undefined, keepalive: undefined }]);
+    // The address is in the body of the one call and in no URL of ours.
+    for (const call of calls) expect(call.url).not.toContain("example.com");
+  });
+
+  it("a file that came along with an address is not sent, even where the answer lists an upload", async () => {
+    const calls = stubJobRoutes();
+    await httpJobApi().create({ ...twoFiles, address: "https://example.com/" }, () => {}, new AbortController().signal);
+    expect(calls[0].body).toEqual({ tool: "word-to-pdf", options: { a: 1 }, address: "https://example.com/" });
+    expect(FakeXhr.sent).toHaveLength(0);
+  });
+
+  it("an address the job API refuses (`400 address`) asks for another address, in the server's words; a limit does not", async () => {
+    const refused = (code: string, status: number) => {
+      stubJobRoutes({ created: new Response(JSON.stringify({ code, message: "No." }), { status }) });
+      return httpJobApi().create({ tool: "html-to-pdf", options: {}, files: [], address: "https://intranet.example/" }, () => {}, new AbortController().signal).catch((e: unknown) => e);
+    };
+    expect(await refused("address", 400)).toMatchObject({ message: USER_ERROR + "No.", otherFile: true });
+    for (const [code, status] of [["visitor-hour", 429], ["paused", 503], ["invalid", 400], ["type", 415]] as const) expect(await refused(code, status), code).not.toHaveProperty("otherFile");
   });
 
   it("a refusal with no message is a plain error (the flow shows its own words)", async () => {

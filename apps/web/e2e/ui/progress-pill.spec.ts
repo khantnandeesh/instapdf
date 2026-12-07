@@ -270,7 +270,7 @@ test("AC-637: an estimate shows 'About 2 min'; Cancel in the queue sends one DEL
   expect(job.calls.get).toBe(gets);
 });
 
-test("AC-637: when DELETE fails, Cancel says the upload will be deleted within 2 hours", async ({ page }, info) => {
+test("AC-637: when DELETE fails, Cancel says anything sent is deleted within 2 hours", async ({ page }, info) => {
   test.skip(!isDesktop(info.project.name), "one run is enough");
   test.skip(!fixturesServed, FIXTURES_OFF);
   const job = await mockJobs(page, { hold: "queue", deleteStatus: 500 });
@@ -280,7 +280,7 @@ test("AC-637: when DELETE fails, Cancel says the upload will be deleted within 2
   await primary(page).click();
   await expect(page.getByTestId("queue-position")).toHaveText("#25");
   await page.getByTestId("processing").getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByTestId("notice")).toContainText("Cancelled. Your upload will be deleted within 2 hours.");
+  await expect(page.getByTestId("notice")).toContainText("Cancelled. Anything sent is deleted within 2 hours.");
   expect(job.calls.del).toBe(1);
 });
 
@@ -323,7 +323,7 @@ test("AC-638: a job that fails on Delete puts the danger line and Try again (foc
   for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(after[k] - before[k])).toBeLessThanOrEqual(0.5);
 });
 
-test("AC-637: Cancel before the job exists (no id yet, no DELETE to send) says the upload will be deleted within 2 hours", async ({ page }, info) => {
+test("AC-637: Cancel before the job exists (no id yet, no DELETE to send) says anything sent is deleted within 2 hours", async ({ page }, info) => {
   test.skip(!isDesktop(info.project.name), "one run is enough");
   test.skip(!fixturesServed, FIXTURES_OFF);
   let release!: () => void;
@@ -335,8 +335,8 @@ test("AC-637: Cancel before the job exists (no id yet, no DELETE to send) says t
   await expect(page.getByTestId("processing")).toHaveAttribute("data-progress", "upload");
   await expect.poll(() => job.calls.post).toBe(1);
   await page.getByTestId("processing").getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByTestId("notice")).toContainText("Cancelled. Your upload will be deleted within 2 hours.");
-  await expect(page.getByTestId("notice")).not.toContainText("Your upload was deleted.");
+  await expect(page.getByTestId("notice")).toContainText("Cancelled. Anything sent is deleted within 2 hours.");
+  await expect(page.getByTestId("notice")).not.toContainText("was deleted.");
   release();
   await page.waitForTimeout(400);
   expect(job.calls.del).toBe(0);
