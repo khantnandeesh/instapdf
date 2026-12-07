@@ -89,11 +89,12 @@ export default function PrivacyPage() {
         <p>
           <TextLink href="/html-to-pdf">HTML to PDF</TextLink> can also convert a public web address. Then no file is uploaded: the address you enter is sent to
           our server, which loads the page from there. The site sees our server, not you, and no cookie or detail of your browser goes with the request. The
-          address is deleted when the PDF is ready and the PDF within {f.serverFileHours} hours. The task&apos;s record keeps the PDF&apos;s name, which holds the
-          site&apos;s name.
+          address is deleted when the PDF is ready and the PDF within {f.serverFileHours} hours. The PDF&apos;s name holds the site&apos;s name and the last
+          part of the address: the task&apos;s record keeps it only while the PDF exists, and it is removed with the PDF. If you cancel the task or it fails, the
+          address and that name are removed at once.
         </p>
         <p>
-          For each task we keep a short record for a day or two so the tab can follow it: the file&apos;s name and size, the times it was queued and finished, and
+          For each task we keep a short record for a day or two so the tab can follow it: an uploaded file&apos;s name and size, the times it was queued and finished, and
           whether it worked. The record holds nothing from inside the file.
         </p>
         <p>

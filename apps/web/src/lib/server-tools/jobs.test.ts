@@ -408,11 +408,12 @@ describe("cancel (AC-1805)", () => {
     expect(s.store.jobs.get(id)!.upload).toBeUndefined();
   });
 
-  it("if the upload session cannot be ended, its address stays on the job so the sweep ends it later", async () => {
+  it("if the upload session cannot be ended, its address stays on the job so the sweep ends it later, and the answer is 202, not 'deleted'", async () => {
     const s = setup();
     const { id, uploads } = (await s.jobs.create(s.request(), ORIGIN)).body as { id: string; uploads: { url: string }[] };
     vi.mocked(s.files.cancelUpload).mockRejectedValueOnce(new Error("storage is down"));
-    expect((await s.jobs.cancel(id)).status).toBe(204);
+    // Not 204: the page says "Your upload was deleted." only for that, and bytes could still land in this session.
+    expect(await s.jobs.cancel(id)).toEqual({ status: 202 });
     expect(s.store.jobs.get(id)).toMatchObject({ state: "cancelled", upload: uploads[0].url });
     expect(s.sessions.size).toBe(1);
     s.tick(DELETE_AFTER_MS);

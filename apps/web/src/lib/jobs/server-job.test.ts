@@ -178,7 +178,7 @@ describe("runServerJob when a question to the server fails", () => {
 });
 
 describe("httpJobApi.cancel", () => {
-  it("sends DELETE with keepalive and is true only on a 2xx", async () => {
+  it("sends DELETE with keepalive and is true only on a 204", async () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchMock);
     try {
@@ -186,6 +186,9 @@ describe("httpJobApi.cancel", () => {
       expect(fetchMock).toHaveBeenCalledWith("/api/jobs/j%201", { method: "DELETE", keepalive: true, headers: {} });
       fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
       expect(await httpJobApi().cancel("j2")).toBe(false);
+      // 202: cancelled, but the server could not end the upload session, so nothing may say "deleted".
+      fetchMock.mockResolvedValueOnce(new Response(null, { status: 202 }));
+      expect(await httpJobApi().cancel("j4")).toBe(false);
       fetchMock.mockRejectedValueOnce(new TypeError("offline"));
       expect(await httpJobApi().cancel("j3")).toBe(false);
     } finally {

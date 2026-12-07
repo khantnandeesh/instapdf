@@ -45,7 +45,7 @@ browser ── GET /api/jobs/{id}/result ──> web streams the PDF from the bu
 | `POST /api/jobs/{id}/start` | `204`; `409 { code: "upload", message }` when the bytes are not there |
 | `GET /api/jobs/{id}` | `{ state: "queued", position, etaSeconds }`, `{ state: "working" }`, `{ state: "done", url: "/api/jobs/{id}/result", name }`, `{ state: "failed", message, code? }` (`code` is the job's error code, below); `404` once cancelled or deleted |
 | `GET /api/jobs/{id}/result` | the PDF, `Content-Disposition: attachment` with the name |
-| `DELETE /api/jobs/{id}` | `204`: out of the queue, conversion stopped, every object deleted |
+| `DELETE /api/jobs/{id}` | `204`: out of the queue, conversion stopped, every object deleted. `202`: the same, but the open upload session could not be ended (the sweep ends it within 2 hours); the page then says "Anything sent is deleted within 2 hours.", not "Your upload was deleted." |
 
 **Job document** `env/<env>/jobs/<id>` in the Firestore database `jobs-<env>`, shared by web and worker:
 

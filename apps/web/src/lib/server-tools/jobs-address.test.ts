@@ -241,7 +241,7 @@ describe("start, status and the end of an address job (AC-1868)", () => {
     expect(await s.jobs.status(s.id)).toEqual({ status: 200, body: { state: "failed", message: `words for ${code}`, code } });
   });
 
-  it("Cancel takes the address off the document at once, and the worker's mark with it", async () => {
+  it("Cancel takes the address off the document at once, with the name made from it and the worker's mark", async () => {
     const s = setup();
     await s.create();
     await s.jobs.start(s.id);
@@ -249,19 +249,38 @@ describe("start, status and the end of an address job (AC-1868)", () => {
     expect(await s.jobs.cancel(s.id)).toEqual({ status: 204 });
     const job = s.store.jobs.get(s.id)!;
     expect(job.state).toBe("cancelled");
-    expect(job.input).toEqual({ name: "example.com-pricing.url" });
+    // "The address was deleted": nothing of it is left, not the host and path part its name was made from either.
+    expect(job.input).toEqual({});
     expect(job.rendering).toBeUndefined();
+    expect(JSON.stringify(job)).not.toMatch(/example\.com|pricing|secret-query/);
     expect(s.queue.remove).toHaveBeenCalledWith(s.id);
     expect(s.said()).not.toContain("secret-query");
+    // Still a job to the API: asked about, it is gone, as any cancelled job.
+    expect((await s.jobs.status(s.id)).status).toBe(404);
   });
 
-  it("a job that lost its task or its worker fails in our words and keeps no address", async () => {
+  it("Cancel after the PDF is ready deletes the result and its name, which was made from the address", async () => {
+    const s = setup();
+    await s.create();
+    await s.jobs.start(s.id);
+    // As the worker leaves a finished job: no address, no input name, and the result under the site's name.
+    s.patch({ state: "done", input: {}, output: { object: `jobs/${s.id}/out`, name: "example.com-pricing.pdf", size: 8 } });
+    expect((await s.jobs.status(s.id)).body).toMatchObject({ state: "done", name: "example.com-pricing.pdf" });
+    expect(await s.jobs.cancel(s.id)).toEqual({ status: 204 });
+    expect(s.files.remove).toHaveBeenCalledWith(`jobs/${s.id}/out`);
+    expect(JSON.stringify(s.store.jobs.get(s.id))).not.toMatch(/example\.com|pricing/);
+    expect(s.store.jobs.get(s.id)!.output).toEqual({ object: `jobs/${s.id}/out`, size: 8 });
+  });
+
+  it("a job that lost its task or its worker fails in our words and keeps no address and no name made from one", async () => {
     const queued = setup();
     await queued.create();
     await queued.jobs.start(queued.id);
     queued.tick(LOST_MS + 1);
     expect(await queued.jobs.status(queued.id)).toEqual({ status: 200, body: { state: "failed", message: OUR_FAULT, code: "internal" } });
-    expect(queued.store.jobs.get(queued.id)!.input).toEqual({ name: "example.com-pricing.url" });
+    expect(queued.store.jobs.get(queued.id)!.input).toEqual({});
+    // Asked again, the failed job still answers (a job with nothing left in `input` is a job).
+    expect((await queued.jobs.status(queued.id)).body).toMatchObject({ state: "failed", message: OUR_FAULT });
 
     const working = setup();
     await working.create();
@@ -269,53 +288,66 @@ describe("start, status and the end of an address job (AC-1868)", () => {
     working.patch({ state: "working", startedAt: new Date(T0).toISOString(), rendering: true });
     working.tick(5 * 60_000 + 1);
     expect((await working.jobs.status(working.id)).body).toMatchObject({ state: "failed" });
-    expect(working.store.jobs.get(working.id)).toMatchObject({ state: "failed", input: { name: "example.com-pricing.url" } });
+    expect(working.store.jobs.get(working.id)!.state).toBe("failed");
+    expect(working.store.jobs.get(working.id)!.input).toEqual({});
     expect(working.store.jobs.get(working.id)!.rendering).toBeUndefined();
   });
 
-  it("if the task cannot be queued the job fails and the address goes with it", async () => {
+  it("if the task cannot be queued the job fails and the address and its name go with it", async () => {
     const s = setup();
     await s.create();
     (s.queue.add as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("tasks: 503"));
     expect((await s.jobs.start(s.id)).status).toBe(503);
-    expect(s.store.jobs.get(s.id)).toMatchObject({ state: "failed", input: { name: "example.com-pricing.url" } });
+    expect(s.store.jobs.get(s.id)!.state).toBe("failed");
+    expect(s.store.jobs.get(s.id)!.input).toEqual({});
     expect(s.files.remove).not.toHaveBeenCalledWith(undefined);
     expect(s.said()).not.toContain("secret-query");
   });
 
-  it.each(["uploading", "queued", "working", "done", "failed", "cancelled"] as const)("the sweep removes the address from a job past deleteAt, whatever state it was left in (%s)", async (state) => {
+  it.each(["uploading", "queued", "working", "done", "failed", "cancelled"] as const)("the sweep removes the address and every name made from it from a job past deleteAt, whatever state it was left in (%s)", async (state) => {
     const s = setup();
     await s.create();
-    s.patch({ state, rendering: true });
+    // A finished job has its result under the site's name; the name lives as long as the result, no longer.
+    const output = { object: `jobs/${s.id}/out`, name: "example.com-pricing.pdf", size: 8 };
+    s.patch({ state, rendering: true, ...(state === "done" ? { output } : {}) });
     s.tick(DELETE_AFTER_MS - 1);
     expect(await s.jobs.sweep()).toBe(0);
     expect(s.store.jobs.get(s.id)!.input.address).toBe(ADDRESS); // not yet due: this sweep leaves it
+    if (state === "done") expect((await s.jobs.status(s.id)).body).toMatchObject({ state: "done", name: "example.com-pricing.pdf" });
     s.tick(1);
     expect(await s.jobs.sweep()).toBe(1);
     const job = s.store.jobs.get(s.id)!;
-    expect(job.input).toEqual({ name: "example.com-pricing.url" });
+    expect(job.input).toEqual({});
+    expect(job.output).toEqual(state === "done" ? { object: output.object, size: 8 } : undefined);
     expect(job.rendering).toBeUndefined();
     expect(job.deleteAt).toBeUndefined();
-    expect(JSON.stringify(job)).not.toContain("secret-query");
+    expect(JSON.stringify(job)).not.toMatch(/example\.com|pricing|secret-query/);
   });
 
-  it("a file's job is swept and cancelled as before: its input is untouched", async () => {
+  it("a file's job is swept and cancelled as before: its input is untouched, and so is its result's name", async () => {
     const s = setup();
     await s.jobs.create({ tool: "html-to-pdf", files: [{ name: "page.html", size: 10 }] }, ORIGIN);
+    const output = { object: `jobs/${s.id}/out`, name: "page.pdf", size: 8 };
+    s.patch({ state: "done", output });
     s.tick(DELETE_AFTER_MS);
     expect(await s.jobs.sweep()).toBe(1);
-    expect(s.store.jobs.get(s.id)!.input).toEqual({ object: `jobs/${s.id}/in`, name: "page.html", size: 10 });
+    expect(s.store.jobs.get(s.id)).toMatchObject({ input: { object: `jobs/${s.id}/in`, name: "page.html", size: 10 }, output });
+
+    const cancelled = setup();
+    await cancelled.jobs.create({ tool: "html-to-pdf", files: [{ name: "page.html", size: 10 }] }, ORIGIN);
+    await cancelled.jobs.cancel(cancelled.id);
+    expect(cancelled.store.jobs.get(cancelled.id)!.input).toEqual({ object: `jobs/${cancelled.id}/in`, name: "page.html", size: 10 });
   });
 });
 
 describe("the address in Firestore", () => {
   const NAME = "projects/p/databases/jobs-staging/documents/env/staging/jobs/job1";
-  const fields = (address?: string): Doc["fields"] => ({
+  const fields = (address?: string, input?: Record<string, { stringValue: string }>): Doc["fields"] => ({
     tool: { stringValue: "html-to-pdf" },
     state: { stringValue: "working" },
     createdAt: { timestampValue: "2026-12-06T12:00:00.000Z" },
     expireAt: { timestampValue: "2026-12-07T12:00:00.000Z" },
-    input: { mapValue: { fields: { name: { stringValue: "example.com-pricing.url" }, ...(address ? { address: { stringValue: address } } : {}) } } },
+    input: { mapValue: { fields: input ?? { name: { stringValue: "example.com-pricing.url" }, ...(address ? { address: { stringValue: address } } : {}) } } },
   });
 
   function db(doc: Doc) {
@@ -334,6 +366,18 @@ describe("the address in Firestore", () => {
   it("a job made from an address is a job with and without its address (it has no object)", async () => {
     expect(await db({ name: NAME, fields: fields(ADDRESS), updateTime: "t" }).store.get("job1")).toMatchObject({ id: "job1", input: { name: "example.com-pricing.url", address: ADDRESS } });
     expect((await db({ name: NAME, fields: fields(), updateTime: "t" }).store.get("job1"))?.input).toEqual({ name: "example.com-pricing.url" });
+  });
+
+  it("an ended address job, with nothing left in `input`, is still a job; a file's job without its name is not one", async () => {
+    expect(await db({ name: NAME, fields: fields(undefined, {}), updateTime: "t" }).store.get("job1")).toMatchObject({ id: "job1", state: "working", input: {} });
+    expect(await db({ name: NAME, fields: fields(undefined, { object: { stringValue: "jobs/job1/in" } }), updateTime: "t" }).store.get("job1")).toBeNull();
+  });
+
+  it("removing the name deletes that path too, and the result's name by its own path", async () => {
+    const { store, commits } = db({ name: NAME, fields: fields(ADDRESS), updateTime: "t" });
+    expect(await store.move("job1", ["working"], { state: "cancelled" }, ["input.address", "rendering", "input.name", "output.name"])).toBe(true);
+    expect(commits[0].updateMask?.fieldPaths).toEqual(["state", "input.address", "rendering", "input.name", "output.name"]);
+    expect(Object.keys(commits[0].update.fields)).toEqual(["state"]);
   });
 
   it("removing it deletes the one field inside `input` and leaves the name", async () => {

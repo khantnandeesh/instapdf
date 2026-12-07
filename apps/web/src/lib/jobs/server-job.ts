@@ -10,7 +10,7 @@
  * - `GET    {base}/{id}`        → `{ state: "queued", position, etaSeconds? }` | `{ state: "working", progress? }`
  *                               | `{ state: "done", url, name }` | `{ state: "failed", message, code? }`; `404` once the job is gone
  * - `GET    {url}`              the result's bytes
- * - `DELETE {base}/{id}`        out of the queue, the work stopped and every object deleted (2xx = deleted)
+ * - `DELETE {base}/{id}`        out of the queue, the work stopped and every object deleted (204 = deleted; 202 = cancelled, an upload still open for up to 2 hours)
  *
  * A refusal answers `{ code, message, retryAt? }`; its `message` is in our words and shown as it is.
  * A `code` that the same file would meet again (`SAME_FILE`) marks the error, so the flow offers
@@ -140,7 +140,8 @@ export function httpJobApi(base = "/api/jobs", key: () => Promise<string | null>
       // keepalive: the DELETE still goes out when Cancel is the page closing or the visitor leaving.
       // Sent without waiting for anything (the key is there from the job's first call): a closing page gets no second turn.
       const r = await fetch(at(id), { method: "DELETE", keepalive: true, headers: keyHeader ?? {} });
-      return r.ok;
+      // Only 204 is "deleted": a 202 is a cancelled job whose upload session the server could not end yet.
+      return r.status === 204;
     } catch {
       return false;
     }
@@ -233,7 +234,7 @@ export async function runServerJob(api: JobApi, input: JobInput, { signal, onPha
   // Nothing is uploaded for a web address: the pill says the tool's own verb ("Converting…") until the queue answers.
   onPhase(input.address === undefined ? { phase: "upload", fraction: 0 } : { phase: "work" });
   // From the first moment, so the flow has the words for a cancel at any point. Before the job exists there is
-  // nothing to delete: an upload under way may still land. "Deleted" only once DELETE answered 2xx, and of what
+  // nothing to delete: an upload under way may still land. "Deleted" only once DELETE answered 204, and of what
   // this job was made from: a file's upload, or a web address.
   const made: { id?: string } = {};
   const deleted = input.address === undefined ? jobCopy.cancelledUpload : jobCopy.cancelledAddress;

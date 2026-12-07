@@ -270,10 +270,11 @@ test("AC-637: an estimate shows 'About 2 min'; Cancel in the queue sends one DEL
   expect(job.calls.get).toBe(gets);
 });
 
-test("AC-637: when DELETE fails, Cancel says anything sent is deleted within 2 hours", async ({ page }, info) => {
+// 202 is the job API's answer when the job is cancelled but its upload session could not be ended (jobs.ts `cancel`): not "deleted".
+for (const deleteStatus of [500, 202]) test(`AC-637: when DELETE fails (${deleteStatus}), Cancel says anything sent is deleted within 2 hours`, async ({ page }, info) => {
   test.skip(!isDesktop(info.project.name), "one run is enough");
   test.skip(!fixturesServed, FIXTURES_OFF);
-  const job = await mockJobs(page, { hold: "queue", deleteStatus: 500 });
+  const job = await mockJobs(page, { hold: "queue", deleteStatus });
   await openTool(page, "/test-fixtures/settings-tool?server=1");
   await page.getByTestId("file-input").setInputFiles(fx("three-pages.pdf"));
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
