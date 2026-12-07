@@ -3,7 +3,7 @@ import type { JobFiles } from "./job-files";
 import type { JobQueue } from "./job-queue";
 import { memoryJobStore, type Job } from "./job-store";
 import { serverToolSpec } from "./job-tools";
-import { DELETE_AFTER_MS, jobService, LOST_MS, OUR_FAULT, START_WITHIN_MS, type ServerToolSpec } from "./jobs";
+import { DELETE_AFTER_MS, jobService, LOST_MS, OUR_FAULT, queueEstimate, START_WITHIN_MS, STARTING_SECONDS, type ServerToolSpec } from "./jobs";
 import type { Admission } from "./limits";
 
 const MB = 1024 * 1024;
@@ -282,6 +282,41 @@ describe("status (AC-1803)", () => {
     s.patch(ids[1], { state: "working", startedAt: new Date(T0 + 6000).toISOString() });
     await s.jobs.cancel(ids[2]);
     expect((await s.jobs.status(ids[4])).body).toEqual({ state: "queued", position: 2, etaSeconds: 20 });
+  });
+
+  it("a job that has waited past its estimate is told a container is starting, not the first figure again", async () => {
+    // HTML to PDF's key checks, run 3: "1st in line, about 10 seconds" for 80 s, while the worker it was handed to started.
+    const s = setup();
+    const id = await s.uploaded();
+    await s.jobs.start(id);
+    const eta = async () => ((await s.jobs.status(id)).body as { position: number; etaSeconds: number }).etaSeconds;
+    expect(await eta()).toBe(20);
+    s.tick(20_000);
+    expect(await eta()).toBe(20); // the line may still be moving: the estimate stands until it has passed
+    s.tick(1000);
+    expect(await eta()).toBe(30); // 21 s: past it. 30 s more for a start, counted down in tens
+    s.tick(14_000);
+    expect(await eta()).toBe(20); // 35 s
+    s.tick(14_000);
+    expect(await eta()).toBe(10); // 49 s
+    s.tick(2000);
+    expect(await eta()).toBe(60); // 51 s: past that too. 60 s more
+    s.tick(45_000);
+    expect(await eta()).toBe(20); // 96 s
+    expect((await s.jobs.status(id)).body).toMatchObject({ state: "queued", position: 1 });
+  });
+
+  it("the estimate: the place and the pool while the line moves, then a starting container, never under 10 s", () => {
+    expect([1, 2, 3, 4, 5].map((position) => queueEstimate(position, 10, 0))).toEqual([10, 10, 20, 20, 30]);
+    expect(queueEstimate(1, 10, 10)).toBe(10);
+    // What run 3 measured for an address job: 33 s and 84 s in line. Said along the way, every 10 s from the start:
+    const said = (seconds: number[]) => seconds.map((waited) => queueEstimate(1, 10, waited));
+    expect(said([0, 10, 11, 20, 30, 39])).toEqual([10, 10, 30, 20, 10, 10]);
+    expect(said([40, 50, 70, 90, 99])).toEqual([60, 50, 30, 10, 10]);
+    expect(said([100, 150, 219])).toEqual([120, 70, 10]);
+    // It stops doubling: past all of that, four minutes more each time, and never a figure under 10 s or a negative one.
+    expect(said([220, 459, 460, 100_000]).every((eta) => eta >= 10 && eta <= 240)).toBe(true);
+    expect(STARTING_SECONDS).toBe(30);
   });
 
   it("working, done and failed map to the client's states", async () => {
