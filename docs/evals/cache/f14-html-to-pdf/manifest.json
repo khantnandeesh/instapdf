@@ -2,8 +2,8 @@
   "feature": "f14-html-to-pdf",
   "captured": "2026-12-05T20:31:00Z/20:38:00Z",
   "expires": "2027-01-04",
-  "raw_evidence": "/mnt/project-files/evals-cache/f14-html-to-pdf/ (reference captures, network log and task log at the top level; ours/ our outputs, captures, logs and renders; lighthouse/). Scripts and fixtures are in /mnt/project-files/evals-cache/f14-word-to-pdf/. Not in git. Run 2: ref2-* at the top level (today's reference captures, network log, task log) and run2/ (our outputs, captures, logs with job ids removed, lighthouse/). Run 2 scripts are in f14-word-to-pdf/run2/scripts/.",
-  "comparisons": "/mnt/project-files/comparisons/f14-html-to-pdf/ (run 2 at the top level, run 1 in run1/)",
+  "raw_evidence": "/mnt/project-files/evals-cache/f14-html-to-pdf/ (reference captures, network log and task log at the top level; ours/ our outputs, captures, logs and renders; lighthouse/). Scripts and fixtures are in /mnt/project-files/evals-cache/f14-word-to-pdf/. Not in git. Run 2: ref2-* at the top level (today's reference captures, network log, task log) and run2/ (our outputs, captures, logs with job ids removed, lighthouse/). Run 2 scripts are in f14-word-to-pdf/run2/scripts/. Run 3: run3/ (our outputs in pdf-*/, captures, logs with job ids removed, burst*.json, lighthouse/, scripts/) and ref3-* at the top level (two landing page loads, no task).",
+  "comparisons": "/mnt/project-files/comparisons/f14-html-to-pdf/ (run 3 at the top level, run 2 in run2/, run 1 in run1/)",
   "reference_tasks_used": 0,
   "reference_tasks_attempted": 1,
   "reference_tasks_note": "At 2026-12-05T20:34:10Z the task call for the uploaded file was answered with HTTP 430 and a human-check page. Reference side stopped there; no request was made to it afterwards. It was the third task call in two minutes (two on the Word tool).",
@@ -67,7 +67,7 @@
     "axe_violations": 0
   },
   "verdict_run1": "FAIL: M2, M6 and M8 lose; M3, M7 and the reference half of M8 not compared",
-  "verdict": "Run 2 (2026-12-06): FAIL. M2 lose (no web address, no waiver on record); M3, M7 and the reference half of M8 not compared (human check again). M6 now tie, M8 passes on its own terms.",
+  "verdict": "Run 3 (2026-12-07): FAIL. M7 lose on its own terms (address jobs started together: 4 of 10 failed as our fault in two bursts of five; waits up to 84 s under an estimate of 10 s), M6 lose (address options missing, 5 fields against 10), M5 lose, narrow (an address takes 5 actions against 4). M2 now a tie. Reference half of M3, M7, M8 waived by the owner on 2026-12-06.",
   "reference_run2": {
     "at": "2026-12-06T02:43:46Z",
     "tasks_attempted": 1,
@@ -200,6 +200,240 @@
       "the per-visitor limit refusal",
       "Drive pick, .htm, a file near 10 MB, the 5080 mm cap, @page under each option",
       "public URL (answered 503)"
+    ]
+  },
+  "owner_waiver": {
+    "date": "2026-12-06",
+    "covers": "the reference half of M3, M7 and M8 (its human check answers automation with HTTP 430)",
+    "recorded_in": "docs/evals/f14-html-to-pdf.md"
+  },
+  "reference_run3": {
+    "at": "2026-12-07T20:06Z",
+    "tasks_attempted": 0,
+    "page_loads": 2,
+    "why": "the cache held nothing at 390 and did not say whether the address box takes focus on load (M1, M5, M12)",
+    "landing_load_ms": {
+      "1280": 1397,
+      "390": 769
+    },
+    "observations": [
+      "Focus is on the page body after load, not in the address box, at both widths.",
+      "Words before the convert button: 54 at 1280, 43 at 390.",
+      "Convert button at y 529-568 at 1280x632, 1366x657, 1536x730 and 1920x969; at 390x664 it is at y 627-666, cut by the fold.",
+      "Address flow counted from the page: click the box, paste, convert, download: 4 actions (the last not seen)."
+    ]
+  },
+  "ours_2026-12-07": {
+    "run": "2026-12-07T19:24Z/20:07Z",
+    "staging_version": "8f2e7e3 at start and end",
+    "jobs_this_tool": 39,
+    "jobs_times_utc": [
+      "19:25-19:46 (27)",
+      "20:01-20:05 (12)"
+    ],
+    "address_jobs": 33,
+    "file_or_code_jobs": 6,
+    "limit_refusals": {
+      "visitor-hour": "7th job of one browser in the hour: 429, \"You've used this hour's 6 free server jobs. Try again in 32 minutes.\"",
+      "network-hour": "at my 28th job of the hour from this machine: 429, \"Your network has used this hour's free server jobs. Try again in 13 minutes.\" (7 attempts refused, none counted)"
+    },
+    "convert_to_download_ms": {
+      "address example.com, defaults, 1280": 5423,
+      "address example.com, 390": 4525,
+      "address example.com (typed without scheme), 390": 4244,
+      "address example.com, keyboard only, 1280": 4007,
+      "median of the first three example.com runs": 4525,
+      "address Wikipedia article, 24 pages, 1.1 MB": 6555,
+      "address GitHub settings signed out (sign-in page)": 5149,
+      "address TodoMVC React, Screen, One long page": 5293,
+      "address MDN page, Letter landscape, large margin, 12 pages, 1.6 MB": 7485,
+      "address iana.org, Convert pressed with no pause": 5321,
+      "address EU home page, Screen, One long page, 2.7 MB": 11064,
+      "address gov.uk, 6 pages": 4446,
+      "address httpbin.org/anything": 4774,
+      "file order-summary.html, 390": 5254,
+      "pasted scripts-test.html, 390": 3994
+    },
+    "failures_ms": {
+      "name that does not exist (unreachable)": [
+        2409,
+        2878
+      ],
+      "localtest.me (blocked)": 2618,
+      "169.254.169.254.nip.io (blocked)": 2899,
+      "visitor-hour refusal": 547
+    },
+    "bursts": {
+      "5 address jobs together, 19:46Z": {
+        "done_ms": [
+          4433,
+          9515,
+          33139
+        ],
+        "failed_internal_ms": [
+          5724,
+          9623
+        ]
+      },
+      "5 address jobs together, 20:05Z": {
+        "done_ms": [
+          5243,
+          7270,
+          9108
+        ],
+        "failed_internal_ms": [
+          5369,
+          6901
+        ]
+      },
+      "2 address jobs together, 20:01Z (after 15 idle minutes)": {
+        "done_ms": [
+          22453,
+          84425
+        ],
+        "note": "the 84 s job showed '1st in line, about 10 seconds' for 80 s"
+      },
+      "2 address jobs together, 20:03Z": {
+        "done_ms": [
+          4137,
+          15948
+        ]
+      },
+      "3 file jobs together, 20:04Z": {
+        "done_ms": [
+          5784,
+          7607,
+          10041
+        ]
+      },
+      "failure_words": "The conversion failed on our side and your file was deleted. Please try again. (button: Try again)"
+    },
+    "outputs": {
+      "example.com.pdf (1280)": {
+        "bytes": 94456,
+        "sha256": "98dc73d6d683a57ed8138a0c00ff98c225aa3f67ec7f32a398c1199c4c54e686",
+        "pages": 1,
+        "page_pt": "595x842"
+      },
+      "en.wikipedia.org-PDF.pdf": {
+        "bytes": 1143476,
+        "sha256": "43f7fc22d9e67f895d5dd6ff2af6c91c8d05599f5e8ad176b1eeda87ffee95b7",
+        "pages": 24,
+        "page_pt": "595x842"
+      },
+      "github.com-profile.pdf": {
+        "bytes": 41018,
+        "sha256": "d6437fe8cdd111df7903c02cbd2ea5d5a2982f35be371886b4eb4065954bb27e",
+        "pages": 1
+      },
+      "todomvc.com-dist.pdf (Screen, long)": {
+        "bytes": 81042,
+        "sha256": "6816603c215ece5f3ce5591f7c6bd7f0dddf181b6db780c2a7e81a4ce84a24b9",
+        "pages": 1,
+        "page_pt": "595.9x396"
+      },
+      "developer.mozilla.org-font-face.pdf (Letter landscape)": {
+        "bytes": 1689002,
+        "sha256": "f5073ae8512149f0b9637dcf52782e46d5790de0c4cc6e6e4057ae97c7d0a5d3",
+        "pages": 12,
+        "page_pt": "792x612"
+      },
+      "iana.org-example-domains.pdf": {
+        "bytes": 121491,
+        "sha256": "0a1f875561a6c9dc69a357c557b02957a5994fc087c80208669ad70a600de5cd",
+        "pages": 1
+      },
+      "european-union.europa.eu-index-en.pdf (Screen, long)": {
+        "bytes": 2849299,
+        "sha256": "eb500d72f67fdb689d33edaef46736898ffc5da374f0d142e7471ed3b129c28e",
+        "pages": 1,
+        "page_pt": "595.9x1543"
+      },
+      "gov.uk.pdf": {
+        "bytes": 166775,
+        "sha256": "bbe3ba8f95a15d9c2494a9f4a5b01716bf00ae44d341e8a226eac9c738b281c9",
+        "pages": 6,
+        "text_ratio_vs_local_chromium_print": 1.0
+      },
+      "httpbin.org-anything.pdf": {
+        "bytes": 16552,
+        "sha256": "7413f89752eff1dd8d67bf354c436e7cf2648dcce9ff6249773cc47172235f20",
+        "pages": 1
+      },
+      "order-summary.pdf (file, 390)": {
+        "bytes": 50036,
+        "sha256": "e3d9638f4b8e679f4b08f37a324a8daceb7707fbcb96840ffe42a788f510736e",
+        "pages": 2
+      },
+      "pasted.pdf (scripts-test, 390)": {
+        "bytes": 109848,
+        "sha256": "988d81540f594b4c829382ae67324eddfadac7c4337b93342c27d833e07db7f3",
+        "pages": 1
+      }
+    },
+    "output_observations": [
+      "All open clean in pikepdf, tagged, title kept.",
+      "Script-drawn content, web fonts and lazy pictures are drawn; a signed-out page comes back as its sign-in page.",
+      "With Screen styles the EU page's cookie notice is drawn at the foot of the long page; with Print styles the site's own print rules hide it.",
+      "What the fetched site saw: user agent ending BerryPDF/1 (+staging /html-to-pdf), client hints naming HeadlessChrome, no cookie, no referrer, no Accept-Language, no forwarded address; caller a Google address."
+    ],
+    "network": "before Convert only POST /api/jobs/wake, with {\"target\":\"render\"} when the address dialog opens and no body when a tile is added; Convert sends POST /api/jobs {tool, options, address} -> 201 {id, uploads: []}, then start; no PUT to storage on an address job; Cancel sends DELETE and gets 204",
+    "dialog": "380 px wide (350 at 390); field takes focus; Tab stays inside; Esc and Cancel close and return focus to the button; Cancel keeps the text; 22 private or odd spellings refused with the 'Only public web pages' words, other schemes and a one-label name with the 'isn't a web address' words; first press to dialog 0.67-0.89 s, later presses 0.02-0.04 s",
+    "actions": {
+      "file": 3,
+      "pasted code": 5,
+      "web address": 5
+    },
+    "lighthouse_mobile_performance": [
+      82,
+      92,
+      92
+    ],
+    "lighthouse_extra_runs": [
+      95,
+      "one run failed (NO_NAVSTART)"
+    ],
+    "lighthouse_version": "13.7.0",
+    "lighthouse_control_word_to_pdf": 93,
+    "lighthouse_other": {
+      "accessibility": 100,
+      "best_practices": 100,
+      "seo": 66,
+      "seo_failing": "is-crawlable (staging noindex)"
+    },
+    "lab": {
+      "lcp_s": 1.4,
+      "cls": 0,
+      "tbt_ms": "250-710",
+      "transfer_kb": 319,
+      "script_kb": 166
+    },
+    "axe_violations": 0,
+    "landing_load_ms": [
+      1305,
+      814,
+      804
+    ],
+    "micro_checks": {
+      "M1": "tie",
+      "M2": "tie (run 2's loss closed)",
+      "M3": "reference half waived; right for one job, wrong under load (counted in M7)",
+      "M4": "tie",
+      "M5": "lose, narrow (address 5 actions against 4)",
+      "M6": "lose (5 fields against 10; address options missing)",
+      "M7": "reference half waived; lose on its own terms (overlapping address jobs)",
+      "M8": "reference half waived; passes on its own terms",
+      "M9": "tie (reference not run)",
+      "M10": "tie",
+      "M11": "win",
+      "M12": "win (phone landing)"
+    },
+    "not_checked": [
+      "reference processing, timing, output, result (waived)",
+      "redirect from a public page to a private address; every server-side claim (address removed from the record, logs, renderer account, sandbox, token, watchdog)",
+      "too-slow and too-large failure words; a failure notice at 390",
+      "first press on a slow network",
+      "real Drive pick, a file near 10 MB, public URL (503)"
     ]
   }
 }

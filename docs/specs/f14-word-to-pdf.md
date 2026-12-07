@@ -22,7 +22,7 @@ Not in this version: several files in one task, `.xlsx`/`.pptx`, a page limit (t
 ## 2. The queue (owner's model, docs/process/mission.md)
 
 - A fixed pool: **2 conversions at a time** per environment (Cloud Tasks queue `jobs-<env>`, at most 2 dispatches at once; worker service `worker-<env>`, at most 2 instances, one job each, scale to zero).
-- When the pool is busy the job waits and the pill shows the live position, "#3 in line", with the estimate the job API gives (`etaSeconds`: the position and 20 s a job), in honest words: seconds under a minute ("About 20 sec"), whole minutes from there ("About 2 min"). Cancel leaves the queue and deletes the upload at once.
+- When the pool is busy the job waits and the pill shows the live position, "#3 in line", with the estimate the job API gives (`etaSeconds`: the position and 20 s a job while the line moves; for a job that has waited past that figure, the jobs still ahead and what is left of 30 s more for a container that is starting, then of 60, 120 and 240, never less than the first figure), in honest words: seconds under a minute ("About 20 sec"), whole minutes from there ("About 2 min"). Cancel leaves the queue and deletes the upload at once.
 
 ## 3. How a job runs
 

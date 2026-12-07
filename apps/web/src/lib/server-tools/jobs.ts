@@ -54,6 +54,37 @@ export type JobDeps = {
 
 /** How many jobs run at once (infra/main.tf: the queue's width and the worker's instances). */
 export const POOL = 2;
+/**
+ * How long a container that has to start keeps a job waiting, as a first guess: the worker's start and warm-up
+ * took 24 to 49 s on staging (7 Dec 2026). No instance is kept running (the budget), so a job can meet one.
+ */
+export const STARTING_SECONDS = 30;
+
+/**
+ * The estimate shown to a job in line, in seconds: its place, the pool's width and a fair time a job.
+ *
+ * That figure is true while the line moves. A job that has already waited longer than it is waiting on a
+ * container that is starting (the queue has handed a job to a worker that is not up yet), and saying the first
+ * figure again would be untrue: run 3 of HTML to PDF's key checks read "1st in line, about 10 seconds" for
+ * 80 s. So from then on the estimate is the jobs still ahead of it, as before, and in place of its own turn
+ * what is left of `STARTING_SECONDS` more, then of twice that, and so on up to eight times, counted down in
+ * tens. It is never less than the first figure for the same place, so it errs long, never short: a job that
+ * reached the front from deep in a line has waited its turn too, and is told a little more than it will need.
+ */
+export function queueEstimate(position: number, secondsPerJob: number, waitedSeconds: number): number {
+  const turns = Math.ceil(position / POOL);
+  const moving = turns * secondsPerJob;
+  if (!(waitedSeconds > moving)) return moving;
+  let more = STARTING_SECONDS;
+  let until = moving + more;
+  while (waitedSeconds >= until) {
+    more = Math.min(more * 2, 8 * STARTING_SECONDS);
+    until += more;
+  }
+  const starting = Math.max(10, Math.ceil((until - waitedSeconds) / 10) * 10);
+  return Math.max(moving, (turns - 1) * secondsPerJob + starting);
+}
+
 /** Objects are deleted from this age; with the sweep every 15 minutes nothing lives past 2 hours. */
 export const DELETE_AFTER_MS = 105 * 60 * 1000;
 const DOC_TTL_MS = 24 * 60 * 60 * 1000;
@@ -233,7 +264,9 @@ export function jobService({ store, files, queue, tool, admit, address: checkAdd
       const job = isJobId(id) ? await store.get(id) : null;
       if (!job || job.state === "cancelled") return GONE;
       const spec = tool(job.tool);
-      const queued = (position: number): Answer => ({ status: 200, body: { state: "queued", position, etaSeconds: Math.ceil(position / POOL) * (spec?.secondsPerJob ?? 20) } });
+      // How long it has been in line: nothing yet for a job whose upload is still going.
+      const waited = job.state === "queued" && job.queuedAt ? Math.max(0, (now().getTime() - Date.parse(job.queuedAt)) / 1000) : 0;
+      const queued = (position: number): Answer => ({ status: 200, body: { state: "queued", position, etaSeconds: queueEstimate(position, spec?.secondsPerJob ?? 20, waited) } });
       switch (job.state) {
         case "uploading":
           // Made and never started: over, as `start` would say. Left as it is, asking about it would cost a read a second for 2 hours.

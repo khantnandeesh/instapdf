@@ -84,6 +84,104 @@ def slow(seconds: float):
     return handler
 
 
+# --- the address is held back: what lets the worker send a call again (app/remote.py) ---
+
+
+class Begins(AddressToPdf):
+    """Stands in for Chromium: `begin()` as the real one calls it, then the moment the address would be given to it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.given: list[float] = []
+
+    def render(self, address, options, workdir, check, begin=lambda: None):
+        begin()
+        self.given.append(time.monotonic())
+        return render_module.Rendering(code="unreachable")
+
+
+def test_the_address_is_given_to_chromium_no_sooner_than_the_hold_after_the_request_was_written(caplog):
+    """Whatever became of this container sooner than that, no page was begun: the worker's proof (remote.NOT_BEGUN_SECONDS, half of it)."""
+    renderer = Begins()
+    service = serve(0, renderer, None, host="127.0.0.1")
+    with caplog.at_level("INFO", logger="render"):
+        written = time.monotonic()
+        status, _kind, said = post(service.server_address[1], {"address": "https://example.com/secret-path"})
+        assert service.served.wait(10)
+    assert (status, json.loads(said)) == (422, {"code": "unreachable"})
+    assert renderer.given[0] - written >= render_module.HOLD_SECONDS == 0.4
+    (line,) = [json.loads(record.getMessage()) for record in caplog.records if record.name == "render"]
+    assert 0 < line["held"] <= 400  # milliseconds, in the job's one line
+
+
+def test_a_job_whose_start_took_longer_than_the_hold_waits_no_more(monkeypatch):
+    class SlowStart(Begins):
+        def render(self, address, options, workdir, check, begin=lambda: None):
+            time.sleep(render_module.HOLD_SECONDS + 0.1)  # Chromium's own start
+            before = time.monotonic()
+            begin()
+            self.given.append(time.monotonic() - before)
+            return render_module.Rendering(code="unreachable")
+
+    renderer = SlowStart()
+    service = serve(0, renderer, None, host="127.0.0.1")
+    post(service.server_address[1], {"address": "https://example.com/"})
+    assert service.served.wait(10) and renderer.given[0] < 0.05
+
+
+def test_a_caller_gone_by_the_end_of_the_hold_stops_the_job_before_chromium_has_the_address(caplog):
+    """The other half of the proof. If something answered the worker for us while we held the request, the worker
+    has sent the call again to another container; this one must then never begin."""
+    renderer = Begins()
+    service = serve(0, renderer, None, host="127.0.0.1")
+    body = json.dumps({"address": "https://example.com/secret-path"}).encode()
+    with caplog.at_level("INFO", logger="render"):
+        with socket.create_connection(("127.0.0.1", service.server_address[1]), timeout=5) as caller:
+            caller.sendall(b"POST /render HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
+            assert service.taken.wait(5)
+        assert service.served.wait(10)
+    assert renderer.given == []
+    (line,) = [json.loads(record.getMessage()) for record in caplog.records if record.name == "render"]
+    assert line["outcome"] == "stopped" and "secret-path" not in caplog.text
+
+
+@needs_chromium
+def test_the_real_renderer_asks_the_site_for_nothing_before_the_hold_is_over(monkeypatch):
+    """The same with Chromium: started, on its empty page, and the site hears nothing until the hold has passed."""
+    monkeypatch.setattr(render_module, "HOLD_SECONDS", 1.5)  # longer than Chromium's start here, so the wait is what is measured
+    heard_at = []
+
+    def stamped(request) -> None:
+        heard_at.append(time.monotonic())
+        body = page("<h1>Held</h1>")
+        request.send_response(200)
+        request.send_header("Content-Type", "text/html")
+        request.send_header("Content-Length", str(len(body)))
+        request.end_headers()
+        request.wfile.write(body)
+
+    with Pair({"/held": stamped}) as pair:
+        service = started(pair)
+        written = time.monotonic()
+        status, kind, pdf = post(service.server_address[1], {"address": "http://site.test/held"})
+        assert (status, kind) == (200, "application/pdf") and "Held" in text(pdf)
+        assert service.served.wait(10)
+        assert heard_at and heard_at[0] - written >= 1.5
+
+
+@needs_chromium
+def test_the_real_renderer_never_asks_the_site_when_its_caller_left_during_the_hold(monkeypatch):
+    monkeypatch.setattr(render_module, "HOLD_SECONDS", 1.5)
+    body = json.dumps({"address": "http://site.test/held"}).encode()
+    with Pair({"/held": page("<h1>Held</h1>")}) as pair:
+        service = started(pair)
+        with socket.create_connection(("127.0.0.1", service.server_address[1]), timeout=5) as caller:
+            caller.sendall(b"POST /render HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
+            assert service.taken.wait(5)
+        assert service.served.wait(20)
+        assert pair.site.heard == []
+
+
 # --- one job, then nothing ---
 
 
@@ -104,8 +202,8 @@ def test_the_service_answers_one_job_with_the_pdf_and_stops_listening(caplog):
     said = json.loads(line)
     assert said["outcome"] == "done" and said["code"] is None and said["connections"] >= 1 and said["fetched"] > 0
     # Numbers and our own words only (AC-1877): nothing of the address, the page or its dialog.
-    assert set(said) == {"message", "severity", "outcome", "code", "ms", "connections", "refusals", "fetched", "sent"}
-    assert all(isinstance(said[key], int) for key in ("ms", "connections", "refusals", "fetched", "sent"))
+    assert set(said) == {"message", "severity", "outcome", "code", "ms", "held", "connections", "refusals", "fetched", "sent"}
+    assert all(isinstance(said[key], int) for key in ("ms", "held", "connections", "refusals", "fetched", "sent"))
     for secret in ("site.test", "secret-path", "secret-query", SECRET_TITLE, "dialog-words", "Hello"):
         assert secret not in caplog.text
 
@@ -169,7 +267,7 @@ class Faulty(AddressToPdf):
         super().__init__()
         self.fault = fault
 
-    def render(self, address, options, workdir, check):
+    def render(self, address, options, workdir, check, begin=lambda: None):
         raise self.fault
 
 
@@ -522,7 +620,7 @@ class Stuck(AddressToPdf):
         super().__init__()
         self.release = threading.Event()
 
-    def render(self, address, options, workdir, check):
+    def render(self, address, options, workdir, check, begin=lambda: None):
         self.release.wait(30)
         return render_module.Rendering(code="timeout")
 

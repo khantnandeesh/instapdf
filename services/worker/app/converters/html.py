@@ -43,6 +43,10 @@ from ..errors import ConversionError
 from .base import PDF_START, is_pdf
 
 TIME_LIMIT_SECONDS = 60.0  # one Chromium, for a file and for an address (the renderer's limit is this one)
+# The renderer gives Chromium a visitor's address no sooner than this long after it took the request, and only
+# with its caller still on the line (app/render.py `_hold`). It is what lets the worker read an answer that came
+# back sooner than half of it as "no page was begun" and send the call again (app/remote.py).
+ADDRESS_HOLD_SECONDS = 0.4
 MAX_BYTES = 10 * 1024 * 1024
 MAX_PDF_BYTES = 50 * 1024 * 1024  # the PDF of an address job: the renderer stops writing past it, and the worker stops reading
 BINARIES = ("chromium-headless-shell", "chromium", "google-chrome")
@@ -617,6 +621,8 @@ class HtmlToPdf:
         "unreachable": "We couldn't load a web page from that address. Check that it opens in your browser without signing in, or change the address.",
         "timeout": "This page took too long to load and convert. Try again in a moment.",
         "too-large": "This page is too large to convert: it loads more than 60 MB or makes a PDF over 50 MB.",
+        # A fault of ours on an address job: there is no file to speak of (errors.py has the words for a file).
+        "internal": "The conversion failed on our side and the address was deleted. Please try again.",
     }
 
     def __init__(self, time_limit: float = TIME_LIMIT_SECONDS, poll: float = proc.POLL_SECONDS) -> None:
@@ -677,5 +683,6 @@ class HtmlToPdf:
 
 
 # Every code an address job can fail with, in one place: the renderer answers with these and no other, the
-# worker reads these (and `internal`, a fault of ours), and each has its words above.
-ADDRESS_CODES = frozenset(HtmlToPdf.address_messages)
+# worker reads these (and `internal`, a fault of ours, which the renderer never says of a page), and each
+# has its words above.
+ADDRESS_CODES = frozenset(HtmlToPdf.address_messages) - {"internal"}

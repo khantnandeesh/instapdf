@@ -14,6 +14,13 @@ it may fetch.
 fresh one). `GET /health` is the startup probe and the wake. One line is logged per job, with
 numbers only: never the address, the host, the page's title or anything Chromium said.
 
+How the one job begins: Chromium's process is started, and is given the address no sooner than
+`HOLD_SECONDS` after the request was taken (`_hold`; the wait runs alongside Chromium's own start, which
+is most of it), and not at all if the caller is seen to have gone by then. Until then nothing of the page
+has run. So a caller that was answered sooner than that by anything but this
+service (Cloud Run's front end, for a container that had gone) knows that no page was begun, and may ask
+again (app/remote.py); a page that kills its renderer cannot do it that early.
+
 How the one job ends: the listening socket is closed before the answer is written, so nothing more
 can be handed to a process that is about to go; the answer is sent in full and the caller's close is
 waited for; then the process ends.
@@ -44,6 +51,7 @@ from . import proc
 from .converters.base import is_pdf
 from .converters.html import (
     ADDRESS_CODES as CODES,
+    ADDRESS_HOLD_SECONDS as HOLD_SECONDS,
     ADDRESS_METHODS,
     TIME_LIMIT_SECONDS,
     HtmlToPdf,
@@ -160,8 +168,14 @@ class AddressToPdf:
         self._limits, self._ports = limits, ports
         self._visit, self._args, self._methods, self._reflex = dict(visit or {}), args, methods, reflex
 
-    def render(self, address: object, options: Mapping[str, object], workdir: Path, check: Callable[[], None]) -> Rendering:
-        """Print the page at `address` to a PDF under `workdir`. Raises only for a fault of ours, or whatever `check` raises."""
+    def render(
+        self, address: object, options: Mapping[str, object], workdir: Path, check: Callable[[], None], begin: Callable[[], None] = lambda: None
+    ) -> Rendering:
+        """Print the page at `address` to a PDF under `workdir`. Raises only for a fault of ours, or whatever `check` or `begin` raises.
+
+        `begin()` is called once, when Chromium's process has been started and its pipe is open (it may still
+        be coming up), before anything is said to it and so before it is given the address: nothing of the page has been asked for or run until it returns (the address has only been read
+        and its host looked up, as the door will again). It may wait, and may raise to stop the job there."""
         done = Rendering()
         try:
             url, host = parse_address(address)
@@ -187,15 +201,17 @@ class AddressToPdf:
             if door.over:
                 raise _Stop  # past a byte or connection limit: nothing is printed in part
 
+        def talk(pipe: proc.Pipe) -> None:
+            begin()
+            print_page(DevTools(pipe, self._methods, self._reflex), url, layout, pdf, Visit(quiet_for=door.quiet_for, shut=door.shut, **self._visit))
+
         try:
             run_chromium(
                 lambda profile: self._args(address_args(binary, port, profile, agent)),
                 workdir,
                 timeout=self.time_limit,
                 check=check_all,
-                talk=lambda pipe: print_page(
-                    DevTools(pipe, self._methods, self._reflex), url, layout, pdf, Visit(quiet_for=door.quiet_for, shut=door.shut, **self._visit)
-                ),
+                talk=talk,
                 poll=self.poll,
             )
         except NotLoaded:
@@ -315,8 +331,9 @@ class _Api(BaseHTTPRequestHandler):
             # Never a second job in this container. The caller knows nothing was begun and asks again.
             self._json(503, {"code": "busy"})
             return
+        took = time.monotonic()
         try:
-            self._render(body["address"], body.get("options") if isinstance(body.get("options"), dict) else {})
+            self._render(body["address"], body.get("options") if isinstance(body.get("options"), dict) else {}, took)
         finally:
             self._let_go()
             self.server.served.set()
@@ -345,15 +362,34 @@ class _Api(BaseHTTPRequestHandler):
         except OSError:
             raise _Gone from None
 
-    def _render(self, address: str, options: dict) -> None:
+    def _hold(self, took: float, held: list[int]) -> None:
+        """Wait until `HOLD_SECONDS` after the request was taken (`took`), then see that the caller is still there.
+
+        Called once Chromium's process has been started (it comes up while this waits) and before it has the
+        address. The worker reads an answer that reached it
+        within half of this time, and was not ours, as proof that no page was begun, and sends the call again
+        (app/remote.py). That holds because of this wait: whatever became of this container so soon, the
+        address had not been given to Chromium. A second safeguard, not part of that proof: should the front
+        end have answered for us while we still hold the request, and its connection to us is seen to be gone
+        by now, the job stops here (`_Gone`) and the page is run only by the container that gets the second
+        send. Whether Cloud Run closes that connection so soon is to be measured on staging (AC-1885). Chromium's
+        own start is most of the wait, so little or nothing is added; `held` gets the milliseconds that were, for the log line."""
+        left = took + HOLD_SECONDS - time.monotonic()
+        held.append(round(max(0.0, left) * 1000))
+        while left > 0:
+            time.sleep(min(left, 0.05))
+            left = took + HOLD_SECONDS - time.monotonic()
+        self._hung_up()
+
+    def _render(self, address: str, options: dict, took: float) -> None:
         began = time.monotonic()
-        done, outcome = Rendering(), "fault"
+        done, outcome, held = Rendering(), "fault", []
         try:
             with tempfile.TemporaryDirectory(prefix="render-") as tmp:
                 try:
                     clean = False
                     try:
-                        done = self.server.renderer.render(address, options, Path(tmp), self._hung_up)
+                        done = self.server.renderer.render(address, options, Path(tmp), self._hung_up, lambda: self._hold(took, held))
                     finally:
                         # Whatever the page started as Chromium's user is killed, by user and not by name or
                         # group, before the port is let go of. With something of that user left alive we keep
@@ -399,6 +435,8 @@ class _Api(BaseHTTPRequestHandler):
                         "outcome": outcome,
                         "code": done.code,
                         "ms": round((time.monotonic() - began) * 1000),
+                        # How long Chromium, started, was kept from the address (`_hold`); None when the job ended before that.
+                        "held": held[0] if held else None,
                         **done.stats,
                     }
                 )

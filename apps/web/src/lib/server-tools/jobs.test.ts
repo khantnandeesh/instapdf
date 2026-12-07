@@ -3,7 +3,7 @@ import type { JobFiles } from "./job-files";
 import type { JobQueue } from "./job-queue";
 import { memoryJobStore, type Job } from "./job-store";
 import { serverToolSpec } from "./job-tools";
-import { DELETE_AFTER_MS, jobService, LOST_MS, OUR_FAULT, START_WITHIN_MS, type ServerToolSpec } from "./jobs";
+import { DELETE_AFTER_MS, jobService, LOST_MS, OUR_FAULT, queueEstimate, START_WITHIN_MS, STARTING_SECONDS, type ServerToolSpec } from "./jobs";
 import type { Admission } from "./limits";
 
 const MB = 1024 * 1024;
@@ -282,6 +282,57 @@ describe("status (AC-1803)", () => {
     s.patch(ids[1], { state: "working", startedAt: new Date(T0 + 6000).toISOString() });
     await s.jobs.cancel(ids[2]);
     expect((await s.jobs.status(ids[4])).body).toEqual({ state: "queued", position: 2, etaSeconds: 20 });
+  });
+
+  it("a job that has waited past its estimate is told a container is starting, not the first figure again", async () => {
+    // HTML to PDF's key checks, run 3: "1st in line, about 10 seconds" for 80 s, while the worker it was handed to started.
+    const s = setup();
+    const id = await s.uploaded();
+    await s.jobs.start(id);
+    const eta = async () => ((await s.jobs.status(id)).body as { position: number; etaSeconds: number }).etaSeconds;
+    expect(await eta()).toBe(20);
+    s.tick(20_000);
+    expect(await eta()).toBe(20); // the line may still be moving: the estimate stands until it has passed
+    s.tick(1000);
+    expect(await eta()).toBe(30); // 21 s: past it. 30 s more for a start, counted down in tens
+    s.tick(14_000);
+    expect(await eta()).toBe(20); // 35 s
+    s.tick(14_000);
+    expect(await eta()).toBe(20); // 49 s: 10 s of the start are left, and never less than the first figure
+    s.tick(2000);
+    expect(await eta()).toBe(60); // 51 s: past that too. 60 s more
+    s.tick(45_000);
+    expect(await eta()).toBe(20); // 96 s
+    expect((await s.jobs.status(id)).body).toMatchObject({ state: "queued", position: 1 });
+  });
+
+  it("the estimate: the place and the pool while the line moves, then a starting container, never under 10 s", () => {
+    expect([1, 2, 3, 4, 5].map((position) => queueEstimate(position, 10, 0))).toEqual([10, 10, 20, 20, 30]);
+    expect(queueEstimate(1, 10, 10)).toBe(10);
+    // What run 3 measured for an address job: 33 s and 84 s in line. Said along the way, every 10 s from the start:
+    const said = (seconds: number[]) => seconds.map((waited) => queueEstimate(1, 10, waited));
+    expect(said([0, 10, 11, 20, 30, 39])).toEqual([10, 10, 30, 20, 10, 10]);
+    expect(said([40, 50, 70, 90, 99])).toEqual([60, 50, 30, 10, 10]);
+    expect(said([100, 150, 219])).toEqual([120, 70, 10]);
+    // It stops doubling: past all of that, four minutes more each time, and never a figure under 10 s or a negative one.
+    expect(said([220, 459, 460, 100_000]).every((eta) => eta >= 10 && eta <= 240)).toBe(true);
+    expect(STARTING_SECONDS).toBe(30);
+  });
+
+  it("the estimate of a late job still counts the jobs ahead of it, and is never under the plain figure for its place", () => {
+    // Place 5 at 20 s a job: 60 s while the line moves. At 61 s the old late figure forgot the two turns ahead and said 30.
+    expect(queueEstimate(5, 20, 60)).toBe(60);
+    expect(queueEstimate(5, 20, 61)).toBe(70); // two turns ahead (40 s) and 30 s for a start
+    expect(queueEstimate(5, 20, 85)).toBe(60); // 40 s and 10 s of the start left: not under the plain 60
+    expect(queueEstimate(5, 20, 91)).toBe(100); // past that too: 40 s and 60 s more
+    // Place 9: 100 s.
+    expect(queueEstimate(9, 20, 100)).toBe(100);
+    expect(queueEstimate(9, 20, 101)).toBe(110); // four turns ahead (80 s) and 30 s
+    expect(queueEstimate(9, 20, 125)).toBe(100);
+    for (const secondsPerJob of [10, 20])
+      for (let position = 1; position <= 12; position++)
+        for (let waited = 0; waited <= 900; waited += 7)
+          expect(queueEstimate(position, secondsPerJob, waited)).toBeGreaterThanOrEqual(Math.ceil(position / 2) * secondsPerJob);
   });
 
   it("working, done and failed map to the client's states", async () => {
