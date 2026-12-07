@@ -807,6 +807,31 @@ test.describe("HTML to PDF §4.1, §4.6: the options panel", () => {
     });
   }
 
+  for (const width of [1280, 1366]) {
+    test(`AC-1901 at ${width}: in the top row the margin's select shows Custom whole beside its length, and the length shows whole too`, async ({ page }, info) => {
+      test.skip(!isDesktop(info.project.name), "the top row's fields: the desktop project");
+      await page.setViewportSize({ width, height: 657 });
+      await open(page);
+      await addAddress(page);
+      await page.locator("#h2p-row-margin").selectOption({ label: "Custom" });
+      const length = page.locator("#h2p-row-marginMm");
+      await length.fill("12.5");
+      await page.evaluate(() => document.fonts.ready);
+      /** How much room a field's text has to spare inside its padding, in px: under 0 it is cut off. */
+      const spare = (field: Locator) =>
+        field.evaluate((el) => {
+          const box = el as HTMLSelectElement | HTMLInputElement;
+          const style = getComputedStyle(box);
+          const pen = document.createElement("canvas").getContext("2d")!;
+          pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+          const text = box instanceof HTMLSelectElement ? box.selectedOptions[0].text : box.value;
+          return box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - pen.measureText(text).width;
+        });
+      expect(await spare(page.locator("#h2p-row-margin")), "Custom is not cut off").toBeGreaterThanOrEqual(0);
+      expect(await spare(length), "12.5 is not cut off").toBeGreaterThanOrEqual(0);
+    });
+  }
+
   test("AC-1901: every new control is reached and worked by keyboard in the panel's order, with a visible ring", async ({ page }, info) => {
     test.skip(!isDesktop(info.project.name), "a keyboard walk: the desktop project");
     await open(page);

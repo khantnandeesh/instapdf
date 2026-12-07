@@ -147,7 +147,7 @@ const select = ({ id, opts, set }: Fields, compact: boolean, key: Chosen): React
 /**
  * The margin's slot: its select, and beside it the length of a margin of the maker's own, with its unit
  * behind Options. The row has no room for the unit beside the number: it is in the field's name and the
- * slot's tooltip.
+ * slot's tooltip. There the length's field is the narrower one, so the select beside it shows "Custom" whole.
  */
 function margin(f: Fields, compact: boolean) {
   const o = whole(f.opts);
@@ -157,7 +157,7 @@ function margin(f: Fields, compact: boolean) {
   return (
     <MmSlot id={f.id} compact={compact} on={custom} valid={valid} range={unit.range} title={unit.field} inline>
       <div className="min-w-0 flex-1">{select(f, compact, "margin")}</div>
-      {custom && <MmField id={`${f.id}-${unit.key}`} label={unit.field} compact value={o[unit.key]} valid={valid} maxLength={LENGTH_CHARS} decimals={HTML_LENGTHS[unit.key].decimals} describedBy={`${f.id}-range`} onChange={(text) => f.set({ [unit.key]: text })} onRefused={() => f.say(unit.range)} className="w-14 shrink-0" />}
+      {custom && <MmField id={`${f.id}-${unit.key}`} label={unit.field} compact value={o[unit.key]} valid={valid} maxLength={LENGTH_CHARS} decimals={HTML_LENGTHS[unit.key].decimals} describedBy={`${f.id}-range`} onChange={(text) => f.set({ [unit.key]: text })} onRefused={() => f.say(unit.range)} className={compact ? "w-13 shrink-0" : "w-14 shrink-0"} />}
       {custom && !compact && (
         <SegmentedControl
           look="tabs"
