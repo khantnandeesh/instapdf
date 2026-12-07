@@ -66,7 +66,7 @@ export function ServerConvertTool({ tool, copy, options, renderOptions = noOptio
   canRun.current = pause.canRun;
   // A source's dialog opened again after a failed run: mounted here, since the card it first opened from is gone.
   const [again, setAgain] = useState<ReactNode>(null);
-  const [process] = useState<ProcessFn>(() => async (...run: Parameters<ProcessFn>) => (await loadRun()).serverProcess(tool.slug, options, { change: sources && { load: sources, flow: api, show: setAgain } })(...run));
+  const [process] = useState<ProcessFn>(() => async (...run: Parameters<ProcessFn>) => (await loadRun()).serverProcess(tool.slug, options, { change: sources && { load: sources, flow: api, show: setAgain }, wrongType: copy.errorType })(...run));
   useEffect(() => onIntent(warm), []);
   useEffect(() => {
     const coming = (e: Event) =>

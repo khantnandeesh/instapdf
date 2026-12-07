@@ -27,7 +27,7 @@ const loaded = (file: File) => ({ id: "f1", name: file.name, size: file.size, so
 const run = (file: File, options?: () => Record<string, unknown>) => {
   const { created, api } = fakeApi();
   const job = { onPhase: () => {}, onCancel: () => {} };
-  return serverProcess("html-to-pdf", options, { api: () => api, pollMs: 0 })([loaded(file)], new AbortController().signal, () => {}, job).then((out) => ({ out, created }));
+  return serverProcess("html-to-pdf", options, { api: () => api, pollMs: 0, wrongType: (name) => `${name} isn't an HTML file.` })([loaded(file)], new AbortController().signal, () => {}, job).then((out) => ({ out, created }));
 };
 
 describe("serverProcess: what a server tool's run sends (F14, f14-html-to-pdf §3.5)", () => {
@@ -46,13 +46,34 @@ describe("serverProcess: what a server tool's run sends (F14, f14-html-to-pdf §
     expect(created[0]).toEqual({ tool: "html-to-pdf", options: { size: "letter" }, files: [], address: "https://www.example.com/docs/pricing?x=1" });
   });
 
-  it("a file that only looks like an address (a shortcut from a desktop, a file with the address type) is not one: it is never read for an address", async () => {
-    // The page turns these away before a run (`filesComing`, below); here they are a file like any other, for the server to refuse by its type.
-    for (const file of [new File(["[InternetShortcut]\r\nURL=https://example.com/a\r\n"], "Example.url", { type: "" }), new File(["https://example.com/a"], "example.com-a.url", { type: "text/uri-list" })]) {
-      const { created } = await run(file);
-      expect(created[0].address, file.type).toBeUndefined();
-      expect(created[0].files, file.type).toEqual([{ name: file.name, blob: file }]);
+  it("a file that only looks like an address (a shortcut from a desktop, a file with the address type) is refused before any call, whether or not the page took it out first", async () => {
+    // The ordering where `filesComing` never ran (its part was held, or failed to load) and Convert is pressed:
+    // nothing is created, not even with the file's name and size, and the failure offers another file.
+    const wrongType = (name: string) => `${name} isn't an HTML file.`;
+    for (const file of [new File(["[InternetShortcut]\r\nURL=https://example.com/a\r\n"], "Example.URL", { type: "" }), new File(["https://example.com/a"], "example.com-a.url", { type: "text/uri-list" })]) {
+      const { created, api } = fakeApi();
+      const calls = vi.fn();
+      const watched: JobApi = { create: (...a) => (calls(), api.create(...a)), status: (...a) => (calls(), api.status(...a)), result: (...a) => (calls(), api.result(...a)), cancel: (...a) => (calls(), api.cancel(...a)) };
+      const load = vi.fn(async () => ({ offerChange: vi.fn(async () => {}) }));
+      const error: unknown = await serverProcess("html-to-pdf", undefined, { api: () => watched, pollMs: 0, wrongType, change: { load, flow: { current: null }, show: vi.fn() } })([loaded(file)], new AbortController().signal, () => {}, { onPhase: () => {}, onCancel: () => {} }).catch((e: unknown) => e);
+      expect(error, file.type).toMatchObject({ message: `${USER_ERROR}${file.name} isn't an HTML file.`, otherFile: true });
+      expect(created, file.type).toEqual([]);
+      expect(calls, file.type).not.toHaveBeenCalled();
+      // It is a file's failure ("Replace file"), not an address's: the dialog is not offered.
+      expect(load).not.toHaveBeenCalled();
     }
+    // The dialog's own file and an ordinary file go through with the same words set.
+    expect((await run(new File(["<p>x</p>"], "page.html", { type: "text/html" }))).created).toHaveLength(1);
+  });
+
+  it("a cancel before the job client has made its first call says nothing was sent", async () => {
+    const hooks: (() => Promise<string>)[] = [];
+    const { api } = fakeApi();
+    await serverProcess("html-to-pdf", undefined, { api: () => api, pollMs: 0 })([loaded(addressFile("https://example.com/", "berrypdf.test") as File)], new AbortController().signal, () => {}, { onPhase: () => {}, onCancel: (hook) => void hooks.push(hook) });
+    // The run's own hook first, then the job client's in its place.
+    expect(hooks).toHaveLength(2);
+    expect(await hooks[0]()).toBe("Cancelled. Nothing was sent.");
+    expect(await hooks[1]()).toBe("Cancelled. The address was deleted.");
   });
 
   it("an address is sent as the dialog made it, in its parsed form", async () => {
@@ -124,9 +145,31 @@ describe("filesComing: the page's sign that a file is on its way, or in (F14 §4
     for (const [i, file] of [new File(["[InternetShortcut]\r\nURL=https://example.com/a\r\n"], "Example site.url", { type: "" }), new File(["https://example.com/a"], "TYPED.URL", { type: "text/uri-list" })].entries()) {
       const f = flow();
       filesComing(() => true, [entry(file, `f${i}`)], f, wrongType);
+      // A task later, so a run that is due at the same moment refuses it first (below).
+      expect(f.removeFiles).not.toHaveBeenCalled();
+      vi.runAllTimers();
       expect(f.removeFiles).toHaveBeenCalledWith([`f${i}`]);
       expect(f.pushNotice).toHaveBeenCalledWith({ tone: "danger", title: `${file.name} isn't an HTML file.` });
     }
+    expect(fetcher).not.toHaveBeenCalled();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("this part arriving with Convert already pressed: the run refuses the file in words, and it is not taken out from under that failure", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-12-06T10:30:00Z") });
+    const fetcher = waking();
+    const file = new File(["[InternetShortcut]\r\nURL=https://example.com/a\r\n"], "Example site.url", { type: "" });
+    const f = flow();
+    const { created, api } = fakeApi();
+    // Both were waiting for the part: the page's sign is answered first, the run right after it.
+    filesComing(() => true, [entry(file)], f, wrongType);
+    const error: unknown = await serverProcess("html-to-pdf", undefined, { api: () => api, pollMs: 0, wrongType })([loaded(file)], new AbortController().signal, () => {}, { onPhase: () => {}, onCancel: () => {} }).catch((e: unknown) => e);
+    expect(error).toMatchObject({ message: `${USER_ERROR}Example site.url isn't an HTML file.`, otherFile: true });
+    vi.runAllTimers();
+    expect(f.removeFiles).not.toHaveBeenCalled();
+    expect(f.pushNotice).not.toHaveBeenCalled();
+    expect(created).toEqual([]);
     expect(fetcher).not.toHaveBeenCalled();
     vi.useRealTimers();
     vi.unstubAllGlobals();

@@ -250,7 +250,7 @@ test("AC-637: server phases step through upload, queue (#25, #3, #1), work and d
   await expect(page.getByRole("link", { name: "Download" })).toBeVisible();
 });
 
-test("AC-637: an estimate shows 'About 2 min'; Cancel in the queue sends one DELETE and says nothing was kept", async ({ page }, info) => {
+test("AC-637: an estimate shows 'About 2 min'; Cancel in the queue sends one DELETE and says the upload was deleted", async ({ page }, info) => {
   test.skip(!isDesktop(info.project.name), "one run is enough");
   test.skip(!fixturesServed, FIXTURES_OFF);
   const job = await mockJobs(page, { eta: 120, hold: "queue" });
@@ -262,7 +262,7 @@ test("AC-637: an estimate shows 'About 2 min'; Cancel in the queue sends one DEL
   await expect(page.getByTestId("processing")).toContainText("About 2 min. Keep this tab open.");
   await page.getByTestId("processing").getByRole("button", { name: "Cancel" }).click();
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
-  await expect(page.getByTestId("notice")).toContainText("Cancelled. Nothing was kept.");
+  await expect(page.getByTestId("notice")).toContainText("Cancelled. Your upload was deleted.");
   expect(job.calls.del).toBe(1);
   // Polling stopped at once.
   const gets = job.calls.get;
@@ -336,7 +336,7 @@ test("AC-637: Cancel before the job exists (no id yet, no DELETE to send) says a
   await expect.poll(() => job.calls.post).toBe(1);
   await page.getByTestId("processing").getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByTestId("notice")).toContainText("Cancelled. Anything sent is deleted within 2 hours.");
-  await expect(page.getByTestId("notice")).not.toContainText("Nothing was kept.");
+  await expect(page.getByTestId("notice")).not.toContainText("was deleted.");
   release();
   await page.waitForTimeout(400);
   expect(job.calls.del).toBe(0);

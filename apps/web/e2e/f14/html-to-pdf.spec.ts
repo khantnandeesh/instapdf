@@ -45,6 +45,13 @@ async function inOptions(page: Page, change: () => Promise<void>) {
 }
 
 const PASTED = "<!doctype html>\n<title>Order 1042</title>\n<h1>Order 1042</h1>\n<p>Thanks for your order.</p>\n";
+/** The security page names the second service, the one that loads a web address, and what it can reach. */
+async function expectSecurityPageNamesTheRenderer(page: Page) {
+  const security = await (await page.request.get("/security")).text();
+  expect(security).toContain("can also load a public web address you give it");
+  expect(security).toContain("can reach");
+}
+
 const pasteButton = (page: Page) => page.getByRole("button", { name: "Paste HTML" });
 const pasteBox = (page: Page) => page.getByRole("dialog", { name: "Paste HTML" });
 
@@ -118,10 +125,7 @@ test.describe("HTML to PDF", () => {
     const guide = page.getByTestId("tool-guide");
     await expect(guide).toContainText("The HTML file you upload is deleted as soon as it has been converted.");
     await expect(guide).toContainText("It does not go to the internet for pictures, fonts or style sheets, and JavaScript in the file is not run.");
-    // The security page names the second service and what it can reach.
-    const security = await (await page.request.get("/security")).text();
-    expect(security).toContain("can also load a public web address you give it");
-    expect(security).toContain("can reach");
+    await expectSecurityPageNamesTheRenderer(page);
     const all = (await page.locator("main").innerText()).toLowerCase();
     for (const lie of ["nothing is uploaded", "never uploaded", "stay on this device", "stays on this device", "never leave your device"]) expect(all, lie).not.toContain(lie);
     await expectNoSeriousAxeViolations(page, "empty");
@@ -311,7 +315,7 @@ test.describe("HTML to PDF", () => {
     expect(line.whole, `a ${line.room} px slot`).toBe(line.room > 196);
 
     await pill.getByRole("button", { name: "Cancel" }).click();
-    const cancelled = notice(page).filter({ hasText: "Cancelled. Nothing was kept." });
+    const cancelled = notice(page).filter({ hasText: "Cancelled. Your upload was deleted." });
     await expect(cancelled).toHaveCount(1);
     await primary(page).click();
     await expect(page.getByTestId("queue-position")).toBeVisible();
@@ -647,8 +651,8 @@ test.describe("HTML to PDF: a web address as the source", () => {
     await page.getByTestId("processing").getByRole("button", { name: "Cancel" }).click();
     await expect(flow(page)).toHaveAttribute("data-state", "ready");
     await expect.poll(() => job.calls.del).toBe(1);
-    // The job is deleted, and the address with it. Nothing was uploaded, so the words speak of no upload.
-    await expect(notice(page)).toHaveText(/Cancelled\. Nothing was kept\./);
+    // The job is deleted, and the address with it. Nothing was uploaded, so the words speak of the address and of no upload.
+    await expect(notice(page)).toHaveText(/Cancelled\. The address was deleted\./);
     await expect(notice(page)).not.toContainText("upload");
     expect(job.calls.put).toBe(0);
     await expect(page.getByTestId("file-card")).toContainText("example.com-pricing");
@@ -677,10 +681,7 @@ test.describe("HTML to PDF: a web address as the source", () => {
       await expect(guide, words).toContainText(words);
     await expect(page).toHaveTitle("HTML to PDF: Convert a Web Page or HTML File Free | BerryPDF");
     expect(await page.locator('meta[name="description"]').getAttribute("content")).toContain("Convert a web page or an HTML file to PDF");
-    // The security page names the second service and what it can reach.
-    const security = await (await page.request.get("/security")).text();
-    expect(security).toContain("can also load a public web address you give it");
-    expect(security).toContain("can reach");
+    await expectSecurityPageNamesTheRenderer(page);
     const all = (await page.locator("main").innerText()).toLowerCase();
     for (const lie of ["nothing is uploaded", "never uploaded", "stay on this device", "stays on this device", "never leave your device"]) expect(all, lie).not.toContain(lie);
   });
@@ -768,7 +769,8 @@ test.describe("HTML to PDF: a web address as the source", () => {
     });
     await expect(notice(page).filter({ hasText: wrong("dropped.url") })).toHaveCount(1);
     await expect(flow(page)).toHaveAttribute("data-state", "empty");
-    // Nothing went anywhere: no job, no upload, no browser key.
+    // Nothing went anywhere: no job, no upload, no browser key. (Here the job client's part was there to take each
+    // file out; the next test holds it back and presses Convert.)
     expect([job.calls.post, job.calls.put, job.calls.keys.length]).toEqual([0, 0, 0]);
     await expect(page.locator("dialog[open]")).toHaveCount(0);
 
@@ -779,5 +781,48 @@ test.describe("HTML to PDF: a web address as the source", () => {
     await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
     expect(job.calls.created).toEqual({ tool: "html-to-pdf", options: expect.objectContaining(DEFAULTS), address: "https://example.com/a" });
     expect(job.calls.put).toBe(0);
+  });
+
+  test("a `.url` shortcut is never sent in any ordering: with the job client's part held back, Convert makes no call and says it is the wrong type", async ({ page }) => {
+    // The part that takes such a file out (and that sends jobs) is held until the test lets it go.
+    let letGo!: () => void;
+    const held = new Promise<void>((done) => (letGo = done));
+    let holding = 0;
+    await page.route(/\/_next\/static\/chunks\/.*\.js(\?|$)/, async (route) => {
+      const response = await route.fetch();
+      const body = await response.text();
+      if (body.includes("Cancelled. The address was deleted.")) {
+        holding++;
+        await held;
+      }
+      await route.fulfill({ response, body });
+    });
+    const job = await open(page);
+    const name = "Example site.url";
+    await page.getByTestId("file-input").setInputFiles({ name, mimeType: "", buffer: Buffer.from("[InternetShortcut]\r\nURL=http://192.168.1.1/\r\n") });
+    // Nothing has turned it away yet: it is in, and Convert can be pressed.
+    await expect(flow(page)).toHaveAttribute("data-state", "ready");
+    await expect.poll(() => holding).toBeGreaterThan(0);
+    await primary(page).click();
+    await page.waitForTimeout(300);
+    expect([job.calls.post, job.calls.put, job.calls.keys.length], "nothing while the part is held").toEqual([0, 0, 0]);
+    letGo();
+    // The run refuses it as a failed run does: the wrong-type words, once, the file still there with Replace file.
+    await expect(flow(page)).toHaveAttribute("data-state", "error");
+    await expect(notice(page).filter({ hasText: `${name} isn't an HTML file, so it was skipped. This tool accepts .html and .htm files.` })).toHaveCount(1);
+    await expect(page.getByTestId("process-error").getByRole("button")).toHaveText("Replace file");
+    await expect(page.getByTestId("file-card")).toContainText(name);
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId("file-card"), "not taken out from under the failure").toHaveCount(1);
+    expect([job.calls.post, job.calls.put, job.calls.keys.length], "and nothing after").toEqual([0, 0, 0]);
+    expect(job.calls.wakes, "nobody is woken for it").toEqual([]);
+    // The page is usable: Start over, and the dialog's own address goes in and is sent.
+    await notice(page).getByRole("button", { name: "Start over" }).click();
+    await expect(flow(page)).toHaveAttribute("data-state", "empty");
+    await addAddress(page, "example.com/a");
+    await primary(page).click();
+    await expect.poll(() => job.calls.post).toBe(1);
+    expect(job.calls.created).toMatchObject({ address: "https://example.com/a" });
   });
 });

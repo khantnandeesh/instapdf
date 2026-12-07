@@ -7,6 +7,7 @@ import { Code, Fill, LegalPage, List, Section, Summary, TextLink } from "@/compo
 import { legalFacts as f } from "@/components/legal/facts";
 import { listed, liveServerTools } from "@/components/legal/server-tools";
 import { pageMetadata } from "@/lib/seo/metadata";
+import { serverToolSpec } from "@/lib/server-tools/job-tools";
 
 export const metadata: Metadata = pageMetadata({
   path: "/security",
@@ -15,8 +16,8 @@ export const metadata: Metadata = pageMetadata({
 });
 
 export default function SecurityPage() {
-  // The one server tool that also takes a web address (f14-html-to-pdf §3), named only while it is live.
-  const addressTool = liveServerTools().find((t) => t.slug === "html-to-pdf");
+  // The server tool that also takes a web address (f14-html-to-pdf §3; the job API's own mark), named only while it is live.
+  const addressTool = liveServerTools().find((t) => serverToolSpec(t.slug)?.address);
   return (
     <LegalPage
       title="Security"

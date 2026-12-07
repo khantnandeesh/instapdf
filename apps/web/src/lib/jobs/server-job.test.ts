@@ -37,11 +37,11 @@ describe("runServerJob (F25 §6 server phases)", () => {
     expect(phases[3]).toMatchObject({ position: 3, etaSeconds: 90 });
     expect(out.name).toBe("a-compressed.pdf");
     expect(onCancel).toHaveBeenCalledTimes(1);
-    expect(await onCancel.mock.calls[0][0]()).toBe("Cancelled. Nothing was kept.");
+    expect(await onCancel.mock.calls[0][0]()).toBe("Cancelled. Your upload was deleted.");
     expect(api.cancelled).toEqual(["j1"]);
   });
 
-  it("Cancel is registered before the first call and answers in the words to show: nothing was kept only once the job is deleted", async () => {
+  it("Cancel is registered before the first call and answers in the words to show: deleted only once the job is, and named as what it was (an upload, an address)", async () => {
     // Before the job exists there is nothing to delete, and what is on its way may still land.
     let made!: (job: { id: string }) => void;
     const slow = { ...fakeApi([{ state: "done", url: "/r", name: "a.pdf" }]), cancelled: [] as string[], create: () => new Promise<{ id: string }>((done) => (made = done)) };
@@ -55,14 +55,26 @@ describe("runServerJob (F25 §6 server phases)", () => {
     // Once it exists, the same hook deletes it.
     made({ id: "j9" });
     await run;
-    expect(await cancel()).toBe(jobCopy.cancelled);
+    expect(await cancel()).toBe(jobCopy.cancelledUpload);
     expect(slow.cancelled).toEqual(["j9"]);
     // A delete that did not get through: the 2-hour rule, said so.
     const failing = { ...fakeApi([{ state: "done", url: "/r", name: "a.pdf" }]), cancel: async () => false };
     const hook = vi.fn<(cancel: () => Promise<string>) => void>();
     await runServerJob(failing, input, { signal: new AbortController().signal, onPhase: () => {}, onCancel: hook, pollMs: 0 });
     expect(await hook.mock.calls[0][0]()).toBe(jobCopy.cancelledLater);
-    expect([jobCopy.cancelled, jobCopy.cancelledLater]).toEqual(["Cancelled. Nothing was kept.", "Cancelled. Anything sent is deleted within 2 hours."]);
+    // A job made from a web address uploaded nothing: its words name the address.
+    const fromAddress = vi.fn<(cancel: () => Promise<string>) => void>();
+    const address = fakeApi([{ state: "done", url: "/r", name: "a.pdf" }]);
+    await runServerJob(address, { tool: "html-to-pdf", files: [], options: {}, address: "https://example.com/" }, { signal: new AbortController().signal, onPhase: () => {}, onCancel: fromAddress, pollMs: 0 });
+    expect(await fromAddress.mock.calls[0][0]()).toBe("Cancelled. The address was deleted.");
+    expect(address.cancelled).toEqual(["j1"]);
+    // None of them says that nothing is kept: the job's record holds the result's name for a day.
+    expect([jobCopy.cancelledUnsent, jobCopy.cancelledUpload, jobCopy.cancelledAddress, jobCopy.cancelledLater]).toEqual([
+      "Cancelled. Nothing was sent.",
+      "Cancelled. Your upload was deleted.",
+      "Cancelled. The address was deleted.",
+      "Cancelled. Anything sent is deleted within 2 hours.",
+    ]);
   });
 
   it("a failed job throws the server's message as a user-facing error", async () => {

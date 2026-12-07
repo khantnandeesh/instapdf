@@ -47,7 +47,7 @@ export type JobHooks = {
   signal: AbortSignal;
   onPhase: (p: PillProgress) => void;
   /** Registers what Cancel must do once the job exists (send DELETE); resolves true when deleted. */
-  /** Given what Cancel does: it resolves to the words to show for it (`jobCopy.cancelled` or `cancelledLater`). */
+  /** Given what Cancel does: it resolves to the words to show for it (one of `jobCopy`'s `cancelled…`). */
   onCancel: (cancel: () => Promise<string>) => void;
   /** The longest time between two status calls (1500 ms by default); `pollDelay` says when they come sooner. */
   pollMs?: number;
@@ -59,11 +59,15 @@ const abortError = () => new DOMException("Aborted", "AbortError");
 export const jobCopy = {
   upload: "The upload didn't finish. Check your connection, then try again.",
   /**
-   * What the flow says after Cancel (F25 §6), here so no page carries it in its first load: the job was
-   * deleted (a file's upload or a web address alike); or there was no job yet, or the delete did not get
-   * through, and what was sent goes by the 2-hour rule.
+   * What the flow says after Cancel (F25 §6), here so no page carries it in its first load. Each names what
+   * was deleted and no more: the job's record keeps the result's name (and a file's size) for about a day,
+   * as the privacy page says. In order: the run had sent nothing yet; the job was deleted, with the upload
+   * or the web address it was made from; there was no job yet, or the delete did not get through, and what
+   * was sent goes by the 2-hour rule.
    */
-  cancelled: "Cancelled. Nothing was kept.",
+  cancelledUnsent: "Cancelled. Nothing was sent.",
+  cancelledUpload: "Cancelled. Your upload was deleted.",
+  cancelledAddress: "Cancelled. The address was deleted.",
   cancelledLater: "Cancelled. Anything sent is deleted within 2 hours.",
   gone: "This task is no longer on our server, so there is no file to fetch. Please try again.",
 };
@@ -229,9 +233,11 @@ export async function runServerJob(api: JobApi, input: JobInput, { signal, onPha
   // Nothing is uploaded for a web address: the pill says the tool's own verb ("Converting…") until the queue answers.
   onPhase(input.address === undefined ? { phase: "upload", fraction: 0 } : { phase: "work" });
   // From the first moment, so the flow has the words for a cancel at any point. Before the job exists there is
-  // nothing to delete: an upload under way may still land. "Nothing was kept" only once DELETE answered 2xx.
+  // nothing to delete: an upload under way may still land. "Deleted" only once DELETE answered 2xx, and of what
+  // this job was made from: a file's upload, or a web address.
   const made: { id?: string } = {};
-  onCancel(async () => (made.id !== undefined && (await api.cancel(made.id)) ? jobCopy.cancelled : jobCopy.cancelledLater));
+  const deleted = input.address === undefined ? jobCopy.cancelledUpload : jobCopy.cancelledAddress;
+  onCancel(async () => (made.id !== undefined && (await api.cancel(made.id)) ? deleted : jobCopy.cancelledLater));
   const { id } = await api.create(input, (fraction) => onPhase({ phase: "upload", fraction }), signal);
   made.id = id;
   if (signal.aborted) throw abortError();
