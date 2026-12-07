@@ -209,7 +209,8 @@ test("AC-641: reduced motion: the spinner pulses instead of turning, the glide s
   await expect(page.getByTestId("processing").getByRole("progressbar")).toHaveClass(/mp-bar--sweep/);
   const glide = await page.getByTestId("processing").getByRole("progressbar").locator("i").evaluate((i) => i.getAnimations().filter((a) => a.playState === "running").length);
   expect(glide, "the glide is not running").toBe(0);
-  job.release();
+  // Held at "working": a released job is done one poll later, before a slow runner has looked at the pill.
+  job.work();
   await expect(page.getByTestId("processing")).toHaveAttribute("data-progress", "work");
   const spin = await page.getByTestId("pill-spinner").evaluate((s) => getComputedStyle(s).animationName);
   expect(spin, "the spinner pulses").toBe("ip-pulse");
@@ -221,6 +222,8 @@ test("AC-641: reduced motion: the spinner pulses instead of turning, the glide s
       .map((a) => ((a as CSSAnimation).animationName ?? "") + " on " + ((a.effect as KeyframeEffect | null)?.target as Element | null)?.className),
   );
   expect(running.every((r) => r.startsWith("ip-pulse")), `only the spinner's pulse runs: ${running.join(", ")}`).toBe(true);
+  expect(running.length, "the job is still working, so the pulse is what was looked at").toBeGreaterThan(0);
+  await expect(page.getByTestId("processing")).toHaveAttribute("data-progress", "work");
 });
 
 // ---- Server phases (AC-637, AC-638) -------------------------------------------------------------
