@@ -33,6 +33,10 @@ export type ServerToolSpec = {
   options?: Readonly<Record<string, readonly string[]>>;
   /** True for a tool whose source may be a web address in place of a file. */
   address?: boolean;
+  /** The names among `options`, and `day`'s, that only a job made from a web address has: left off a file's job, whatever was sent for them, without a refusal. */
+  addressOptions?: readonly string[];
+  /** An option that is a calendar day (`YYYY-MM-DD`) and no listed value: its name, and the option and value it goes with (`dayFor`). */
+  day?: { name: string; with: readonly [string, string] };
 };
 
 export type JobDeps = {
@@ -101,6 +105,10 @@ export const LOST_MS = 15 * 60 * 1000;
  */
 export const START_WITHIN_MS = 30 * 60 * 1000;
 export const OUR_FAULT = "The conversion failed on our side and your file was deleted. Please try again.";
+/** The same for a job made from a web address (docs/specs/f14-html-to-pdf.md §4.4): there is no file to speak of. */
+export const OUR_FAULT_ADDRESS = "The conversion failed on our side and the address was deleted. Try again.";
+/** Our words for a fault of ours on this job. An address job is known by its mark (`input.kind`), which stays when the address itself has been removed. */
+const ourFault = (job: Pick<Job, "input">) => (job.input.kind === "address" ? OUR_FAULT_ADDRESS : OUR_FAULT);
 
 export type Answer = { status: number; body?: unknown; headers?: Record<string, string>; stream?: ReadableStream<Uint8Array> };
 const refuse = (status: number, code: string, message: string): Answer => ({ status, body: { code, message } });
@@ -131,19 +139,38 @@ function cleanName(name: unknown): string | null {
   return base.length > 0 && base.length <= 255 ? base : null;
 }
 
+/** A day as the page sends it: `YYYY-MM-DD`, digits and dashes only. */
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * The calendar day a job carries (HTML to PDF's `day`, printed beside the address): the visitor's own
+ * day as their page sent it, kept only when it has the shape and is our UTC day or the one before or
+ * after it (every time zone's today is one of the three); otherwise our UTC day. Never a refusal:
+ * nobody typed it.
+ */
+export function dayFor(sent: unknown, now: Date): string {
+  const days = [-1, 0, 1].map((shift) => new Date(now.getTime() + shift * DAY_MS).toISOString().slice(0, 10));
+  return typeof sent === "string" && DAY.test(sent) && days.includes(sent) ? sent : days[1];
+}
+
 /**
  * A job's options as we keep them: only the tool's own, only with a value the tool lists. Null when
- * one of the tool's options carries anything else. What the tool does not know is dropped.
+ * one of the tool's options carries anything else. What the tool does not know is dropped, and so are
+ * the options only a web address has (`addressOptions`) when the job is made from a file. The tool's
+ * calendar day (`day`) is kept, by `dayFor`, when the option it goes with has the value it goes with.
  */
-function cleanOptions(sent: unknown, allowed: ServerToolSpec["options"] = {}): Record<string, string> | null {
+function cleanOptions(sent: unknown, spec: Pick<ServerToolSpec, "options" | "addressOptions" | "day">, fromAddress: boolean, now: Date): Record<string, string> | null {
   const given = sent && typeof sent === "object" && !Array.isArray(sent) ? (sent as Record<string, unknown>) : {};
+  const reads = (key: string) => fromAddress || !spec.addressOptions?.includes(key);
   const kept: Record<string, string> = {};
-  for (const [key, values] of Object.entries(allowed)) {
+  for (const [key, values] of Object.entries(spec.options ?? {})) {
     const value = given[key];
-    if (value === undefined) continue;
+    if (value === undefined || !reads(key)) continue;
     if (typeof value !== "string" || !values.includes(value)) return null;
     kept[key] = value;
   }
+  const { day } = spec;
+  if (day && reads(day.name) && kept[day.with[0]] === day.with[1]) kept[day.name] = dayFor(given[day.name], now);
   return kept;
 }
 
@@ -159,9 +186,9 @@ export function jobService({ store, files, queue, tool, admit, address: checkAdd
   /** A job that lost its worker or its task: failed in our words, and its files deleted now, as those words say. */
   async function fail(job: Job, from: Job["state"]): Promise<Answer> {
     // Lost to another writer (a worker took the job in this instant): answer from what the job is now.
-    if (!(await store.move(job.id, [from], { state: "failed", finishedAt: now().toISOString(), error: { code: "internal", message: OUR_FAULT } }, endedWithout(job)))) return service.status(job.id);
+    if (!(await store.move(job.id, [from], { state: "failed", finishedAt: now().toISOString(), error: { code: "internal", message: ourFault(job) } }, endedWithout(job)))) return service.status(job.id);
     await purge(job).catch((error) => log("jobs: a failed job's files could not be deleted; the sweep will", error));
-    return { status: 200, body: { state: "failed", message: OUR_FAULT, code: "internal" } };
+    return { status: 200, body: { state: "failed", message: ourFault(job), code: "internal" } };
   }
   const olderThan = (time: string | undefined, ms: number) => time !== undefined && now().getTime() - Date.parse(time) > ms;
 
@@ -170,8 +197,8 @@ export function jobService({ store, files, queue, tool, admit, address: checkAdd
    * record. `source` is asked only for a request the gate let through, with the new job's id: it gives the
    * record's `input` and, for a file, the upload session it opened.
    */
-  async function admitAndWrite(spec: ServerToolSpec, slug: string, sent: unknown, source: (id: string) => Promise<{ input: Job["input"]; upload?: string }>): Promise<Answer> {
-    const options = cleanOptions(sent, spec.options);
+  async function admitAndWrite(spec: ServerToolSpec, slug: string, sent: unknown, fromAddress: boolean, source: (id: string) => Promise<{ input: Job["input"]; upload?: string }>): Promise<Answer> {
+    const options = cleanOptions(sent, spec, fromAddress, now());
     if (!options) return refuse(400, "invalid", "These options couldn't be read. Reload the page and try again.");
 
     // Only a request that could run is counted against the visitor's and the site's limits.
@@ -215,7 +242,8 @@ export function jobService({ store, files, queue, tool, admit, address: checkAdd
     const checked = checkAddress(input.address);
     if (!checked.ok) return refuse(400, "address", checked.message);
     // The name is ours, made from the address (§3.1); one sent by the page is not read. The worker names the result after it.
-    return admitAndWrite(spec, slug, input.options, async () => ({ input: { name: `${checked.name}${ADDRESS_FILE_EXTENSION}`, address: checked.address } }));
+    // `kind` says only that this was an address job: it stays on the record when the address and the name are removed, for the words of a fault of ours.
+    return admitAndWrite(spec, slug, input.options, true, async () => ({ input: { name: `${checked.name}${ADDRESS_FILE_EXTENSION}`, address: checked.address, kind: "address" } }));
   }
 
   const service = {
@@ -232,7 +260,7 @@ export function jobService({ store, files, queue, tool, admit, address: checkAdd
       if (!name || typeof size !== "number" || !Number.isInteger(size) || size < 1) return refuse(400, "invalid", "This file couldn't be read. Pick it again.");
       if (!spec.extensions.some((ext) => name.toLowerCase().endsWith(ext))) return refuse(415, "type", `${spec.name} takes ${listed(spec.extensions)} files.`);
       if (size > spec.maxBytes) return refuse(413, "too-large", `This file is larger than ${megabytes(spec.maxBytes)}.`);
-      return admitAndWrite(spec, input!.tool as string, input?.options, async (id) => ({ input: { object: objects(id).input, name, size }, upload: await files.startUpload(objects(id).input, size, origin) }));
+      return admitAndWrite(spec, input!.tool as string, input?.options, false, async (id) => ({ input: { object: objects(id).input, name, size }, upload: await files.startUpload(objects(id).input, size, origin) }));
     },
 
     /** `POST /api/jobs/{id}/start`: the bytes are there, so the job joins the line. */
@@ -252,9 +280,9 @@ export function jobService({ store, files, queue, tool, admit, address: checkAdd
       } catch (error) {
         // Never leave a job waiting for a task that does not exist.
         log("jobs: the task could not be queued; the job is failed and its upload deleted", error);
-        await store.move(id, ["queued"], { state: "failed", finishedAt: now().toISOString(), error: { code: "failed", message: OUR_FAULT } }, endedWithout(job));
+        await store.move(id, ["queued"], { state: "failed", finishedAt: now().toISOString(), error: { code: "failed", message: ourFault(job) } }, endedWithout(job));
         if (job.input.object !== undefined) await files.remove(job.input.object);
-        return refuse(503, "failed", OUR_FAULT);
+        return refuse(503, "failed", ourFault(job));
       }
       return { status: 204 };
     },
@@ -283,7 +311,8 @@ export function jobService({ store, files, queue, tool, admit, address: checkAdd
           return { status: 200, body: { state: "working" } };
         case "failed":
           // `code` (the worker's `password`, `unreadable`, `timeout` or `internal`): the page offers another file where this one would fail again.
-          return { status: 200, body: { state: "failed", message: job.error?.message || OUR_FAULT, ...(job.error?.code ? { code: job.error.code } : {}) } };
+          // A fault of ours (`internal`: the worker's, or a job that lost its task or its worker) is said in the job's own words, a file's or an address's.
+          return { status: 200, body: { state: "failed", message: (!(job.input.kind && job.error?.code === "internal") && job.error?.message) || ourFault(job), ...(job.error?.code ? { code: job.error.code } : {}) } };
         case "done":
           // No `deleteAt`: the sweep has deleted the result.
           if (!job.output || !job.deleteAt) return GONE;

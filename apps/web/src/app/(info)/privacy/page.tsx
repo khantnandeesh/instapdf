@@ -9,7 +9,7 @@
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { Code, Contact, Fill, LegalPage, List, Section, Sub, Summary, TextLink } from "@/components/legal/Legal";
-import { legalFacts as f } from "@/components/legal/facts";
+import { addressPrivacy, legalFacts as f } from "@/components/legal/facts";
 import { listed, liveServerTools, serverLimits } from "@/components/legal/server-tools";
 import { configuredProviders } from "@/lib/cloud/providers";
 
@@ -88,10 +88,9 @@ export default function PrivacyPage() {
         </p>
         <p>
           <TextLink href="/html-to-pdf">HTML to PDF</TextLink> can also convert a public web address. Then no file is uploaded: the address you enter is sent to
-          our server, which loads the page from there. The site sees our server, not you, and no cookie or detail of your browser goes with the request. The
-          address is deleted when the PDF is ready and the PDF within {f.serverFileHours} hours. The PDF&apos;s name holds the site&apos;s name and the last
-          part of the address: the task&apos;s record keeps it only while the PDF exists, and it is removed with the PDF. If you cancel the task or it fails, the
-          address and that name are removed at once.
+          our server, which loads the page from there. The site sees our server, not you, and no cookie or detail of your browser goes with the request
+          except the language chosen in the tool&apos;s options, English unless you change it. {addressPrivacy} The PDF&apos;s name holds the site&apos;s name
+          and the last part of the address.
         </p>
         <p>
           For each task we keep a short record for a day or two so the tab can follow it: an uploaded file&apos;s name and size, the times it was queued and finished, and

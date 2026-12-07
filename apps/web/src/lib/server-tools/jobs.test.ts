@@ -162,7 +162,7 @@ describe("create: HTML to PDF's own list, as the page sends it (AC-1846, key che
   const page = (options: unknown) => ({ tool: "html-to-pdf", options, files: [{ name: "pasted.html", size: 10, type: "text/html" }] });
   const REFUSED = { status: 400, body: { code: "invalid", message: "These options couldn't be read. Reload the page and try again." } };
 
-  it("keeps all six options as chosen: a custom margin with its millimetres, screen styles, one long page", async () => {
+  it("keeps the options as chosen: a custom margin with its millimetres, screen styles, one long page", async () => {
     const s = real();
     const chosen = { size: "legal", orientation: "landscape", margin: "custom", marginMm: "37", styles: "screen", pages: "long" };
     expect((await s.jobs.create(page({ ...chosen, viewport: "1920" }), ORIGIN)).status).toBe(201);
@@ -170,7 +170,7 @@ describe("create: HTML to PDF's own list, as the page sends it (AC-1846, key che
     expect(s.store.jobs.get(s.id(1))?.input).toMatchObject({ name: "pasted.html" });
   });
 
-  it("takes every whole millimetre from 0 to 50, as plain digits", async () => {
+  it("takes every whole millimetre from 0 to 50, as plain digits, as it did before a decimal was allowed (section 4.2)", async () => {
     const s = real();
     for (let mm = 0; mm <= 50; mm++) expect((await s.jobs.create(page({ margin: "custom", marginMm: String(mm) }), ORIGIN)).status, String(mm)).toBe(201);
     expect([...s.store.jobs.values()].map((job) => job.options?.marginMm)).toEqual(Array.from({ length: 51 }, (_, mm) => String(mm)));
@@ -180,7 +180,8 @@ describe("create: HTML to PDF's own list, as the page sends it (AC-1846, key che
     { marginMm: "51" },
     { marginMm: "-1" },
     { marginMm: "05" },
-    { marginMm: "10.5" },
+    { marginMm: "10.55" },
+    { marginMm: "10,5" },
     { marginMm: "1e1" },
     { marginMm: " 10" },
     { marginMm: "" },

@@ -653,6 +653,10 @@
     box-shadow: var(--shadow-menu);
     animation: ip-nudge-up var(--motion-micro) var(--ease-out) both;
   }
+  /* A tool with many options lays them out in two columns here (OptionFields `columns`), so all of them show without scrolling. */
+  .ip-popover:has(.ip-option-col) {
+    width: min(760px, calc(100vw - 16px));
+  }
   .ip-popover__body {
     /* ip-scroll: overlay (the popover's own body; never a second scroller in the page) */
     flex: 1 1 auto;

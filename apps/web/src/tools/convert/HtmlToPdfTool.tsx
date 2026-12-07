@@ -1,22 +1,23 @@
 "use client";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useRemembered } from "@/components/page-select/hooks";
-import { MmField, MmSlot, OptionFields, OptionPair } from "@/components/tool-flow/OptionFields";
-import { PasteSource, PasteSources } from "@/components/tool-flow/PasteSource";
+import { OptionFields } from "@/components/tool-flow/OptionFields";
+import { PasteSources } from "@/components/tool-flow/PasteSource";
+import { onIntent } from "@/components/tool-flow/intent";
+import { OptionsPending } from "@/components/tool-flow/options-pending";
+import { sourceFiles } from "@/components/tool-flow/source-file";
+import type { FlowContext } from "@/components/tool-flow/types";
 import { Select } from "@/components/ui/Select";
 import { fromImageCopy as pageCopy } from "@/tools/from-image/copy";
 import { mergeCopy } from "@/tools/merge/copy";
 import { flowTool } from "@/tools/registry";
-import { HTML_PAGE_DEFAULTS, HTML_PAGE_OPTIONS, type HtmlPageOptions } from "./html-options";
+import { HTML_ROW_OPTIONS } from "./html-row-options";
 import { ServerConvertTool, type ServerConvertCopy } from "./ServerConvertTool";
 
-const entry = flowTool("html-to-pdf");
-// A web address is a `.url` file to the flow (spec §3.5), so the flow takes that ending beside the ones the
-// registry lists. The registry's list stays what the server takes as an upload. Only the address dialog's
-// own file is an address: a `.url` shortcut picked or dropped from a desktop is turned away as a wrong type
-// (server-process.ts `filesComing`). The ending is written out here: `ADDRESS_FILE_EXTENSION`
-// (lib/net/public-address.ts) is in the dialog's lazy part, and a test holds the two together.
-const tool = { ...entry, flow: { ...entry.flow, accept: { ...entry.flow.accept, extensions: [...entry.flow.accept.extensions, ".url"] } } };
+// The file chooser lists what the registry lists, `.html` and `.htm`. A web address is a file to the flow
+// too (spec §3.5), but one the address dialog made: the flow takes it by what made it (source-file.ts),
+// never by an ending, so a `.url` shortcut picked or dropped is a wrong type like any other (spec §4.4).
+const tool = flowTool("html-to-pdf");
 export { tool as htmlToPdfTool };
 const MB = Math.round(tool.flow.maxFileBytes / 1024 / 1024);
 
@@ -30,97 +31,78 @@ const copy: ServerConvertCopy = {
 };
 
 // The two other ways in (spec §1, §3.5): their dialog, their checks and their words are one lazy part
-// (html-sources.ts), asked for at the first press of either button. A web address is a `.url` file to the flow.
+// (html-sources.ts), asked for at the first press of either button, or at a paste on the page.
 const loadSources = () => import("./html-sources");
 const buttons = { code: "Paste HTML", address: "Web address" };
 
-const words = {
-  customMargin: "Custom",
-  marginMm: "Margin in millimetres",
-  marginRange: "A whole number from 0 to 50",
-  marginNeeds: "Margin from 0 to 50 mm",
-  styles: "Styles",
-  print: "Print",
-  screen: "Screen",
-  pages: "Pages",
-  paged: "Paged",
-  long: "One long page",
-};
+// Everything behind Options and More options is one lazy part too (html-panel.tsx, spec §4.5): the panel,
+// every field's list, words and check, and the job's options. Asked for at the flow's first sign of
+// intent, with the job client. First load keeps the row's three selects.
+const loadPanel = () => import("./html-panel");
+type Panel = Awaited<ReturnType<typeof loadPanel>>;
 
-type Chosen = "size" | "orientation" | "margin" | "styles" | "pages";
+type Row = keyof typeof HTML_ROW_OPTIONS;
 // The page words are Image to PDF's: one set of names for a page size, an orientation and a margin.
-const CHOICE_LABELS: Record<Chosen, Record<string, string>> = {
-  size: pageCopy.sizes,
-  orientation: pageCopy.orientations,
-  margin: { none: pageCopy.margins["0"], small: pageCopy.margins["36"], large: pageCopy.margins["72"], custom: words.customMargin },
-  styles: { print: words.print, screen: words.screen },
-  pages: { paged: words.paged, long: words.long },
-} satisfies { [K in Chosen]: Record<HtmlPageOptions[K], string> };
-const LABELS: Record<Chosen, string> = { size: pageCopy.size, orientation: pageCopy.orientation, margin: pageCopy.margin, styles: words.styles, pages: words.pages };
-const CHOSEN = Object.keys(LABELS) as Chosen[];
-const choices = (key: Chosen) => (HTML_PAGE_OPTIONS[key] as readonly string[]).map((value) => ({ value, label: CHOICE_LABELS[key][value] }));
-const KEYS = Object.keys(HTML_PAGE_OPTIONS) as (keyof HtmlPageOptions)[];
-const listed = (key: keyof HtmlPageOptions, value: unknown) => (HTML_PAGE_OPTIONS[key] as readonly unknown[]).includes(value);
-const check = (stored: Record<string, unknown>): Partial<HtmlPageOptions> => Object.fromEntries(KEYS.filter((key) => listed(key, stored[key])).map((key) => [key, stored[key]]));
+const ROW_LABELS: Record<Row, [string, Record<string, string>]> = {
+  size: [pageCopy.size, pageCopy.sizes],
+  orientation: [pageCopy.orientation, pageCopy.orientations],
+  margin: [pageCopy.margin, { none: pageCopy.margins["0"], small: pageCopy.margins["36"], large: pageCopy.margins["72"], custom: "Custom" }],
+};
+const ROWS = Object.keys(HTML_ROW_OPTIONS) as Row[];
+const ROW_DEFAULTS: Record<string, string> = Object.fromEntries(ROWS.map((key) => [key, HTML_ROW_OPTIONS[key][0]]));
+// What was remembered is text by name. The row's three are checked here; the rest is the panel's part's to
+// read (`tidy` as it arrives, and its defaults for anything not set): their lists are not in first load.
+const check = (stored: Record<string, unknown>): Record<string, string> =>
+  Object.fromEntries(Object.entries(stored).filter((kv): kv is [string, string] => typeof kv[1] === "string" && (!(kv[0] in HTML_ROW_OPTIONS) || (HTML_ROW_OPTIONS[kv[0] as Row] as readonly string[]).includes(kv[1]))));
+/** The file in the flow is a web address: the one file here that a source's dialog marks (source-file.ts). Pasted code is a file like a picked one. */
+const fromAddress = (ctx: FlowContext) => !!ctx.files[0] && sourceFiles.has(ctx.files[0].source);
 
 /**
  * HTML to PDF (spec f14-html-to-pdf.md): one HTML file, picked or pasted, is uploaded and printed to PDF
  * by Chromium on our server, on the page size, orientation and margin chosen here, with its print or its
- * screen styles, in pages or as one long page. Or one public web address, which our server loads and prints.
+ * screen styles, in pages or as one long page, laid out at the screen width chosen. Or one public web
+ * address, which our server loads and prints, in the language asked for.
  */
 export function HtmlToPdfTool() {
-  const [opts, setOpts, optsLive] = useRemembered(tool.slug, HTML_PAGE_DEFAULTS, check);
-  const changed = CHOSEN.filter((key) => opts[key] !== HTML_PAGE_DEFAULTS[key]).length;
-  const custom = opts.margin === "custom";
-  const mmOk = listed("marginMm", opts.marginMm);
-  const select = (id: string, compact: boolean, key: Chosen): ReactNode => (
-    <Select id={`${id}-${key}`} label={LABELS[key]} hideLabel={compact} value={opts[key] as string} options={choices(key)} onChange={(value) => setOpts({ [key]: value } as Partial<HtmlPageOptions>)} />
+  const [opts, setOpts, optsLive] = useRemembered(tool.slug, ROW_DEFAULTS, check);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  useEffect(
+    () =>
+      onIntent(() =>
+        void loadPanel().then((part) => {
+          setPanel(part);
+          const patch = part.tidy(optsLive.current);
+          if (Object.keys(patch).length) setOpts(patch);
+        }, () => {}),
+      ),
+    [optsLive, setOpts],
   );
-  // The margin's slot: its select, and beside it the millimetres of a margin of the maker's own (whole
-  // ones, written as the job API lists them: MmField's `whole`). The row has no room for the unit beside
-  // the number: it is in the field's name and the slot's tooltip.
-  const margin = (id: string, compact: boolean) => (
-    <MmSlot id={id} compact={compact} on={custom} valid={mmOk} range={words.marginRange} title={words.marginMm} unit={!compact && pageCopy.customUnit}>
-      <div className="min-w-0 flex-1">{select(id, compact, "margin")}</div>
-      {custom && <MmField id={`${id}-marginMm`} label={words.marginMm} compact value={opts.marginMm} valid={mmOk} maxLength={2} whole describedBy={`${id}-range`} onChange={(marginMm) => setOpts({ marginMm })} className="w-11 shrink-0" />}
-    </MmSlot>
+  const fields = (id: string, say: FlowContext["announce"]) => ({ id, opts, set: setOpts, say });
+  const select = (key: Row): ReactNode => (
+    <Select id={`h2p-row-${key}`} label={ROW_LABELS[key][0]} hideLabel value={opts[key]} options={HTML_ROW_OPTIONS[key].map((value) => ({ value, label: ROW_LABELS[key][1][value] }))} onChange={(value) => setOpts({ [key]: value })} />
   );
   return (
     <ServerConvertTool
       tool={tool}
       copy={copy}
-      // Every option with a value the job API lists: a margin not finished typing is not sent in place of the default.
-      options={() => ({ ...optsLive.current, ...(listed("marginMm", optsLive.current.marginMm) ? {} : { marginMm: HTML_PAGE_DEFAULTS.marginMm }) })}
-      canRun={() => (!custom || mmOk ? true : words.marginNeeds)}
-      optionsBadge={changed ? mergeCopy.changed(changed) : undefined}
-      // The page's three fields in the row; all five, labelled, behind Options, the short ones in pairs.
-      rowOptions={() => (
+      // Put together in the panel's part, from the options as they stand at the click: a run that starts before it is here waits for it.
+      options={async ({ address }) => (await loadPanel()).jobOptions(optsLive.current, address)}
+      canRun={() => panel?.problem(opts) ?? true}
+      optionsBadge={(ctx) => {
+        const n = panel?.changed(opts, fromAddress(ctx));
+        return n ? mergeCopy.changed(n) : undefined;
+      }}
+      // The page's three fields in the row; every field, labelled, behind Options, the short ones in pairs.
+      rowOptions={(ctx) => (
         <OptionFields row>
-          {select("h2p-row", true, "size")}
-          {select("h2p-row", true, "orientation")}
-          {margin("h2p-row", true)}
+          {select("size")}
+          {select("orientation")}
+          {panel ? <panel.RowMargin {...fields("h2p-row", ctx.announce)} /> : select("margin")}
         </OptionFields>
       )}
       moreOptions
-      renderOptions={() => (
-        <OptionFields>
-          <OptionPair>
-            {select("h2p", false, "size")}
-            {select("h2p", false, "orientation")}
-          </OptionPair>
-          {margin("h2p", false)}
-          <OptionPair>
-            {select("h2p", false, "styles")}
-            {select("h2p", false, "pages")}
-          </OptionPair>
-        </OptionFields>
-      )}
-      pickerExtra={(add) => (
-        <PasteSources>
-          <PasteSource button={buttons.code} source="code" load={loadSources} onFile={add} />
-          <PasteSource button={buttons.address} source="address" load={loadSources} onFile={add} />
-        </PasteSources>
-      )}
+      renderOptions={(ctx) => (panel ? <panel.Panel {...fields("h2p", ctx.announce)} address={fromAddress(ctx)} /> : <OptionsPending />)}
+      pickerExtra={(add) => <PasteSources buttons={buttons} load={loadSources} onFile={add} />}
       sources={loadSources}
     />
   );

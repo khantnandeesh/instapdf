@@ -232,7 +232,7 @@ Nine fields for an address, six for a file or pasted code (the rows marked "all"
 
 The four address-only names (`lang`, `notices`, `stamp`, `day`) are sent only with `address`; the job API drops them from a file's job without refusing it, and the converter never reads them for a file. Against the reference's ten: its start delay is our settling rule (§3.3) and its region is the waiver below; the other eight are here, with one long page and print or screen styles as fields of their own.
 
-**Screen width.** The width in CSS pixels the page is laid out at, with either style; the print scale is the paper's printable width over it, so the layout always fits the paper. Auto is today's rule: Screen, 1280 px for paper 210 mm wide and in proportion; Print, the printable width at full size. Custom: a whole number, 320 to 3840. Words under the field: "A whole number from 320 to 3840"; Convert held back with "Screen width from 320 to 3840 px". How: the window is set with `Emulation.setDeviceMetricsOverride` (on the list) and the scale goes to `Page.printToPDF`, as Screen does today; a script on an address job reads the same width. Chromium prints at 0.1 to 2 times and refuses the print command outside that (measured in the build on Chromium 158, headless shell and full browser: 0.1 and 2 print, 0.09 and 2.01 are refused; a test holds it): 3840 px on the narrowest printable width we allow (A4 between two 2 in margins) is 0.107; where a narrow width on wide paper would need more than 2 (390 px on landscape A4 or on A3), the page prints at 2 and the two side margins grow equally, so the layout is still the width asked for. Built: the wider side margins are whole points (Chromium rounds a margin down to one), so the scale is 2 or a hair under it (1.997 for 390 px on landscape A4, 129 pt each side) and the layout is exactly the pixels chosen; a file's job gets the same margins in the `@page` rule we put first. With Print styles a `(max-width)` rule follows the chosen width too (measured: Chromium lays a printed page out at the printable width over the scale). One long page: the same width and scale, the height measured as now.
+**Screen width.** The width in CSS pixels the page is laid out at, with either style; the print scale is the paper's printable width over it, so the layout always fits the paper. Auto is today's rule: Screen, 1280 px for paper 210 mm wide and in proportion; Print, the printable width at full size. Custom: a whole number, 320 to 3840. Range line: "320 to 3840 px" (the field takes digits only, so "a whole number" needs no words; the longer line did not fit the phone's sheet, §4.6); Convert held back with "Screen width from 320 to 3840 px". How: the window is set with `Emulation.setDeviceMetricsOverride` (on the list) and the scale goes to `Page.printToPDF`, as Screen does today; a script on an address job reads the same width. Chromium prints at 0.1 to 2 times and refuses the print command outside that (measured in the build on Chromium 158, headless shell and full browser: 0.1 and 2 print, 0.09 and 2.01 are refused; a test holds it): 3840 px on the narrowest printable width we allow (A4 between two 2 in margins) is 0.107; where a narrow width on wide paper would need more than 2 (390 px on landscape A4 or on A3), the page prints at 2 and the two side margins grow equally, so the layout is still the width asked for. Built: the wider side margins are whole points (Chromium rounds a margin down to one), so the scale is 2 or a hair under it (1.997 for 390 px on landscape A4, 129 pt each side) and the layout is exactly the pixels chosen; a file's job gets the same margins in the `@page` rule we put first. With Print styles a `(max-width)` rule follows the chosen width too (measured: Chromium lays a printed page out at the printable width over the scale). One long page: the same width and scale, the height measured as now.
 
 **Auto orientation.** Decided from the options alone, in `Layout.of`, so it is the same on every device and testable without a page: landscape when the layout width is more than 1.4 times the portrait page's printable width in CSS pixels (the page would otherwise print under about 70% of its size); else portrait. The printable width here is the paper less the two chosen margins, unrounded (A4 small: 190 mm, 718.1 px), not Chromium's whole points. With Auto, an Auto screen width is worked out from the portrait paper. A4 with the small margin (printable 718 px, so the line is 1005 px): 390 and 768 portrait; 1280 and 1920 landscape; Screen with Auto width (1280) landscape; Print with Auto width portrait. A page's own `@page` size still wins when paged.
 
@@ -268,7 +268,7 @@ Run 2: typing 2.5 gave 25 and -1 gave 1, silently. The field was whole numbers o
 
 Decision: **the dialog's main button converts.** The address dialog's footer is "Add address" (quiet) and **"Convert to PDF"** (filled, last); Enter in the field is the filled one. Convert to PDF closes the dialog, puts the address in as a tile and starts the job with the remembered options. Add address does what it did, for whoever wants the options first. Cancel leaves the footer (three buttons do not fit the 380 px dialog on one row); the × and Escape close and keep the text. Why this and not only moving focus to Convert: moving focus still costs a fifth press with a mouse, and the reference's four are mouse presses. The privacy line already names Convert to PDF as the moment the address is sent, and now the button beside it is that button. Paste HTML gets the same footer from the same component ("Add HTML", "Convert to PDF"), which closes run 2's gap 4.
 
-**Paste anywhere.** With the empty card showing and focus in no field, pasting text opens the dialog it belongs to with the text in it: text that passes the address check opens Web address; text that starts with `<` opens Paste HTML; anything else does nothing. Nothing is sent by a paste. The flow's paste listener (it already takes pasted files) hands text to the sources' lazy part; the check itself stays out of first load.
+**Paste anywhere.** With the empty card showing and focus in no field, pasting text opens the dialog it belongs to with the text in it: text that passes the address check opens Web address; text that starts with `<` opens Paste HTML; anything else does nothing. Nothing is sent by a paste. The sources' buttons listen for the paste (`PasteSources`; pasted files stay the flow's own) and hand the text to the sources' lazy part; the check itself stays out of first load.
 
 | | Presses |
 |---|---|
@@ -309,7 +309,7 @@ Decision: **the dialog's main button converts.** The address dialog's footer is 
 | Language | `Select` | `languageChoices(tags)` in `lib`: names from `Intl.DisplayNames`, sorted |
 | Skip common cookie notices, Address and date | `ToggleChip`, side by side, wrapping | nothing |
 | Where pages load from | a muted line in the panel | the country, one constant beside `serverFileHours` |
-| Dialog footer, paste on the page | `PasteDialog`, `PasteSource`, `ToolFlow`'s paste listener | `PasteWords.convert` (the filled button's words) and `PasteWords.tile`; `PasteDialog` gets `onConvert`; pasted text is handed to the sources' part |
+| Dialog footer, paste on the page | `PasteDialog`, `PasteSources` (which listens for the paste) | `PasteWords.convert` (the filled button's words) and `PasteWords.tile`; `PasteDialog` gets `onConvert`; pasted text is handed to the sources' part |
 | Tile, Change address, stale notice | `FileGrid`, the tile parts, `ToolFlow`, `NoticeStack` | as §4.4 |
 
 **Bytes.** No first-load budget is raised. The top row keeps its three fields. **Everything behind Options and More options becomes one lazy part:** the panel's body, the new names' value lists, labels and checks, and the language tags. It is asked for at the flow's first sign of intent, with the job client, and the options button shows the shared busy state if it is pressed before the part arrives. The job's `options` are put together there and in the job client, so the new names never enter first load. Moving today's Styles and Pages fields out with them pays for what first load gains (two new values in the size and orientation lists).
@@ -318,7 +318,8 @@ Decision: **the dialog's main button converts.** The address dialog's footer is 
 
 One body for the phone's Options sheet and the desktop's More options popover, in this order, which is also the Tab order: Page size, Orientation, Margin (its length and unit when Custom), Styles, Pages, Screen width (its pixels when Custom), then for an address: Language, Skip common cookie notices, Address and date, and the line on where pages load from. For a file or pasted code the last four are not drawn; the source cannot change while the panel is open, so nothing moves.
 
-- **Fit.** For an address the whole panel shows without scrolling at 390x664 (sheet) and at 1280x632 and 1366x657 (popover, at most 440 px of body). Short fields share rows through `OptionPair`: Page size with Orientation, Styles with Pages, Screen width with Language. The range lines keep their place whether or not Custom is chosen, so choosing Custom changes no height.
+- **Fit.** For an address the whole panel shows without scrolling at 390x664 (sheet) and at 1280x632 and 1366x657 (popover, at most 440 px of body). Short fields share rows through `OptionPair`: Page size with Orientation, Styles with Pages, Screen width with Language (the wider share to Screen width, which holds a length beside its select). Choosing Custom changes no height.
+- **What the build measured, and what it changed to fit.** The shared sheet leaves 409 px for the fields at 390x664 and the 360 px popover 372 px at 1280x632. Four labelled rows are 280 px, the two chips do not share a 358 px row (367 px, and 44 px tall on a touch screen), and with two range lines under their fields the body came to 498 px. So, in shared code (`OptionFields columns`, `OptionColumn`, `OptionPair lead`, `MmRange inline`): **each range line sits at the end of its label's line** (no line of its own; it is still the field's description and still takes the error style); the line on where pages load **takes what the second chip leaves of its row**; the sheet's rows are 8 px apart; and **the popover is 760 px wide with the fields in two columns** (Page size, Orientation and Margin; Styles, Pages, Screen width and Language; the chips and the line across both), which keeps the Tab order. At 390x664 on a touch screen the body is 438 px of the sheet's 441.
 - **Roles and names.** Each `Select` is a labelled native select. The unit control is a radio group named "Margin unit", with "Millimetres" and "Inches" as the names of "mm" and "in". The chips are buttons with `aria-pressed` and the tooltip's text as their description. Length fields carry `aria-invalid` and are described by their range line. The last line is plain text, not a control.
 - **Contrast,** all from the tokens: labels ink on white (12:1 or more), range lines and the last line muted on white (5.45:1), error text danger on white (7.89:1), field edges 3.39:1, a pressed chip's berry text on tint 6.03:1, the focus ring 5.15:1.
 - **Motion.** Nothing new: the dialog's and the popover's own open and close, the chip's press, the field's shake. All off under reduced motion.
@@ -379,31 +380,46 @@ Loading is that pill (in line: the queue's words, "You're #2 in line, about 10 s
 The panel at 390 (the sheet), for an address job with both Customs chosen:
 
 ```
-┌ Options ──────────────────────────── × ┐
+┌ HTML to PDF options ──────────────── × ┐
 │ Page size          Orientation         │
 │ [A4            ▾]  [Auto            ▾] │
-│ Margin                                 │
+│ Margin                      0 to 50 mm │   the range: error style when not valid
 │ [Custom     ▾] [2.5 ] (mm│in)         │
-│ 0 to 50 mm                             │   error style when not valid
 │ Styles             Pages               │
 │ [Screen        ▾]  [One long page   ▾] │
-│ Screen width       Language            │
-│ [Custom ▾][1440]px [English (Unit…  ▾] │
-│ A whole number from 320 to 3840        │
+│ Screen width 320 to 3840 px  Language  │
+│ [Custom    ▾][1440]         [English▾] │
 │ (✓ Skip common cookie notices)         │
-│ (  Address and date)                   │
-│ Pages load from our server in the      │
-│ United States.                         │
+│ (  Address and date)  Pages load from  │
+│                       our server in    │
+│                       the United States│
 └────────────────────────────────────────┘
 ```
 
-Desktop: the same body in the More options popover under its button, the two chips on one row. A file or pasted code: the same down to Screen width, which then has its row to itself.
+Desktop: the same body in the More options popover under its button, 760 px wide, in two columns (the first three fields, then the rest), the two chips and the line on one row across both. A file or pasted code: the same down to Screen width, which then has its row to itself.
 
 ### 4.8 States to capture in the build PR
 
 At 1366x657 and 390x664: the dialog empty, typing, invalid and refused; the card while the dialog's part loads; converting; in line; each failure with its button; the tile at rest; the panel for an address (defaults, both Customs, a margin not valid) and for a file; the result. In each the primary action is in view without scrolling.
 
-### 4.9 Still not in this version
+### 4.9 Readings the build fixed
+
+Where this section left a choice, the build took the simplest reading:
+
+- **"No call before Convert to PDF" (AC-1894)** means no call that carries anything of the visitor's. Opening the address dialog still wakes the renderer (§3.5), with nothing of the visitor's in it.
+- **`day`** is sent only for an address job with Address and date on, and the job API refuses it anywhere else.
+- **A length is sent only beside its Custom**: `marginUnit` and that unit's one length with `margin: custom`, `widthPx` with `width: custom`. The length is sent in its canonical spelling ("2,5" and "2.50" go as "2.5").
+- **Changing the unit** turns the length into the other unit, rounded to its step. A length that then falls outside the range (2 in is 50.8 mm) shows as not valid; nothing is clamped.
+- **Ctrl or Cmd with Enter in Paste HTML's box** is the filled button, as Enter is in the address field.
+- **The address is a file to the flow by what made it**, not by an ending: the tile's name has no `.url`, and a `.url` file picked or dropped is a wrong type and is refused at intake, before any call.
+- **"No size in the result"** is the address's own size (it is 40 bytes of text): it is shown nowhere. The PDF's size is still shown with the result.
+- **Our-fault words.** The job API puts the address's words in place of the worker's only for `internal` on a job with the mark; every other code's words pass through.
+- **Focus after Change address.** A good address added from that dialog with Add address puts focus on Convert to PDF, as from the card. Below 1024 px Change address sits in the dock between Options and Convert to PDF (where the picker's button is for a file), so Shift+Tab from Convert to PDF passes it on the way to Options.
+- **After a failure with Try again** the toolbar's Change address is still there (it is the tile's own, §4.4); the failure itself offers only Try again.
+- **Paste anywhere** is listened for by the sources' buttons (`PasteSources`), not by `ToolFlow`: it costs first-load bytes only on the tool that has such sources.
+- **The guide's sentence on what a file loads** is now "A file or pasted code is read as sent: nothing is fetched and its JavaScript is not run."
+
+### 4.10 Still not in this version
 
 - **Region.** The waiver in §4.1.
 - **Several addresses a task, signed-in pages, IPv6-only sites, other ports, `robots.txt`:** as §3.7.

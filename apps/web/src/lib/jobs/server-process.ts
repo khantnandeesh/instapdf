@@ -5,43 +5,19 @@
  * slug and, when it has any, its options as they stand at the click.
  */
 import type { ReactNode } from "react";
-import type { FlowApi, ProcessError, ProcessFn, ReadyFile } from "@/components/tool-flow/types";
+import type { FlowApi, FlowContext, ProcessError, ProcessFn, ReadyFile } from "@/components/tool-flow/types";
 import { openPdf } from "@/lib/pdf/pdfjs";
-import { USER_ERROR } from "@/lib/pdf/user-error";
-import { ADDRESS_FILE_EXTENSION } from "@/lib/net/public-address";
 import { addressOf } from "./address-file";
 import { wakeWorker } from "./wake";
 import { httpJobApi, jobCopy, runServerJob, type JobApi } from "./server-job";
 
-/** A file with an address file's ending that the address dialog did not make: a `.url` shortcut from a desktop. */
-const looksLikeAddress = (file: { name: string; source: Blob }) => file.name.toLowerCase().endsWith(ADDRESS_FILE_EXTENSION) && addressOf(file) === undefined;
-/** Such files a run has already refused, in words: they stay in the flow with that failure ("Replace file") and are not taken out under it. */
-const refused = new WeakSet<Blob>();
-
 /**
- * A server tool's page says a file is on its way (a file chooser opened, a drag came in) or is in (`added`,
- * with the flow and the tool's wrong-type words). Here, so it reaches the page with the job client's lazy
- * part and no page carries it in its first load.
- *
- * An accepted file that only looks like an address (`looksLikeAddress`) is taken out again and told as a
- * wrong type: nobody was told where its address would be sent. That is the early, friendly half, and it
- * depends on this part having arrived; the half that holds in every ordering is `serverProcess`, which
- * refuses such a file before any call. When this part arrives with Convert already pressed, both are due
- * at once: the file is taken out a task later, and only if the run has not refused it by then (a run
- * whose file vanished under it would leave the tool loaded and empty). Otherwise the worker is woken
- * (lib/jobs/wake.ts), unless server tools are paused (`open`, the page's own answer, is asked here).
+ * A server tool's page says a file is on its way (a file chooser opened, a drag came in) or is in: the
+ * worker is woken (lib/jobs/wake.ts), unless server tools are paused (`open`, the page's own answer, is
+ * asked here). Here, so it reaches the page with the job client's lazy part and no page carries it in
+ * its first load.
  */
-export function filesComing(open: () => true | string, added: readonly { id: string; name: string; source: Blob }[] = [], flow?: Pick<FlowApi, "removeFiles" | "pushNotice"> | null, wrongType?: (name: string) => string): void {
-  const foreign = added.filter(looksLikeAddress);
-  if (foreign.length > 0 && flow && wrongType) {
-    return void setTimeout(() => {
-      for (const file of foreign) {
-        if (refused.has(file.source)) continue;
-        flow.removeFiles([file.id]);
-        flow.pushNotice({ tone: "danger", title: wrongType(file.name) });
-      }
-    });
-  }
+export function filesComing(open: () => true | string): void {
   if (open() === true) wakeWorker();
 }
 
@@ -60,43 +36,52 @@ async function countPages(blob: Blob): Promise<number | undefined> {
 
 /**
  * For a tool with a source that is not a picked file (a web address, PasteSource): after a failure the
- * same address would meet again, the part the source's dialog lives in (`load`) is asked to offer the
- * way out, "Change address" in place of "Replace file" (PasteDialog.tsx `offerChangeFor`). `flow` is the
- * tool's flow and `show` puts the dialog on the page. Only a job made from an address asks for it.
+ * same address would meet again, the part the source's dialog lives in (`load`) is asked for the way
+ * out, "Change address" in place of "Replace file" (PasteDialog.tsx `changeFor`). `flow` is the tool's
+ * flow and `show` puts the dialog on the page. Only a job made from an address asks for it.
  */
+/** What a tool's sources part gives the tool once a file of its making is in the flow (PasteDialog.tsx `changeFor`, `replaceButtonFor`). */
+export type SourceParts = {
+  offerChange: (files: readonly ReadyFile[], flow: FlowApi | null, show: (dialog: ReactNode) => void) => { label: string; open: () => void } | undefined;
+  replaceButton: (ctx: FlowContext, hidden: boolean, flow: FlowApi | null, show: (dialog: ReactNode) => void) => ReactNode;
+};
 export type SourceChange = {
-  load: () => Promise<{ offerChange: (error: unknown, files: ReadyFile[], flow: FlowApi | null, show: (dialog: ReactNode) => void) => Promise<void> }>;
+  load: () => Promise<SourceParts>;
   flow: { current: FlowApi | null };
   show: (dialog: ReactNode) => void;
 };
 
-/** `wrongType`: the tool's words for a file of a type it does not take, for a file that only looks like a web address. */
+/** What a tool's options are asked with: whether the job is made from a web address (some options are an address's alone). */
+export type JobSource = { address: boolean };
+
+/**
+ * `options`: the tool's options as they stand at the click, as the job takes them. It may be a lazy
+ * part's work (HTML to PDF puts its options together in its panel's part), so it is awaited.
+ */
 export function serverProcess(
   tool: string,
-  options: () => Record<string, unknown> = () => ({}),
-  { api = httpJobApi, pollMs, change, wrongType }: { api?: () => JobApi; pollMs?: number; change?: SourceChange; wrongType?: (name: string) => string } = {},
+  options: (source: JobSource) => Record<string, unknown> | Promise<Record<string, unknown>> = () => ({}),
+  { api = httpJobApi, pollMs, change }: { api?: () => JobApi; pollMs?: number; change?: SourceChange } = {},
 ): ProcessFn {
   return async (files, signal, _onProgress, job) => {
     // Until the job client's own hook is there (it registers before its first call), a cancel has sent nothing.
     job.onCancel(async () => jobCopy.cancelledUnsent);
-    // A `.url` file the address dialog did not make is never sent, as a file or as an address, whatever came
-    // first (`filesComing` takes it out earlier when it has run): no call is made for it, not even its name.
-    const foreign = wrongType && files.find(looksLikeAddress);
-    if (foreign) {
-      refused.add(foreign.source);
-      throw Object.assign(new Error(USER_ERROR + wrongType(foreign.name)), { otherFile: true as const });
-    }
-    // A web address in the flow is a small file the dialog made (address-file.ts `addressOf`): its text is the job's `address`, and nothing
-    // is uploaded. The dialog checked it with the job API's own check; the job API checks it again.
-    const held = files.length === 1 ? addressOf(files[0]) : undefined;
-    const fromAddress = held !== undefined;
+    // A web address in the flow is a small file the dialog made (address-file.ts `addressOf`): its address is the job's `address`, and nothing
+    // is uploaded. The dialog checked it with the job API's own check; the job API checks it again. Only the
+    // dialog's own file is one: a `.url` shortcut picked or dropped never gets this far (the flow's intake
+    // turns it away as a wrong type), and would go up as a file the job API refuses if it did.
+    const address = files.length === 1 ? addressOf(files[0]) : undefined;
+    const fromAddress = address !== undefined;
     const send = async () => {
-      const input = { tool, files: fromAddress ? [] : files.map((f) => ({ name: f.name, blob: f.source })), options: options(), address: await held };
+      const input = { tool, files: fromAddress ? [] : files.map((f) => ({ name: f.name, blob: f.source })), options: await options({ address: fromAddress }), address };
       return runServerJob(api(), input, { signal, onPhase: job.onPhase, onCancel: job.onCancel, pollMs });
     };
     const out = await send().catch(async (error: unknown) => {
       // A part that does not arrive leaves the failure as it is: "Replace file".
-      if (change && fromAddress && (error as ProcessError | null)?.otherFile) await change.load().then((m) => m.offerChange(error, files, change.flow.current, change.show), () => {});
+      if (change && fromAddress && (error as ProcessError | null)?.otherFile) {
+        const other = await change.load().then((m) => m.offerChange(files, change.flow.current, change.show), () => undefined);
+        if (other) (error as ProcessError).otherFile = other;
+      }
       throw error;
     });
     const pageCount = await countPages(out.blob);

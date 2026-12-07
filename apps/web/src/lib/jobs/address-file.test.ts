@@ -3,18 +3,18 @@ import { ADDRESS_WORDS } from "@/lib/net/public-address";
 import { addressFile, addressOf } from "./address-file";
 
 describe("a web address as a file (f14-html-to-pdf §3.5)", () => {
-  it("a public address becomes a text/uri-list file named after the site, holding the address as it will be sent", async () => {
+  it("a public address becomes a text/uri-list file named as the PDF will be, holding the address as it will be sent", async () => {
     const file = addressFile("  https://www.example.com/docs/pricing?x=1 ", "berrypdf.test");
     expect(file).toBeInstanceOf(File);
     const made = file as File;
-    expect([made.name, made.type]).toEqual(["example.com-pricing.url", "text/uri-list"]);
+    expect([made.name, made.type]).toEqual(["example.com-pricing", "text/uri-list"]);
     expect(await made.text()).toBe("https://www.example.com/docs/pricing?x=1");
-    expect(await addressOf({ source: made })).toBe("https://www.example.com/docs/pricing?x=1");
+    expect(addressOf({ source: made })).toBe("https://www.example.com/docs/pricing?x=1");
   });
 
   it("an address typed without a scheme gets https://", async () => {
     const made = addressFile("example.com", "berrypdf.test") as File;
-    expect(made.name).toBe("example.com.url");
+    expect(made.name).toBe("example.com");
     expect(await made.text()).toBe("https://example.com/");
   });
 
@@ -35,7 +35,7 @@ describe("a web address as a file (f14-html-to-pdf §3.5)", () => {
 
   it("only a file made here stands for an address: a picked or dropped file never does, whatever its name, type or text", async () => {
     const made = addressFile("https://example.com/a", "berrypdf.test") as File;
-    expect(await addressOf({ source: made })).toBe("https://example.com/a");
+    expect(addressOf({ source: made })).toBe("https://example.com/a");
     // An internet shortcut from a desktop, a file with our type, and a copy of our own file with the same name, type and text.
     for (const other of [
       new File(["[InternetShortcut]\r\nURL=https://example.com/a\r\n"], "site.url", { type: "" }),

@@ -12,8 +12,10 @@ export type JobFile = { object: string; name: string; size: number };
  * has no object and no size. `address` is there from Convert until the job ends, then removed. A file's
  * `name` stays for the record's life. An address job's name holds the site's host and the last part of
  * the path, so it goes when the job ends too; the result's name (made from it) goes with the result.
+ * `kind` is the mark that stays after the address has gone: it names nothing, and lets a later answer
+ * say "the address" where a file's job says "your file" (section 4.4).
  */
-export type JobInput = { name?: string; object?: string; size?: number; address?: string };
+export type JobInput = { name?: string; object?: string; size?: number; address?: string; kind?: "address" };
 
 /** Times are ISO text. */
 export type Job = {

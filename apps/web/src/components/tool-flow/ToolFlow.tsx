@@ -181,8 +181,14 @@ export type ToolFlowProps = {
   copyOverrides?: { pickerButton?: string; pickerHint?: string; limits?: string; limitsFull?: string; statusEmpty?: string; errorType?: (name: string) => string };
   /** Another way in, under the picker on the empty card (PasteSource: text that becomes a file). It hands its file to `apiRef.intake`. */
   pickerExtra?: ReactNode;
+  /**
+   * The toolbar's replace button for the files now in, in place of the file picker, or nothing to keep
+   * the picker (a web address: "Change address" opens its dialog, and no button opens the file chooser).
+   * `hidden`: the error's main button already carries these words, so this one steps out of sight.
+   */
+  replaceButton?: (ctx: FlowContext, hidden: boolean) => ReactNode;
   /** Chip on the Options button below 1024 px ("2 changed"), for `optionsDensity: "full"`. */
-  optionsBadge?: string;
+  optionsBadge?: string | ((ctx: FlowContext) => string | undefined);
   /** Receives the flow API (for keyboard handlers outside render). */
   apiRef?: { current: FlowApi | null };
   /** Called after every change to the file list (status, pages, removal). */
@@ -254,6 +260,7 @@ export function ToolFlow({
   rowOptions,
   copyOverrides,
   pickerExtra,
+  replaceButton,
   optionsBadge,
   apiRef,
   onFilesChange,
@@ -396,6 +403,7 @@ export function ToolFlow({
   };
   const retryButton = useRef<HTMLButtonElement>(null);
   const primaryButton = useRef<HTMLButtonElement>(null);
+  const quietRun = useRef(false);
   const workArea = useRef<HTMLDivElement>(null);
   const abort = useRef<AbortController | null>(null);
   const phoneAddMenuRef = useRef(phoneAddMenu);
@@ -492,12 +500,22 @@ export function ToolFlow({
     [renderer],
   );
 
+  /**
+   * What the last run left behind is about files that are changing now: its notice (a failure, a refusal,
+   * "Cancelled") comes down and a failed slot goes back to rest. When a file is added, replaced or removed.
+   */
+  const clearRun = useCallback(() => {
+    if (errorNotice.current) dismissNotice(errorNotice.current);
+    errorNotice.current = null;
+    if (phaseRef.current === "error") setPhase("idle");
+  }, [dismissNotice]);
   const removeFile = useCallback(
     (id: string) => {
+      clearRun();
       releaseDoc(id);
       updateFiles((prev) => prev.filter((f) => f.id !== id));
     },
-    [releaseDoc, updateFiles],
+    [clearRun, releaseDoc, updateFiles],
   );
 
   /** Parses one file (optionally with a password). Problems are collected into `problems`. */
@@ -650,9 +668,13 @@ export function ToolFlow({
   useEffect(() => {
     if (!focusToolbarTick) return;
     const active = document.activeElement;
-    if (active && active !== document.body && active.isConnected) return;
-    const el = toolbarAdd();
-    if (!el) return;
+    // The heading only ever holds focus that was parked there (a closed dialog's fallback): it counts as none.
+    // No picker in the toolbar (a web address is replaced through its own dialog): the main button, once it can
+    // be pressed, and focus still on the button that opened that dialog counts as none too.
+    const add = toolbarAdd();
+    if (active && active !== document.body && active !== heading.current && active.isConnected && (add || active !== intakeTrigger.current)) return;
+    const el = add ?? primaryButton.current;
+    if (!el || (el as HTMLButtonElement).disabled) return;
     intakeTrigger.current = el;
     moveFocus(el, lastInput.current);
   }, [focusToolbarTick, toolbarAdd]);
@@ -669,7 +691,7 @@ export function ToolFlow({
       }
       if (opts.replace) for (const f of filesRef.current) removeFile(f.id);
       intakeTrigger.current = trigger;
-      if (phaseRef.current === "error") setPhase("idle");
+      clearRun();
       // In the frame after Cancel the pages are still held as they were (their wake is put off a frame): wake
       // them now, or a file that arrives then, and starts its run at once, is never drawn (F14 AC-1827).
       setPagesDim(false);
@@ -711,9 +733,11 @@ export function ToolFlow({
       if (trigger) setFocusToolbarTick((n) => n + 1);
       announce(copy.readingCount(entries.length));
       for (const e of entries) await loadFile(e.id, undefined, problems);
+      // Again once the files are read: the main button can be pressed only now.
+      if (trigger) setFocusToolbarTick((n) => n + 1);
       flushProblems(problems);
     },
-    [announce, beforeIntake, copyOverrides?.errorType, flow, flushProblems, inTask, loadFile, onFilesAdded, pushNotice, removeFile, sortIntake, updateFiles],
+    [announce, beforeIntake, clearRun, copyOverrides?.errorType, flow, flushProblems, inTask, loadFile, onFilesAdded, pushNotice, removeFile, sortIntake, updateFiles],
   );
 
   if (process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1")
@@ -788,9 +812,11 @@ export function ToolFlow({
     setProgress(0);
     setFocusPrimaryTick((n) => n + 1);
   }, []);
-  const run = useCallback(async () => {
+  const run = useCallback(async (quiet?: unknown) => {
     const ready = filesRef.current.filter(isReady);
     if (!ready.length || phaseRef.current === "processing") return;
+    // `true` only from `FlowApi.submit(true)`: a press hands its event over.
+    quietRun.current = quiet === true;
     // Set here, not only at render: a second Enter or click before React re-renders must see it.
     phaseRef.current = "processing";
     const controller = new AbortController();
@@ -802,8 +828,9 @@ export function ToolFlow({
     errorNotice.current = null;
     setProgress(0);
     setProgressPhase(undefined);
-    // A server tool's run starts with the upload: show that phase from the first frame (the job reports it again).
-    setJobPhase(tool.runtime === "server" ? { phase: "upload", fraction: 0 } : null);
+    // A server tool's run starts with the upload: show that phase from the first frame (the job reports it
+    // again). A source that uploads nothing (a web address) starts at the work: "Uploading" is never drawn for it.
+    setJobPhase(chrome?.firstPhase(tool.runtime, ready[0]) ?? null);
     setPillDone(false);
     setPagesDim(false);
     setPhase("processing");
@@ -842,7 +869,9 @@ export function ToolFlow({
       if (controller.signal.aborted) return;
       // The work area fades out (120ms, inert at once) and the result rises in its place (T12). The pill
       // that holds focus is about to go: park focus on the tool heading until the result focuses Download.
-      heading.current?.focus({ preventScroll: true });
+      // Focus the visitor has moved somewhere else meanwhile is left where it is.
+      const at = document.activeElement;
+      if (at === document.body || progressBox.current?.contains(at)) heading.current?.focus({ preventScroll: true });
       await exit(workArea.current, "result");
       if (controller.signal.aborted) return settle(workArea.current);
       setOutput(out);
@@ -879,9 +908,9 @@ export function ToolFlow({
       announce("");
     }
   }, [announce, dismissNotice, processFiles, pushNotice, sayProgress, toRest, tool.flow.progressLabel, tool.runtime, tool.slug]);
-  const submitRef = useRef<() => void>(() => {});
-  submitRef.current = () => {
-    if (flowCanRun) void run(); // run() itself ignores a second call while one is processing
+  const submitRef = useRef<(quiet?: boolean) => void>(() => {});
+  submitRef.current = (quiet) => {
+    if (flowCanRun) void run(quiet); // run() itself ignores a second call while one is processing
   };
 
   // Cancel really stops the work (F25 §6): the worker is terminated (runInWorker rejects on abort) and a
@@ -914,28 +943,11 @@ export function ToolFlow({
   // Move focus once the processing bar or the error panel has been committed
   // (a requestAnimationFrame can run before React commits under load).
   useEffect(() => {
-    if (phase === "processing") progressBox.current?.focus();
+    // A run a dialog started leaves focus on the heading, where a second Enter does nothing; a press on the main button moves it to the pill.
+    if (phase === "processing") (quietRun.current ? heading : progressBox).current?.focus();
     else if (phase === "error") retryButton.current?.focus();
     // Fit the first screen: the result starts at the top, so Download is never under the header.
-    // A smooth scroll already in flight is only cancelled by an instant scroll that really moves the
-    // page (scrollTo(0, 0) while scrollY still reads 0 is a no-op), so step to 1 and back, now and again
-    // after two frames.
-    else if (phase === "done") {
-      const root = document.documentElement;
-      const before = root.style.scrollBehavior;
-      const toTop = () => {
-        window.scrollTo(0, 1);
-        window.scrollTo(0, 0);
-      };
-      root.style.scrollBehavior = "auto";
-      toTop();
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          toTop();
-          root.style.scrollBehavior = before;
-        }),
-      );
-    }
+    else if (phase === "done") chrome?.resultToTop();
   }, [phase]);
   // Start over focuses the (re-mounted) picker after the empty state is committed.
   const [focusPickerTick, setFocusPickerTick] = useState(0);
@@ -997,12 +1009,6 @@ export function ToolFlow({
     [intake, output, router, startOver, tool.slug],
   );
 
-  // The fixing tool for an error (F25 §6): Repair PDF for a damaged file, only once that tool is usable.
-  const fixFor = (message: string | null | undefined): FlowTool | null => {
-    if (!message || !/damaged|couldn.t be opened/i.test(message) || tool.slug === "repair-pdf") return null;
-    const t = toolBySlug("repair-pdf");
-    return t && isUsable(t) ? (t as FlowTool) : null;
-  };
   const continueWithFiles = (target: FlowTool) => {
     setHandoff(
       target.slug,
@@ -1146,7 +1152,7 @@ export function ToolFlow({
       renderPage: (fileId, index, size, onDone, background) => renderer?.request(fileId, index, size, background ? Number.MAX_SAFE_INTEGER : -2, onDone) ?? (() => {}),
       openPicker: () => picker.current?.open(),
       fallbackFocus,
-      submit: () => submitRef.current(),
+      submit: (quiet) => submitRef.current(quiet),
     }),
     [announce, dismissNotice, fallbackFocus, intake, pushNotice, removeFile, renderer],
   );
@@ -1183,20 +1189,14 @@ export function ToolFlow({
   );
   const working = state === "processing";
   // The action slot (F25 §6): rest, the pill, the error or (on the result) Download, in one box that never resizes.
-  const fix = state === "error" ? fixFor(processMessage) : null;
   const C = chrome;
+  const fix = state === "error" && C ? C.fixFor(tool.slug, processMessage) : null;
   const slot = !C ? null : working ? (
     <C.ProgressPill
       ref={progressBox}
       action={flow.actionLabel}
       onCancel={() => void cancel()}
-      state={
-        pillDone
-          ? { phase: "done", verb: flow.progressLabel }
-          : jobPhase && jobPhase.phase !== "work"
-            ? { ...jobPhase, verb: flow.progressLabel }
-            : { phase: "work", fraction: jobPhase && jobPhase.fraction === undefined ? undefined : progress, verb: flow.progressLabel, note: progressPhase === "fonts" ? copy.preparingFonts : undefined }
-      }
+      state={C.pillState(flow.progressLabel, pillDone, jobPhase, progress, progressPhase)}
     />
   ) : state === "error" ? (
     <C.SlotError
@@ -1282,11 +1282,12 @@ export function ToolFlow({
   const dimPages = pagesDim ? dimOn : {};
   const options = renderOptions(ctx);
   const rowPicker =
-    process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1"
+    replaceButton?.(ctx, state === "error" && !!otherFile.current) ??
+    (process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1"
       ? cloneElement(toolbarPicker(), {
           sources: <CloudCaret hub={cloud!} look="tool" className={phoneAddMenu ? "max-lg:hidden" : undefined} disabled={state === "processing"} />,
         })
-      : toolbarPicker();
+      : toolbarPicker());
   const dock = loaded && C && (
     <C.ControlDock
       label={`${tool.name} options`}
@@ -1303,7 +1304,7 @@ export function ToolFlow({
       bare={state === "done"}
       sheet={{
         title: wide ? "More options" : `${tool.name} options`,
-        badge: optionsBadge,
+        badge: typeof optionsBadge === "function" ? optionsBadge(ctx) : optionsBadge,
         footer: (close) => (
           <>
             <Button variant="secondary" className="flex-1 lg:flex-none" onClick={close}>
