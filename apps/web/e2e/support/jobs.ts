@@ -109,6 +109,11 @@ export async function mockJobs(page: Page, { queue = [25, 3, 1], eta, hold, dele
       held = false;
       step = Math.max(step, queue.length);
     },
+    /** Moves on to "working" and stays there, for a test that looks at the working state for longer than one poll. */
+    work() {
+      held = true;
+      step = queue.length;
+    },
   };
 }
 
