@@ -52,7 +52,9 @@ RUN python -m compileall -q app \
 # server: it cannot stop it (a stopped server would never end after its one job), trace it or read its
 # memory. Root here opens nothing: the service account has no role, the file system is the image's own,
 # and the container ends after one job. The worker below keeps running as 10001.
-ENV PORT=8080 PYTHONUNBUFFERED=1
+# RENDER_CONTAINER says "this is the render image" to the one thing that must never run anywhere else: the
+# kill of everything in the container just before the server's process ends (app/render.py, `end_everything`).
+ENV PORT=8080 PYTHONUNBUFFERED=1 RENDER_CONTAINER=1
 EXPOSE 8080
 # tini collects what a killed Chromium leaves behind, for the seconds this container lives.
 ENTRYPOINT ["/usr/bin/tini", "--"]

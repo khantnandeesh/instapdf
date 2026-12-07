@@ -27,6 +27,7 @@ import logging
 import os
 import re
 import select
+import signal
 import socket
 import subprocess
 import sys
@@ -437,19 +438,51 @@ def keep_to_ourselves() -> None:
 OVERDUE_SECONDS = TIME_LIMIT_SECONDS + 20.0
 
 
-def watch(service: _Service, seconds: float = OVERDUE_SECONDS, leave: Callable[[], None] = lambda: os._exit(1)) -> threading.Thread:
+def end_everything() -> bool:
+    """The last thing before the process ends, in the render container only: root's `kill(-1, SIGKILL)`.
+
+    When this process ends its listening socket closes, a moment before the container is gone, and a process of
+    the job's user alive in that moment could listen in its place. This kill reaches every process but the
+    first (tini) and ourselves, in one pass and with no helper that could be held up; after it nobody is left
+    to take the port. It is what makes the two ways out that follow a failed clean-up safe (the watchdog, a
+    process `end_all_of` could not answer for), and it is sent on the ordinary way out as well.
+
+    Outside the container it would end everything on the machine (a developer's, when the tests run as root),
+    so it is sent only where the image says it is the image (`RENDER_CONTAINER=1`, set by the Dockerfile's
+    render stage and by nothing else), and only as root. False when it was not sent.
+    """
+    if os.environ.get("RENDER_CONTAINER") != "1" or proc.job_user() is None:
+        return False
+    os.kill(-1, signal.SIGKILL)
+    return True
+
+
+def leave(code: int) -> None:
+    """End the process, the port never having been free for anybody else: see `end_everything`."""
+    try:
+        logging.shutdown()
+        sys.stdout.flush()
+        end_everything()
+    finally:
+        os._exit(code)
+
+
+def watch(service: _Service, seconds: float = OVERDUE_SECONDS, leave: Callable[[], None] = lambda: leave(1)) -> threading.Thread:
     """End the process if the one job, once taken, is not answered within `seconds`.
 
     Every wait in a job has its own limit; this is the limit for the case that one of them is wrong, or that
     something the page started holds the server up. The process is left as it stands: the listening socket is
-    never closed first, so the port is never free for anybody else while this container lives.
+    never closed first, and everything else in the container is killed before the process ends (`leave`), so
+    the port is never free for anybody else while this container lives.
     """
 
     def overdue() -> None:
         service.taken.wait()
         if not service.served.wait(seconds):
-            log.error(fault_line("render-overdue", TimeoutError))
-            leave()
+            try:
+                log.error(fault_line("render-overdue", TimeoutError))
+            finally:
+                leave()
 
     thread = threading.Thread(target=overdue, name="render-watch", daemon=True)
     thread.start()
@@ -473,9 +506,7 @@ def main() -> None:
     service.served.wait()
     # One job per container life: the answer is out, so the process ends and Cloud Run starts a fresh
     # container for the next job. Whatever the page left behind (a process, a file, a profile) goes with it.
-    logging.shutdown()
-    sys.stdout.flush()
-    os._exit(0)
+    leave(0)
 
 
 if __name__ == "__main__":

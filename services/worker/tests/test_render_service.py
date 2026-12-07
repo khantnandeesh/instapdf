@@ -415,7 +415,7 @@ def test_the_renderer_reads_no_setting_but_its_own():
         source = (WORKER / "app" / module).read_text()
         read |= set(re.findall(r"""environ(?:\.get\(|\[)\s*["']([A-Z0-9_]+)["']""", source)) | set(re.findall(r"""getenv\(\s*["']([A-Z0-9_]+)["']""", source))
         assert not re.search(r"environ(?!\.get\(\s*[\"']|\[\s*[\"']|ment)", source), module  # no read under a name this test cannot see
-    assert read == {"PORT", "WARMUP", "SITE_HOSTS", "CHROMIUM_BIN", "SOFFICE_BIN"}
+    assert read == {"PORT", "WARMUP", "SITE_HOSTS", "CHROMIUM_BIN", "SOFFICE_BIN", "RENDER_CONTAINER"}  # the last is the image's own mark
     assert not {name for name in read if any(word in name for word in ("BUCKET", "PROJECT", "GCP", "FIRESTORE", "DATABASE", "KEY", "CREDENTIALS"))}
 
 
@@ -563,3 +563,51 @@ def test_a_job_answered_in_time_is_not_ended_by_the_overall_limit():
         assert render_module.OVERDUE_SECONDS == render_module.TIME_LIMIT_SECONDS + 20 == 80
     finally:
         service.retire()
+
+
+# --- the last kill before the process ends: in the render container, as root, and nowhere else ---
+
+
+@pytest.mark.parametrize(
+    ("env", "user", "sent"),
+    [
+        ({"RENDER_CONTAINER": "1"}, (10001, 10001), True),
+        ({}, (10001, 10001), False),  # a developer's machine or CI's runner, tests run as root
+        ({"RENDER_CONTAINER": "0"}, (10001, 10001), False),
+        ({"RENDER_CONTAINER": ""}, (10001, 10001), False),
+        ({"RENDER_CONTAINER": "1"}, None, False),  # not root: it could reach only our own processes, and is not for that
+    ],
+    ids=["in-the-image-as-root", "no-mark", "mark-0", "mark-empty", "not-root"],
+)
+def test_everything_is_killed_before_the_process_ends_only_in_the_render_container(monkeypatch, env, user, sent):
+    kills = []
+    monkeypatch.setattr(render_module.os, "kill", lambda pid, signal_sent: kills.append((pid, signal_sent)))
+    monkeypatch.setattr(proc, "job_user", lambda: user)
+    monkeypatch.delenv("RENDER_CONTAINER", raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    assert render_module.end_everything() is sent
+    assert kills == ([(-1, signal.SIGKILL)] if sent else [])
+
+
+def test_the_tests_never_run_where_the_last_kill_would_be_sent_unless_in_the_image():
+    """The mark is the image's (`ENV RENDER_CONTAINER=1` in the render stage only). A process started by a test is
+    given a clean environment (`launch`), and the image's test run empties the mark, so it is sent only by a real server."""
+    dockerfile = (WORKER / "Dockerfile").read_text()
+    render_stage = dockerfile[dockerfile.index("FROM base AS render") : dockerfile.index("# The worker: the default target")]
+    assert "RENDER_CONTAINER=1" in render_stage and dockerfile.count("RENDER_CONTAINER=1") == 1
+    assert os.environ.get("RENDER_CONTAINER") != "1"  # test-render-image.sh empties it for the test run
+
+
+def test_both_ways_out_go_through_the_last_kill(monkeypatch):
+    order = []
+    monkeypatch.setattr(render_module, "end_everything", lambda: order.append("kill"))
+    monkeypatch.setattr(render_module.os, "_exit", lambda code: order.append(("exit", code)))
+    monkeypatch.setattr(render_module.logging, "shutdown", lambda: None)
+    render_module.leave(0)
+    render_module.leave(1)
+    assert order == ["kill", ("exit", 0), "kill", ("exit", 1)]
+    monkeypatch.setattr(render_module, "end_everything", lambda: (_ for _ in ()).throw(OSError("no")))
+    with pytest.raises(OSError):
+        render_module.leave(1)
+    assert order[-1] == ("exit", 1)  # the process ends whatever the kill did
