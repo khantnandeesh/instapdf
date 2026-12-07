@@ -28,6 +28,7 @@ job_uid=$(docker run --rm --network none "$image" python -c 'from app import pro
 # 1. What the image must not hold.
 docker run --rm --network none "$image" sh -c '
   ! command -v soffice >/dev/null || { echo "LibreOffice is in the render image"; exit 1; }
+  [ -z "$(find / -xdev -type f -perm /6000)" ] || { echo "a set-user-ID or set-group-ID file is in the render image:"; find / -xdev -type f -perm /6000; exit 1; }
   ! dpkg-query -W -f="\${Package} \${Status}\n" "libreoffice*" 2>/dev/null | grep -q " installed" || { echo "a LibreOffice package is installed"; exit 1; }
   for module in google.auth google.cloud.storage google.cloud.firestore fastapi uvicorn requests; do
     ! python -c "import $module" 2>/dev/null || { echo "$module can be imported in the render image"; exit 1; }

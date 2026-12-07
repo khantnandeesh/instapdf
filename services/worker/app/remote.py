@@ -14,8 +14,9 @@ three sends at most and inside the same wait, but only when the renderer provabl
 
 Anything else ends the job there, whatever it was and however soon it came. Once the request has been
 written, a dropped connection or an answer that is not our renderer's may be a renderer that had begun
-on the page and died: that is a failed job, never a fault of ours to run again, so a page cannot cost
-three runs. There is no call ahead of this one to see whether the renderer is up: on Cloud Run a
+on the page and died: the job is never run again, so a page cannot cost three runs. Which words it ends
+in: a connection dropped with no answer is `unreachable`; an answer that is not our renderer's (the front
+end's own 502 or 503 page) is `internal`, because nothing then says that the address is at fault. There is no call ahead of this one to see whether the renderer is up: on Cloud Run a
 request waiting on a starting container makes the next one start a second container, so the job's own
 call is the only call.
 
@@ -77,20 +78,28 @@ def _send(connection: http.client.HTTPConnection, body: bytes, signed: str, out:
                     written += handle.write(piece)
                     if written > MAX_PDF_BYTES:
                         return "too-large"
-            return None if is_pdf(out) else "unreachable"
+            return None if is_pdf(out) else "internal"  # our renderer sends a PDF or says a code
         if kind == "application/json" and answer.status in (422, 500, 503):
-            said = json.loads(answer.read(4096))
+            try:
+                said = json.loads(answer.read(4096))
+            except (ValueError, RecursionError):
+                said = None
             code = said.get("code") if isinstance(said, dict) else None
-            if answer.status == 503:
-                return _BUSY if code == "busy" else "unreachable"
-            return code if code in CODES else "unreachable"
+            if answer.status == 503 and code == "busy":
+                return _BUSY
+            if answer.status != 503 and code in CODES:
+                return code
         if answer.status == 429:
             return _BUSY  # Google's front end: no instance free right now, and nothing was handed to one
+        # An answer, and not our renderer's: the front end's own page (a 503 for an instance that had answered
+        # its job and not yet gone, a 502, a 500), or something we do not know. A renderer may have begun on the
+        # page, so the job ends here, however soon this was; but nothing says the address is at fault, so the
+        # words are ours ("something went wrong on our side"), never "check the address".
+        return "internal"
     except (OSError, http.client.HTTPException, ValueError, RecursionError):
-        pass  # it died, or the connection was dropped
-    # The request was written, and what came back is not our renderer's answer, or nothing came back: a renderer
-    # may have begun on the page. However soon this was, the job ends here.
-    return "unreachable"
+        # No answer, or half of one: the connection was dropped, or the renderer died with the page in hand (a
+        # page that eats its memory does that). The job ends here too, and this one is "couldn't load".
+        return "unreachable"
 
 
 def fetch_pdf(
@@ -108,8 +117,8 @@ def fetch_pdf(
 ) -> None:
     """Have the renderer at `url` print `address` and save the PDF to `out`.
 
-    Raises ConversionError with the renderer's code, `unreachable` when it died or answered nothing we
-    know, `timeout` when it took longer than `wait` or had no room. `check` is called every `poll` seconds
+    Raises ConversionError with the renderer's code, `unreachable` when it died or hung up, `internal` when
+    something that is not our renderer answered, `timeout` when it took longer than `wait` or had no room. `check` is called every `poll` seconds
     and may raise (Cancel): the connection is then dropped, which is how the renderer learns of it.
     `begun()` is called once, just before the first send: from then on the job is never run by another
     attempt of the worker. A failure before that (no token) is a fault of ours and is raised as it is.

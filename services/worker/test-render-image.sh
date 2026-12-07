@@ -26,13 +26,17 @@ packages=${2:-$(python3 -c 'import site; print(site.getsitepackages()[0])')}
 # cannot run, so a skip would be a check that nobody made. `-rs` names each one, and any is a failure.
 said=$(mktemp)
 trap 'rm -f "$said"' EXIT
+# The renderer's three files, and every test file that marks a test as needing root or the headless shell
+# (found by the mark, so a new one cannot be left out of the only run where it does not skip).
+files=$(cd "$here" && { echo tests/test_door.py; echo tests/test_render.py; echo tests/test_render_service.py; grep -lE 'needs_(root|headless_shell)' tests/test_*.py; } | sort -u)
 status=0
+# shellcheck disable=SC2086 # one file name per word is what is wanted
 docker run --rm --read-only --tmpfs /tmp:exec \
   -v "$here":/w:ro -v "$packages":/sp:ro \
   -e PYTHONPATH=/sp -e PYTHONDONTWRITEBYTECODE=1 -e HOME=/tmp -e CHROMIUM_BIN=chromium-headless-shell \
   -w /w "$image" \
   python -m pytest -q -p no:cacheprovider --basetemp=/tmp/pytest -rs \
-    tests/test_door.py tests/test_proc.py tests/test_render.py tests/test_render_service.py > "$said" 2>&1 || status=$?
+    $files > "$said" 2>&1 || status=$?
 cat "$said"
 [ "$status" = 0 ] || { echo "test-render-image: the tests failed" >&2; exit "$status"; }
 # The last line is pytest's count: "N passed, M skipped in ..." when any test skipped.

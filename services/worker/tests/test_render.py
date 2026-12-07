@@ -328,7 +328,9 @@ def test_the_metadata_address_and_loopback_arrive_at_the_door_and_are_refused_th
         done, pdf, _ = render(pair, tmp_path)
         assert done.code is None and "Printed" in text(pdf)
         # Each target was asked for at the door, once, and nothing else was but the page.
-        assert len(pages_own(asked)) == 1 + len(targets) and "GET http://site.test/" in asked and sockets_fit(done, asked)
+        tunnel = lambda target: "CONNECT " + target.split("/")[2] + ":443"  # noqa: E731
+        expected = ["GET http://site.test/", *(tunnel(target) if target.startswith("https") else "GET " + target for target in targets)]
+        assert sorted(pages_own(asked)) == sorted(expected) and sockets_fit(done, asked)
         assert done.stats["refusals"] == len(targets)
         assert pair.canary.paths() == [] and pair.tls_canary.connections == 0
 

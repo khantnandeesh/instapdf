@@ -172,16 +172,16 @@ def test_the_call_is_signed_and_carries_the_address_in_its_body_only(tmp_path):
         (said(422, "timeout"), "timeout"),
         (said(422, "too-large"), "too-large"),
         (said(500, "internal"), "internal"),
-        (said(422, "something-new"), "unreachable"),
-        (said(422, "busy"), "unreachable"),
-        (said(503, "overloaded"), "unreachable"),
-        ((422, "application/json", b"[1, 2]"), "unreachable"),
-        ((422, "application/json", b"not json"), "unreachable"),
-        ((200, "text/html", b"<h1>Sign in</h1>"), "unreachable"),
-        ((200, "application/pdf", b"<html>not a PDF</html>"), "unreachable"),
-        ((200, "application/pdf", b""), "unreachable"),
-        ((403, "text/html", b"Forbidden"), "unreachable"),
-        ((404, "application/json", b'{"code": "blocked"}'), "unreachable"),
+        (said(422, "something-new"), "internal"),
+        (said(422, "busy"), "internal"),
+        (said(503, "overloaded"), "internal"),
+        ((422, "application/json", b"[1, 2]"), "internal"),
+        ((422, "application/json", b"not json"), "internal"),
+        ((200, "text/html", b"<h1>Sign in</h1>"), "internal"),
+        ((200, "application/pdf", b"<html>not a PDF</html>"), "internal"),
+        ((200, "application/pdf", b""), "internal"),
+        ((403, "text/html", b"Forbidden"), "internal"),
+        ((404, "application/json", b'{"code": "blocked"}'), "internal"),
     ],
 )
 def test_each_answer_becomes_one_of_this_tools_codes_and_is_never_asked_for_twice(tmp_path, answer, code):
@@ -213,15 +213,22 @@ def test_a_renderer_with_no_room_is_asked_again_and_the_page_is_printed_once(tmp
 
 
 @pytest.mark.parametrize(
-    "died",
-    [hang_up, (502, "text/html", b"Bad gateway"), (503, "text/html", b"Service Unavailable"), (500, "text/plain", b""), (200, "text/html", b"what"), after(0.5, hang_up)],
-    ids=["hung-up-at-once", "502", "503-not-ours", "500-not-ours", "200-not-ours", "hung-up-later"],
-)
-def test_a_call_that_was_written_is_never_sent_again_however_soon_it_failed(tmp_path, died):
+    ("died", "code"),
+    [
+        (hang_up, "unreachable"), (after(0.5, hang_up), "unreachable"),
+        ((502, "text/html", b"Bad gateway"), "internal"), ((503, "text/html", b"Service Unavailable"), "internal"),
+        ((500, "text/plain", b""), "internal"), ((200, "text/html", b"what"), "internal"),
+    ],
+    ids=["hung-up-at-once", "hung-up-later", "502", "503-not-ours", "500-not-ours", "200-not-ours"],
+)  # fmt: skip
+def test_a_call_that_was_written_is_never_sent_again_however_soon_it_failed(tmp_path, died, code):
     """S1 of the review: a renderer that took the request may have begun on the page before it died, at once or later.
-    (A failure within 3 s of the send used to be sent again: a page that kills its renderer quickly was run three times.)"""
+    (A failure within 3 s of the send used to be sent again: a page that kills its renderer quickly was run three times.)
+    The words differ: no answer at all is "couldn't load"; an answer that is not our renderer's (Cloud Run's front end
+    says 503 for an instance that has answered its one job and not yet gone) is a fault of ours, "try again", and
+    never "check the address", which was good."""
     with Renderer(died, (200, "application/pdf", PDF)) as renderer:
-        assert code_of(renderer.url, tmp_path / "out.pdf") == "unreachable"
+        assert code_of(renderer.url, tmp_path / "out.pdf") == code
         assert len(renderer.heard) == 1
 
 

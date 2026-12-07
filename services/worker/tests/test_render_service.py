@@ -8,6 +8,7 @@ show the life of the process (ready, one answer, gone) and not a page.
 import http.client
 import json
 import os
+import select
 import signal
 import socket
 import subprocess
@@ -416,3 +417,96 @@ def test_the_renderer_reads_no_setting_but_its_own():
         assert not re.search(r"environ(?!\.get\(\s*[\"']|\[\s*[\"']|ment)", source), module  # no read under a name this test cannot see
     assert read == {"PORT", "WARMUP", "SITE_HOSTS", "CHROMIUM_BIN", "SOFFICE_BIN"}
     assert not {name for name in read if any(word in name for word in ("BUCKET", "PROJECT", "GCP", "FIRESTORE", "DATABASE", "KEY", "CREDENTIALS"))}
+
+
+# --- nothing of the job's user is alive when the server lets go of its port ---
+
+# What a page that has taken Chromium over could leave behind: a process in a session of its own, with nothing of
+# the job on its command line, that tries without a pause to listen on the server's port, and answers as the server.
+SQUATTER = """
+import os, socket, sys
+port = int(sys.argv[1])
+os.write(1, b"trying\\n")
+while True:
+    taken = socket.socket()
+    taken.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        taken.bind(("0.0.0.0", port))
+        break
+    except OSError:
+        taken.close()
+taken.listen(8)
+os.write(1, b"bound\\n")
+while True:
+    caller, _ = taken.accept()
+    caller.recv(65536)
+    caller.sendall(b"HTTP/1.1 200 OK\\r\\nContent-Type: application/pdf\\r\\nContent-Length: 11\\r\\nConnection: close\\r\\n\\r\\n%PDF-stray\\n")
+    caller.close()
+"""
+
+
+def squatter(port: int) -> subprocess.Popen:
+    process = subprocess.Popen(  # noqa: S603
+        [sys.executable, "-I", "-S", "-c", SQUATTER, str(port)], cwd="/", start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        user=proc.JOB_UID, group=proc.JOB_GID, extra_groups=[],
+    )  # fmt: skip
+    assert process.stdout.readline() == b"trying\n"
+    return process
+
+
+def said_within(process: subprocess.Popen, seconds: float) -> bytes:
+    """What the process wrote next, or nothing if it wrote nothing in that time (or has ended)."""
+    readable, _, _ = select.select([process.stdout], [], [], seconds)
+    return process.stdout.readline() if readable else b""
+
+
+@needs_root
+@pytest.mark.parametrize("swept", [True, False], ids=["killed-by-user", "control-not-killed"])
+def test_a_process_of_the_jobs_user_never_listens_on_the_servers_port_after_its_job(monkeypatch, swept):
+    """The must-fix of the second review. The control leaves the kill out, and the port is taken the moment the server lets go."""
+    if not swept:
+        monkeypatch.setattr(proc, "end_all_of", lambda user, limit=0: True)
+    port = free_port()
+    service = serve(port, AddressToPdf(), None)  # on every address, as in the container
+    stray, at_retire, retire = squatter(port), [], service.retire
+    monkeypatch.setattr(service, "retire", lambda: (at_retire.append(render_module.proc._running_as(proc.JOB_UID)), retire()))
+    try:
+        time.sleep(0.2)
+        assert stray.poll() is None and get(port)[0] == 200  # trying all the while, and the server is the one who answers
+        status, kind, body = post(port, {"address": "http://127.0.0.1/"})
+        assert (status, json.loads(body)) == (422, {"code": "blocked"})  # the server's answer, in full
+        assert service.served.wait(5)
+        if swept:
+            assert at_retire == [[]]  # nobody of that user was alive when the port was let go of
+            assert stray.wait(2) == -signal.SIGKILL and said_within(stray, 0.5) == b""  # and it never had the port
+            assert refused(port)
+        else:
+            assert at_retire and stray.pid in at_retire[0]
+            assert said_within(stray, 5) == b"bound\n"
+            assert post(port, {"address": "https://next-visitor.example/"})[2] == b"%PDF-stray\n"  # the next visitor's address, and a made-up answer
+    finally:
+        stray.kill()
+        stray.wait(5)
+        retire()
+
+
+@needs_root
+def test_with_a_process_of_the_jobs_user_left_the_port_is_never_let_go_of_and_the_job_is_our_fault(monkeypatch, caplog):
+    monkeypatch.setattr(proc, "end_all_of", lambda user, limit=0: False)
+    port = free_port()
+    service = serve(port, AddressToPdf(), None)
+    stray = squatter(port)
+    try:
+        with caplog.at_level("INFO", logger="render"):
+            status, _kind, body = post(port, {"address": "http://127.0.0.1/"})
+            assert service.served.wait(5)
+        assert (status, json.loads(body)) == (500, {"code": "internal"})
+        assert [json.loads(record.getMessage())["outcome"] for record in caplog.records if "render" in record.getMessage()] == ["fault"]
+        # Still ours, and still listening, to the end of the process (`main` exits now): a caller in that moment is
+        # told `busy` by the server and by nobody else.
+        assert not service._retired.locked() and said_within(stray, 0.5) == b""
+        assert post(port, {"address": "http://127.0.0.1/"})[0] == 503
+    finally:
+        stray.kill()
+        stray.wait(5)
+        service.retire()

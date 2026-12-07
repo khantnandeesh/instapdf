@@ -55,8 +55,8 @@ def open_rule(host: str) -> Verdict:
 class Site(ThreadingHTTPServer):
     """An HTTP site on a loopback address. `pages` maps a path to its answer; every request is kept in `heard`.
 
-    With `icons_apart` (the public site of a `Pair`), a request for `/favicon.ico` is answered 404 and counted in
-    `icons` instead: a full Chrome asks every site it shows for one and the headless shell never does, and both must
+    With `icons_apart` (the public site of a `Pair`), a request for `/favicon.ico` is answered 404 and kept out
+    of `heard`: a full Chrome asks every site it shows for one and the headless shell never does, and both must
     pass the same tests. The canary keeps them in `heard`: nothing at all may reach it.
     """
 
@@ -73,7 +73,7 @@ class Site(ThreadingHTTPServer):
     ) -> None:
         self.pages, self.default = dict(pages or {}), default
         self.heard: list[tuple[str, str, dict[str, str], bytes]] = []  # method, path with query, headers, body
-        self.icons_apart, self.icons = False, 0
+        self.icons_apart = False
         self._lock = threading.Lock()
         super().__init__((ip, port), _Handler)
         if tls:
@@ -108,8 +108,6 @@ class _Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length) if length else b""
         if self.server.icons_apart and self.path == "/favicon.ico" and "/favicon.ico" not in self.server.pages:
-            with self.server._lock:
-                self.server.icons += 1
             self.send_response(404)
             self.send_header("Content-Length", "0")
             self.end_headers()

@@ -270,7 +270,8 @@ class _Handler(BaseHTTPRequestHandler):
 
 # What a full Chromium fetches for itself, on top of what the switches below stop. The headless shell (what
 # both images run) has none of these; a full Chromium or Chrome (a developer's, CI's) asked for each of them
-# through the door, counted as the page's own (measured on 158, with Chrome's own network log):
+# through the door, counted as the page's own (measured on a full Chrome 158, a developer's and CI's, with
+# its own network log; the images' headless shell, whatever its version, was never seen to ask for one):
 QUIET_FEATURES = (
     "NetworkTimeServiceQuerying",  # the time, from clients2.google.com, at every start
     "SafeBrowsingHashPrefixRealTimeLookups",  # a key from www.gstatic.com, at every start

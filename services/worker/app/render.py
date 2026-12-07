@@ -39,6 +39,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from . import proc
 from .converters.base import is_pdf
 from .converters.html import (
     ADDRESS_CODES as CODES,
@@ -226,6 +227,10 @@ class _Gone(Exception):
     """The caller hung up (the visitor pressed Cancel): the job stops."""
 
 
+class _Left(Exception):
+    """A process of the job's user outlived the job and could not be killed: the container is not clean."""
+
+
 class _Service(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -248,7 +253,11 @@ class _Service(ThreadingHTTPServer):
     def retire(self) -> None:
         """Stop listening, for good. Called before the one job is answered: a request that arrives while the
         answer is on its way out, or after it, is refused by the kernel and never handed to a process about
-        to end (the caller asks again and gets a fresh container)."""
+        to end (the caller asks again and gets a fresh container).
+
+        From this moment the port is free for anyone in the container to listen on. So it is called only once
+        no process of the job's user is left (`proc.end_all_of`): the only other processes here are ours. If
+        one were left, the socket is kept, open and ours, until the process ends (`_render`)."""
         if self._retired.acquire(blocking=False):
             self.shutdown()  # the accepting loop runs on another thread (see `serve`)
             self.server_close()
@@ -337,10 +346,19 @@ class _Api(BaseHTTPRequestHandler):
         try:
             with tempfile.TemporaryDirectory(prefix="render-") as tmp:
                 try:
+                    clean = False
                     try:
                         done = self.server.renderer.render(address, options, Path(tmp), self._hung_up)
                     finally:
-                        self.server.retire()
+                        # Whatever the page started as Chromium's user is killed, by user and not by name or
+                        # group, before the port is let go of. With something of that user left alive we keep
+                        # listening to the end (a later caller is told `busy` or is dropped as the process
+                        # exits; it is never answered by anybody else) and the job is a fault of ours.
+                        clean = proc.end_all_of(proc.job_user())
+                        if clean:
+                            self.server.retire()
+                    if not clean:
+                        raise _Left
                     outcome = "done" if done.pdf else "failed"
                 except _Gone:
                     outcome = "stopped"

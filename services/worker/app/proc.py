@@ -7,6 +7,7 @@ import signal
 import subprocess
 import sys
 import time
+import warnings
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
@@ -152,8 +153,12 @@ class Pipe:
 # Starts the program with the two pipe ends where it looks for them: descriptors 3 and 4. Popen can
 # only place 0 to 2, and its `preexec_fn` is not safe in a process with threads, so a few lines of
 # Python (isolated: no site, no environment, no user paths) move them and become the program.
+# Before it becomes the program it gives up, for itself and everything it will ever start, any gain from a
+# set-user-ID file (Linux `PR_SET_NO_NEW_PRIVS`, 38): the program can never be more than the user it starts as.
 _PLACE = (
-    "import os, sys\n"
+    "import ctypes, os, sys\n"
+    "if ctypes.CDLL(None, use_errno=True).prctl(38, 1, 0, 0, 0) != 0:\n"
+    "    raise OSError(ctypes.get_errno(), 'prctl(PR_SET_NO_NEW_PRIVS) failed')\n"
     "reads, writes = int(sys.argv[1]), int(sys.argv[2])\n"
     "os.dup2(reads, 3)\nos.dup2(writes, 4)\nos.close(reads)\nos.close(writes)\n"
     "os.execvp(sys.argv[3], sys.argv[3:])\n"
@@ -287,6 +292,73 @@ def end_strays(directories: Sequence[Path], limit: float = GONE_SECONDS) -> None
             try:
                 os.kill(pid, signal.SIGKILL)
             except (ProcessLookupError, PermissionError):
+                pass
+        time.sleep(0.01)
+
+
+def _running_as(uid: int) -> list[int]:
+    """The processes that are, in any of their four user ids, `uid`, and have not ended.
+
+    Read from each process's `status`, which says who it is whatever it says about itself: the owner of its
+    /proc entry is root's once a process has marked itself not to be read, and its command line is its own to write.
+    """
+    found = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            status = (entry / "status").read_text()
+        except OSError:
+            continue  # it ended between the listing and the read
+        fields = dict(line.split(":", 1) for line in status.splitlines() if ":" in line)
+        if str(uid) in fields.get("Uid", "").split() and not fields.get("State", "").strip().startswith("Z"):
+            found.append(int(entry.name))
+    return found
+
+
+def end_all_of(user: tuple[int, int] | None, limit: float = GONE_SECONDS) -> bool:
+    """Kill every process of the job's user, wherever it went, and say whether none is left. True at once for None.
+
+    The group's kill reaches what stayed in the group and `end_strays` what names the job's directory. A
+    Chromium that a page has taken over can do neither: start a process in a session of its own, under any
+    name. Left alive, it would be there when the server stops listening and could listen on the server's
+    port itself, for the next visitor's address. Only root starts anything as this user, and nothing of ours
+    runs as it outside a job, so every process of that user is the job's, and all of them go.
+
+    One `kill(-1, SIGKILL)` sent by a process that may signal that user and nobody else reaches them all in
+    one pass of the kernel's list, so a process that keeps starting others cannot stay ahead of it. The sender
+    is a child of ours whose effective user is the job's and whose real and saved users are a third one,
+    which nobody is: it may signal the job's processes, and none of them may signal, stop or trace it (that
+    is decided by the target's real and saved users). It is sent again until the list shows none, or `limit`
+    is over: then False, and the caller must not go on as if the container were clean.
+    """
+    if user is None:
+        return True
+    uid, gid = user
+    nobody = uid + 1  # no process and no file of the image is this user's
+    until = time.monotonic() + limit
+    while True:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)  # "fork in a process with threads": the child makes four system calls and ends
+            sender = os.fork()
+        if sender == 0:
+            try:
+                os.setgroups([])
+                os.setresgid(gid, gid, gid)
+                os.setresuid(nobody, uid, nobody)
+                os.kill(-1, signal.SIGKILL)
+            finally:
+                os._exit(0)
+        os.waitpid(sender, 0)
+        left = _running_as(uid)
+        if not left:
+            return True
+        if time.monotonic() >= until:
+            return False
+        for pid in left:  # and by number, as root: one that is stopped or slow to die is killed all the same
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
                 pass
         time.sleep(0.01)
 
