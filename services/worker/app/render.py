@@ -460,8 +460,11 @@ def end_everything() -> bool:
 def leave(code: int) -> None:
     """End the process, the port never having been free for anybody else: see `end_everything`."""
     try:
-        logging.shutdown()
-        sys.stdout.flush()
+        try:
+            logging.shutdown()
+            sys.stdout.flush()
+        except Exception:  # a broken stdout must not cost the last kill
+            pass
         end_everything()
     finally:
         os._exit(code)
