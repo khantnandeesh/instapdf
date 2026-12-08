@@ -3,6 +3,7 @@
  * The stream is not rebuilt: only the colour operators (and small inline pictures) are replaced,
  * so text, paths and everything else stay byte for byte what they were.
  */
+import { applyPatches, scanContent, type InlineImage, type Operand, type Patch } from "./content-scan";
 import { CMYK, components, GRAY, initial, RGB, toGray, type Space } from "./gray-color";
 
 export type ContentEnv = {
@@ -22,24 +23,13 @@ export type ContentEnv = {
 
 export type ContentResult = { bytes: Uint8Array; changed: boolean; /** Inline pictures that keep their colour (a packed form this tool does not unpack). */ inlineKept: number; /** Colours set in a space that could not be read, or handed down from a caller that cannot be known: they stay as written. */ unknownKept: number };
 
-const WS = new Set([0, 9, 10, 12, 13, 32]);
-const DELIM = new Set([40, 41, 60, 62, 91, 93, 123, 125, 47, 37]);
-const isWs = (b: number) => WS.has(b);
-const isRegular = (b: number) => !WS.has(b) && !DELIM.has(b);
-
 /** A grey level as PDF writes a number: at most four decimals, no trailing zeros. */
 export function level(v: number): string {
   const s = (Math.round(Math.min(1, Math.max(0, v)) * 10000) / 10000).toFixed(4);
   return s.replace(/\.?0+$/, "") || "0";
 }
 
-type Operand = { start: number; num?: number; name?: string };
 const enc = new TextEncoder();
-const latin = (b: Uint8Array, from: number, to: number) => {
-  let s = "";
-  for (let i = from; i < to; i++) s += String.fromCharCode(b[i]);
-  return s;
-};
 
 /** Text at least this dark becomes black; lighter text is light on purpose. */
 const DARK_TEXT = 0.6;
@@ -47,11 +37,11 @@ const DARK_TEXT = 0.6;
 const INLINE_SPACES: Record<string, Space> = { RGB, DeviceRGB: RGB, CMYK, DeviceCMYK: CMYK, G: GRAY, DeviceGray: GRAY, CalGray: GRAY };
 
 export function grayContent(src: Uint8Array, env: ContentEnv): ContentResult {
-  const patches: { start: number; end: number; bytes: Uint8Array }[] = [];
+  const patches: Patch[] = [];
   const put = (start: number, end: number, text: string) => patches.push({ start, end, bytes: enc.encode(text) });
   let inlineKept = 0;
   let unknownKept = 0;
-  let operands: Operand[] = [];
+  let operands: readonly Operand[] = [];
   // The colour spaces in force, saved and restored with the graphics state.
   let fill: Space | null = env.inherits ? null : GRAY;
   let stroke: Space | null = env.inherits ? null : GRAY;
@@ -79,21 +69,6 @@ export function grayContent(src: Uint8Array, env: ContentEnv): ContentResult {
     if (isFill) [fillReal, fillForced] = [null, false];
     else [strokeReal, strokeForced] = [null, false];
   };
-  const n = src.length;
-  let i = 0;
-
-  const skipString = () => {
-    // "(" … ")" with nesting and backslash escapes.
-    let depth = 1;
-    i++;
-    while (i < n && depth) {
-      const b = src[i++];
-      if (b === 92) i++;
-      else if (b === 40) depth++;
-      else if (b === 41) depth--;
-    }
-  };
-
   const setColour = (op: string, start: number, end: number) => {
     const isFill = op === "sc" || op === "scn";
     const nums = operands.filter((o) => o.num !== undefined).map((o) => o.num!);
@@ -127,7 +102,8 @@ export function grayContent(src: Uint8Array, env: ContentEnv): ContentResult {
     paint(isFill, start, end, toGray(space, nums));
   };
 
-  const operator = (op: string, opStart: number, opEnd: number) => {
+  const operator = (op: string, given: readonly Operand[], opStart: number, opEnd: number) => {
+    operands = given;
     const start = operands.length ? operands[0].start : opStart;
     const nums = operands.map((o) => o.num);
     switch (op) {
@@ -210,90 +186,19 @@ export function grayContent(src: Uint8Array, env: ContentEnv): ContentResult {
         break;
       default:
     }
-    operands = [];
   };
 
-  /** `BI … ID data EI`: the picture's own little dictionary and its data, in the stream itself. */
-  const inlineImage = (biStart: number) => {
-    const dict = new Map<string, string>();
-    let key: string | null = null;
-    let dataStart = -1;
-    while (i < n) {
-      while (i < n && isWs(src[i])) i++;
-      const s = i;
-      if (src[i] === 47) {
-        i++;
-        while (i < n && isRegular(src[i])) i++;
-        const word = latin(src, s + 1, i);
-        if (key === null) key = word;
-        else {
-          dict.set(key, `/${word}`);
-          key = null;
-        }
-      } else if (src[i] === 91 || src[i] === 60 || src[i] === 40) {
-        // An array, a dictionary or a string as a value: kept as text.
-        if (src[i] === 40) skipString();
-        else {
-          const close = src[i] === 91 ? 93 : 62;
-          while (i < n && src[i] !== close) i++;
-          i++;
-          if (close === 62 && src[i] === 62) i++;
-        }
-        if (key !== null) dict.set(key, latin(src, s, i));
-        key = null;
-      } else {
-        while (i < n && isRegular(src[i])) i++;
-        if (i === s) i++;
-        const word = latin(src, s, i);
-        if (word === "ID" && key === null) {
-          dataStart = i + 1;
-          break;
-        }
-        if (key !== null) dict.set(key, word);
-        key = null;
-      }
-    }
-    if (dataStart < 0) {
-      i = n;
-      return;
-    }
+  const inlineSpace = (csName: string, mask: boolean) => (mask ? GRAY : (INLINE_SPACES[csName] ?? env.space(csName)));
+  /** An inline picture in colour: its data, when it is plain 8-bit samples, is rewritten in grey. */
+  const inlineImage = (biStart: number, { dict, dataStart, dataEnd, eiEnd }: InlineImage) => {
     const get = (a: string, b: string) => dict.get(a) ?? dict.get(b);
     const width = Number(get("W", "Width"));
     const height = Number(get("H", "Height"));
     const bits = Number(get("BPC", "BitsPerComponent") ?? 8);
     const mask = get("IM", "ImageMask") === "true";
     const filter = get("F", "Filter");
-    const csName = (get("CS", "ColorSpace") ?? "").replace(/^\//, "");
-    const space = mask ? GRAY : (INLINE_SPACES[csName] ?? env.space(csName));
+    const space = inlineSpace((get("CS", "ColorSpace") ?? "").replace(/^\//, ""), mask);
     const comps = space ? components(space) : 0;
-    // Unpacked data has a known length; packed data ends at the first "EI" that stands alone.
-    let dataEnd = -1;
-    if (!filter && width > 0 && height > 0 && (mask || comps)) {
-      const len = height * Math.ceil((width * (mask ? 1 : comps * bits)) / 8);
-      if (dataStart + len <= n) dataEnd = dataStart + len;
-    }
-    const standsAlone = (j: number) => src[j] === 69 && src[j + 1] === 73 && (j + 2 >= n || !isRegular(src[j + 2]));
-    let eiAt = -1;
-    if (dataEnd >= 0) {
-      let j = dataEnd;
-      while (j < n && isWs(src[j])) j++;
-      if (standsAlone(j)) eiAt = j;
-      else dataEnd = -1; // the dictionary lied about the size: look for the end instead
-    }
-    if (eiAt < 0) {
-      for (let j = dataStart; j + 1 < n; j++) {
-        if (standsAlone(j) && (j === dataStart || isWs(src[j - 1]))) {
-          eiAt = j;
-          break;
-        }
-      }
-    }
-    if (eiAt < 0) {
-      i = n;
-      return;
-    }
-    const eiEnd = eiAt + 2;
-    i = eiEnd;
     if (mask || space?.kind === "gray") return;
     if (!space || filter || bits !== 8 || dataEnd < 0 || space.kind === "pattern" || space.kind === "lab" || dict.has("D") || dict.has("Decode")) {
       inlineKept++;
@@ -314,62 +219,15 @@ export function grayContent(src: Uint8Array, env: ContentEnv): ContentResult {
     patches.push({ start: biStart, end: eiEnd, bytes });
   };
 
-  while (i < n) {
-    const b = src[i];
-    if (isWs(b)) {
-      i++;
-    } else if (b === 37) {
-      while (i < n && src[i] !== 10 && src[i] !== 13) i++;
-    } else if (b === 40) {
-      operands.push({ start: i });
-      skipString();
-    } else if (b === 60 && src[i + 1] !== 60) {
-      operands.push({ start: i });
-      while (i < n && src[i] !== 62) i++;
-      i++;
-    } else if (b === 60 || b === 62 || b === 91 || b === 93 || b === 123 || b === 125) {
-      // Array and dictionary brackets: what is inside is an operand of something we leave alone,
-      // but a name or number in there must not be taken for a colour, so mark the operand list.
-      operands.push({ start: i });
-      i += (b === 60 || b === 62) && src[i + 1] === b ? 2 : 1;
-    } else if (b === 47) {
-      const s = i++;
-      while (i < n && isRegular(src[i])) i++;
-      operands.push({ start: s, name: latin(src, s + 1, i).replace(/#([0-9a-fA-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16))) });
-    } else if (b === 41) {
-      i++;
-    } else {
-      const s = i;
-      while (i < n && isRegular(src[i])) i++;
-      const word = latin(src, s, i);
-      const first = word.charCodeAt(0);
-      if ((first >= 48 && first <= 57) || first === 43 || first === 45 || first === 46) {
-        const v = Number(word);
-        operands.push({ start: s, num: Number.isFinite(v) ? v : 0 });
-      } else if (word === "BI") {
-        operands = [];
-        inlineImage(s);
-      } else if (word === "true" || word === "false" || word === "null") operands.push({ start: s });
-      else operator(word, s, i);
-    }
-  }
+  scanContent(src, {
+    operator,
+    inlineImage,
+    inlineComponents: (csName, mask) => {
+      const space = inlineSpace(csName, mask);
+      return space ? components(space) : 0;
+    },
+  });
 
   if (!patches.length) return { bytes: src, changed: false, inlineKept, unknownKept };
-  patches.sort((a, b) => a.start - b.start);
-  let size = n;
-  for (const p of patches) size += p.bytes.length - (p.end - p.start);
-  const out = new Uint8Array(size);
-  let from = 0;
-  let to = 0;
-  for (const p of patches) {
-    if (p.start < from) continue;
-    out.set(src.subarray(from, p.start), to);
-    to += p.start - from;
-    out.set(p.bytes, to);
-    to += p.bytes.length;
-    from = p.end;
-  }
-  out.set(src.subarray(from), to);
-  to += n - from;
-  return { bytes: to === size ? out : out.subarray(0, to), changed: true, inlineKept, unknownKept };
+  return { bytes: applyPatches(src, patches), changed: true, inlineKept, unknownKept };
 }

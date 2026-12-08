@@ -51,7 +51,8 @@ describe("seo foundations", () => {
     expect(paths).toContain("/split-pdf");
     expect(paths).toContain("/split-pdf-by-bookmarks");
     expect(paths).toContain("/split-pdf-by-text");
-    expect(paths).not.toContain("/pdf-to-word");
+    expect(paths).toContain("/pdf-to-word");
+    expect(paths).not.toContain("/pdf-to-excel");
     expect(paths).not.toContain("/licenses");
     for (const p of ["/about", "/help", "/security", "/pdf-to-png", "/pdf-to-tiff"]) expect(paths).toContain(p);
     expect(new Set(paths).size).toBe(paths.length);

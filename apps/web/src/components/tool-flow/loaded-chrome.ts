@@ -11,6 +11,7 @@ export { ControlDock } from "./ControlDock";
 export { ProgressPill, SlotError, SlotStatus, shortError } from "./ActionSlot";
 export { retryOf } from "./retry";
 export { announcementFor } from "./announce";
+export { slotCopy } from "./slot-copy";
 
 // What follows is the flow's own, kept here because it is needed only once a file is in: ToolFlow is in
 // every tool page's first load and this part is not.

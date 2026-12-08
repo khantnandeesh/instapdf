@@ -214,6 +214,9 @@ const serverPdf = (title: string, extensions: string[], megabytes: number, overr
   { accept: { mime: [], extensions }, multiFile: false, maxFiles: 1, maxFileBytes: megabytes * MB, maxTotalBytes: megabytes * MB, defaultView: "files", pageless: true, ...overrides },
 ];
 
+/** A tool that copies content out of the PDF: the file's permissions must allow "copy", and the job names its own output. */
+const COPY_OUT: Partial<ToolFlowConfig> = { requiredPermissions: ["copy"], outputName: undefined };
+
 /** Tools that run on the shared flow, by slug. Every one is in beta. */
 const flowEntries: Record<string, FlowEntry> = {
   "rotate-pdf": ["Rotate PDF", "Rotate PDF", "Rotating"],
@@ -305,10 +308,7 @@ const flowEntries: Record<string, FlowEntry> = {
   // F11. Protect.
   "protect-pdf": ["Protect PDF", "Protect PDF", "Protecting"],
   "unlock-pdf": ["Unlock PDF", "Unlock PDF", "Unlocking"],
-  "extract-images": [
-    "Extract images", "Extract images", "Extracting",
-    { requiredPermissions: ["copy"], outputName: undefined },
-  ],
+  "extract-images": ["Extract images", "Extract images", "Extracting", COPY_OUT],
   // Image to PDF: Organize's workspace for pictures only; the PDF is named after the first image.
   "jpg-to-pdf": [
     "JPG to PDF", "Convert to PDF", "Converting",
@@ -319,10 +319,9 @@ const flowEntries: Record<string, FlowEntry> = {
   "word-to-pdf": serverPdf("Word to PDF", [".docx", ".doc", ".odt", ".rtf"], 100, { autoStart: true }),
   "html-to-pdf": serverPdf("HTML to PDF", [".html", ".htm"], 10, { optionsDensity: "full" }),
   // PDF to text: one .txt per PDF, read in the browser; "copy" must be allowed by the file's permissions.
-  "pdf-to-text": [
-    "PDF to text", "Extract text", "Reading",
-    { requiredPermissions: ["copy"], outputName: undefined },
-  ],
+  "pdf-to-text": ["PDF to text", "Extract text", "Reading", COPY_OUT],
+  // F14 (spec f14-pdf-to-office.md): one .docx per PDF, written in the browser by our own converter (lib/office).
+  "pdf-to-word": ["PDF to Word", "Convert to Word", "Converting", COPY_OUT],
 };
 
 const flows: Record<string, { status: Tool["status"]; flow: ToolFlowConfig }> = Object.fromEntries(
@@ -388,7 +387,7 @@ export const tools: Tool[] = [
   t("repair-pdf", "Repair", "Recover content from a damaged file", "optimize", "wrench"),
   t("protect-pdf", "Protect", "Add a password and permissions", "security", "lock"),
   t("unlock-pdf", "Unlock", "Remove passwords and restrictions", "security", "lock-open"),
-  onServer("pdf-to-word", "PDF to Word", "Editable .docx from your PDF", "convert-from", "file-doc"),
+  t("pdf-to-word", "PDF to Word", "Editable .docx from your PDF", "convert-from", "file-doc"),
   onServer("pdf-to-excel", "PDF to Excel", "Pull tables into .xlsx or CSV", "convert-from", "file-xls"),
   onServer("pdf-to-ppt", "PDF to PowerPoint", "Slides from your PDF pages", "convert-from", "file-ppt"),
   t("pdf-to-jpg", "PDF to image", "Pages as JPG, PNG or TIFF", "convert-from", "image"),

@@ -165,14 +165,15 @@ test.describe("catalogue", () => {
       "/split-pdf",
       "/crop-pdf",
       "/sign-pdf",
-      "/extract-pdf-pages",
       "/pdf-to-word",
+      "/extract-pdf-pages",
     ]);
     const popY = (await popular.boundingBox())!.y;
     const firstCat = (await page.locator("[data-testid=category]").first().boundingBox())!.y;
     expect(popY).toBeLessThan(firstCat);
-    // F3 AC-77, F4: Merge and Split are usable now; PDF to Word is the example planned tool in Popular.
-    await expect(popular.locator('a[href="/pdf-to-word"]')).toContainText("Coming soon");
+    // F3 AC-77, F4, F14: every tool in Popular is usable now (PDF to Word was the last planned one), so none says "Coming soon".
+    await expect(popular.locator('a[href="/pdf-to-word"]')).toContainText("Beta");
+    await expect(popular).not.toContainText("Coming soon");
     await expect(popular.locator('a[href="/split-pdf"]')).toContainText("Beta");
     await expect(popular.locator('a[href="/merge-pdf"]')).toContainText("Beta");
     await expect(popular.locator('a[href="/merge-pdf"]')).not.toContainText("Coming soon");
@@ -386,8 +387,8 @@ test.describe("improvements", () => {
   test("AC-56/AC-59: card, Popular tile and menu entry names are the content in order, comma-separated", async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 900 });
     await openHydrated(page);
-    // F3 AC-77, F4: PDF to Word is the example planned tool (a server tool, built late).
-    const split = tools.find((t) => t.slug === "pdf-to-word")!;
+    // F3 AC-77, F4, F14: PDF to Excel is the example planned tool.
+    const split = tools.find((t) => t.slug === "pdf-to-excel")!;
     const merge = tools.find((t) => t.slug === "merge-pdf")!;
     const rotate = tools.find((t) => t.slug === "rotate-pdf")!;
     expect(split.status).toBe("planned");
@@ -398,11 +399,11 @@ test.describe("improvements", () => {
     const exact = (...parts: (string | false)[]) => new RegExp(`^${parts.filter((p): p is string => !!p).map((p) => esc(p.trim())).join("\\s*,\\s*")}$`);
     const rt = (t: typeof merge) => t.runtime === "client" && "Runs in your browser";
 
-    await expect(page.locator('[data-testid=category] a[href="/pdf-to-word"]')).toHaveAccessibleName(exact(split.name, split.summary, "Coming soon", rt(split)));
+    await expect(page.locator('[data-testid=category] a[href="/pdf-to-excel"]')).toHaveAccessibleName(exact(split.name, split.summary, "Coming soon", rt(split)));
     await expect(page.locator('[data-testid=category] a[href="/merge-pdf"]')).toHaveAccessibleName(exact(merge.name, merge.summary, "Beta", rt(merge)));
     await expect(page.getByTestId("popular").locator('a[href="/rotate-pdf"]')).toHaveAccessibleName(exact(rotate.name, rotate.summary, "Beta", rt(rotate)));
     await openMenu(page);
-    await expect(menuLinks(page).and(page.locator('[href="/pdf-to-word"]'))).toHaveAccessibleName(exact(split.name, "Coming soon", rt(split)));
+    await expect(menuLinks(page).and(page.locator('[href="/pdf-to-excel"]'))).toHaveAccessibleName(exact(split.name, "Coming soon", rt(split)));
     await expect(menuLinks(page).and(page.locator('[href="/merge-pdf"]'))).toHaveAccessibleName(exact(merge.name, "Beta", rt(merge)));
     await expect(menuLinks(page).and(page.locator('[href="/rotate-pdf"]'))).toHaveAccessibleName(exact(rotate.name, "Beta", rt(rotate)));
   });

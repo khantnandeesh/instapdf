@@ -7,7 +7,7 @@ import "@/components/berry/berry-loader.css";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { cloneElement, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
-import { setHandoff, takeHandoff } from "@/lib/pdf/handoff";
+import { handOver, takeHandoff } from "@/lib/pdf/handoff";
 import { openPdf, readPageSizes, type OpenedPdf } from "@/lib/pdf/pdfjs";
 import { LazyThumbnails } from "@/lib/pdf/thumbs-lazy";
 import { NOTHING_TO_DO, USER_ERROR } from "@/lib/pdf/user-error";
@@ -642,10 +642,7 @@ export function ToolFlow({
                 ? {
                     action: {
                       label: repair.flow?.title ?? repair.name,
-                      onClick: () => {
-                        setHandoff(repair.slug, [mend]);
-                        router.push(`/${repair.slug}`);
-                      },
+                      onClick: () => handOver(router, repair.slug, [mend]),
                     },
                   }
                 : {}),
@@ -879,7 +876,7 @@ export function ToolFlow({
       setPhase("done");
       setPillDone(false);
       // What the result has to say is part of the result card (never a floating notice over its links); each is read out as it appears.
-      announce(copy.resultTitle(out.type));
+      announce(chrome?.slotCopy.resultTitle(out.type) ?? copy.done);
     } catch (error) {
       if (controller.signal.aborted) return;
       const message = error instanceof Error ? error.message : "unknown error";
@@ -1001,20 +998,17 @@ export function ToolFlow({
       if (target.slug === tool.slug) {
         startOver();
         void intake([file], null);
-      } else {
-        setHandoff(target.slug, [file]);
-        router.push(`/${target.slug}`);
-      }
+      } else handOver(router, target.slug, [file]);
     },
     [intake, output, router, startOver, tool.slug],
   );
 
   const continueWithFiles = (target: FlowTool) => {
-    setHandoff(
+    handOver(
+      router,
       target.slug,
       files.map((f) => new File([f.source], f.name, { type: f.source.type || "application/pdf" })),
     );
-    router.push(`/${target.slug}`);
   };
 
   // Hand-off from another tool's result screen.

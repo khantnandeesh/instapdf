@@ -242,8 +242,8 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "pdf-to-word": {
     keyword: "pdf to word",
-    title: "PDF to Word Converter: Editable DOCX Free",
-    description: `Convert PDF to Word and get an editable DOCX that keeps your layout, fonts and tables. Free, no sign-up. ${serverNote}`,
+    title: "PDF to Word: Convert PDF to DOCX Free, No Upload",
+    description: `Convert PDF to Word and get an editable DOCX, laid out like the PDF or as flowing text. Free, no hourly limit. ${privateNote}`,
     also: ["pdf to docx", "convert pdf to word", "pdf to word converter", "pdf to doc"],
   },
   "pdf-to-excel": {
@@ -737,6 +737,58 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
     ],
     related: ["pdf-to-jpg", "extract-images", "ocr-pdf", "extract-pdf-pages", "split-pdf", "pdf-to-word"],
+  },
+  "pdf-to-word": {
+    lead: "Convert PDF to Word when a document has to be edited and the file it was made from is gone, such as a contract that needs one clause changed or a report you want to reuse. Each PDF becomes a .docx with text you can type into, laid out like the PDF or as one flowing document. The conversion happens in your browser, so the file is never uploaded.",
+    featuresTitle: "PDF to Word with the layout you choose",
+    features: [
+      { title: "Same as the PDF holds every page in place", text: "Same as the PDF puts each paragraph in a text box at the spot it had on the page, with its size, weight, slant and colour. Pictures, lines and coloured areas sit behind the text, and each page keeps its own size and orientation." },
+      { title: "Flowing text for heavy rewriting", text: "Flowing text builds one continuous document in reading order, down each column in turn. Larger type becomes headings, bullets and numbers become lists, and ruled or clearly aligned tables become Word tables. Headers, footers and page numbers that repeat move into the document's own header and footer." },
+      { title: "A scan is named before you convert", text: "A scanned PDF holds pictures of pages, with no text to edit. This page says so as soon as the file is in and offers OCR PDF with the same file already loaded. You can still convert the scan as it is, and each page arrives in Word as a picture." },
+      { title: "Several PDFs at once, with no hourly limit", text: "Add up to 20 PDFs and each becomes its own .docx, named after its PDF, in one ZIP. The work is done by your own device, so there is no queue and no count of conversions per hour or per day." },
+    ],
+    howTo: "How to convert a PDF to Word",
+    steps: [
+      { name: "Add your PDF", text: "Drop one or more PDF files on the page, or choose them from your device. Nothing is uploaded." },
+      { name: "Choose a layout", text: "Keep Same as the PDF to hold every page as it looks, or pick Flowing text for a document that is easy to rewrite." },
+      { name: "Convert", text: "Select Convert to Word. The pages are read and the Word file is written on your device." },
+      { name: "Download", text: "Download the .docx, or one ZIP when you converted several PDFs, and open it in Word or another editor." },
+    ],
+    faq: [
+      {
+        q: "How do I convert a PDF to an editable Word document?",
+        a: "Add the PDF, choose a layout and select Convert to Word. You get a .docx named after the PDF, with text you can change in Word, LibreOffice, Google Docs or Pages.",
+      },
+      {
+        q: "Which layout should I choose?",
+        a: "Same as the PDF suits small corrections on a page that must look as it did, such as a form letter or a flyer. Flowing text suits long documents you plan to rewrite, because the text runs on from paragraph to paragraph and page to page.",
+      },
+      {
+        q: "Can I convert a scanned PDF to Word?",
+        a: "A scan has no text to edit, only pictures of pages, and the page tells you when your file is one. Run OCR PDF first to get text, then convert the result here. Converting the scan as it is gives a Word file with a picture on each page.",
+      },
+      {
+        q: "Are my files uploaded?",
+        a: "No. The PDF is read and the Word file is written in your browser, so your files stay on your device.",
+      },
+      {
+        q: "Is there a limit on files or conversions?",
+        a: "Up to 20 PDFs at a time, up to 100 MB each, 500 MB and 1,000 pages in total. There is no limit on conversions per hour or per day. It is free, with no sign-up.",
+      },
+      {
+        q: "Will the fonts look the same in Word?",
+        a: "The Word file names the PDF's own font when it is a common one, and a stand-in of the same width when it is not, so lines keep their length. Fonts are not stored inside the .docx, so a computer without a font shows its own nearest match.",
+      },
+      {
+        q: "Can I convert a password-protected PDF?",
+        a: "Yes. Enter the password when asked, and it stays on your device. A file whose owner has switched off copying asks for its owner password before it is converted.",
+      },
+      {
+        q: "What does not carry over to Word?",
+        a: "Form fields do not become Word form fields, footnotes are not linked as footnotes, and text set vertically stays part of the page picture. Links on text are kept as links. Check the result against the PDF before you send it on.",
+      },
+    ],
+    related: ["ocr-pdf", "pdf-to-text", "word-to-pdf", "pdf-to-jpg", "extract-images", "compress-pdf"],
   },
   "extract-pdf-pages": {
     lead: "Extract pages from PDF files when only part of a document matters, such as the signature page of a contract or one chapter of a long manual. Click the pages you want or type them, and you get a new, smaller PDF that holds just those pages. As a PDF page extractor it also works on several files at once, and your original file is left exactly as it was.",

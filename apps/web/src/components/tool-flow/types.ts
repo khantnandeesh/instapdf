@@ -32,7 +32,7 @@ export type ReadyFile = LoadedFile & { status: "ready"; pages: PageSize[] };
 
 export type ToolOutput = {
   name: string;
-  type: "application/pdf" | "application/zip" | "image/jpeg" | "image/png" | "image/tiff" | "text/plain";
+  type: "application/pdf" | "application/zip" | "image/jpeg" | "image/png" | "image/tiff" | "text/plain" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   blob: Blob;
   size: number;
   pageCount?: number;

@@ -225,6 +225,9 @@ One component per repeated element. A tool composes these and never styles its o
 | A white card with the hairline edge for a file or a list of files (the result's file card with its privacy foot, a ZIP's entry list) | `.ip-filecard`, `.ip-filecard__foot` | `components/tool-flow/layout.css` |
 | A short row of choices with the rest behind one menu (the result's next steps: three `soft` chips, then "More tools") | `Button variant="soft"` + `MenuButton` with `buttonClasses("soft")` and `sheet` (a bottom sheet on phones); never a "+n more" chip that grows the row | `components/tool-flow/ResultCard.tsx`, order from `tool-flow/next-steps.ts` |
 | Any progress bar: the pill's fill, cloud download cards, the cloud window (slim line, or a soft sweep with no fraction) | `ProgressBar` | `components/ui/ProgressBar.tsx` |
+| Open these files in another tool (a notice's "Repair PDF" or "OCR PDF", the result's next steps, Alternate's "Open in Organize") | `handOver(router, slug, files)`; the tool takes them on mount with `takeHandoff` | `lib/pdf/handoff.ts` |
+| A PDF to Office tool's page (Word, later PowerPoint and Excel): the flow, one row with the tool's one choice as tabs, the scan notice with its hand-over to OCR, and the result card showing the PDF's first page (an Office file is not drawn here) | `OfficeTool` with the tool's `OfficeKind` (its choice, its converter, its scan check) | `tools/office/OfficeTool.tsx` |
+| The result's heading by what the file is (a ZIP, an image, text, a Word file, a PDF) | `slotCopy.resultTitle(type)` | `components/tool-flow/slot-copy.ts` |
 
 Tile marks sit inside the tile: badges top left, the tick, trash mark or remove button top right, at the page radius.
 

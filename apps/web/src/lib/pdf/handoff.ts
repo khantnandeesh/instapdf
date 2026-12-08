@@ -12,6 +12,12 @@ export function setHandoff(toolSlug: string, files: File[]): void {
   pending = { toolSlug, files };
 }
 
+/** Hands these files to another tool and goes to its page (a notice's or a result's "open this in …"). */
+export function handOver(router: { push: (href: string) => void }, toolSlug: string, files: File[]): void {
+  setHandoff(toolSlug, files);
+  router.push(`/${toolSlug}`);
+}
+
 /** Returns and clears the files waiting for this tool, if any. */
 export function takeHandoff(toolSlug: string): File[] | null {
   if (!pending || pending.toolSlug !== toolSlug) return null;

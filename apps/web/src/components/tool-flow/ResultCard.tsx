@@ -230,7 +230,7 @@ export function ResultCard({
           <span className="mp-tick-in grid size-10 shrink-0 place-items-center rounded-full bg-[var(--mp-alert-ok-bg)] text-leaf">
             <CheckIcon size={24} />
           </span>
-          {copy.resultTitle(output.type)}
+          {slotCopy.resultTitle(output.type)}
         </h2>
         {/* The file: what it is called and what is in it, with the privacy line as the card's foot. On phones
             the card is two hairlines with no sides, and no icon: the name and its summary keep the column's

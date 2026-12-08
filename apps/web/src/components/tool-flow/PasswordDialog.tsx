@@ -4,7 +4,16 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { AlertIcon } from "../ui/icons";
 import { PasswordInput } from "../ui/PasswordInput";
-import { copy } from "./copy";
+
+/** The prompt's words (our own wording; spec U-5). Here, not in copy.ts, so they load with the prompt and not with every tool page. */
+const words = {
+  pwTitle: (name: string) => `${name} is locked`,
+  pwBody: "Enter its password to open it here. The password stays on this device.",
+  pwApplyAll: "Try this password on the other locked files",
+  pwQueue: (i: number, n: number) => `Locked file ${i} of ${n}`,
+  pwUnlock: "Unlock",
+  pwSkip: "Skip this file",
+};
 
 /** Middle-truncates long names so the start and the extension stay visible. */
 function middleTruncate(name: string, max = 40): string {
@@ -65,22 +74,22 @@ export function PasswordDialog({
     <Dialog
       open={open}
       onClose={() => onSkip()}
-      title={copy.pwTitle(middleTruncate(fileName))}
+      title={words.pwTitle(middleTruncate(fileName))}
       initialFocusRef={input}
       fallbackFocus={fallbackFocus}
       description={
         <>
-          {queuePosition && queuePosition.total > 1 && <span className="block">{copy.pwQueue(queuePosition.index, queuePosition.total)}</span>}
-          {copy.pwBody}
+          {queuePosition && queuePosition.total > 1 && <span className="block">{words.pwQueue(queuePosition.index, queuePosition.total)}</span>}
+          {words.pwBody}
         </>
       }
       footer={
         <>
           <Button variant="ghost" onClick={onSkip} disabled={busy}>
-            {copy.pwSkip}
+            {words.pwSkip}
           </Button>
           <Button variant="primary" type="submit" form="ip-pw-form" busy={busy}>
-            {copy.pwUnlock}
+            {words.pwUnlock}
           </Button>
         </>
       }
@@ -107,7 +116,7 @@ export function PasswordDialog({
         {showApplyToAll && (
           <label className="mt-1 flex min-h-11 cursor-pointer items-start gap-[9px] text-start text-[15px]">
             <input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)} className="mp-checkbox" />
-            {copy.pwApplyAll}
+            {words.pwApplyAll}
           </label>
         )}
       </form>

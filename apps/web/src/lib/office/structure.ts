@@ -1,0 +1,782 @@
+/**
+ * Structure (spec §3 step 2): from page models to what a document is made of. Two results:
+ *
+ * - `exactBoxes`: for "Same as the PDF", each paragraph as a box at its place.
+ * - `structureDocument`: for "Flowing text", the blocks of the whole document in reading order
+ *   (columns read down, then across), wrapped lines merged into paragraphs with their alignment,
+ *   indents and spacing, lists, headings by size, tables, pictures in line, and the running headers,
+ *   footers and page numbers that repeat across pages taken out of the flow.
+ *
+ * Pure functions over the page model: the PowerPoint writer reuses `exactBoxes`, the Excel writer
+ * the tables.
+ */
+import { markerOf, type Box, type DocModel, type Marker, type PageModel, type Picture, type TextLine, type TextRun } from "./page-model";
+import { findTables, rowsOf, type Cell, type Table } from "./tables";
+
+export type Align = "left" | "right" | "center" | "both";
+
+const within = (v: number[], tol: number) => v.length < 2 || Math.max(...v) - Math.min(...v) <= tol;
+const width = (l: TextLine) => l.box.x1 - l.box.x0;
+const union = (boxes: Box[]): Box => ({ x0: Math.min(...boxes.map((b) => b.x0)), y0: Math.min(...boxes.map((b) => b.y0)), x1: Math.max(...boxes.map((b) => b.x1)), y1: Math.max(...boxes.map((b) => b.y1)) });
+
+/** Share of the em below the baseline for the common families: where Word and LibreOffice put the baseline in a line of exact height. */
+const DESCENT: [RegExp, number][] = [
+  [/courier|liberation mono|cousine/i, 0.3],
+  // Measured against LibreOffice's print of the complex-script fixture.
+  [/naskh/i, 0.47],
+  [/calibri|carlito/i, 0.25],
+  [/dejavu|verdana/i, 0.236],
+  [/cambria|caladea/i, 0.222],
+  [/times|liberation serif|tinos|georgia/i, 0.216],
+  [/arial|helvetica|liberation sans|arimo|inter/i, 0.212],
+];
+export const descentOf = (family: string) => DESCENT.find(([re]) => re.test(family))?.[1] ?? 0.22;
+
+/** A gap between two words this many ems wide was made by positioning (a tab or a column), not by a space. */
+const TAB_GAP = 1.5;
+
+/** Where a line needs a tab instead of a space: before these word indexes, with the x the next word starts at. */
+export function tabStops(line: TextLine): { before: number; x: number }[] {
+  if (line.rtl || line.turn) return [];
+  const out: { before: number; x: number }[] = [];
+  for (let i = 1; i < line.words.length; i++) {
+    const gap = line.words[i].x0 - line.words[i - 1].x1;
+    if (gap > TAB_GAP * line.size && line.text.slice(line.words[i - 1].end, line.words[i].start).trim() === "") out.push({ before: line.words[i].start, x: line.words[i].x0 });
+  }
+  return out;
+}
+
+export type ExactBox = {
+  /** The box on the page, points. It is wider and taller than the text so a slightly wider font does not wrap or clip. */
+  box: Box;
+  /** Where the text itself starts: the first baseline, and the edge its alignment holds. */
+  baseline: number;
+  /** Line height, points (exact). */
+  pitch: number;
+  align: Align;
+  rtl: boolean;
+  /** Clockwise turn in degrees for text that does not run left to right on the page. */
+  turn: number;
+  lines: TextLine[];
+  /** First-line indent relative to the other lines (negative: hanging), points. */
+  firstLine: number;
+};
+
+/** The mean blank between the words of a line, points (0 for a line of one word). */
+function wordGap(line: TextLine): number {
+  let sum = 0;
+  let n = 0;
+  for (let i = 1; i < line.words.length; i++) {
+    const gap = line.words[i].x0 - line.words[i - 1].x1;
+    if (gap > 0 && gap < TAB_GAP * line.size) {
+      sum += gap;
+      n++;
+    }
+  }
+  return n ? sum / n : 0;
+}
+
+function alignOf(lines: readonly TextLine[]): Align | null {
+  if (lines.length < 2) return "left";
+  const lefts = lines.map((l) => l.box.x0);
+  const rights = lines.map((l) => l.box.x1);
+  const restLefts = lefts.slice(1);
+  if (within(restLefts, 1.2)) {
+    const flush = within(rights.slice(0, -1), 1.5) && rights[rights.length - 1] <= rights[0] + 1.5;
+    if (flush && lines.length >= 3 && within(lefts, 1.2)) return "both";
+    // Two lines: the first is justified when its word spaces are stretched against the last line's.
+    if (lines.length === 2 && within(lefts, 1.2) && rights[1] < rights[0] - 1.5 && wordGap(lines[0]) > 1.12 * wordGap(lines[1]) && wordGap(lines[1]) > 0) return "both";
+    return "left";
+  }
+  if (within(rights, 1.2)) return "right";
+  if (within(lines.map((l) => (l.box.x0 + l.box.x1) / 2), 1.5)) return "center";
+  return null;
+}
+
+/** "Same as the PDF": every paragraph of the page as a box at its place (spec §3 step 3). */
+export function exactBoxes(page: PageModel): ExactBox[] {
+  const boxes: ExactBox[] = [];
+  const make = (lines: TextLine[], align: Align) => {
+    const first = lines[0];
+    const size = Math.max(...first.runs.map((r) => r.size), first.size);
+    const pitch = lines.length > 1 ? (lines[lines.length - 1].baseline - first.baseline) / (lines.length - 1) : Math.max(1.2 * size, first.box.y1 - first.box.y0);
+    const descent = Math.max(...first.runs.map((r) => descentOf(r.family) * r.size));
+    const top = first.baseline - (pitch - descent);
+    const x0 = Math.min(...lines.map((l) => l.box.x0));
+    const x1 = Math.max(...lines.map((l) => l.box.x1));
+    const w = x1 - x0;
+    // Room for a font a little wider than the PDF's: text that wrapped would push every later line down.
+    const slack = 0.2 * w + 12;
+    let box: Box;
+    if (align === "both") box = { x0, x1: x1 + 0.6, y0: top, y1: 0 };
+    else if (align === "right") box = { x0: Math.max(0, x0 - slack), x1, y0: top, y1: 0 };
+    else if (align === "center") {
+      const side = Math.min(slack / 2, x0, page.width - x1);
+      box = { x0: x0 - Math.max(0, side), x1: x1 + Math.max(0, side), y0: top, y1: 0 };
+    } else box = { x0, x1: Math.max(x1 + 1, Math.min(page.width, x1 + slack)), y0: top, y1: 0 };
+    box.y1 = top + lines.length * pitch + Math.max(4, 0.35 * pitch);
+    const body = lines.length > 1 ? Math.min(...lines.slice(1).map((l) => l.box.x0)) : first.box.x0;
+    boxes.push({ box, baseline: first.baseline, pitch, align, rtl: first.rtl, turn: 0, lines, firstLine: align === "left" || align === "both" ? first.box.x0 - body : 0 });
+  };
+  const shown = page.lines.filter((l) => !l.hidden);
+  for (const l of shown.filter((x) => x.turn)) {
+    // Turned text keeps its place as a turned box, one line each.
+    const size = Math.max(...l.runs.map((r) => r.size), l.size);
+    boxes.push({ box: l.box, baseline: l.baseline, pitch: 1.2 * size, align: "left", rtl: l.rtl, turn: l.turn, lines: [l], firstLine: 0 });
+  }
+  const groups = new Map<number, TextLine[]>();
+  for (const l of shown) {
+    if (l.turn) continue;
+    const g = groups.get(l.paragraph) ?? [];
+    groups.set(l.paragraph, g);
+    g.push(l);
+  }
+  for (const group of groups.values()) {
+    group.sort((a, b) => a.baseline - b.baseline || a.box.x0 - b.box.x0);
+    // Runs of lines with one step, one direction and one size.
+    let run: TextLine[] = [];
+    const flush = () => {
+      if (!run.length) return;
+      const rtl = run[0].rtl;
+      let align = alignOf(run);
+      if (rtl && align === "left" && run.length === 1) align = "right";
+      if (align && !(tabStops(run[0]).length && align !== "left")) {
+        // Long paragraphs are cut so that rounding the line height to Word's 1/20 pt cannot add up.
+        for (let i = 0; i < run.length; i += 24) make(run.slice(i, i + 24), align);
+      } else for (const l of run) make([l], l.rtl ? "right" : "left");
+      run = [];
+    };
+    for (const l of group) {
+      const prev = run[run.length - 1];
+      if (prev) {
+        const step = l.baseline - prev.baseline;
+        const first = run.length > 1 ? run[1].baseline - run[0].baseline : step;
+        const even = step > 0.3 * l.size && Math.abs(step - first) <= 0.6 && step <= 3 * l.size;
+        const alike = Math.abs(l.size - prev.size) <= 0.12 * prev.size && l.rtl === prev.rtl;
+        if (!even || !alike) flush();
+      }
+      run.push(l);
+    }
+    flush();
+  }
+  return boxes.sort((a, b) => a.baseline - b.baseline || a.box.x0 - b.box.x0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Flowing text
+// ---------------------------------------------------------------------------------------------
+
+export type ListInfo = { kind: "bullet" | "number"; marker: Marker; /** Paragraphs of one list share an id. */ list: number };
+
+export type Para = {
+  kind: "para";
+  lines: TextLine[];
+  box: Box;
+  align: Align;
+  rtl: boolean;
+  /** Left indent of the body lines from the column's edge, and the first line's offset from that (negative: hanging), points. */
+  indent: number;
+  firstLine: number;
+  /** Space above, points. */
+  before: number;
+  /** Baseline to baseline, points (0 for a single line). */
+  pitch: number;
+  /** The size most of the text is set in. */
+  size: number;
+  heading?: 1 | 2 | 3;
+  list?: ListInfo;
+  /** Starts on a new page. */
+  pageBreak?: boolean;
+  /** A page number in a header or footer: characters [start, end) of the first line are the number. */
+  pageField?: { start: number; end: number };
+  /** x of the tab stops (from the column's edge) for lines that sit side by side on one baseline. */
+  tabs: number[];
+  /** The width a line of this paragraph can fill (its column, less its indent), points. */
+  measure: number;
+};
+export type PictureBlock = { kind: "picture"; picture: Picture; align: Align; before: number; pageBreak?: boolean };
+export type TableBlock = { kind: "table"; table: Table; /** The paragraphs of each cell, in `table.cells` order. */ cells: Para[][]; indent: number; before: number; pageBreak?: boolean };
+export type Block = Para | PictureBlock | TableBlock;
+
+export type DocStructure = {
+  blocks: Block[];
+  header: Para[];
+  footer: Para[];
+  /** Lines left out of the flow because they repeat as a running header or footer (the ones in `header`/`footer` included). */
+  furniture: Set<TextLine>;
+  /** List markers taken out of the text because Word draws them: line → characters dropped from its start. */
+  markers: Map<TextLine, number>;
+  page: { width: number; height: number };
+  margins: { top: number; right: number; bottom: number; left: number };
+  bodySize: number;
+  bodyFamily: string;
+};
+
+type Item = { box: Box; line?: TextLine; picture?: Picture; table?: Table };
+type Leaf = { items: Item[]; frame: { x0: number; x1: number } };
+
+/** The band of a line that holds its letters' bodies: lines of one column never overlap in it. */
+const core = (it: Item): [number, number] => (it.line ? [it.line.baseline - 0.7 * it.line.size, it.line.baseline + 0.1 * it.line.size] : [it.box.y0, it.box.y1]);
+
+const COLUMN_GAP = 9;
+
+/** Free x-gaps between the items, each with what lies left and right of it. */
+function columnCuts(items: readonly Item[]): number[] {
+  const spans = items.map((it) => [it.box.x0, it.box.x1] as [number, number]).sort((a, b) => a[0] - b[0]);
+  const cuts: number[] = [];
+  let right = -Infinity;
+  for (const [a, b] of spans) {
+    if (right > -Infinity && a - right >= COLUMN_GAP) cuts.push((right + a) / 2);
+    right = Math.max(right, b);
+  }
+  return cuts;
+}
+
+const rowCount = (items: readonly Item[]) => {
+  const ys = items.map((it) => core(it)[0]).sort((a, b) => a - b);
+  let n = 0;
+  let last = -Infinity;
+  for (const y of ys) {
+    if (y - last > 3) n++;
+    last = y;
+  }
+  return n;
+};
+
+/** Reading order by recursive cuts: side-by-side columns (each at least three rows) read left to right, everything else top to bottom. */
+function leaves(items: Item[], frame: { x0: number; x1: number }, depth = 0): Leaf[] {
+  if (items.length <= 1 || depth > 8) return [{ items, frame }];
+  const cuts = columnCuts(items);
+  if (cuts.length) {
+    const parts: Item[][] = [];
+    const edges = [-Infinity, ...cuts, Infinity];
+    for (let k = 0; k + 1 < edges.length; k++) parts.push(items.filter((it) => (it.box.x0 + it.box.x1) / 2 > edges[k] && (it.box.x0 + it.box.x1) / 2 <= edges[k + 1]));
+    // Columns only when every part is a real column; short side-by-side pieces stay rows (joined with tabs).
+    if (parts.every((p) => rowCount(p) >= 3)) {
+      return parts.flatMap((p) => {
+        const b = union(p.map((it) => it.box));
+        return leaves(p, { x0: b.x0, x1: b.x1 }, depth + 1);
+      });
+    }
+  }
+  // Bands: maximal sets of items that overlap vertically.
+  const sorted = [...items].sort((a, b) => core(a)[0] - core(b)[0]);
+  const bands: Item[][] = [];
+  let bottom = -Infinity;
+  for (const it of sorted) {
+    const [top, end] = core(it);
+    if (bands.length && top < bottom) {
+      bands[bands.length - 1].push(it);
+      bottom = Math.max(bottom, end);
+    } else {
+      bands.push([it]);
+      bottom = end;
+    }
+  }
+  if (bands.length === 1) return [{ items: sorted, frame }];
+  // Runs of bands that share a free gap can be columns; the bands between them are one column of their own.
+  const out: Leaf[] = [];
+  let plain: Item[] = [];
+  const flushPlain = () => {
+    if (plain.length) out.push({ items: plain, frame });
+    plain = [];
+  };
+  let i = 0;
+  while (i < bands.length) {
+    let j = i;
+    let group = [...bands[i]];
+    let best = 0;
+    if (columnCuts(group).length) {
+      let free = freeGaps(group);
+      for (let k = i + 1; k < bands.length; k++) {
+        const next = intersect(free, freeOf(bands[k], group));
+        if (!next.length) break;
+        free = next;
+        group = group.concat(bands[k]);
+        j = k;
+      }
+      const cut = columnCuts(group);
+      if (cut.length) {
+        const parts = [group.filter((it) => (it.box.x0 + it.box.x1) / 2 <= cut[0]), group.filter((it) => (it.box.x0 + it.box.x1) / 2 > cut[0])];
+        if (parts.every((p) => rowCount(p) >= 3)) best = j - i + 1;
+      }
+    }
+    if (best && best < bands.length) {
+      flushPlain();
+      out.push(...leaves(group, frame, depth + 1));
+      i = j + 1;
+    } else {
+      plain.push(...bands[i]);
+      i++;
+    }
+  }
+  flushPlain();
+  return out;
+}
+
+type Gap = [number, number];
+/** Gaps between the items of a group, at least a column gap wide. */
+function freeGaps(items: readonly Item[]): Gap[] {
+  const spans = items.map((it) => [it.box.x0, it.box.x1] as Gap).sort((a, b) => a[0] - b[0]);
+  const out: Gap[] = [];
+  let right = -Infinity;
+  for (const [a, b] of spans) {
+    if (right > -Infinity && a - right >= COLUMN_GAP) out.push([right, a]);
+    right = Math.max(right, b);
+  }
+  return out;
+}
+/** Where a band leaves room, seen from a group: everything its items do not cover. */
+function freeOf(band: readonly Item[], group: readonly Item[]): Gap[] {
+  const lo = Math.min(...group.map((it) => it.box.x0));
+  const hi = Math.max(...group.map((it) => it.box.x1));
+  const spans = band.map((it) => [it.box.x0, it.box.x1] as Gap).sort((a, b) => a[0] - b[0]);
+  const out: Gap[] = [];
+  let right = lo;
+  for (const [a, b] of spans) {
+    if (a - right >= COLUMN_GAP) out.push([right, a]);
+    right = Math.max(right, b);
+  }
+  if (hi - right >= COLUMN_GAP) out.push([right, hi]);
+  return out;
+}
+function intersect(a: readonly Gap[], b: readonly Gap[]): Gap[] {
+  const out: Gap[] = [];
+  for (const [a0, a1] of a) for (const [b0, b1] of b) if (Math.min(a1, b1) - Math.max(a0, b0) >= COLUMN_GAP) out.push([Math.max(a0, b0), Math.min(a1, b1)]);
+  return out;
+}
+
+const dominantSize = (lines: readonly TextLine[]) => {
+  const count = new Map<number, number>();
+  for (const l of lines) for (const r of l.runs) count.set(Math.round(r.size * 2) / 2, (count.get(Math.round(r.size * 2) / 2) ?? 0) + r.text.length);
+  let best = lines[0]?.size ?? 11;
+  let most = -1;
+  for (const [size, n] of count) if (n > most) [best, most] = [size, n];
+  return best;
+};
+const allBold = (l: TextLine) => l.runs.every((r) => r.bold || !r.text.trim());
+const firstWordWidth = (l: TextLine) => {
+  const w = l.words.find((x) => x.text.trim());
+  return w ? w.x1 - w.x0 : 0;
+};
+
+/** The paragraphs of one column of lines (top to bottom), measured against the column's frame. */
+export function paragraphsOf(lines: readonly TextLine[], frame: { x0: number; x1: number }): Para[] {
+  const rows = rowsOf(lines);
+  const paras: Para[] = [];
+  // The measure a wrapped line fills, per engine paragraph: its widest line when two lines come near it, else the frame.
+  const groupWidth = new Map<number, number>();
+  const byPara = new Map<number, TextLine[]>();
+  for (const l of lines) byPara.set(l.paragraph, [...(byPara.get(l.paragraph) ?? []), l]);
+  for (const [id, group] of byPara) {
+    const widest = Math.max(...group.map(width));
+    const near = group.filter((l) => width(l) >= 0.88 * widest).length;
+    groupWidth.set(id, near >= 2 && widest >= 0.6 * (frame.x1 - frame.x0) ? widest : 0);
+  }
+  let cur: TextLine[][] = [];
+  const flush = () => {
+    if (cur.length) paras.push(makePara(cur, frame, paras[paras.length - 1]));
+    cur = [];
+  };
+  for (const row of rows) {
+    const cells = row.cells;
+    const prevRow = cur[cur.length - 1];
+    if (cells.length > 1 || !prevRow || prevRow.length > 1) {
+      flush();
+      cur.push(cells);
+      continue;
+    }
+    const a = prevRow[0];
+    const b = cells[0];
+    const step = b.baseline - a.baseline;
+    const first = cur.length > 1 ? cur[1][0].baseline - cur[0][0].baseline : step;
+    const size = Math.max(a.size, b.size);
+    const even = step <= 2.6 * size && Math.abs(step - first) <= Math.max(1, 0.1 * first);
+    const alike = Math.abs(a.size - b.size) <= 0.6 && a.rtl === b.rtl && allBold(a) === allBold(b);
+    const startsItem = !!markerOf(b.text) && b.box.x0 <= cur[0][0].box.x0 + 2;
+    const inItem = !!markerOf(cur[0][0].text);
+    // A wrapped line: the one before it was full (the next word would not have fitted).
+    const measure = groupWidth.get(a.paragraph) || frame.x1 - Math.min(a.box.x0, b.box.x0);
+    const full = width(a) + 0.25 * a.size + firstWordWidth(b) > measure - 1;
+    const sameBlock = a.paragraph === b.paragraph;
+    const body = cur.length > 1 ? cur[1][0].box.x0 : null;
+    const lined = a.rtl ? true : body === null ? (inItem ? b.box.x0 > a.box.x0 - 2 : Math.abs(b.box.x0 - a.box.x0) <= 0.25 * measure) : Math.abs(b.box.x0 - body) <= 2 || within([a, b].map((l) => (l.box.x0 + l.box.x1) / 2), 2) || Math.abs(a.box.x1 - b.box.x1) <= 2;
+    if (sameBlock && even && alike && !startsItem && full && lined) cur.push(cells);
+    else {
+      flush();
+      cur.push(cells);
+    }
+  }
+  flush();
+  return paras;
+}
+
+function makePara(rows: TextLine[][], frame: { x0: number; x1: number }, prev: Para | undefined): Para {
+  const lines = rows.flat();
+  const single = rows.map((r) => r[0]);
+  const first = lines[0];
+  const box = union(lines.map((l) => l.box));
+  const fw = frame.x1 - frame.x0;
+  let align: Align = "left";
+  if (rows.length > 1) align = alignOf(single) ?? "left";
+  else if (rows[0].length === 1) {
+    const mid = (first.box.x0 + first.box.x1) / 2;
+    const centred = Math.abs(mid - (frame.x0 + frame.x1) / 2) <= Math.max(2, 0.012 * fw) && first.box.x0 - frame.x0 >= 0.06 * fw;
+    const right = Math.abs(first.box.x1 - frame.x1) <= 2 && first.box.x0 - frame.x0 > 0.2 * fw;
+    align = centred ? "center" : right ? "right" : "left";
+    if (first.rtl && frame.x1 - first.box.x1 <= 0.2 * fw) align = "right";
+  }
+  const body = rows.length > 1 ? Math.min(...single.slice(1).map((l) => l.box.x0)) : first.box.x0;
+  const leftish = align === "left" || align === "both";
+  const snap = (v: number) => (Math.abs(v) < 1.5 ? 0 : v);
+  const pitch = rows.length > 1 ? (single[single.length - 1].baseline - single[0].baseline) / (rows.length - 1) : 0;
+  const size = dominantSize(lines);
+  // Space above: what the gap to the paragraph before exceeds a normal line step by.
+  const natural = pitch || 1.2 * size;
+  const before = prev ? Math.max(0, Math.min(72, first.baseline - prev.lines[prev.lines.length - 1].baseline - natural)) : 0;
+  const tabs = rows[0].length > 1 ? rows[0].slice(1).map((l) => l.box.x0 - frame.x0) : [];
+  return { kind: "para", lines, box, align, rtl: first.rtl, indent: leftish ? Math.max(0, snap(body - frame.x0)) : 0, firstLine: leftish ? snap(first.box.x0 - body) : 0, before: snap(before), pitch, size, tabs, measure: frame.x1 - Math.min(body, first.box.x0) };
+}
+
+/** Text in the top or bottom band of the page that repeats (digits aside) on three or more pages. */
+function findFurniture(pages: readonly PageModel[]): { furniture: Set<TextLine>; header: TextLine[]; footer: TextLine[]; numbered: Map<TextLine, { start: number; end: number }> } {
+  const furniture = new Set<TextLine>();
+  const header: TextLine[] = [];
+  const footer: TextLine[] = [];
+  const numbered = new Map<TextLine, { start: number; end: number }>();
+  if (pages.length < 3) return { furniture, header, footer, numbered };
+  type Group = { key: string; zone: "top" | "bottom"; y: number; x: number; hits: { page: number; line: TextLine }[] };
+  const groups: Group[] = [];
+  pages.forEach((page, p) => {
+    for (const line of page.lines) {
+      if (line.turn || line.hidden) continue;
+      const zone = line.box.y1 <= 0.12 * page.height ? "top" : line.box.y0 >= 0.88 * page.height ? "bottom" : null;
+      if (!zone) continue;
+      const key = line.text.replace(/\d+/g, "#").trim().toLowerCase();
+      const y = zone === "top" ? line.baseline : page.height - line.baseline;
+      const g = groups.find((x) => x.key === key && x.zone === zone && Math.abs(x.y - y) <= 3 && !x.hits.some((h) => h.page === p));
+      if (g) g.hits.push({ page: p, line });
+      else groups.push({ key, zone, y, x: line.box.x0, hits: [{ page: p, line }] });
+    }
+  });
+  for (const g of groups) {
+    if (g.hits.length < 3) continue;
+    for (const h of g.hits) furniture.add(h.line);
+    const rep = g.hits[0].line;
+    (g.zone === "top" ? header : footer).push(rep);
+    // The number that counts up with the pages is the page number.
+    const re = /\d+/g;
+    for (let m = re.exec(rep.text), k = 0; m; m = re.exec(rep.text), k++) {
+      const values = g.hits.map((h) => Number(h.line.text.match(/\d+/g)?.[k]));
+      const counts = values.every((v, i) => i === 0 || v - values[0] === g.hits[i].page - g.hits[0].page);
+      if (counts && values.some((v) => v !== values[0])) {
+        numbered.set(rep, { start: m.index, end: m.index + m[0].length });
+        break;
+      }
+    }
+  }
+  const order = (a: TextLine, b: TextLine) => a.baseline - b.baseline || a.box.x0 - b.box.x0;
+  return { furniture, header: header.sort(order), footer: footer.sort(order), numbered };
+}
+
+const SENTENCE_END = /[.!?:;\u2026"\u201d)\]]$/;
+
+/** Whether paragraph `b`, at the top of the next column or page, is the rest of paragraph `a`. */
+function continues(a: Block, b: Block): boolean {
+  if (a.kind !== "para" || b.kind !== "para" || a.tabs.length || b.tabs.length || a.rtl !== b.rtl) return false;
+  const last = a.lines[a.lines.length - 1];
+  const first = b.lines[0];
+  if (last.turn || first.turn || Math.abs(a.size - b.size) > 0.6 || last.runs[last.runs.length - 1]?.family !== first.runs[0]?.family) return false;
+  if (markerOf(first.text) || markerOf(a.lines[0].text) || SENTENCE_END.test(last.text) || !/^[\p{Ll}\p{Nd}(]/u.test(first.text)) return false;
+  // The line the column or page cut was a full one.
+  const widest = Math.max(...a.lines.map(width));
+  return a.lines.length > 1 ? width(last) >= 0.85 * widest : a.measure > 0 && width(last) >= 0.85 * a.measure;
+}
+function join(a: Para, b: Para): void {
+  if (a.lines.length === 1 && b.lines.length > 1) a.align = b.align;
+  a.pitch ||= b.pitch;
+  a.lines.push(...b.lines);
+}
+
+
+/** "Flowing text": the whole document as blocks in reading order (spec §1, §3 step 2). */
+export function structureDocument(doc: DocModel): DocStructure {
+  const pages = doc.pages;
+  const { furniture, header, footer, numbered } = findFurniture(pages);
+  const markers = new Map<TextLine, number>();
+  const first = pages[0] ?? { width: 595.28, height: 841.89 };
+
+  // What flows on each page: its visible text (an OCR layer when that is all the page has), pictures and tables.
+  const flowing = pages.map((page) => {
+    const visible = page.lines.filter((l) => !l.hidden && !furniture.has(l));
+    const lines = visible.length ? visible : page.lines.filter((l) => !furniture.has(l));
+    const scanOverText = !visible.length && lines.length > 0;
+    return { page, lines, pictures: scanOverText ? page.pictures.filter((p) => (p.box.x1 - p.box.x0) * (p.box.y1 - p.box.y0) < 0.7 * page.width * page.height) : page.pictures };
+  });
+
+  // The body's frame: the edges the text itself keeps, across the pages of the first page's size.
+  const all = flowing.filter((f) => Math.abs(f.page.width - first.width) < 2).flatMap((f) => [...f.lines.map((l) => l.box), ...f.pictures.map((p) => p.box)]);
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  const left = all.length ? clamp(Math.min(...all.map((b) => b.x0)), 18, first.width / 3) : 72;
+  const right = all.length ? clamp(first.width - Math.max(...all.map((b) => b.x1)), 18, first.width / 3) : 72;
+  const top = all.length ? clamp(Math.min(...all.map((b) => b.y0)), 18, first.height / 3) : 72;
+  // A last page that stops short says nothing about the bottom margin: it is never much more than the top one.
+  const bottom = all.length ? clamp(first.height - Math.max(...all.map((b) => b.y1)), 18, Math.max(72, 1.5 * top)) : 72;
+  const tall = (header.length || footer.length) && pages.length ? 1 : 0;
+  const margins = { top: Math.max(top, tall && header.length ? 36 : 0), right, bottom: Math.max(bottom, tall && footer.length ? 36 : 0), left };
+
+  const blocks: Block[] = [];
+  let lastBottom = 0;
+  flowing.forEach(({ page, lines, pictures }, p) => {
+    const frame = { x0: Math.min(left, ...lines.map((l) => l.box.x0)), x1: Math.max(page.width - right, ...lines.map((l) => l.box.x1)) };
+    const { tables, rest } = findTables(lines.filter((l) => !l.turn), page.rules);
+    const turned = lines.filter((l) => l.turn);
+    const items: Item[] = [...rest.map((line) => ({ box: line.box, line })), ...pictures.map((picture) => ({ box: picture.box, picture })), ...tables.map((table) => ({ box: table.box, table }))];
+    const pageBlocks: Block[] = [];
+    const bottomOf = (b: Block) => (b.kind === "para" ? b.box.y1 : b.kind === "picture" ? b.picture.box.y1 : b.table.box.y1);
+    const topOf = (b: Block) => (b.kind === "para" ? b.box.y0 : b.kind === "picture" ? b.picture.box.y0 : b.table.box.y0);
+    for (const leaf of leaves(items, frame)) {
+      // Inside a column: text between pictures and tables forms paragraphs; pictures and tables keep their turn.
+      const sorted = [...leaf.items].sort((a, b) => core(a)[0] - core(b)[0] || a.box.x0 - b.box.x0);
+      const leafBlocks: Block[] = [];
+      let text: TextLine[] = [];
+      let prevBottom: number | null = null;
+      const flushText = () => {
+        if (!text.length) return;
+        const paras = paragraphsOf(text, leaf.frame);
+        if (paras.length && prevBottom !== null) paras[0].before = Math.max(0, Math.min(72, paras[0].box.y0 - prevBottom));
+        leafBlocks.push(...paras);
+        prevBottom = paras.length ? paras[paras.length - 1].box.y1 : prevBottom;
+        text = [];
+      };
+      for (const it of sorted) {
+        if (it.line) {
+          text.push(it.line);
+          continue;
+        }
+        flushText();
+        const gap = prevBottom === null ? 0 : Math.max(0, Math.min(72, it.box.y0 - prevBottom));
+        if (it.picture) {
+          const mid = (it.box.x0 + it.box.x1) / 2;
+          const fw = leaf.frame.x1 - leaf.frame.x0;
+          const align: Align = Math.abs(mid - (leaf.frame.x0 + leaf.frame.x1) / 2) <= 0.02 * fw && it.box.x0 - leaf.frame.x0 > 0.05 * fw ? "center" : leaf.frame.x1 - it.box.x1 <= 2 && it.box.x0 - leaf.frame.x0 > 0.2 * fw ? "right" : "left";
+          leafBlocks.push({ kind: "picture", picture: it.picture, align, before: gap });
+        } else if (it.table) {
+          const t = it.table;
+          const cells = t.cells.map((c) => cellParas(c, t));
+          leafBlocks.push({ kind: "table", table: t, cells, indent: Math.max(0, t.box.x0 - leaf.frame.x0), before: gap });
+        }
+        prevBottom = it.box.y1;
+      }
+      flushText();
+      const head = leafBlocks[0];
+      const tail = pageBlocks[pageBlocks.length - 1];
+      if (head && tail) {
+        // A paragraph cut by the column's end goes on at the top of the next column.
+        if (continues(tail, head)) {
+          join(tail as Para, head as Para);
+          leafBlocks.shift();
+        } else {
+          // Below what came before (not a second column beside it): the gap is space above.
+          const gap = topOf(head) - Math.max(...pageBlocks.map(bottomOf));
+          if (gap > 0) head.before = Math.max(head.before, Math.min(72, gap));
+        }
+      }
+      pageBlocks.push(...leafBlocks);
+    }
+    // Turned text has no place in a flow of upright lines: it follows the page's text, a paragraph each.
+    for (const l of turned) pageBlocks.push({ kind: "para", lines: [l], box: l.box, align: "left", rtl: l.rtl, indent: 0, firstLine: 0, before: 0, pitch: 0, size: l.size, tabs: [], measure: 0 });
+
+    if (!pageBlocks.length) return;
+    const head = pageBlocks[0];
+    const tail = blocks[blocks.length - 1];
+    if (p > 0 && tail) {
+      const prevPage = pages[p - 1] ?? page;
+      const resized = Math.abs(prevPage.width - page.width) > 2 || Math.abs(prevPage.height - page.height) > 2;
+      // A paragraph cut by the page end goes on as one paragraph.
+      if (!resized && continues(tail, head)) {
+        join(tail as Para, head as Para);
+        pageBlocks.shift();
+      } else {
+        // A page that stopped short ended a section: the next one starts on a new page. A full page just flows on.
+        const short = lastBottom < 0.8 * (prevPage.height - margins.bottom);
+        if (short || resized) head.pageBreak = true;
+      }
+    }
+    blocks.push(...pageBlocks);
+    if (pageBlocks.length) lastBottom = Math.max(...pageBlocks.map(bottomOf));
+  });
+
+  const paras = blocks.flatMap((b) => (b.kind === "para" ? [b] : b.kind === "table" ? b.cells.flat() : []));
+  const { size: bodySize, family: bodyFamily } = bodyStyle(paras);
+  markHeadings(blocks, bodySize);
+  markLists(blocks, markers);
+
+  const frame = { x0: left, x1: first.width - right };
+  const furnish = (lines: TextLine[]) =>
+    rowsOf(lines).map((row) => {
+      const para = makePara([row.cells], frame, undefined);
+      const field = row.cells.length === 1 ? numbered.get(row.cells[0]) : undefined;
+      return field ? { ...para, pageField: field } : para;
+    });
+  return { blocks, header: furnish(header), footer: furnish(footer), furniture, markers, page: { width: first.width, height: first.height }, margins, bodySize, bodyFamily };
+}
+
+function cellParas(cell: Cell, table: Table): Para[] {
+  if (!cell.lines.length) return [];
+  const pad = table.ruled ? 3 : 0;
+  const frame = { x0: table.cols[cell.col] + pad, x1: table.cols[cell.col + cell.colSpan] - pad };
+  const paras = paragraphsOf(cell.lines, frame);
+  const side = cell.colSpan === 1 ? table.aligns?.[cell.col] : undefined;
+  for (const p of paras) {
+    p.firstLine = 0;
+    // In a cell, what matters is the side the text keeps to: its column's, or its own when the column has none.
+    if (p.lines.length === 1 && p.tabs.length === 0) {
+      const l = p.lines[0];
+      const leftGap = l.box.x0 - frame.x0;
+      const rightGap = frame.x1 - l.box.x1;
+      p.align = side ?? (Math.abs(leftGap - rightGap) <= 2 && leftGap > 6 ? "center" : rightGap < leftGap - 2 && rightGap <= 8 ? "right" : "left");
+    }
+    // Text set in from the cell's edge keeps that space (a table with roomy cells).
+    const set = Math.min(...p.lines.slice(p.lines.length > 1 ? 1 : 0).map((l) => l.box.x0)) - frame.x0;
+    p.indent = p.align === "left" || p.align === "both" ? Math.max(0, Math.min(set < 1.5 ? 0 : set, 0.5 * (frame.x1 - frame.x0))) : 0;
+  }
+  if (paras[0]) paras[0].before = 0;
+  return paras;
+}
+
+function bodyStyle(paras: readonly Para[]): { size: number; family: string } {
+  const sizes = new Map<number, number>();
+  const families = new Map<string, number>();
+  for (const p of paras) {
+    for (const l of p.lines) {
+      for (const r of l.runs) {
+        const s = Math.round(r.size * 2) / 2;
+        sizes.set(s, (sizes.get(s) ?? 0) + r.text.length);
+        families.set(r.family, (families.get(r.family) ?? 0) + r.text.length);
+      }
+    }
+  }
+  const top = <K>(m: Map<K, number>, or: K) => [...m].sort((a, b) => b[1] - a[1])[0]?.[0] ?? or;
+  return { size: top(sizes, 11), family: top(families, "Liberation Sans") };
+}
+
+/** Headings by size: short paragraphs set larger than the body, the largest size first; then short all-bold lines of body size. */
+function markHeadings(blocks: Block[], bodySize: number): void {
+  const paras = blocks.filter((b): b is Para => b.kind === "para");
+  const short = (p: Para) => p.lines.length <= 3 && p.lines.reduce((n, l) => n + l.text.length, 0) <= 200 && !p.list && p.tabs.length === 0;
+  const larger = [...new Set(paras.filter((p) => short(p) && p.size >= 1.12 * bodySize).map((p) => p.size))].sort((a, b) => b - a);
+  for (const p of paras) {
+    if (!short(p)) continue;
+    const rank = larger.indexOf(p.size);
+    if (rank >= 0) p.heading = Math.min(3, rank + 1) as 1 | 2 | 3;
+  }
+  const next = Math.min(3, larger.length + 1) as 1 | 2 | 3;
+  paras.forEach((p, i) => {
+    if (p.heading || p.lines.length !== 1 || !short(p) || markerOf(p.lines[0].text)) return;
+    const l = p.lines[0];
+    const follow = paras[i + 1];
+    if (allBold(l) && l.text.length <= 90 && !/[.,;:]$/.test(l.text) && Math.abs(p.size - bodySize) < 0.12 * bodySize && follow && !allBold(follow.lines[0]) && follow.lines.length > 1) p.heading = next;
+  });
+}
+
+/** List paragraphs: a bullet anywhere, numbers and letters where they count up from a first item. */
+function markLists(blocks: Block[], markers: Map<TextLine, number>): void {
+  let nextList = 1;
+  let open: { kind: "bullet" | "number"; list: number; value: number; format?: string; wrap?: string; x: number; bullet?: string } | null = null;
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (b.kind !== "para" || b.heading) {
+      if (b.kind !== "para") open = null;
+      continue;
+    }
+    const line = b.lines[0];
+    const m = markerOf(line.text);
+    if (!m || line.rtl || m.length >= line.text.length) {
+      // Plain text between items ends the list, unless it is set in from the markers (a second paragraph of an item).
+      if (open && b.box.x0 <= open.x + 2) open = null;
+      continue;
+    }
+    if (m.kind === "bullet") {
+      // A dash or star is a bullet only when the next paragraph is one too.
+      if ("*-–—".includes(m.text) && !(open?.kind === "bullet" && open.bullet === m.text)) {
+        const follow = blocks[i + 1];
+        const fm = follow?.kind === "para" ? markerOf(follow.lines[0].text) : null;
+        if (!(fm?.kind === "bullet" && fm.text === m.text)) continue;
+      }
+      if (!(open?.kind === "bullet" && open.bullet === m.text && Math.abs(open.x - line.box.x0) <= 3)) open = { kind: "bullet", list: nextList++, value: 0, x: line.box.x0, bullet: m.text };
+      b.list = { kind: "bullet", marker: m, list: open.list };
+    } else {
+      const continues = open?.kind === "number" && open.format === m.format && open.wrap === m.wrap && m.value === open.value + 1;
+      if (continues && open) open.value = m.value!;
+      else {
+        // A list starts at 1 (or a), with a second item after it.
+        const follow = blocks.slice(i + 1, i + 4).find((x) => x.kind === "para" && markerOf(x.lines[0].text)?.kind === "number");
+        const fm = follow?.kind === "para" ? markerOf(follow.lines[0].text) : null;
+        if (m.value !== 1 || !fm || fm.value !== 2 || fm.format !== m.format) continue;
+        open = { kind: "number", list: nextList++, value: 1, format: m.format, wrap: m.wrap, x: line.box.x0 };
+      }
+      b.list = { kind: "number", marker: m, list: open.list };
+    }
+    markers.set(line, m.length);
+    // The text hangs from the marker: its indent is where the lines after the first start.
+    const textStart = b.lines.length > 1 ? Math.min(...b.lines.slice(1).map((l) => l.box.x0)) - line.box.x0 : line.words.find((w) => w.start >= m.length)?.x0 !== undefined ? line.words.find((w) => w.start >= m.length)!.x0 - line.box.x0 : 18;
+    b.indent = b.indent + b.firstLine + Math.max(10, textStart);
+    b.firstLine = -Math.max(10, textStart);
+  }
+}
+
+/** One styled piece of a paragraph's text. `tab`: a tab comes before it; `field`: it is the page number. */
+export type Piece = Pick<TextRun, "text" | "family" | "bold" | "italic" | "size" | "color" | "script" | "link"> & { tab?: boolean; field?: boolean };
+
+const sameStyle = (a: Piece, b: Piece) => a.family === b.family && a.bold === b.bold && a.italic === b.italic && a.size === b.size && a.color === b.color && a.script === b.script && a.link === b.link && !a.field && !b.field && !b.tab;
+
+/**
+ * A flowing paragraph's text as styled pieces: wrapped lines joined with a space (none after a
+ * hyphen that broke a word), lines side by side joined with a tab, the list marker dropped where
+ * Word draws it.
+ */
+export function paraPieces(para: Para, markers?: ReadonlyMap<TextLine, number>): Piece[] {
+  const out: Piece[] = [];
+  const push = (p: Piece) => {
+    const last = out[out.length - 1];
+    if (last && sameStyle(last, p)) last.text += p.text;
+    else out.push(p);
+  };
+  para.lines.forEach((line, i) => {
+    const prev = para.lines[i - 1];
+    let lead: "" | " " | "tab" = "";
+    if (prev) {
+      const sameRow = Math.abs(prev.baseline - line.baseline) <= 0.35 * Math.max(prev.size, line.size);
+      if (sameRow) lead = "tab";
+      else if (!(/[\p{L}]-$/u.test(prev.text) && /^\p{Ll}/u.test(line.text)) && !/\s$/.test(prev.text)) lead = " ";
+    }
+    const skip = (i === 0 && markers?.get(line)) || 0;
+    const stops = tabStops(line).map((t) => t.before);
+    const f = i === 0 ? para.pageField : undefined;
+    let started = false;
+    for (const r of line.runs) {
+      // Cut the run at the marker's end, at each tab position and around the page number.
+      const inner = [...stops, ...(f ? [f.start, f.end] : [])].filter((s) => s > r.start && s < r.end);
+      const cuts = [...new Set([r.start, ...inner, r.end])].sort((a, b) => a - b);
+      for (let k = 0; k + 1 < cuts.length; k++) {
+        const from = Math.max(cuts[k], skip);
+        const to = cuts[k + 1];
+        if (to <= from) continue;
+        const piece: Piece = { text: r.text.slice(from - r.start, to - r.start), family: r.family, bold: r.bold, italic: r.italic, size: r.size, color: r.color, script: r.script, link: r.link };
+        if (f && from >= f.start && to <= f.end) piece.field = true;
+        const last = out[out.length - 1];
+        if (!started) {
+          started = true;
+          if (lead === "tab") piece.tab = true;
+          else if (lead === " " && last) last.text += " ";
+        } else if (stops.includes(from) && from > skip) {
+          piece.tab = true;
+          if (last) last.text = last.text.replace(/\s+$/, "");
+        }
+        push(piece);
+      }
+    }
+  });
+  return out.filter((p) => p.text || p.tab);
+}

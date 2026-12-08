@@ -21,6 +21,17 @@ export const slotCopy = {
   queueText: (n: number, seconds?: number) => `${ordinal(n)} in line${seconds ? `, about ${waitFor(seconds).long}` : ""}`,
   partsCounter: (n: number, at = 1) => `${formatCount(at)} / ${formatCount(n)} files`,
   progress: (verb: string, percent: number) => `${verb}… ${percent}%`,
+  /** The result's heading, by the output's MIME type: a ZIP holds several files; an image, a text file or a Word file is named as such. */
+  resultTitle: (type: string) =>
+    type === "application/zip"
+      ? "Your files are ready"
+      : type.startsWith("image/")
+        ? "Your image is ready"
+        : type === "text/plain"
+          ? "Your text is ready"
+          : type.endsWith("wordprocessingml.document")
+            ? "Your Word file is ready"
+            : "Your PDF is ready",
 };
 
 /** One estimate, two wordings: "20 sec" for the pill's second line, "20 seconds" for the progressbar's value text. Minutes from 60 seconds. */

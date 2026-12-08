@@ -101,6 +101,9 @@ const BUDGET_KB = {
   // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
   // +1 kB entry (F10 key checks, 29 Nov): a run that finds nothing to do ends in a note and the tool at rest (shared flow).
   "/pdf-to-text/page": [141, 151],
+  // F14 PDF to Word (measured 142.1 / 151.9 on 8 Dec, its first build): the bare flow plus the layout tabs, their
+  // remembered choice and the scan notice. The converter, the scan check and the engine load after a file is chosen.
+  "/pdf-to-word/page": [142, 152],
   // +1 kB entry (F10 key checks, 29 Nov): a run that finds nothing to do ends in a note and the tool at rest (shared flow).
   // +3 kB: the page size of your own (two number fields) and "A PDF for each image" (key checks F12 G-4).
   "/jpg-to-pdf/page": [156, 165],
@@ -178,6 +181,8 @@ const CLOUD_BUDGET_KB = {
   // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
   "/extract-images/page": [145, 154],
   "/pdf-to-text/page": [142, 152],
+  // As PDF to text above: the cloud caret and row add about 1 kB.
+  "/pdf-to-word/page": [143, 153],
   "/jpg-to-pdf/page": [157, 167],
   // The editor's landing with the F23 caret, row and intake (E6): measured 128 / 144 on 26 Nov plus ~2 kB.
   "/edit-pdf/page": [130, 146],
