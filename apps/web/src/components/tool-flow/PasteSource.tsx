@@ -53,9 +53,12 @@ export function PasteSources<K extends string>({ buttons, load, onFile }: { /** 
         (got) => {
           const source = (Object.keys(got.sources) as K[]).find((key) => got.sources[key].takes?.(text));
           if (!source) return;
-          setParts(got);
-          setPasted((last) => ({ source, text, n: (last?.n ?? 0) + 1 }));
-          setOpen(source);
+          // In a task of its own: with the part already here this runs before the browser's own paste, which would then land in the dialog's field as well and put the text in twice.
+          setTimeout(() => {
+            setParts(got);
+            setPasted((last) => ({ source, text, n: (last?.n ?? 0) + 1 }));
+            setOpen(source);
+          });
         },
         () => {},
       );
