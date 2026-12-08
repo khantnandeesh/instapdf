@@ -4,7 +4,7 @@ import type { LoadedFile } from "@/components/tool-flow/types";
 import { CloseIcon, LeafIcon } from "@/components/ui/icons";
 import { IconButton } from "@/components/ui/IconButton";
 import { LinkButton } from "@/components/ui/LinkButton";
-import { handOver } from "@/lib/pdf/handoff";
+import { asFile, handOver } from "@/lib/pdf/handoff";
 import { cardCopy as a } from "./copy-card";
 
 /**
@@ -17,7 +17,7 @@ export function OneFileHint({ file, onClose }: { file: LoadedFile | undefined; o
   const router = useRouter();
   const onOpen = () => {
     if (!file) return;
-    handOver(router, "organize-pdf", [file.source instanceof File ? file.source : new File([file.source], file.name, { type: file.source.type })]);
+    handOver(router, "organize-pdf", [asFile(file)]);
   };
   return (
     <div className="mp-callout mt-1 mb-3 items-center px-3 py-2 text-sm" role="status" data-testid="one-file-hint">

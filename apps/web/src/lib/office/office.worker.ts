@@ -16,7 +16,7 @@ import type { Media } from "./page-model";
 export type OfficeRequest =
   | { id: number; op: "open"; bytes: Uint8Array; password?: string }
   | { id: number; op: "page"; input: PageInput }
-  | { id: number; op: "backdropPdf" }
+  | { id: number; op: "backdropPdf"; layout: WordLayout }
   | { id: number; op: "backdrop"; index: number; media: Media }
   | { id: number; op: "word"; layout: WordLayout }
   | { id: number; op: "close" };
@@ -75,7 +75,7 @@ async function handle(req: OfficeRequest): Promise<{ reply: OfficeReply; transfe
     return { reply: { op: "page", backdrop, held } };
   }
   if (req.op === "backdropPdf") {
-    const made = await conversion.backdropPdf();
+    const made = await conversion.backdropPdf(req.layout);
     return { reply: { op: "backdropPdf", bytes: made?.bytes ?? null, pages: made?.pages ?? [] }, transfer: made ? [made.bytes.buffer as ArrayBuffer] : [] };
   }
   if (req.op === "backdrop") {

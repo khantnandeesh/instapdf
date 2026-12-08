@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Line, PageText } from "@/lib/editor/berry-engine";
-import { applyLinks, cleanText, colorHex, displayMap, isScanPage, markerOf, pageModel, scriptOf, splitAtRules, textLines } from "./page-model";
+import { applyLinks, cleanText, colorHex, displayMap, isScanPage, shownContent, markerOf, pageModel, scriptOf, splitAtRules, textLines } from "./page-model";
 import { line, v } from "./test-model";
 
 const FONT = { name: "LiberationSans", family: "Liberation Sans", kind: "truetype" as const, embedded: true, subset: true, bold: false, italic: false, serif: false, monospace: false, object: 5, stand_ins: [], complete: false };
@@ -60,6 +60,15 @@ describe("page model (spec f14-pdf-to-office.md §3 step 1)", () => {
     expect(got[0].box.x1).toBe(72 + 50);
   });
 
+  it("starts a line at its first inked character: blanks before it are no part of the line (AC-1918)", () => {
+    // A form's line as the engine reads it: two blanks, then the text. Its box starts at the blanks.
+    const [l] = textLines(pageText([engineLine("  3a Check the box", 62, 700, [["  3a ", 1], ["Check the box", 0]])]));
+    expect(l.text).toBe("3a Check the box");
+    expect(l.box.x0).toBe(72);
+    expect(l.runs.map((r) => [r.text, r.start, r.end, r.bold])).toEqual([["3a ", 0, 3, true], ["Check the box", 3, 16, false]]);
+    expect(l.words.map((w) => [l.text.slice(w.start, w.end), w.x0])).toEqual([["3a", 72], ["Check", 87], ["the", 117], ["box", 137]]);
+  });
+
   it("marks invisible text hidden, right-to-left lines, and text turned on the page", () => {
     const got = textLines(pageText([engineLine("ocr layer", 72, 700, [["ocr layer", 0]], { read_only_reason: "invisible-text" }), engineLine("مرحبا", 72, 680, [["مرحبا", 0]], { direction: "rtl" }), engineLine("sideways", 72, 400, [["sideways", 0]], { angle: 90 })]));
     expect(got.map((l) => [l.hidden, l.rtl, l.turn])).toEqual([[true, false, 0], [false, true, 0], [false, false, 270]]);
@@ -106,14 +115,30 @@ describe("page model (spec f14-pdf-to-office.md §3 step 1)", () => {
     expect(p.lines[0].runs[0].link).toBe("https://example.org/");
   });
 
-  it("calls a page a scan when it shows no text and one picture covers it (spec §1 Scanned pages)", () => {
+  it("calls a page a scan when it has no text at all and one picture covers it (spec §1 Scanned pages)", () => {
     const full = { box: { x0: 0, y0: 0, x1: 595, y1: 842 }, media: "m" };
     const small = { box: { x0: 0, y0: 0, x1: 200, y1: 200 }, media: "m" };
     expect(isScanPage({ width: 595, height: 842, lines: [], pictures: [full] })).toBe(true);
-    expect(isScanPage({ width: 595, height: 842, lines: [line("ocr", 72, 100, { hidden: true })], pictures: [full] })).toBe(true);
     expect(isScanPage({ width: 595, height: 842, lines: [line("Seen", 72, 100)], pictures: [full] })).toBe(false);
     expect(isScanPage({ width: 595, height: 842, lines: [], pictures: [small] })).toBe(false);
     expect(isScanPage({ width: 595, height: 842, lines: [], pictures: [] })).toBe(false);
+    // A scan that went through OCR has text: it is no "scan that went in as a picture".
+    expect(isScanPage({ width: 595, height: 842, lines: [line("ocr", 72, 100, { hidden: true })], pictures: [full] })).toBe(false);
+  });
+
+  it("shows the text of an OCR layer as the page's text, and never drops it (AC-1925)", () => {
+    const full = { box: { x0: 0, y0: 0, x1: 595, y1: 842 }, media: "m" };
+    const logo = { box: { x0: 40, y0: 40, x1: 120, y1: 80 }, media: "m" };
+    const ocr = [line("Scanned and read", 72, 100, { hidden: true }), line("by an OCR tool", 72, 114, { hidden: true })];
+    // Only unseen text over a picture of the page: the text is shown, the picture of the same words is not.
+    const scan = shownContent({ width: 595, height: 842, lines: ocr, pictures: [full, logo] });
+    expect(scan.ocr).toBe(true);
+    expect(scan.lines.map((l) => l.text)).toEqual(["Scanned and read", "by an OCR tool"]);
+    expect(scan.pictures).toEqual([logo]);
+    // A page with text one can see keeps its pictures, and its unseen text stays unseen.
+    const mixed = shownContent({ width: 595, height: 842, lines: [line("Seen", 72, 60), ...ocr], pictures: [full] });
+    expect(mixed).toMatchObject({ ocr: false, pictures: [full] });
+    expect(mixed.lines.map((l) => l.text)).toEqual(["Seen"]);
   });
 
   it("names colours and scripts, and drops what XML cannot carry (AC-1904, AC-1909)", () => {

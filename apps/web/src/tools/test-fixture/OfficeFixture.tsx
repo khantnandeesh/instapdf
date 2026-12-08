@@ -6,19 +6,19 @@
  * 404 unless the server runs with IP_TEST_FIXTURES=1 (middleware.ts).
  */
 import { baseName } from "@/lib/pdf/naming";
-import { OfficeTool, type OfficeKind } from "@/tools/office/OfficeTool";
+import { OfficeTool } from "@/tools/office/OfficeTool";
 import { wordKind } from "@/tools/office/PdfToWordTool";
 
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document" as const;
 const text = (t: string) => new TextEncoder().encode(t);
 
-const standIn: OfficeKind<"exact" | "flow"> = {
+const standIn: typeof wordKind = {
   ...wordKind,
   warm: () => {},
   // A file named like a scan is one.
   scanned: async (f) => /^scan/i.test(f.name),
   // A ZIP shaped like a .docx whose body says what the page asked for: the file, its pages, the layout, a password or none.
-  convert: async (files, layout, signal, onProgress) => {
+  convert: async (files, { layout }, signal, onProgress) => {
     const { createZipWriter } = await import("@/lib/pdf/zip");
     const made = files.map((f, i) => {
       const zip = createZipWriter();

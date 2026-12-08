@@ -4,7 +4,12 @@
  * (its own rotation applied), y down. Text comes from the engine's `page_text`, pictures, ruled
  * lines and links from pdf.js (page-graphics.ts). Everything here is pure.
  */
-import type { FontInfo, PageText, Rect } from "@/lib/editor/berry-engine";
+import type { PageText, Rect } from "@/lib/editor/berry-engine";
+import { officeFont } from "./fonts";
+
+export { officeFamily } from "./fonts";
+/** One function drops what XML cannot carry: the package writer's (package.ts). */
+export { cleanText } from "./package";
 
 export type Box = { x0: number; y0: number; x1: number; y1: number };
 
@@ -27,6 +32,12 @@ export type TextRun = {
   script: Script;
   /** The web address the text links to. */
   link?: string;
+  /** Raised or lowered text set in its line (a footnote mark, an exponent, an index): see `attachScripts`. */
+  vert?: "super" | "sub";
+  /** How far its baseline is above the line's (negative: below), points. */
+  rise?: number;
+  /** The size of the text it is raised from. */
+  baseSize?: number;
 };
 
 export type Word = { start: number; end: number; text: string; x0: number; x1: number };
@@ -43,6 +54,7 @@ export type TextLine = {
   /** Clockwise turn of the baseline on the shown page, in degrees; 0 for upright text. */
   turn: number;
   runs: TextRun[];
+  /** The words with their places. After `attachScripts` a raised or lowered piece is a word of its own that touches its neighbour. */
   words: Word[];
   /** The engine's paragraph index on its page. */
   paragraph: number;
@@ -65,6 +77,8 @@ export type PageGraphics = {
   links: PageLink[];
   /** Something other than text and the placed pictures is drawn (paths, shadings, masks, turned pictures). */
   drawn: boolean;
+  /** How many drawn things are shapes (curves, slanted strokes, filled outlines: figures and charts), not ruled lines or plain boxes. */
+  shapes?: number;
 };
 
 export type PageModel = PageGraphics & {
@@ -83,51 +97,6 @@ const RTL_CHAR = /[֐-ࣿיִ-﷿ﹰ-ﻼ]/;
 /** Indic, South-East Asian and other scripts Word lays out through its complex-script path. */
 const COMPLEX_CHAR = /[ऀ-෿฀-໿ༀ-࿿က-႟ក-៿꣠-ꣿ]/;
 export const scriptOf = (text: string): Script => (RTL_CHAR.test(text) ? "rtl" : COMPLEX_CHAR.test(text) ? "complex" : "plain");
-
-/**
- * Families Word, LibreOffice or the common systems have under this very name: text set in one keeps
- * the name. Keys are the name in lower case without spaces.
- */
-const COMMON: Record<string, string> = Object.fromEntries(
-  [
-    "Arial", "Arial Narrow", "Arial Black", "Times New Roman", "Courier New", "Calibri", "Calibri Light", "Cambria", "Candara", "Consolas", "Constantia", "Corbel",
-    "Georgia", "Verdana", "Tahoma", "Trebuchet MS", "Segoe UI", "Garamond", "Book Antiqua", "Bookman Old Style", "Century Gothic", "Century Schoolbook", "Comic Sans MS",
-    "Impact", "Palatino Linotype", "Lucida Console", "Lucida Sans Unicode", "Franklin Gothic Medium", "Gill Sans MT", "Aptos", "Mangal", "Nirmala UI", "Symbol",
-    "Liberation Sans", "Liberation Serif", "Liberation Mono", "Liberation Sans Narrow", "Carlito", "Caladea", "DejaVu Sans", "DejaVu Serif", "DejaVu Sans Mono",
-    "Roboto", "Open Sans", "Lato", "Inter", "Ubuntu", "Montserrat", "Source Sans Pro", "Helvetica Neue", "Tinos", "Arimo", "Cousine",
-  ].map((n) => [n.toLowerCase().replace(/\s+/g, ""), n]),
-);
-/** PostScript names that are another family's: the name Office knows it by. */
-const ALIASES: Record<string, string> = { times: "Times New Roman", timesroman: "Times New Roman", helvetica: "Arial", courier: "Courier New", arialmt: "Arial", timesnewromanps: "Times New Roman", couriernewps: "Courier New", symbolmt: "Symbol" };
-
-/** "LiberationSerif" → "Liberation Serif", "TimesNewRomanPSMT" → "Times New Roman PSMT". */
-const spaced = (name: string) =>
-  name
-    .replace(/[_-]+/g, " ")
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/([A-Za-z])(\d)/g, "$1 $2")
-    .replace(/\s+/g, " ")
-    .trim();
-const keyOf = (name: string) => name.toLowerCase().replace(/[\s_-]+/g, "");
-
-function known(name: string): string | null {
-  const key = keyOf(name);
-  const plain = key.replace(/(psmt|mt|ps)$/, "");
-  return COMMON[key] ?? ALIASES[key] ?? COMMON[plain] ?? ALIASES[plain] ?? (key.startsWith("noto") ? spaced(name) : null);
-}
-
-/**
- * The family an Office file names for a PDF font (spec §1 "Fonts"): the PDF's own family when it is
- * a common Office or system face, otherwise the engine's metric-compatible stand-in, so the text
- * keeps its width.
- */
-export function officeFamily(font: Pick<FontInfo, "family" | "name" | "stand_ins" | "serif" | "monospace">): string {
-  const own = known(font.family) ?? known(font.name.replace(/[-,](Bold|Italic|Oblique|Regular|BoldItalic|BoldOblique|Roman|Medium).*$/i, ""));
-  if (own) return own;
-  const self = keyOf(font.family);
-  for (const s of font.stand_ins) if (keyOf(s) !== self && s.trim()) return known(s) ?? spaced(s);
-  return font.monospace ? "Liberation Mono" : font.serif ? "Liberation Serif" : "Liberation Sans";
-}
 
 /** Maps engine user space (y up, unrotated) to display space for a page box and clockwise rotation. */
 export function displayMap(box: readonly [number, number, number, number], rotation: number) {
@@ -166,7 +135,7 @@ function linkRange(runs: TextRun[], from: number, to: number, url: string): Text
 /** The engine's lines of one page as model lines in display space. */
 export function textLines(text: PageText): TextLine[] {
   const map = displayMap(text.page_box, text.rotation);
-  const families = text.fonts.map(officeFamily);
+  const fonts = text.fonts.map(officeFont);
   const out: TextLine[] = [];
   for (const l of text.lines) {
     if (!l.text.trim()) continue;
@@ -177,28 +146,36 @@ export function textLines(text: PageText): TextLine[] {
     // runs and words are placed in the line's string here.
     let at = 0;
     let runs: TextRun[] = l.runs.map((r) => {
-      const f = text.fonts[r.font];
+      const f = fonts[r.font];
       const start = at;
       at += r.text.length;
-      return { start, end: at, text: r.text, family: families[r.font] ?? "Liberation Sans", bold: !!f?.bold, italic: !!f?.italic, size: r.size, color: colorHex(r.color), script: scriptOf(r.text) };
+      return { start, end: at, text: r.text, family: f?.family ?? "Arial", bold: !!f?.bold, italic: !!f?.italic, size: r.size, color: colorHex(r.color), script: scriptOf(r.text) };
     });
     // The runs must spell the line; a line whose runs do not (never seen, but the writer depends on it) gets one run.
     if (runs.map((r) => r.text).join("") !== l.text) {
       const first = runs[0];
-      runs = [{ start: 0, end: l.text.length, text: l.text, family: first?.family ?? "Liberation Sans", bold: !!first?.bold, italic: !!first?.italic, size: first?.size ?? l.size, color: first?.color ?? "000000", script: scriptOf(l.text) }];
+      runs = [{ start: 0, end: l.text.length, text: l.text, family: first?.family ?? "Arial", bold: !!first?.bold, italic: !!first?.italic, size: first?.size ?? l.size, color: first?.color ?? "000000", script: scriptOf(l.text) }];
     }
     let cursor = 0;
-    const words: Word[] = l.words.map((w) => {
+    let words: Word[] = l.words.map((w) => {
       const b = map.rect(w.bbox);
       const found = l.text.indexOf(w.text, cursor);
       const start = found >= 0 ? found : Math.min(w.start, l.text.length);
       cursor = start + w.text.length;
       return { start, end: Math.min(cursor, l.text.length), text: w.text, x0: b.x0, x1: b.x1 };
     });
-    // A wrapped line often carries its trailing blank: it is not part of the text's extent.
-    const trimmed = l.text.replace(/\s+$/, "");
+    // A wrapped line often carries its trailing blank, and a line set in by blanks its leading ones: they
+    // are not part of the text's extent (the line's box starts at its first inked word).
+    const lead = l.text.length - l.text.trimStart().length;
+    const trimmed = l.text.trim();
     if (trimmed.length < l.text.length) {
-      runs = runs.flatMap((r) => (r.start >= trimmed.length ? [] : r.end > trimmed.length ? [{ ...r, end: trimmed.length, text: r.text.slice(0, trimmed.length - r.start) }] : [r]));
+      const to = lead + trimmed.length;
+      runs = runs.flatMap((r) => {
+        const a = Math.max(r.start, lead);
+        const b = Math.min(r.end, to);
+        return b > a ? [{ ...r, start: a - lead, end: b - lead, text: r.text.slice(a - r.start, b - r.start) }] : [];
+      });
+      words = words.filter((w) => w.start >= lead && w.start < to).map((w) => ({ ...w, start: w.start - lead, end: Math.min(w.end, to) - lead }));
     }
     const inked = words.filter((w) => w.text.trim());
     if (upright && inked.length) {
@@ -269,6 +246,98 @@ export function splitAtRules(lines: readonly TextLine[], rules: readonly Rule[])
   return out;
 }
 
+/** A line is spliced: `insert` goes in at character `pos` in place of `drop` characters. Its words keep their own places, so two may touch. */
+function spliceLine(line: TextLine, pos: number, drop: number, insert: { text: string; runs: TextRun[]; words: Word[]; box: Box }): void {
+  const delta = insert.text.length - drop;
+  const runs: TextRun[] = [];
+  for (const r of line.runs) {
+    if (r.start < pos) {
+      const end = Math.min(r.end, pos);
+      runs.push({ ...r, end, text: r.text.slice(0, end - r.start) });
+    }
+    const from = Math.max(r.start, pos + drop);
+    if (r.end > from) runs.push({ ...r, start: from + delta, end: r.end + delta, text: r.text.slice(from - r.start) });
+  }
+  runs.push(...insert.runs.map((r) => ({ ...r, start: r.start + pos, end: r.end + pos })));
+  const words: Word[] = [...line.words.filter((w) => w.end <= pos), ...insert.words.map((w) => ({ ...w, start: w.start + pos, end: w.end + pos })), ...line.words.filter((w) => w.start >= pos + drop).map((w) => ({ ...w, start: w.start + delta, end: w.end + delta }))].sort((a, b) => a.start - b.start);
+  line.text = line.text.slice(0, pos) + insert.text + line.text.slice(pos + drop);
+  line.runs = runs.filter((r) => r.end > r.start).sort((a, b) => a.start - b.start);
+  line.words = words;
+  line.box = { ...line.box, x0: Math.min(line.box.x0, insert.box.x0), x1: Math.max(line.box.x1, insert.box.x1) };
+}
+
+/** A raised or lowered piece is at most this long, and this much smaller than the text it belongs to. */
+const SCRIPT_CHARS = 24;
+const SCRIPT_SIZE = 0.86;
+
+/**
+ * Footnote marks, exponents and indexes ("d" with a small "model" below the line) come from the
+ * engine as lines of their own, because they stand on another baseline. Each goes back into the line
+ * it belongs to as a raised or lowered run: one that is smaller than the line's text, stands a
+ * fraction of a line above or below its baseline, and touches it (in a gap between two of its words,
+ * or at its start or end). Text on the same baseline that follows a raised or lowered end ("= 512."
+ * after the index) is the rest of that line.
+ */
+export function attachScripts(lines: readonly TextLine[]): TextLine[] {
+  const work = lines.map((l) => ({ ...l, box: { ...l.box } }));
+  const gone = new Set<TextLine>();
+  const plain = (l: TextLine) => !l.turn && !l.rtl;
+  for (const s of [...work].sort((a, b) => a.box.x0 - b.box.x0)) {
+    if (gone.has(s) || !plain(s) || s.text.length > SCRIPT_CHARS) continue;
+    let best: { base: TextLine; pos: number; drop: number; rise: number; cost: number; end: boolean } | null = null;
+    for (const b of work) {
+      if (b === s || gone.has(b) || !plain(b) || b.hidden !== s.hidden || s.size > SCRIPT_SIZE * b.size) continue;
+      const rise = b.baseline - s.baseline;
+      const raised = rise >= 0.15 * b.size && rise <= 0.75 * b.size;
+      const lowered = rise <= -0.08 * b.size && rise >= -0.5 * b.size;
+      if (!raised && !lowered) continue;
+      const tol = 0.12 * b.size;
+      const reach = 0.35 * b.size;
+      const take = (pos: number, drop: number, cost: number, end = false) => {
+        if (!best || cost < best.cost) best = { base: b, pos, drop, rise, cost, end };
+      };
+      const after = s.box.x0 - b.box.x1;
+      const before = b.box.x0 - s.box.x1;
+      if (after >= -tol && after <= reach) take(b.text.length, 0, Math.abs(after), true);
+      else if (before >= -tol && before <= reach) take(0, 0, Math.abs(before));
+      else if (s.box.x0 > b.box.x0 && s.box.x1 < b.box.x1) {
+        for (let i = 0; i + 1 < b.words.length; i++) {
+          const left = b.words[i];
+          const right = b.words[i + 1];
+          // An exponent over an index ("W" with "i" below and "Q" above) overlaps the index: it cannot follow it in the line, and stays a line of its own.
+          if (left.x1 > s.box.x0 + tol || s.box.x1 > right.x0 + tol || s.box.x0 - left.x1 > reach) continue;
+          // The blank the engine put where the piece stands goes, unless a real space follows the piece.
+          const blank = right.start - left.end;
+          take(left.end, right.x0 - s.box.x1 < 0.2 * b.size ? blank : 0, Math.abs(s.box.x0 - left.x1));
+          break;
+        }
+      }
+    }
+    if (!best) continue;
+    const { base, pos, drop, rise, end } = best as { base: TextLine; pos: number; drop: number; rise: number; cost: number; end: boolean };
+    const vert = rise > 0 ? ("super" as const) : ("sub" as const);
+    spliceLine(base, pos, drop, { text: s.text, runs: s.runs.map((r) => ({ ...r, vert, rise, baseSize: base.size })), words: s.words, box: s.box });
+    gone.add(s);
+    if (!end) continue;
+    // What follows on the base's own baseline is the rest of the line.
+    for (;;) {
+      const next = work.find((c) => c !== base && !gone.has(c) && plain(c) && c.hidden === base.hidden && Math.abs(c.baseline - base.baseline) <= 0.6 && Math.abs(c.size - base.size) <= 0.12 * base.size && c.box.x0 - base.box.x1 >= -0.12 * base.size && c.box.x0 - base.box.x1 <= base.size);
+      if (!next) break;
+      const sep = next.box.x0 - base.box.x1 > 0.18 * base.size ? " " : "";
+      const at = base.text.length;
+      spliceLine(base, at, 0, {
+        text: sep + next.text,
+        // The blank between the two is the first run's.
+        runs: next.runs.map((r, i) => (i === 0 ? { ...r, start: 0, end: r.end + sep.length, text: sep + r.text } : { ...r, start: r.start + sep.length, end: r.end + sep.length })),
+        words: next.words.map((w) => ({ ...w, start: w.start + sep.length, end: w.end + sep.length })),
+        box: next.box,
+      });
+      gone.add(next);
+    }
+  }
+  return work.filter((l) => !gone.has(l));
+}
+
 /** Gives the runs under each link annotation its address, splitting a run where the link covers part of it. */
 export function applyLinks(lines: TextLine[], links: readonly PageLink[]): void {
   for (const link of links) {
@@ -287,24 +356,30 @@ export function applyLinks(lines: TextLine[], links: readonly PageLink[]): void 
 
 /** One page's model from the engine's text and pdf.js's graphics. */
 export function pageModel(index: number, text: PageText, graphics: PageGraphics): PageModel {
-  const lines = splitAtRules(textLines(text), graphics.rules);
+  const lines = attachScripts(splitAtRules(textLines(text), graphics.rules));
   applyLinks(lines, graphics.links);
   return { ...graphics, index, lines };
 }
 
-/** A page with no text to show and one picture over (nearly) all of it: a scan (spec §1 "Scanned pages"). */
+const coversPage = (p: Picture, page: Pick<PageModel, "width" | "height">) => (p.box.x1 - p.box.x0) * (p.box.y1 - p.box.y0) >= 0.7 * page.width * page.height;
+
+/** A page with no text at all and one picture over (nearly) all of it: a scan (spec §1 "Scanned pages"). */
 export function isScanPage(page: Pick<PageModel, "lines" | "pictures" | "width" | "height">): boolean {
-  if (page.lines.some((l) => !l.hidden)) return false;
-  const area = page.width * page.height;
-  return page.pictures.some((p) => (p.box.x1 - p.box.x0) * (p.box.y1 - p.box.y0) >= 0.7 * area);
+  return !page.lines.length && page.pictures.some((p) => coversPage(p, page));
 }
 
-/** The text a converted document must hold for a line: what the engine read, without characters XML cannot carry. */
-export const cleanText = (s: string) =>
-  s
-    // the control characters XML 1.0 forbids
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, "")
-    .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "");
+/**
+ * What of a page the writers show. Text the page does not show (`hidden`) is left out, with one
+ * exception: a scan that went through OCR is a picture of the page with its text laid over it
+ * unseen. That text is the page's text: it is written as text you can edit, at its place, and the
+ * picture of the page (which shows the same words) is left out. In both layouts, so no text is
+ * ever dropped without a word.
+ */
+export function shownContent(page: Pick<PageModel, "lines" | "pictures" | "width" | "height">): { lines: TextLine[]; pictures: Picture[]; /** The text is an OCR layer. */ ocr: boolean } {
+  const visible = page.lines.filter((l) => !l.hidden);
+  if (visible.length || !page.lines.length) return { lines: visible, pictures: page.pictures, ocr: false };
+  return { lines: page.lines, pictures: page.pictures.filter((p) => !coversPage(p, page)), ocr: true };
+}
 
 export type Marker = { kind: "bullet" | "number"; /** The marker as written ("•", "3.", "(b)"). */ text: string; /** Characters of the line the marker and the blank after it take. */ length: number; /** A numbered marker's value and shape. */ value?: number; format?: "decimal" | "lowerLetter" | "upperLetter"; wrap?: "." | ")" | "()" };
 

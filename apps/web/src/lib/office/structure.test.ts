@@ -48,6 +48,31 @@ describe("flowing text structure (spec f14-pdf-to-office.md §3 step 2; AC-1906)
     expect(paragraphsOf([c, r, l, ...j], frame).map((p) => p.align)).toEqual(["center", "right", "left", "both"]);
   });
 
+  it("calls a paragraph justified though its first line is set in, or its lines start a hair apart; right-aligned only when ragged on the left (AC-1906)", () => {
+    const frame = { x0: 72, x1: 322 };
+    const texts = ["as a paper sets its paragraphs, the first line", "set in by a quad and every line but the last one", "filling the measure from the left edge to the right", "and so on."];
+    // First line indented 12 pt, as TeX does.
+    const indented = column(texts, 72, 322, 100, 0);
+    indented[0] = line(texts[0], 84, 100, { paragraph: 0, right: 322 });
+    expect(paragraphsOf(indented, frame).map((p) => [p.align, Math.round(p.firstLine)])).toEqual([["both", 12]]);
+    // Every line full, the lines starting up to 2 pt apart (a slanted first letter, a bracket): justified, not right-aligned.
+    const hair = [0, 1.8, 0.4, 1.6].map((dx, i) => line(texts[i === 3 ? 2 : i], 72 + dx, 200 + 12 * i, { paragraph: 1, right: 322 }));
+    expect(paragraphsOf(hair, frame).map((p) => p.align)).toEqual(["both"]);
+    // Ragged on the left by whole words, flush on the right: right-aligned.
+    const ragged = ["12 Mill Lane", "York", "3 March 2026"].map((t, i) => {
+      const l = line(t, 0, 300 + 12 * i, { paragraph: 2 });
+      return line(t, 322 - (l.box.x1 - l.box.x0), 300 + 12 * i, { paragraph: 2 });
+    });
+    expect(paragraphsOf(ragged, frame).every((p) => p.align === "right")).toBe(true);
+    // An address block: a long first line, then two that start within a few points of each other.
+    const address = ["Northfield Housing Co-operative", "14 Canal Street", "Leeds LS1 4AB"].map((t, i) => {
+      const l = line(t, 0, 400 + 12 * i, { paragraph: 3, family: "Liberation Serif" });
+      return line(t, 322 - (l.box.x1 - l.box.x0), 400 + 12 * i, { paragraph: 3, family: "Liberation Serif" });
+    });
+    expect(Math.abs(address[1].box.x0 - address[2].box.x0)).toBeLessThan(6);
+    expect(exactBoxes(page(address)).map((b) => b.align)).toEqual(["right"]);
+  });
+
   it("makes bulleted and numbered lists, and leaves a lone number alone (AC-1906)", () => {
     const lines = [
       line("What to bring", 72, 100, { paragraph: 0 }),
@@ -100,7 +125,7 @@ describe("flowing text structure (spec f14-pdf-to-office.md §3 step 2; AC-1906)
   });
 
   it("carries a paragraph over a page end and breaks the page after one that stopped short (spec §1)", () => {
-    const full = Array.from({ length: 50 }, (_, i) => line("words that fill the measure of the line right out", 72, 100 + 13 * i, { paragraph: 0, right: 520 }));
+    const full = Array.from({ length: 50 }, (_, i) => line("words that fill the measure of the line right out", 72, 100 + 13 * i, { paragraph: 0, right: 300 }));
     const rest = [line("and the paragraph ends on the next page.", 72, 100, { paragraph: 0 }), line("A short page.", 72, 130, { paragraph: 1 })];
     const third = [line("Chapter two", 72, 100, { size: 18, paragraph: 0 })];
     const s = structureDocument(model([page(full), page(rest), page(third)]));

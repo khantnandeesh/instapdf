@@ -10,7 +10,8 @@
  * Pure functions over the page model: the PowerPoint writer reuses `exactBoxes`, the Excel writer
  * the tables.
  */
-import { markerOf, type Box, type DocModel, type Marker, type PageModel, type Picture, type TextLine, type TextRun } from "./page-model";
+import { measurable } from "./fit";
+import { markerOf, shownContent, type Box, type DocModel, type Marker, type PageModel, type Picture, type TextLine, type TextRun } from "./page-model";
 import { findTables, rowsOf, type Cell, type Table } from "./tables";
 
 export type Align = "left" | "right" | "center" | "both";
@@ -60,6 +61,8 @@ export type ExactBox = {
   lines: TextLine[];
   /** First-line indent relative to the other lines (negative: hanging), points. */
   firstLine: number;
+  /** Every word is held at its place by character spacing (fit.ts `pinLine`): Word does not justify the box itself. */
+  pinned: boolean;
 };
 
 /** The mean blank between the words of a line, points (0 for a line of one word). */
@@ -68,7 +71,7 @@ function wordGap(line: TextLine): number {
   let n = 0;
   for (let i = 1; i < line.words.length; i++) {
     const gap = line.words[i].x0 - line.words[i - 1].x1;
-    if (gap > 0 && gap < TAB_GAP * line.size) {
+    if (line.words[i].start > line.words[i - 1].end && gap > 0 && gap < TAB_GAP * line.size) {
       sum += gap;
       n++;
     }
@@ -83,15 +86,28 @@ function alignOf(lines: readonly TextLine[]): Align | null {
   const restLefts = lefts.slice(1);
   if (within(restLefts, 1.2)) {
     const flush = within(rights.slice(0, -1), 1.5) && rights[rights.length - 1] <= rights[0] + 1.5;
-    if (flush && lines.length >= 3 && within(lefts, 1.2)) return "both";
+    // (The first line may be set in or out: that is the paragraph's indent, not its alignment.)
+    if (flush && lines.length >= 3) return "both";
     // Two lines: the first is justified when its word spaces are stretched against the last line's.
     if (lines.length === 2 && within(lefts, 1.2) && rights[1] < rights[0] - 1.5 && wordGap(lines[0]) > 1.12 * wordGap(lines[1]) && wordGap(lines[1]) > 0) return "both";
     return "left";
   }
-  if (within(rights, 1.2)) return "right";
+  if (within(rights, 1.2)) {
+    // Right-aligned text is ragged on the left by whole words. Lines that all end at one edge and start
+    // within a few points of one another are justified lines whose first glyphs sit a little in or out
+    // (an italic, a bracket, a formula).
+    const width = Math.max(...rights) - Math.min(...lefts);
+    const tol = Math.max(6, 0.04 * width);
+    // (A first line that starts well left of the others is a longer line of ragged text, not an indent.)
+    const ragged = Math.max(...restLefts) - Math.min(...restLefts) > tol || Math.min(...restLefts) - lefts[0] > tol;
+    return ragged ? "right" : lines.length >= 3 ? "both" : "left";
+  }
   if (within(lines.map((l) => (l.box.x0 + l.box.x1) / 2), 1.5)) return "center";
   return null;
 }
+
+/** Whether a line holds text too large for lines `step` points apart. */
+const tall = (l: TextLine, step: number) => Math.max(...l.runs.map((r) => r.size)) > 1.5 * step;
 
 /** "Same as the PDF": every paragraph of the page as a box at its place (spec §3 step 3). */
 export function exactBoxes(page: PageModel): ExactBox[] {
@@ -107,8 +123,9 @@ export function exactBoxes(page: PageModel): ExactBox[] {
     const w = x1 - x0;
     // Room for a font a little wider than the PDF's: text that wrapped would push every later line down.
     const slack = 0.2 * w + 12;
+    const pinned = lines.every(measurable);
     let box: Box;
-    if (align === "both") box = { x0, x1: x1 + 0.6, y0: top, y1: 0 };
+    if (align === "both" && !pinned) box = { x0, x1: x1 + 0.6, y0: top, y1: 0 };
     else if (align === "right") box = { x0: Math.max(0, x0 - slack), x1, y0: top, y1: 0 };
     else if (align === "center") {
       const side = Math.min(slack / 2, x0, page.width - x1);
@@ -116,13 +133,13 @@ export function exactBoxes(page: PageModel): ExactBox[] {
     } else box = { x0, x1: Math.max(x1 + 1, Math.min(page.width, x1 + slack)), y0: top, y1: 0 };
     box.y1 = top + lines.length * pitch + Math.max(4, 0.35 * pitch);
     const body = lines.length > 1 ? Math.min(...lines.slice(1).map((l) => l.box.x0)) : first.box.x0;
-    boxes.push({ box, baseline: first.baseline, pitch, align, rtl: first.rtl, turn: 0, lines, firstLine: align === "left" || align === "both" ? first.box.x0 - body : 0 });
+    boxes.push({ box, baseline: first.baseline, pitch, align, rtl: first.rtl, turn: 0, lines, firstLine: align === "left" || align === "both" ? first.box.x0 - body : 0, pinned });
   };
-  const shown = page.lines.filter((l) => !l.hidden);
+  const shown = shownContent(page).lines;
   for (const l of shown.filter((x) => x.turn)) {
     // Turned text keeps its place as a turned box, one line each.
     const size = Math.max(...l.runs.map((r) => r.size), l.size);
-    boxes.push({ box: l.box, baseline: l.baseline, pitch: 1.2 * size, align: "left", rtl: l.rtl, turn: l.turn, lines: [l], firstLine: 0 });
+    boxes.push({ box: l.box, baseline: l.baseline, pitch: 1.2 * size, align: "left", rtl: l.rtl, turn: l.turn, lines: [l], firstLine: 0, pinned: false });
   }
   const groups = new Map<number, TextLine[]>();
   for (const l of shown) {
@@ -153,7 +170,9 @@ export function exactBoxes(page: PageModel): ExactBox[] {
         const first = run.length > 1 ? run[1].baseline - run[0].baseline : step;
         const even = step > 0.3 * l.size && Math.abs(step - first) <= 0.6 && step <= 3 * l.size;
         const alike = Math.abs(l.size - prev.size) <= 0.12 * prev.size && l.rtl === prev.rtl;
-        if (!even || !alike) flush();
+        // A line with text much larger than its line step ("Form W-9" with a 24 pt number in 7 pt text) cannot
+        // share a box of that step: Word and LibreOffice place a baseline in a line too low for its text differently.
+        if (!even || !alike || tall(l, step) || tall(prev, step)) flush();
       }
       run.push(l);
     }
@@ -168,7 +187,7 @@ export function exactBoxes(page: PageModel): ExactBox[] {
 
 export type ListInfo = { kind: "bullet" | "number"; marker: Marker; /** Paragraphs of one list share an id. */ list: number };
 
-export type Para = {
+export type Para = Placed & {
   kind: "para";
   lines: TextLine[];
   box: Box;
@@ -194,12 +213,47 @@ export type Para = {
   /** The width a line of this paragraph can fill (its column, less its indent), points. */
   measure: number;
 };
-export type PictureBlock = { kind: "picture"; picture: Picture; align: Align; before: number; pageBreak?: boolean };
-export type TableBlock = { kind: "table"; table: Table; /** The paragraphs of each cell, in `table.cells` order. */ cells: Para[][]; indent: number; before: number; pageBreak?: boolean };
+/** The column of a multi-column region a block stands in (see `leaves`). */
+export type ColumnTag = { /** Columns in the region, and the blank between two of them, points. */ count: number; gap: number };
+type Placed = { /** The page it comes from (index in the document). */ page?: number; column?: ColumnTag };
+export type PictureBlock = Placed & { kind: "picture"; picture: Picture; align: Align; before: number; pageBreak?: boolean };
+export type TableBlock = Placed & { kind: "table"; table: Table; /** The paragraphs of each cell, in `table.cells` order. */ cells: Para[][]; indent: number; before: number; pageBreak?: boolean };
 export type Block = Para | PictureBlock | TableBlock;
 
+/** A running line placed in a header or footer. */
+type Furnishing = { line: TextLine; /** The first flowing page that has it. */ from: number };
+
+/**
+ * What a page's structure looks like in numbers: how sure the structure pass can be that the page
+ * reads as flowing text (spec §3 step 2 "Pages kept as they are").
+ */
+export type PageStats = {
+  /** Characters of text on the page (blanks aside). */
+  chars: number;
+  /** Share of them that is turned text, in side-by-side pieces (tab rows outside tables), or in short stray lines. */
+  turned: number;
+  sideBySide: number;
+  stray: number;
+  /** Share of them in tables found from aligned text alone (no ruled grid). */
+  aligned: number;
+  /** Ruled lines on the page that belong to no table found. */
+  looseRules: number;
+  /** Shapes the page draws (curves, slanted strokes, filled outlines: figures and charts), which flowing text would lose. */
+  shapes: number;
+};
+
+/** A run of the document with one page setup: flowing blocks in one or more columns, or one page kept as it is. */
+export type FlowSection = { kind: "flow"; blocks: Block[]; columns: number; gap: number; /** Starts on a new page (a section in other columns goes on in the same page). */ newPage: boolean; header: Para[]; footer: Para[] };
+export type ExactSection = { kind: "exact"; page: PageModel };
+export type Section = FlowSection | ExactSection;
+
 export type DocStructure = {
+  /** Every flowing block of the document, in reading order (the pages kept as they are aside). */
   blocks: Block[];
+  /** The document as sections, in order. */
+  sections: Section[];
+  /** Pages kept in exact layout because their structure is not that of flowing text, with the numbers that say so. */
+  kept: Map<PageModel, PageStats>;
   header: Para[];
   footer: Para[];
   /** Lines left out of the flow because they repeat as a running header or footer (the ones in `header`/`footer` included). */
@@ -213,7 +267,7 @@ export type DocStructure = {
 };
 
 type Item = { box: Box; line?: TextLine; picture?: Picture; table?: Table };
-type Leaf = { items: Item[]; frame: { x0: number; x1: number } };
+type Leaf = { items: Item[]; frame: { x0: number; x1: number }; column?: ColumnTag };
 
 /** The band of a line that holds its letters' bodies: lines of one column never overlap in it. */
 const core = (it: Item): [number, number] => (it.line ? [it.line.baseline - 0.7 * it.line.size, it.line.baseline + 0.1 * it.line.size] : [it.box.y0, it.box.y1]);
@@ -243,9 +297,26 @@ const rowCount = (items: readonly Item[]) => {
   return n;
 };
 
+/** Columns of running text are at least this many lines long, and there are at most this many side by side. */
+const COLUMN_ROWS = 6;
+const MAX_COLUMNS = 4;
+
+/**
+ * Whether side-by-side parts are the columns of a page of running text (written as real Word
+ * columns): two to four of them, each a few lines long, of like width, together most of the frame.
+ */
+function pageColumns(parts: readonly Item[][], boxes: readonly Box[], frame: { x0: number; x1: number }): ColumnTag | undefined {
+  if (parts.length < 2 || parts.length > MAX_COLUMNS || parts.some((p) => rowCount(p) < COLUMN_ROWS || p.some((it) => it.line?.rtl))) return undefined;
+  const widths = boxes.map((b) => b.x1 - b.x0);
+  if (Math.max(...widths) > 1.35 * Math.min(...widths)) return undefined;
+  if (boxes[boxes.length - 1].x1 - boxes[0].x0 < 0.6 * (frame.x1 - frame.x0)) return undefined;
+  const gaps = boxes.slice(1).map((b, k) => b.x0 - boxes[k].x1);
+  return { count: parts.length, gap: Math.max(COLUMN_GAP, Math.min(...gaps)) };
+}
+
 /** Reading order by recursive cuts: side-by-side columns (each at least three rows) read left to right, everything else top to bottom. */
-function leaves(items: Item[], frame: { x0: number; x1: number }, depth = 0): Leaf[] {
-  if (items.length <= 1 || depth > 8) return [{ items, frame }];
+function leaves(items: Item[], frame: { x0: number; x1: number }, depth = 0, column?: ColumnTag): Leaf[] {
+  if (items.length <= 1 || depth > 8) return [{ items, frame, column }];
   const cuts = columnCuts(items);
   if (cuts.length) {
     const parts: Item[][] = [];
@@ -253,10 +324,9 @@ function leaves(items: Item[], frame: { x0: number; x1: number }, depth = 0): Le
     for (let k = 0; k + 1 < edges.length; k++) parts.push(items.filter((it) => (it.box.x0 + it.box.x1) / 2 > edges[k] && (it.box.x0 + it.box.x1) / 2 <= edges[k + 1]));
     // Columns only when every part is a real column; short side-by-side pieces stay rows (joined with tabs).
     if (parts.every((p) => rowCount(p) >= 3)) {
-      return parts.flatMap((p) => {
-        const b = union(p.map((it) => it.box));
-        return leaves(p, { x0: b.x0, x1: b.x1 }, depth + 1);
-      });
+      const boxes = parts.map((p) => union(p.map((it) => it.box)));
+      const tag = column ?? pageColumns(parts, boxes, frame);
+      return parts.flatMap((p, k) => leaves(p, { x0: boxes[k].x0, x1: boxes[k].x1 }, depth + 1, tag));
     }
   }
   // Bands: maximal sets of items that overlap vertically.
@@ -273,12 +343,12 @@ function leaves(items: Item[], frame: { x0: number; x1: number }, depth = 0): Le
       bottom = end;
     }
   }
-  if (bands.length === 1) return [{ items: sorted, frame }];
+  if (bands.length === 1) return [{ items: sorted, frame, column }];
   // Runs of bands that share a free gap can be columns; the bands between them are one column of their own.
   const out: Leaf[] = [];
   let plain: Item[] = [];
   const flushPlain = () => {
-    if (plain.length) out.push({ items: plain, frame });
+    if (plain.length) out.push({ items: plain, frame, column });
     plain = [];
   };
   let i = 0;
@@ -303,7 +373,7 @@ function leaves(items: Item[], frame: { x0: number; x1: number }, depth = 0): Le
     }
     if (best && best < bands.length) {
       flushPlain();
-      out.push(...leaves(group, frame, depth + 1));
+      out.push(...leaves(group, frame, depth + 1, column));
       i = j + 1;
     } else {
       plain.push(...bands[i]);
@@ -438,14 +508,14 @@ function makePara(rows: TextLine[][], frame: { x0: number; x1: number }, prev: P
   return { kind: "para", lines, box, align, rtl: first.rtl, indent: leftish ? Math.max(0, snap(body - frame.x0)) : 0, firstLine: leftish ? snap(first.box.x0 - body) : 0, before: snap(before), pitch, size, tabs, measure: frame.x1 - Math.min(body, first.box.x0) };
 }
 
+/** The share of the pages after its first that a running header or footer stands on, at least. */
+const RUNNING_SHARE = 0.9;
+type FurnitureGroup = { zone: "top" | "bottom"; hits: { page: number; line: TextLine }[] };
+
 /** Text in the top or bottom band of the page that repeats (digits aside) on three or more pages. */
-function findFurniture(pages: readonly PageModel[]): { furniture: Set<TextLine>; header: TextLine[]; footer: TextLine[]; numbered: Map<TextLine, { start: number; end: number }> } {
-  const furniture = new Set<TextLine>();
-  const header: TextLine[] = [];
-  const footer: TextLine[] = [];
-  const numbered = new Map<TextLine, { start: number; end: number }>();
-  if (pages.length < 3) return { furniture, header, footer, numbered };
-  type Group = { key: string; zone: "top" | "bottom"; y: number; x: number; hits: { page: number; line: TextLine }[] };
+function findFurniture(pages: readonly PageModel[]): FurnitureGroup[] {
+  if (pages.length < 3) return [];
+  type Group = FurnitureGroup & { key: string; y: number };
   const groups: Group[] = [];
   pages.forEach((page, p) => {
     for (const line of page.lines) {
@@ -456,30 +526,24 @@ function findFurniture(pages: readonly PageModel[]): { furniture: Set<TextLine>;
       const y = zone === "top" ? line.baseline : page.height - line.baseline;
       const g = groups.find((x) => x.key === key && x.zone === zone && Math.abs(x.y - y) <= 3 && !x.hits.some((h) => h.page === p));
       if (g) g.hits.push({ page: p, line });
-      else groups.push({ key, zone, y, x: line.box.x0, hits: [{ page: p, line }] });
+      else groups.push({ key, zone, y, hits: [{ page: p, line }] });
     }
   });
-  for (const g of groups) {
-    if (g.hits.length < 3) continue;
-    for (const h of g.hits) furniture.add(h.line);
-    const rep = g.hits[0].line;
-    (g.zone === "top" ? header : footer).push(rep);
-    // The number that counts up with the pages is the page number.
-    const re = /\d+/g;
-    for (let m = re.exec(rep.text), k = 0; m; m = re.exec(rep.text), k++) {
-      const values = g.hits.map((h) => Number(h.line.text.match(/\d+/g)?.[k]));
-      const counts = values.every((v, i) => i === 0 || v - values[0] === g.hits[i].page - g.hits[0].page);
-      if (counts && values.some((v) => v !== values[0])) {
-        numbered.set(rep, { start: m.index, end: m.index + m[0].length });
-        break;
-      }
-    }
-  }
-  const order = (a: TextLine, b: TextLine) => a.baseline - b.baseline || a.box.x0 - b.box.x0;
-  return { furniture, header: header.sort(order), footer: footer.sort(order), numbered };
+  return groups.filter((g) => g.hits.length >= 3);
 }
 
-const SENTENCE_END = /[.!?:;\u2026"\u201d)\]]$/;
+/** The number in a running line that counts up with the pages: characters [start, end) of `rep`. */
+function pageNumberIn(rep: TextLine, hits: FurnitureGroup["hits"]): { start: number; end: number } | undefined {
+  const re = /\d+/g;
+  for (let m = re.exec(rep.text), k = 0; m; m = re.exec(rep.text), k++) {
+    const values = hits.map((h) => Number(h.line.text.match(/\d+/g)?.[k]));
+    const counts = values.every((v, i) => i === 0 || v - values[0] === hits[i].page - hits[0].page);
+    if (counts && values.some((v) => v !== values[0])) return { start: m.index, end: m.index + m[0].length };
+  }
+  return undefined;
+}
+
+const SENTENCE_END = /[.!?:;…"”)\]]$/;
 
 /** Whether paragraph `b`, at the top of the next column or page, is the rest of paragraph `a`. */
 function continues(a: Block, b: Block): boolean {
@@ -498,99 +562,204 @@ function join(a: Para, b: Para): void {
   a.lines.push(...b.lines);
 }
 
+const bottomOf = (b: Block) => (b.kind === "para" ? b.box.y1 : b.kind === "picture" ? b.picture.box.y1 : b.table.box.y1);
+const topOf = (b: Block) => (b.kind === "para" ? b.box.y0 : b.kind === "picture" ? b.picture.box.y0 : b.table.box.y0);
+const inked = (l: TextLine) => l.text.replace(/\s+/g, "").length;
+
+/** One page's flowing blocks in reading order, and the numbers that say how well the page reads as flowing text. */
+function flowPage(page: PageModel, lines: readonly TextLine[], pictures: readonly Picture[], left: number, right: number): { blocks: Block[]; stats: PageStats } {
+  const upright = lines.filter((l) => !l.turn);
+  const turned = lines.filter((l) => l.turn);
+  // The frame is the running text's: a line turned up the margin (a preprint's stamp) is outside it and indents nothing.
+  const frame = { x0: Math.min(left, ...upright.map((l) => l.box.x0)), x1: Math.max(page.width - right, ...upright.map((l) => l.box.x1)) };
+  const { tables, rest } = findTables(upright, page.rules);
+  const items: Item[] = [...rest.map((line) => ({ box: line.box, line })), ...pictures.map((picture) => ({ box: picture.box, picture })), ...tables.map((table) => ({ box: table.box, table }))];
+  const pageBlocks: Block[] = [];
+  for (const leaf of leaves(items, frame)) {
+    // Inside a column: text between pictures and tables forms paragraphs; pictures and tables keep their turn.
+    const sorted = [...leaf.items].sort((a, b) => core(a)[0] - core(b)[0] || a.box.x0 - b.box.x0);
+    const leafBlocks: Block[] = [];
+    let text: TextLine[] = [];
+    let prevBottom: number | null = null;
+    const flushText = () => {
+      if (!text.length) return;
+      const paras = paragraphsOf(text, leaf.frame);
+      if (paras.length && prevBottom !== null) paras[0].before = Math.max(0, Math.min(72, paras[0].box.y0 - prevBottom));
+      leafBlocks.push(...paras);
+      prevBottom = paras.length ? paras[paras.length - 1].box.y1 : prevBottom;
+      text = [];
+    };
+    for (const it of sorted) {
+      if (it.line) {
+        text.push(it.line);
+        continue;
+      }
+      flushText();
+      const gap = prevBottom === null ? 0 : Math.max(0, Math.min(72, it.box.y0 - prevBottom));
+      if (it.picture) {
+        const mid = (it.box.x0 + it.box.x1) / 2;
+        const fw = leaf.frame.x1 - leaf.frame.x0;
+        const align: Align = Math.abs(mid - (leaf.frame.x0 + leaf.frame.x1) / 2) <= 0.02 * fw && it.box.x0 - leaf.frame.x0 > 0.05 * fw ? "center" : leaf.frame.x1 - it.box.x1 <= 2 && it.box.x0 - leaf.frame.x0 > 0.2 * fw ? "right" : "left";
+        leafBlocks.push({ kind: "picture", picture: it.picture, align, before: gap });
+      } else if (it.table) {
+        const t = it.table;
+        const cells = t.cells.map((c) => cellParas(c, t));
+        leafBlocks.push({ kind: "table", table: t, cells, indent: Math.max(0, t.box.x0 - leaf.frame.x0), before: gap });
+      }
+      prevBottom = it.box.y1;
+    }
+    flushText();
+    for (const b of leafBlocks) {
+      b.page = page.index;
+      b.column = leaf.column;
+    }
+    const head = leafBlocks[0];
+    const tail = pageBlocks[pageBlocks.length - 1];
+    if (head && tail) {
+      // A paragraph cut by the column's end goes on at the top of the next column.
+      if (continues(tail, head)) {
+        join(tail as Para, head as Para);
+        leafBlocks.shift();
+      } else {
+        // Below what came before (not a second column beside it): the gap is space above.
+        const gap = topOf(head) - Math.max(...pageBlocks.map(bottomOf));
+        if (gap > 0) head.before = Math.max(head.before, Math.min(72, gap));
+      }
+    }
+    pageBlocks.push(...leafBlocks);
+  }
+  // Turned text has no place in a flow of upright lines: it follows the page's text, a paragraph each,
+  // in the columns that text ends in (a section of its own would end the columns there and balance them).
+  const lastColumn = pageBlocks[pageBlocks.length - 1]?.column;
+  for (const l of turned) pageBlocks.push({ kind: "para", lines: [l], box: l.box, align: "left", rtl: l.rtl, indent: 0, firstLine: 0, before: 0, pitch: 0, size: l.size, tabs: [], measure: 0, page: page.index, column: lastColumn });
+
+  // How the page reads (see `PageStats`).
+  const chars = lines.reduce((n, l) => n + inked(l), 0);
+  const share = (n: number) => (chars ? n / chars : 0);
+  const paras = pageBlocks.filter((b): b is Para => b.kind === "para" && !b.lines[0].turn);
+  const inCells = pageBlocks.flatMap((b) => (b.kind === "table" ? b.cells.flat() : []));
+  const single = (b: Block | undefined): b is Para => !!b && b.kind === "para" && b.lines.length === 1 && !b.tabs.length && !b.lines[0].turn;
+  let sideBySide = 0;
+  let stray = 0;
+  paras.forEach((b, i) => {
+    const count = b.lines.reduce((n, l) => n + inked(l), 0);
+    if (b.tabs.length || b.lines.some((l) => tabStops(l).length)) sideBySide += count;
+    else if (single(b)) {
+      // A short line that does not line up with the short line before or after it: a label set at its own place.
+      const apart = (o: Block | undefined) => single(o) && !(o.align === "center" && b.align === "center") && Math.abs(o.box.x0 - b.box.x0) > 3 && Math.abs(o.box.x1 - b.box.x1) > 3;
+      if (apart(paras[i - 1]) || apart(paras[i + 1])) stray += count;
+    }
+  });
+  // Pieces side by side inside one cell: the table found is a form's box, not a table.
+  for (const b of inCells) if (b.tabs.length || b.lines.some((l) => tabStops(l).length)) sideBySide += b.lines.reduce((n, l) => n + inked(l), 0);
+  const inTable = (r: { x0: number; y0: number; x1: number; y1: number }) => tables.some((t) => r.x0 >= t.box.x0 - 2 && r.x1 <= t.box.x1 + 2 && r.y0 >= t.box.y0 - 2 && r.y1 <= t.box.y1 + 2);
+  const aligned = tables.filter((t) => !t.ruled).reduce((n, t) => n + t.cells.reduce((m, c) => m + c.lines.reduce((k, l) => k + inked(l), 0), 0), 0);
+  const stats: PageStats = { chars, turned: share(turned.reduce((n, l) => n + inked(l), 0)), sideBySide: share(sideBySide), stray: share(stray), aligned: share(aligned), looseRules: page.rules.filter((r) => !inTable(r)).length, shapes: page.shapes ?? 0 };
+  return { blocks: pageBlocks, stats };
+}
+
+/**
+ * Pages kept as they are (spec §3 step 2). A page whose text is mostly placed, not set as running
+ * text, cannot become a clean flowing page: a form (boxes, rules and labels), a page of figures with
+ * their labels, a slide. The structure pass says so in numbers (`PageStats`), and such a page goes
+ * into the flowing document in exact layout, as a section of its own. A page is kept when
+ *
+ * - a sixth or more of its text is turned (figure and axis labels), or
+ * - two fifths or more of its text is placed: turned, in pieces side by side on one baseline, or
+ *   in short lines that line up with nothing next to them, or
+ * - it draws a dozen or more ruled lines that belong to no table (the boxes of a form, a chart's
+ *   grid) and at least a twentieth of its text is placed or stands in columns that only its
+ *   alignment makes a table (the rules would be lost, and they are what makes it a form), or
+ * - it draws thirty or more shapes (a vector figure or chart, which flowing text cannot carry).
+ *
+ * A page with little text (under 300 characters: a cover, a picture, a short letter) always flows.
+ */
+export const KEEP = { minChars: 300, turned: 1 / 6, placed: 0.4, rules: 12, placedWithRules: 0.05, shapes: 30 };
+export function keepsExact(stats: PageStats): boolean {
+  if (stats.chars < KEEP.minChars) return false;
+  const placed = stats.sideBySide + stats.stray + stats.turned;
+  return stats.turned >= KEEP.turned || placed >= KEEP.placed || (stats.looseRules >= KEEP.rules && placed + stats.aligned >= KEEP.placedWithRules) || stats.shapes >= KEEP.shapes;
+}
 
 /** "Flowing text": the whole document as blocks in reading order (spec §1, §3 step 2). */
 export function structureDocument(doc: DocModel): DocStructure {
   const pages = doc.pages;
-  const { furniture, header, footer, numbered } = findFurniture(pages);
+  // A running line runs: from the page it first stands on, nearly every page has it. A line that only
+  // some pages repeat ("continued on the next page", the head of every other page) is those pages' own
+  // text and stays in the flow, where it stands: a header would print it on pages that never had it.
+  const groups = findFurniture(pages).filter((g) => {
+    const on = new Set(g.hits.map((h) => h.page));
+    return on.size >= RUNNING_SHARE * (pages.length - Math.min(...on));
+  });
+  const furniture = new Set<TextLine>(groups.flatMap((g) => g.hits.map((h) => h.line)));
   const markers = new Map<TextLine, number>();
   const first = pages[0] ?? { width: 595.28, height: 841.89 };
 
-  // What flows on each page: its visible text (an OCR layer when that is all the page has), pictures and tables.
+  // What flows on each page: its text (an OCR layer when that is all the page has), pictures and tables.
   const flowing = pages.map((page) => {
-    const visible = page.lines.filter((l) => !l.hidden && !furniture.has(l));
-    const lines = visible.length ? visible : page.lines.filter((l) => !furniture.has(l));
-    const scanOverText = !visible.length && lines.length > 0;
-    return { page, lines, pictures: scanOverText ? page.pictures.filter((p) => (p.box.x1 - p.box.x0) * (p.box.y1 - p.box.y0) < 0.7 * page.width * page.height) : page.pictures };
+    const shown = shownContent(page);
+    return { page, lines: shown.lines.filter((l) => !furniture.has(l)), pictures: shown.pictures };
   });
 
   // The body's frame: the edges the text itself keeps, across the pages of the first page's size.
-  const all = flowing.filter((f) => Math.abs(f.page.width - first.width) < 2).flatMap((f) => [...f.lines.map((l) => l.box), ...f.pictures.map((p) => p.box)]);
+  const all = flowing.filter((f) => Math.abs(f.page.width - first.width) < 2).flatMap((f) => [...f.lines.filter((l) => !l.turn).map((l) => l.box), ...f.pictures.map((p) => p.box)]);
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
   const left = all.length ? clamp(Math.min(...all.map((b) => b.x0)), 18, first.width / 3) : 72;
   const right = all.length ? clamp(first.width - Math.max(...all.map((b) => b.x1)), 18, first.width / 3) : 72;
   const top = all.length ? clamp(Math.min(...all.map((b) => b.y0)), 18, first.height / 3) : 72;
   // A last page that stops short says nothing about the bottom margin: it is never much more than the top one.
   const bottom = all.length ? clamp(first.height - Math.max(...all.map((b) => b.y1)), 18, Math.max(72, 1.5 * top)) : 72;
-  const tall = (header.length || footer.length) && pages.length ? 1 : 0;
-  const margins = { top: Math.max(top, tall && header.length ? 36 : 0), right, bottom: Math.max(bottom, tall && footer.length ? 36 : 0), left };
+
+  // Each page on its own, then which pages are kept as they are.
+  const read = flowing.map(({ page, lines, pictures }) => ({ page, ...flowPage(page, lines, pictures, left, right) }));
+  const kept = new Map<PageModel, PageStats>();
+  for (const r of read) if (keepsExact(r.stats)) kept.set(r.page, r.stats);
+  const isKept = (p: number) => !!pages[p] && kept.has(pages[p]);
+
+  // Running headers and footers: a line a kept page shows is that page's own; the others are placed once,
+  // from the first flowing page that has them (never on the pages before it).
+  const headers: Furnishing[] = [];
+  const footers: Furnishing[] = [];
+  const numbered = new Map<TextLine, { start: number; end: number }>();
+  for (const g of groups) {
+    for (const h of g.hits) if (isKept(h.page)) furniture.delete(h.line);
+    const rep = g.hits.find((h) => !isKept(h.page));
+    if (!rep) continue;
+    const field = pageNumberIn(rep.line, g.hits);
+    if (field) numbered.set(rep.line, field);
+    (g.zone === "top" ? headers : footers).push({ line: rep.line, from: rep.page });
+  }
+  const tall = headers.length || footers.length ? 1 : 0;
+  const margins = { top: Math.max(top, tall && headers.length ? 36 : 0), right, bottom: Math.max(bottom, tall && footers.length ? 36 : 0), left };
+  const frame = { x0: left, x1: first.width - right };
+  const order = (a: TextLine, b: TextLine) => a.baseline - b.baseline || a.box.x0 - b.box.x0;
+  /** The running lines in use on page `p`, as paragraphs. */
+  const furnish = (list: Furnishing[], p: number): Para[] => {
+    const lines = list.filter((f) => f.from <= p).map((f) => f.line).sort(order);
+    return rowsOf(lines).map((row) => {
+      const para = makePara([row.cells], frame, undefined);
+      const field = row.cells.length === 1 ? numbered.get(row.cells[0]) : undefined;
+      return field ? { ...para, pageField: field } : para;
+    });
+  };
+  const activeKey = (p: number) => [...headers, ...footers].map((f) => (f.from <= p ? "1" : "0")).join("");
 
   const blocks: Block[] = [];
+  const sections: Section[] = [];
+  let current: (FlowSection & { key: string }) | null = null;
   let lastBottom = 0;
-  flowing.forEach(({ page, lines, pictures }, p) => {
-    const frame = { x0: Math.min(left, ...lines.map((l) => l.box.x0)), x1: Math.max(page.width - right, ...lines.map((l) => l.box.x1)) };
-    const { tables, rest } = findTables(lines.filter((l) => !l.turn), page.rules);
-    const turned = lines.filter((l) => l.turn);
-    const items: Item[] = [...rest.map((line) => ({ box: line.box, line })), ...pictures.map((picture) => ({ box: picture.box, picture })), ...tables.map((table) => ({ box: table.box, table }))];
-    const pageBlocks: Block[] = [];
-    const bottomOf = (b: Block) => (b.kind === "para" ? b.box.y1 : b.kind === "picture" ? b.picture.box.y1 : b.table.box.y1);
-    const topOf = (b: Block) => (b.kind === "para" ? b.box.y0 : b.kind === "picture" ? b.picture.box.y0 : b.table.box.y0);
-    for (const leaf of leaves(items, frame)) {
-      // Inside a column: text between pictures and tables forms paragraphs; pictures and tables keep their turn.
-      const sorted = [...leaf.items].sort((a, b) => core(a)[0] - core(b)[0] || a.box.x0 - b.box.x0);
-      const leafBlocks: Block[] = [];
-      let text: TextLine[] = [];
-      let prevBottom: number | null = null;
-      const flushText = () => {
-        if (!text.length) return;
-        const paras = paragraphsOf(text, leaf.frame);
-        if (paras.length && prevBottom !== null) paras[0].before = Math.max(0, Math.min(72, paras[0].box.y0 - prevBottom));
-        leafBlocks.push(...paras);
-        prevBottom = paras.length ? paras[paras.length - 1].box.y1 : prevBottom;
-        text = [];
-      };
-      for (const it of sorted) {
-        if (it.line) {
-          text.push(it.line);
-          continue;
-        }
-        flushText();
-        const gap = prevBottom === null ? 0 : Math.max(0, Math.min(72, it.box.y0 - prevBottom));
-        if (it.picture) {
-          const mid = (it.box.x0 + it.box.x1) / 2;
-          const fw = leaf.frame.x1 - leaf.frame.x0;
-          const align: Align = Math.abs(mid - (leaf.frame.x0 + leaf.frame.x1) / 2) <= 0.02 * fw && it.box.x0 - leaf.frame.x0 > 0.05 * fw ? "center" : leaf.frame.x1 - it.box.x1 <= 2 && it.box.x0 - leaf.frame.x0 > 0.2 * fw ? "right" : "left";
-          leafBlocks.push({ kind: "picture", picture: it.picture, align, before: gap });
-        } else if (it.table) {
-          const t = it.table;
-          const cells = t.cells.map((c) => cellParas(c, t));
-          leafBlocks.push({ kind: "table", table: t, cells, indent: Math.max(0, t.box.x0 - leaf.frame.x0), before: gap });
-        }
-        prevBottom = it.box.y1;
-      }
-      flushText();
-      const head = leafBlocks[0];
-      const tail = pageBlocks[pageBlocks.length - 1];
-      if (head && tail) {
-        // A paragraph cut by the column's end goes on at the top of the next column.
-        if (continues(tail, head)) {
-          join(tail as Para, head as Para);
-          leafBlocks.shift();
-        } else {
-          // Below what came before (not a second column beside it): the gap is space above.
-          const gap = topOf(head) - Math.max(...pageBlocks.map(bottomOf));
-          if (gap > 0) head.before = Math.max(head.before, Math.min(72, gap));
-        }
-      }
-      pageBlocks.push(...leafBlocks);
+  let lastFlowPage = -1;
+  read.forEach(({ page, blocks: pageBlocks }, p) => {
+    if (kept.has(page)) {
+      current = null;
+      sections.push({ kind: "exact", page });
+      return;
     }
-    // Turned text has no place in a flow of upright lines: it follows the page's text, a paragraph each.
-    for (const l of turned) pageBlocks.push({ kind: "para", lines: [l], box: l.box, align: "left", rtl: l.rtl, indent: 0, firstLine: 0, before: 0, pitch: 0, size: l.size, tabs: [], measure: 0 });
-
     if (!pageBlocks.length) return;
     const head = pageBlocks[0];
     const tail = blocks[blocks.length - 1];
-    if (p > 0 && tail) {
+    const follows = lastFlowPage === p - 1 && !!current;
+    if (follows && tail) {
       const prevPage = pages[p - 1] ?? page;
       const resized = Math.abs(prevPage.width - page.width) > 2 || Math.abs(prevPage.height - page.height) > 2;
       // A paragraph cut by the page end goes on as one paragraph.
@@ -603,7 +772,20 @@ export function structureDocument(doc: DocModel): DocStructure {
         if (short || resized) head.pageBreak = true;
       }
     }
-    blocks.push(...pageBlocks);
+    const key = activeKey(p);
+    for (const b of pageBlocks) {
+      const columns = b.column?.count ?? 1;
+      if (!current || current.columns !== columns || current.key !== key) {
+        // Another set of running lines starts with its page; other columns go on in the same page.
+        const newPage = !current || current.key !== key;
+        current = { kind: "flow", blocks: [], columns, gap: b.column?.gap ?? 0, newPage, header: furnish(headers, p), footer: furnish(footers, p), key };
+        sections.push(current);
+        if (newPage) b.pageBreak = false;
+      }
+      current.blocks.push(b);
+      blocks.push(b);
+    }
+    lastFlowPage = p;
     if (pageBlocks.length) lastBottom = Math.max(...pageBlocks.map(bottomOf));
   });
 
@@ -612,14 +794,8 @@ export function structureDocument(doc: DocModel): DocStructure {
   markHeadings(blocks, bodySize);
   markLists(blocks, markers);
 
-  const frame = { x0: left, x1: first.width - right };
-  const furnish = (lines: TextLine[]) =>
-    rowsOf(lines).map((row) => {
-      const para = makePara([row.cells], frame, undefined);
-      const field = row.cells.length === 1 ? numbered.get(row.cells[0]) : undefined;
-      return field ? { ...para, pageField: field } : para;
-    });
-  return { blocks, header: furnish(header), footer: furnish(footer), furniture, markers, page: { width: first.width, height: first.height }, margins, bodySize, bodyFamily };
+  const last = pages.length - 1;
+  return { blocks, sections, kept, header: furnish(headers, last), footer: furnish(footers, last), furniture, markers, page: { width: first.width, height: first.height }, margins, bodySize, bodyFamily };
 }
 
 function cellParas(cell: Cell, table: Table): Para[] {
@@ -727,9 +903,9 @@ function markLists(blocks: Block[], markers: Map<TextLine, number>): void {
 }
 
 /** One styled piece of a paragraph's text. `tab`: a tab comes before it; `field`: it is the page number. */
-export type Piece = Pick<TextRun, "text" | "family" | "bold" | "italic" | "size" | "color" | "script" | "link"> & { tab?: boolean; field?: boolean };
+export type Piece = Pick<TextRun, "text" | "family" | "bold" | "italic" | "size" | "color" | "script" | "link" | "vert" | "rise" | "baseSize"> & { tab?: boolean; field?: boolean; /** Exact layout: character spacing in twentieths of a point, and character scale in percent, of this piece alone. */ spacing?: number; scale?: number };
 
-const sameStyle = (a: Piece, b: Piece) => a.family === b.family && a.bold === b.bold && a.italic === b.italic && a.size === b.size && a.color === b.color && a.script === b.script && a.link === b.link && !a.field && !b.field && !b.tab;
+const sameStyle = (a: Piece, b: Piece) => a.family === b.family && a.bold === b.bold && a.italic === b.italic && a.size === b.size && a.color === b.color && a.script === b.script && a.link === b.link && a.vert === b.vert && !a.field && !b.field && !b.tab;
 
 /**
  * A flowing paragraph's text as styled pieces: wrapped lines joined with a space (none after a
@@ -763,7 +939,7 @@ export function paraPieces(para: Para, markers?: ReadonlyMap<TextLine, number>):
         const from = Math.max(cuts[k], skip);
         const to = cuts[k + 1];
         if (to <= from) continue;
-        const piece: Piece = { text: r.text.slice(from - r.start, to - r.start), family: r.family, bold: r.bold, italic: r.italic, size: r.size, color: r.color, script: r.script, link: r.link };
+        const piece: Piece = { text: r.text.slice(from - r.start, to - r.start), family: r.family, bold: r.bold, italic: r.italic, size: r.size, color: r.color, script: r.script, link: r.link, vert: r.vert, rise: r.rise, baseSize: r.baseSize };
         if (f && from >= f.start && to <= f.end) piece.field = true;
         const last = out[out.length - 1];
         if (!started) {

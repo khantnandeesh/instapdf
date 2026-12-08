@@ -79,7 +79,10 @@ export function ruledTables(lines: readonly TextLine[], rules: readonly Rule[]):
     g.push(r);
   });
   const tables: Table[] = [];
-  for (const group of groups.values()) {
+  // A line belongs to one table: the innermost grid around it (a box drawn in a box), smallest first.
+  const taken = new Set<TextLine>();
+  const area = (g: Rule[]) => (Math.max(...g.map((r) => r.x1)) - Math.min(...g.map((r) => r.x0))) * (Math.max(...g.map((r) => r.y1)) - Math.min(...g.map((r) => r.y0)));
+  for (const group of [...groups.values()].sort((a, b) => area(a) - area(b))) {
     const hs = group.filter(horizontal);
     const vs = group.filter((r) => !horizontal(r));
     if (hs.length < 2 || vs.length < 2) continue;
@@ -143,7 +146,7 @@ export function ruledTables(lines: readonly TextLine[], rules: readonly Rule[]):
     }
     let held = 0;
     for (const l of lines) {
-      if (l.turn || l.hidden) continue;
+      if (l.turn || l.hidden || taken.has(l)) continue;
       const p = centre(l);
       if (p.x < box.x0 - 1 || p.x > box.x1 + 1 || p.y < box.y0 - 1 || p.y > box.y1 + 1) continue;
       const r = indexIn(rows, Math.min(Math.max(p.y, rows[0]), rows[nr]));
@@ -153,6 +156,7 @@ export function ruledTables(lines: readonly TextLine[], rules: readonly Rule[]):
       held++;
     }
     if (!held) continue; // a drawn grid with nothing in it is a drawing
+    for (const cell of cells) for (const l of cell.lines) taken.add(l);
     cells.sort((a, b) => a.row - b.row || a.col - b.col);
     // Each column's side, from its unmerged cells that hold one line.
     const aligns = Array.from({ length: nc }, (_, c) => columnAlign(cells.filter((x) => x.col === c && x.colSpan === 1 && x.lines.length === 1).map((x) => x.lines[0])));

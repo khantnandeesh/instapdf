@@ -3,25 +3,12 @@ import { useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useRemembered } from "@/components/page-select/hooks";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
-import type { FlowApi, LoadedFile, ProcessFn, ReadyFile, ToolOutput } from "@/components/tool-flow/types";
-import { SegmentedControl, type SegmentOption } from "@/components/ui/SegmentedControl";
-import { handOver } from "@/lib/pdf/handoff";
-import { flowTool, type FlowTool } from "@/tools/registry";
+import type { FlowApi, LoadedFile, ProcessFn, ReadyFile } from "@/components/tool-flow/types";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { asFile, handOver } from "@/lib/pdf/handoff";
+import { flowTool } from "@/tools/registry";
 import { officeCopy as c } from "./copy";
-
-/** What one PDF to Office tool adds to the shared page: its tool, its one choice and its converter. */
-export type OfficeKind<C extends string> = {
-  tool: FlowTool;
-  /** The one choice in the options row (Word's layout), or none. */
-  choice?: { label: string; options: SegmentOption<C>[] };
-  /** The choice a first visit starts on. */
-  initial: C;
-  /** Fetches the converter while the person looks at their file, so the press does not wait for code. */
-  warm: () => void;
-  convert: (files: ReadyFile[], choice: C, signal: AbortSignal, onProgress: (fraction: number) => void) => Promise<ToolOutput>;
-  /** Whether a file is a scan (pictures of pages, no text to edit). Absent: the tool has nothing to say about scans. */
-  scanned?: (file: ReadyFile) => Promise<boolean>;
-};
+import { firstOptions, keptOptions, type OfficeChoice, type OfficeKind } from "./kind";
 
 const ocr = flowTool("ocr-pdf");
 /** The picture drawn for the result, in CSS px on its longer side, and how long the result waits for it. */
@@ -41,23 +28,29 @@ const firstPage = (api: FlowApi | null, file: ReadyFile) =>
     );
   });
 
-const asFile = (f: LoadedFile) => (f.source instanceof File ? f.source : new File([f.source], f.name, { type: f.source.type || "application/pdf" }));
-
 /**
  * The page of the three PDF to Office tools (spec F14 PDF to Office §0): the shared flow, one options row
- * and the shared result card. Each tool is this component with its own `kind`.
+ * and the shared result card. Each tool is this component with its own `kind` (kind.ts): the row shows the
+ * kind's choices as tabs, however many it has, and the converter is handed the value of each.
  */
-export function OfficeTool<C extends string>({ kind }: { kind: OfficeKind<C> }) {
-  const { tool, choice, scanned } = kind;
+export function OfficeTool<O extends Record<string, string>>({ kind }: { kind: OfficeKind<O> }) {
+  const { tool, choices, scanned } = kind;
+  const row = Object.entries(choices as Record<string, OfficeChoice>);
   const router = useRouter();
   const api = useRef<FlowApi | null>(null);
-  const [opts, setOpts, optsLive] = useRemembered(tool.slug, { choice: kind.initial }, (s) => (choice?.options.some((o) => o.value === s.choice) ? { choice: s.choice as C } : {}));
-  const process: ProcessFn = async (files, signal, onProgress) => {
-    const out = await kind.convert(files, optsLive.current.choice, signal, onProgress);
-    return out.preview || signal.aborted ? out : { ...out, preview: await firstPage(api.current, files[0]) };
-  };
+  const [opts, setOpts, optsLive] = useRemembered<O>(tool.slug, firstOptions(choices), (stored) => keptOptions(choices, stored));
   // Each file is looked at once, when it is ready: a scan is named before any converting, with the way to OCR.
   const looked = useRef(new Map<string, string | null>());
+  const process: ProcessFn = async (files, signal, onProgress) => {
+    // Converting anyway is the person's answer to the scan notice: it leaves, so it never lies over the result.
+    for (const [id, notice] of looked.current) {
+      if (!notice) continue;
+      api.current?.dismissNotice(notice);
+      looked.current.set(id, null);
+    }
+    const out = await kind.convert(files, optsLive.current, signal, onProgress);
+    return out.preview || signal.aborted ? out : { ...out, preview: await firstPage(api.current, files[0]) };
+  };
   const onFilesChange = useCallback(
     (files: LoadedFile[]) => {
       if (!scanned) return;
@@ -90,9 +83,11 @@ export function OfficeTool<C extends string>({ kind }: { kind: OfficeKind<C> }) 
       apiRef={api}
       onFilesChange={onFilesChange}
       renderOptions={() =>
-        choice ? (
+        row.length ? (
           <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
-            <SegmentedControl look="tabs" label={choice.label} value={opts.choice} options={choice.options} onChange={(value) => setOpts({ choice: value })} className="shrink-0" />
+            {row.map(([key, choice]) => (
+              <SegmentedControl key={key} look="tabs" label={choice.label} value={opts[key]} options={choice.options} onChange={(value) => setOpts({ [key]: value } as Partial<O>)} className="shrink-0" />
+            ))}
           </div>
         ) : null
       }

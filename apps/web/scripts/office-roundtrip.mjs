@@ -1,15 +1,17 @@
 // The LibreOffice oracle for PDF to Word (spec docs/specs/f14-pdf-to-office.md §3, AC-1915). Dev and CI
 // where LibreOffice is present, never shipped:
 //
-//   node apps/web/scripts/office-roundtrip.mjs [file.pdf ...] [--out dir] [--no-png] [--lines]
+//   node apps/web/scripts/office-roundtrip.mjs [file.pdf ...] [--out dir] [--no-png] [--lines] [--pages 1,4,9]
 //
 // --lines names each line that moved more than the tolerance or was not found.
+// --pages draws these pages (counted from 1) of the source and of each print for a look by eye; the first page when left out.
 //
 // Each fixture (default: src/lib/office/fixtures/*.pdf) is converted in both layouts with the code the
 // browser runs (lib/office/node-read.ts), printed back to PDF with `soffice`, and read again with the
 // engine (`page_text`, what `berry text` prints). It reports, per fixture and layout: page count, whether
 // the text is the same, and in exact layout how far each line start moved. Exact layout must keep the
-// page count and the text, with every line start within 3 pt, or the script exits 1.
+// page count and the text, with every line start within 3 pt, or the script exits 1. A line's start is
+// where its first inked word starts on its baseline (for turned text: where its baseline starts).
 //
 // Backdrops and the PNGs for a look by eye are drawn with pypdfium2 (the engine oracle's renderer,
 // crates/oracle) when Python has it; without it, backdrops are left out and no PNG is written.
@@ -30,6 +32,7 @@ const flag = (name) => {
   return value ?? "";
 };
 const outDir = resolve(flag("--out") ?? join(tmpdir(), "office-roundtrip"));
+const pngPages = (flag("--pages") ?? "1").split(",").map((p) => Number(p) - 1).filter((p) => Number.isInteger(p) && p >= 0);
 const noPng = args.includes("--no-png");
 const verbose = args.includes("--lines");
 const files = args.filter((a) => !a.startsWith("--"));
@@ -62,7 +65,11 @@ try {
   const { displayMap } = await server.ssrLoadModule("/src/lib/office/page-model.ts");
   const { BerryDocument } = await nodeEngine();
   const squash = (s) => s.replace(/\s+/g, "");
-  /** Every line of a PDF: page, text without blanks, start of its baseline (points from the page's top-left). */
+  /**
+   * Every line of a PDF: page, text without blanks, where its first inked word starts on its baseline
+   * (points from the page's top-left), and where each later word starts (`starts`: offset in the text
+   * without blanks → x). A blank the line begins with is no part of where its text starts.
+   */
   const linesOf = (bytes) => {
     const doc = new BerryDocument(bytes);
     const out = [];
@@ -70,8 +77,24 @@ try {
       const t = doc.pageText(p);
       // On the page as it is shown (its own rotation applied): where the line's box starts, and its baseline.
       const map = displayMap(t.page_box, t.rotation);
-      // A right-to-left line starts at its right end.
-      for (const l of t.lines) if (squash(l.text)) out.push({ page: p, text: squash(l.text), x: l.direction === "rtl" ? map.rect(l.bbox).x1 : map.rect(l.bbox).x0, y: map.point(l.origin[0], l.origin[1])[1] });
+      for (const l of t.lines) {
+        if (!squash(l.text)) continue;
+        const rtl = l.direction === "rtl";
+        const upright = Math.abs(((map.rotation - l.angle) % 360 + 360) % 360) < 1;
+        const inked = l.words.filter((w) => squash(w.text));
+        const starts = [];
+        let at = 0;
+        // Word starts are told for upright left-to-right lines; other lines are placed by their box.
+        if (!rtl && upright) for (const w of inked) {
+          starts.push([at, map.rect(w.bbox).x0]);
+          at += squash(w.text).length;
+        }
+        const exact = starts.length && at === squash(l.text).length;
+        const [ox, oy] = map.point(l.origin[0], l.origin[1]);
+        // A right-to-left line starts at its right end. A turned line is placed by where its baseline starts:
+        // its box is as wide as its font's ascent and descent, which differ from one font file to the next.
+        out.push({ page: p, text: squash(l.text), x: !upright ? ox : rtl ? map.rect(l.bbox).x1 : exact ? starts[0][1] : map.rect(l.bbox).x0, y: oy, starts: exact ? starts : [] });
+      }
     }
     const pages = doc.pageCount;
     doc.free();
@@ -97,7 +120,8 @@ try {
     const name = basename(input, ".pdf");
     const bytes = new Uint8Array(readFileSync(input));
     const source = linesOf(bytes);
-    if (canDraw && !noPng) draw(input, join(outDir, `${name}-source-p`), 1, [0]);
+    const look = (count) => pngPages.filter((p) => p < count);
+    if (canDraw && !noPng) draw(input, join(outDir, `${name}-source-p`), 1, look(source.pages));
     for (const layout of ["exact", "flow"]) {
       const made = await pdfToDocx(bytes, layout, { drawBackdrops });
       const docx = join(outDir, `${name}-${layout}.docx`);
@@ -106,7 +130,7 @@ try {
       const printed = join(outDir, `${name}-${layout}.pdf`);
       if (!existsSync(printed)) throw new Error(`LibreOffice did not print ${docx}`);
       const back = linesOf(new Uint8Array(readFileSync(printed)));
-      if (canDraw && !noPng) draw(printed, join(outDir, `${name}-${layout}-p`), 1, [0]);
+      if (canDraw && !noPng) draw(printed, join(outDir, `${name}-${layout}-p`), 1, look(back.pages));
       // Text: the same characters (blanks aside). Flowing text reflows, so its lines are not compared one by one.
       const count = (lines) => {
         const m = new Map();
@@ -123,35 +147,38 @@ try {
       let moved = 0;
       let unmatched = 0;
       if (layout === "exact") {
+        // Each source line against the nearest place its text stands in the print, on its page. The engine
+        // groups text into lines by the gaps it sees, and a gap a fraction of a point wider or narrower in
+        // the print can end a line elsewhere: so a source line may be a whole printed line, the part of
+        // one from a word's start on (its place is then that word's), or go on past a printed line's end
+        // (a wide gap prints as a tab and reads back as two lines; its first part is its start).
         const used = new Set();
         for (const l of source.lines) {
           let best = null;
           let bestD = Infinity;
+          const offer = (key, x, y) => {
+            if (used.has(key)) return;
+            const d = Math.hypot(x - l.x, y - l.y);
+            if (d < bestD) [best, bestD] = [{ key, x, y }, d];
+          };
           back.lines.forEach((m, k) => {
-            if (used.has(k) || m.page !== l.page || m.text !== l.text) return;
-            const d = Math.hypot(m.x - l.x, m.y - l.y);
-            if (d < bestD) [best, bestD] = [k, d];
+            if (m.page !== l.page) return;
+            if (m.text === l.text) offer(`${k}:0`, m.x, m.y);
+            else if (m.text.length > l.text.length) {
+              for (const [at, x] of m.starts) if (m.text.startsWith(l.text, at)) offer(`${k}:${at}`, x, m.y);
+            } else if (l.text.startsWith(m.text)) offer(`${k}:0`, m.x, m.y);
           });
-          if (best === null) {
-            // A line with a wide gap prints with a tab, and reads back as two lines: its first part is its start.
-            back.lines.forEach((m, k) => {
-              if (used.has(k) || m.page !== l.page || !l.text.startsWith(m.text)) return;
-              const d = Math.hypot(m.x - l.x, m.y - l.y);
-              if (d < bestD) [best, bestD] = [k, d];
-            });
-          }
           if (best === null) {
             unmatched++;
             if (verbose) console.log(`${name} ${layout}: page ${l.page + 1} line not found: ${JSON.stringify(l.text.slice(0, 40))}`);
             continue;
           }
-          used.add(best);
-          const m = back.lines[best];
-          const d = Math.max(Math.abs(m.x - l.x), Math.abs(m.y - l.y));
+          used.add(best.key);
+          const d = Math.max(Math.abs(best.x - l.x), Math.abs(best.y - l.y));
           worst = Math.max(worst, d);
           if (d > TOLERANCE) {
             moved++;
-            if (verbose) console.log(`${name} ${layout}: page ${l.page + 1} ${JSON.stringify(l.text.slice(0, 40))} moved by ${(m.x - l.x).toFixed(1)}, ${(m.y - l.y).toFixed(1)} pt`);
+            if (verbose) console.log(`${name} ${layout}: page ${l.page + 1} ${JSON.stringify(l.text.slice(0, 40))} moved by ${(best.x - l.x).toFixed(1)}, ${(best.y - l.y).toFixed(1)} pt`);
           }
         }
       }
@@ -162,7 +189,7 @@ try {
     }
   }
   console.table(rows);
-  console.log(`Word files, their prints${canDraw && !noPng ? " and first-page PNGs (<fixture>-source-p0.png, <fixture>-<layout>-p0.png)" : ""}: ${outDir}`);
+  console.log(`Word files, their prints${canDraw && !noPng ? " and page PNGs (<fixture>-source-p<n>.png, <fixture>-<layout>-p<n>.png, n from 0)" : ""}: ${outDir}`);
   if (!canDraw) console.log("pypdfium2 is not installed: backdrops were left out and no PNGs were drawn.");
 } finally {
   await server.close();

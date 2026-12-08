@@ -42,6 +42,17 @@ describe("page graphics from the operator list (spec f14-pdf-to-office.md §3 st
     expect(both.placements).toHaveLength(0);
   });
 
+  it("counts the shapes of a figure, and not the rules, boxes and pictures of a page of text (AC-1920)", () => {
+    // A form: rules, a stroked box, a filled panel, a picture. Nothing a flowing page would lose but lines.
+    const plain = read([[OPS.setLineWidth, 0.5], path(OPS.stroke, [M, 72, 700, L, 272, 700]), path(OPS.closeStroke, [M, 300, 700, L, 400, 700, L, 400, 640, L, 300, 640]), path(OPS.fill, rectPath(72, 500, 200, 40)), ...image("p", 100, 100, 72, 300)]);
+    expect(plain.shapes).toBe(0);
+    expect(plain.drawn).toBe(true);
+    // A chart: a slanted line, a curve, a filled triangle.
+    const chart = read([path(OPS.stroke, [M, 100, 100, L, 180, 160]), path(OPS.stroke, [M, 100, 100, C, 120, 180, 160, 180, 200, 100]), path(OPS.fill, [M, 300, 300, L, 340, 300, L, 320, 340, Z])]);
+    expect(chart.shapes).toBe(3);
+    expect(chart.rules).toHaveLength(0);
+  });
+
   it("reads stroked lines and hairline fills as rules, and joins a border drawn piece by piece (AC-1907)", () => {
     const got = read([
       [OPS.setLineWidth, 0.5],

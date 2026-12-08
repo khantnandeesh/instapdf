@@ -43,9 +43,17 @@ chosen, so no page's first load grows beyond its registry line and options row.
     alignment, indents and spacing, real Word tables where the page has a ruled or clearly aligned
     table, pictures in line where they stood, a page break only where the PDF's page ends a section.
     Running headers, footers and page numbers that repeat across pages are left out of the text flow
-    and become the document's header and footer.
+    and become the document's header and footer, from the page they first stand on (a title page
+    without the header gets none). Columns of running text are real Word columns. A page that cannot
+    read as running text (a form, a page of figures and labels, a vector chart: see §3 step 2) stays
+    as it is, in "Same as the PDF" layout, as a section of its own inside the flowing document.
 - Fonts: the file names the PDF's own family when it is a common Office or system face, otherwise the
-  engine's metric-compatible stand-in (`FontInfo.stand_ins`), so text keeps its width in Word.
+  engine's metric-compatible stand-in when it names a true one (`FontInfo.stand_ins`), otherwise the
+  common family of the font's class: serif → Times New Roman, monospace → Courier New, sans → Arial.
+  The class and the weight and slant are read from the font's name where its flags are not set (TeX's
+  Computer Modern and the URW Nimbus faces leave them unset), then from the flags.
+- Raised and lowered text (exponents, indexes, footnote marks) stays in its line: raised or lowered
+  by the PDF's own distance in Same as the PDF, as superscript or subscript in Flowing text.
 - Links on text stay links. Bookmarks become heading levels in Flowing text when they point at a heading.
 - A password-protected PDF asks for its password (shared prompt); "copy" must be allowed, as for PDF
   to text.
@@ -55,12 +63,21 @@ chosen, so no page's first load grows beyond its registry line and options row.
   as a picture.
 - The result card names the `.docx`, its size and page count, and downloads it. No preview of the Word
   file (we don't render Word); the card shows the first page of the PDF as the tile.
+- A scan that went through OCR (a page picture with its text laid over it unseen) is text: that text
+  is written as text you can edit, at its place, and the page picture that shows the same words is
+  left out. It is never dropped and never called a scan.
 - Errors, in the shared words: damaged PDF, wrong type, over the size limit, out of memory on a huge
-  file ("This file is too large to convert on this device. Split it and convert the parts.").
+  file ("This file is too large to convert on this device. Split it and convert the parts."). A
+  password that does not open the file says so ("The password did not open <name>. ..."), from the
+  same pdf.js answer the shared password dialog reads.
 
 Not in this version, said in the gap list: form fields as Word fields, footnotes linked as footnotes,
-embedded fonts inside the `.docx`, tables without rules that span pages, vertical text (kept in the
-backdrop as drawn).
+embedded fonts inside the `.docx`, tables without rules that span pages, vector figures on a page
+that flows (a page with 30 or more shapes is kept as it is; a smaller drawing on a flowing page is
+not carried), equations as Word equations (they come as text with raised and lowered runs), a line
+broken by a hyphen at the line end is joined with its hyphen kept. Text turned on the page is
+written as text in a turned text box at its place, in both layouts (LibreOffice draws only quarter
+turns turned; Word draws every angle).
 
 ## 2. Where we beat the reference
 
@@ -76,21 +93,47 @@ backdrop as drawn).
 
 1. **Read** each page into the page model: lines and runs from the engine, picture placements and
    path segments from pdf.js, links from the annotations. Rotated pages are turned upright first.
-2. **Structure** (pure functions, unit-tested on recorded page models): columns by the whitespace
-   between text blocks; paragraphs from the engine, merged across a line wrap and split on a style
-   or indent change; alignment from the lines' edges against the column; lists by their markers;
-   tables from crossing rules, or from three or more rows whose cell edges line up.
+2. **Structure** (pure functions, unit-tested on recorded page models): small raised or lowered lines
+   that touch a line (an exponent, an index, a footnote mark) are put back into it as raised or
+   lowered runs; a line starts at its first inked character; columns by the whitespace between text
+   blocks (two to four side by side, each six or more lines long and of like width, are the page's
+   columns); paragraphs from the engine, merged across a line wrap and split on a style or indent
+   change; alignment from the lines' edges against the column (a justified paragraph may have its
+   first line set in or out); lists by their markers; tables from crossing rules (a line belongs to
+   the innermost grid around it, and to one table only), or from three or more rows whose cell edges
+   line up. A running header or footer is a line in the top or bottom band that 90% or more of the
+   pages from its first one repeat; a line only some pages repeat stays in their text.
+   **Pages kept as they are** (Flowing text): the structure pass measures each page (`PageStats`:
+   its characters; the share of them that is turned, side by side, in stray short lines, or in a
+   table found only by alignment; ruled lines outside tables; shapes drawn). A page with 300 or more
+   characters is kept when a sixth of its text is turned, two fifths is placed, it has a dozen loose
+   rules and a twentieth of its text placed or aligned, or it draws 30 or more shapes.
 3. **Write**. Same as the PDF: one section per page with the page's size and zero margins, the backdrop
    as a behind-text picture, each paragraph an anchored text box (`wps:txbx`, with the VML fallback
-   older Word needs) with exact line spacing. Flowing text: styles `Normal`, `Heading 1` to `3`,
-   `List`, tables as `w:tbl`, pictures as inline drawings, margins taken from the text's own edges.
+   older Word needs) with exact line spacing. A text box never wraps or clips a line: where the
+   widths of the named family are known (Times New Roman, Arial, Courier New and their metric twins,
+   from the Adobe Core 14 metrics), each word is held at its PDF place by character scale (`w:w`) on
+   the blank before it, or on the word itself where its face is wider or narrower than the family,
+   and the box is written unjustified with room to spare; where they are not known, a line is set
+   closer by spacing until it fits. Raised and lowered runs keep their own size with `w:position`.
+   Flowing text: styles `Normal`, `Heading 1` to `3`, `List`, tables as `w:tbl` (an aligned table's
+   last left-aligned column runs to the end of the measure), pictures as inline drawings, margins
+   taken from the text's own edges, sections for column changes (`w:cols` in a continuous section)
+   and for a change of running header or footer (a new page, each section with its own header and
+   footer reference, an empty one where it has none), raised and lowered runs with `w:vertAlign`,
+   turned text in a turned text box hung on its page's first paragraph, and each kept page as a
+   section in exact layout with its backdrop. Backdrops are drawn by pdf.js on the page's thread,
+   which is given back to the browser between two pages.
 4. **Check** before the download is offered: the package is read back, every part parses as XML,
    the text of the document equals the text read from the PDF (order aside in exact layout), and
    the picture count matches. A failed check is our fault and says so; no broken file is handed out.
 
 Test oracle (dev and CI where LibreOffice is present, never shipped): `scripts/office-roundtrip.mjs`
 converts fixtures, prints them back to PDF with LibreOffice and compares text and line positions
-with the source through `berry text`.
+with the source through `berry text`. A line's start is where its first inked word starts on its
+baseline (turned text: where its baseline starts); a source line is found in a printed line that
+holds it whole, or that it starts at a word boundary, or that is a start of it (the engine may group
+the print's lines otherwise than the source's).
 
 ## 4. Acceptance criteria (PDF to Word)
 
@@ -122,6 +165,34 @@ with the source through `berry text`.
   has the same page count in exact layout, the same text, and line starts within 3 pt in exact layout.
 - AC-1916 (staging, key checks) Real files end to end against the reference at 1280 and 390, the
   outputs opened in Word or LibreOffice: no micro-check lost.
+- AC-1917 (unit) A font Office does not know is named by its class: serif Times New Roman, monospace
+  Courier New, sans Arial; the class, weight and slant come from the name where the flags are not set
+  (NimbusRomNo9L-Medi is bold Times New Roman, CMTI10 italic, CMTT10 Courier New, CMSY10 upright).
+- AC-1918 (unit) Same as the PDF: a justified line whose blanks the maker squeezed or stretched keeps
+  every word within 0.5 pt of its place by character scale, in an unjustified box wider than its
+  text; a face narrower than its family is scaled to it; a line set in by blanks starts at its first
+  inked character; a line of much larger type than its paragraph gets its own box.
+- AC-1919 (unit) An exponent, an index and a footnote mark go back into their line: `w:position`
+  with their own size in Same as the PDF, `w:vertAlign` in Flowing text; text of the same size, a line
+  far off and a line one step down are left alone.
+- AC-1920 (unit) Flowing text keeps a page as it is by its measured numbers (`keepsExact`): a form of
+  labels over ruled lines and a page of figures are kept, written in exact layout as a section of
+  their own with only their backdrop drawn; running text, a ruled table and a short page flow.
+- AC-1921 (unit) A running header starts on the page it first stands on (sections before it have an
+  empty header), and a line only some pages repeat stays in their text; no line of text is lost.
+- AC-1922 (unit) The columns of a page are Word columns (`w:cols`, the PDF's gap) in a continuous
+  section, read down the first column, then the second; short side-by-side pieces are not columns.
+- AC-1923 (unit) One function drops the characters XML cannot carry (package.ts `cleanText`, used by
+  the escaper, the page model and the check); the parser refuses them.
+- AC-1924 (unit) A password that does not open the file says so, and a missing one asks for it,
+  never "could not be read".
+- AC-1925 (unit) The text of an OCR'd scan is written as shown text in both layouts, without the page
+  picture; a page with no text at all is the scan that goes in as a picture.
+- AC-1926 (unit) Drawing backdrops gives the page's thread back between two pages.
+- AC-1927 (e2e) In the browser, with the default engine build, Hindi and Arabic lines are in the
+  downloaded `.docx` whole and in reading order in both layouts; the shaping build is not fetched.
+- AC-1928 (unit) Turned text in Flowing text stays at its place in a turned text box and moves no
+  flowing text or margin.
 
 ## 5. PDF to PowerPoint (next PR)
 

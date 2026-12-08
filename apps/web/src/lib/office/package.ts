@@ -8,28 +8,22 @@ import { unzipSync, zipSync, type Zippable } from "fflate";
 /** Fixed timestamp: the file does not say when it was made (same choice as lib/pdf/zip.ts). */
 const MTIME = new Date("2000-01-01T00:00:00Z");
 
+/**
+ * The characters XML 1.0 cannot carry: the control characters but tab, line feed and carriage
+ * return, U+FFFE and U+FFFF, and half a surrogate pair. The one list of them: the writer drops
+ * them (`cleanText`, `esc`), the reader refuses them (`parseXml`), and the read-back check compares
+ * text without them.
+ */
+const FORBIDDEN_SOURCE = "[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\ufffe\\uffff]|[\\ud800-\\udbff](?![\\udc00-\\udfff])|(?<![\\ud800-\\udbff])[\\udc00-\\udfff]";
+const FORBIDDEN = new RegExp(FORBIDDEN_SOURCE);
+const FORBIDDEN_ALL = new RegExp(FORBIDDEN_SOURCE, "g");
+
+/** Text without the characters XML 1.0 cannot carry: what a converted document holds for a line the engine read. */
+export const cleanText = (s: string): string => s.replace(FORBIDDEN_ALL, "");
+
+const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 /** Text as XML character data or an attribute value: escaped, without the characters XML 1.0 cannot carry. */
-export function esc(text: string): string {
-  let out = "";
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    if (c === 38) out += "&amp;";
-    else if (c === 60) out += "&lt;";
-    else if (c === 62) out += "&gt;";
-    else if (c === 34) out += "&quot;";
-    else if (c < 32 && c !== 9 && c !== 10 && c !== 13) continue;
-    else if (c === 0xfffe || c === 0xffff) continue;
-    else if (c >= 0xd800 && c <= 0xdbff) {
-      const next = text.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        out += text[i] + text[i + 1];
-        i++;
-      }
-    } else if (c >= 0xdc00 && c <= 0xdfff) continue;
-    else out += text[i];
-  }
-  return out;
-}
+export const esc = (text: string): string => cleanText(text).replace(/[&<>"]/g, (c) => ESCAPES[c]);
 
 const REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships";
 export const REL = {
@@ -128,8 +122,6 @@ function unescape(s: string, where: number): string {
   });
 }
 
-/** The characters XML 1.0 forbids. */
-const FORBIDDEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 const NAME = /^[A-Za-z_][\w.\-]*(?::[A-Za-z_][\w.\-]*)?$/;
 
 /**

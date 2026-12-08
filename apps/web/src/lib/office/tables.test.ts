@@ -33,6 +33,19 @@ describe("tables (spec f14-pdf-to-office.md §3 step 2; AC-1907)", () => {
     expect(table.cells).toHaveLength(3);
   });
 
+  it("puts a line in one table only, where one drawn grid stands inside another (AC-1907)", () => {
+    // A box of two rows, and inside its top row a box of two cells (a diagram's node in a frame); no rule of one touches the other.
+    const outer = [h(100, 100, 300), h(150, 100, 300), h(200, 100, 300), v(100, 100, 200), v(300, 100, 200)];
+    const inner = [h(110, 150, 250), h(140, 150, 250), v(150, 110, 140), v(200, 110, 140), v(250, 110, 140)];
+    const to = line("to", 160, 128, { size: 8 });
+    const be = line("be", 210, 128, { size: 8 });
+    const below = line("below", 120, 180);
+    const tables = ruledTables([to, be, below], [...outer, ...inner]);
+    expect(tables).toHaveLength(2);
+    const held = tables.flatMap((t) => t.cells.flatMap((c) => c.lines));
+    for (const l of [to, be, below]) expect(held.filter((x) => x === l)).toHaveLength(1);
+  });
+
   it("does not take a drawn box or an empty grid for a table", () => {
     expect(ruledTables([line("In a box", 110, 120)], [h(100, 100, 300), h(140, 100, 300), v(100, 100, 140), v(300, 100, 140)])).toHaveLength(0);
     expect(ruledTables([], rules)).toHaveLength(0);

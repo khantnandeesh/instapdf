@@ -15,6 +15,7 @@ import { writeDocx, type WordLayout } from "./docx";
 import type { GraphicsRead } from "./page-graphics";
 import { isScanPage, pageModel, type DocModel, type Media, type PageLink, type PageModel, type Picture } from "./page-model";
 import { encodePng } from "./png";
+import { structureDocument } from "./structure";
 
 /** A decoded picture from pdf.js: `id` as the operator list names it, `ref` its PDF object ("12R") when it has one. */
 export type RawImage = { id: string; ref: string | null; width: number; height: number; kind?: number; data: Uint8Array | Uint8ClampedArray };
@@ -23,7 +24,7 @@ export type PageInput = {
   index: number;
   width: number;
   height: number;
-  graphics: Pick<GraphicsRead, "placements" | "rules" | "drawn">;
+  graphics: Pick<GraphicsRead, "placements" | "rules" | "drawn"> & Partial<Pick<GraphicsRead, "shapes">>;
   links: PageLink[];
   images: RawImage[];
   /** Pictures (PDF object keys) this page also paints turned or clipped: no backdrop may lose them. */
@@ -81,7 +82,7 @@ export class Conversion {
       pictures.push({ box: place.box, media: key });
     }
     const text = this.engine.pageText(input.index);
-    const page = pageModel(input.index, text, { width: input.width, height: input.height, pictures, rules: input.graphics.rules, links: input.links, drawn });
+    const page = pageModel(input.index, text, { width: input.width, height: input.height, pictures, rules: input.graphics.rules, links: input.links, drawn, shapes: input.graphics.shapes ?? 0 });
     this.model.pages[input.index] = page;
     if (drawn) this.backdropPages.add(input.index);
     return drawn;
@@ -97,9 +98,14 @@ export class Conversion {
     return { bytes: encodePng(toRgba({ width: img.width, height: img.height, kind: img.kind, data: img.data }), img.width, img.height), mime: "image/png", width: img.width, height: img.height };
   }
 
-  /** The pages that need a backdrop drawn, and the PDF to draw them from (their text and placed pictures cut out). Null when no page needs one. */
-  async backdropPdf(): Promise<{ bytes: Uint8Array; pages: number[] } | null> {
-    const pages = [...this.backdropPages].sort((a, b) => a - b);
+  /** The pages that need a backdrop drawn for a layout, and the PDF to draw them from (their text and placed pictures cut out). Null when no page needs one. */
+  async backdropPdf(layout: WordLayout = "exact"): Promise<{ bytes: Uint8Array; pages: number[] } | null> {
+    let pages = [...this.backdropPages].sort((a, b) => a - b);
+    if (layout === "flow" && pages.length) {
+      // Flowing text has no backdrops, but for the pages it keeps as they are.
+      const kept = new Set([...structureDocument(this.document()).kept.keys()].map((p) => p.index));
+      pages = pages.filter((p) => kept.has(p));
+    }
     if (!pages.length) return null;
     const doc = await this.editable();
     if (!doc) return null;
@@ -118,9 +124,13 @@ export class Conversion {
     page.backdrop = key;
   }
 
+  private document(): DocModel {
+    return { pages: this.model.pages.filter((p): p is PageModel => !!p), media: this.model.media };
+  }
+
   /** Writes the document and reads it back. */
   write(layout: WordLayout): ConvertResult {
-    const doc: DocModel = { pages: this.model.pages.filter((p): p is PageModel => !!p), media: this.model.media };
+    const doc = this.document();
     const out = writeDocx(doc, layout);
     return { bytes: out.bytes, pageCount: doc.pages.length, check: checkDocx(out.bytes, doc, layout, out.structure), scanPages: doc.pages.filter(isScanPage).length };
   }

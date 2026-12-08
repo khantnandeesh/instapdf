@@ -28,7 +28,7 @@ export function nodeEngine(): Promise<EngineModule> {
 export type BackdropDrawer = (pdf: Uint8Array, pages: number[]) => Promise<Map<number, Media>>;
 
 /** Reads a PDF into a `Conversion` (every page added). With `drawBackdrops`, pages that need a backdrop get one. */
-export async function readPdf(bytes: Uint8Array, options: { password?: string; drawBackdrops?: BackdropDrawer } = {}): Promise<Conversion> {
+export async function readPdf(bytes: Uint8Array, options: { password?: string; drawBackdrops?: BackdropDrawer; /** The layout the backdrops are for (default: exact, every page that needs one). */ layout?: WordLayout } = {}): Promise<Conversion> {
   const { BerryDocument } = await nodeEngine();
   const { getDocument, OPS } = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const doc = new BerryDocument(bytes.slice(), options.password ?? null);
@@ -47,12 +47,12 @@ export async function readPdf(bytes: Uint8Array, options: { password?: string; d
     await task.destroy();
   }
   if (options.drawBackdrops) {
-    const backdrop = await conversion.backdropPdf();
+    const backdrop = await conversion.backdropPdf(options.layout ?? "exact");
     if (backdrop) for (const [index, media] of await options.drawBackdrops(backdrop.bytes, backdrop.pages)) conversion.setBackdrop(index, media);
   }
   return conversion;
 }
 
 export async function pdfToDocx(bytes: Uint8Array, layout: WordLayout, options: { password?: string; drawBackdrops?: BackdropDrawer } = {}): Promise<ConvertResult> {
-  return (await readPdf(bytes, options)).write(layout);
+  return (await readPdf(bytes, { ...options, layout })).write(layout);
 }

@@ -2,18 +2,27 @@
 import { readFileSync } from "node:fs";
 import { strFromU8 } from "fflate";
 import { findAll, parseXml, readPackage, type XmlNode } from "./package";
+import { advanceOf } from "./font-widths";
+import { metricClass } from "./fonts";
 import { scriptOf, type DocModel, type Media, type PageModel, type Picture, type Rule, type TextLine } from "./page-model";
 
-export type LineOptions = { size?: number; bold?: boolean; italic?: boolean; family?: string; color?: string; paragraph?: number; rtl?: boolean; hidden?: boolean; /** Width of one character as a share of the size (default 0.5). */ advance?: number; /** The line's right edge, to stretch its word spaces (justified text). */ right?: number; link?: string };
+export type LineOptions = { size?: number; bold?: boolean; italic?: boolean; family?: string; color?: string; paragraph?: number; rtl?: boolean; hidden?: boolean; /** Width of every character as a share of the size. Left out: the widths the family has in Word where they are known here (font-widths.ts), else 0.5. */ advance?: number; /** The line's right edge, to stretch its word spaces (justified text). */ right?: number; link?: string };
 
 /** A line of text at `x` on the baseline `y`: every character `advance × size` wide, or stretched to `right`. */
 export function line(text: string, x: number, y: number, o: LineOptions = {}): TextLine {
   const size = o.size ?? 10;
-  const adv = (o.advance ?? 0.5) * size;
-  const natural = text.length * adv;
+  const family = o.family ?? "Liberation Sans";
+  const cls = o.advance === undefined ? metricClass(family) : null;
+  const widths = [...text].map((ch) => (((cls && advanceOf(ch, cls, !!o.bold, !!o.italic)) ?? 1000 * (o.advance ?? 0.5)) * size) / 1000);
+  // Offsets are UTF-16 units; a character outside the BMP takes two.
+  const at: number[] = [0];
+  [...text].forEach((ch, i) => {
+    for (let k = 0; k < ch.length; k++) at.push(at[at.length - 1] + (k === ch.length - 1 ? widths[i] : 0));
+  });
+  const natural = at[at.length - 1];
   const parts = [...text.matchAll(/\S+/g)];
   const stretch = o.right !== undefined && parts.length > 1 ? (o.right - x - natural) / (parts.length - 1) : 0;
-  const words = parts.map((m, i) => ({ start: m.index, end: m.index + m[0].length, text: m[0], x0: x + m.index * adv + i * stretch, x1: x + (m.index + m[0].length) * adv + i * stretch }));
+  const words = parts.map((m, i) => ({ start: m.index, end: m.index + m[0].length, text: m[0], x0: x + at[m.index] + i * stretch, x1: x + at[m.index + m[0].length] + i * stretch }));
   const x1 = words.length ? words[words.length - 1].x1 : x + natural;
   return {
     text,
@@ -23,7 +32,7 @@ export function line(text: string, x: number, y: number, o: LineOptions = {}): T
     size,
     rtl: !!o.rtl,
     turn: 0,
-    runs: [{ start: 0, end: text.length, text, family: o.family ?? "Liberation Sans", bold: !!o.bold, italic: !!o.italic, size, color: o.color ?? "000000", script: scriptOf(text), link: o.link }],
+    runs: [{ start: 0, end: text.length, text, family, bold: !!o.bold, italic: !!o.italic, size, color: o.color ?? "000000", script: scriptOf(text), link: o.link }],
     words,
     paragraph: o.paragraph ?? 0,
     hidden: !!o.hidden,

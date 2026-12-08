@@ -10,9 +10,12 @@ const state = vi.hoisted(() => ({
   calls: [] as { op: string; layout?: string; password?: string }[],
   disposed: 0,
   /** Per file, in order: what the worker's "word" call answers, or the failure "open" rejects with. */
-  files: [] as { pages: number; scanPages?: number; check?: { ok: boolean; reason?: string }; openFails?: string; unopenable?: boolean }[],
+  files: [] as { pages: number; scanPages?: number; check?: { ok: boolean; reason?: string }; openFails?: string; unopenable?: boolean; /** What pdf.js answers for a protected file it did not open. */ locked?: "needPassword" | "wrongPassword" }[],
   at: -1,
   onPage: null as null | (() => void),
+  /** Pages the worker asks a backdrop for, and what happened while they were drawn, in order. */
+  backdropPages: [] as number[],
+  log: [] as string[],
 }));
 
 vi.mock("./office-client", () => {
@@ -33,7 +36,8 @@ vi.mock("./office-client", () => {
         return { op: "open", pageCount: file.pages };
       }
       if (call.op === "page") return { op: "page", held: [] };
-      if (call.op === "backdropPdf") return { op: "backdropPdf", bytes: null, pages: [] };
+      if (call.op === "backdropPdf") return state.backdropPages.length ? { op: "backdropPdf", bytes: new Uint8Array([37, 80, 68, 70]), pages: state.backdropPages } : { op: "backdropPdf", bytes: null, pages: [] };
+      if (call.op === "backdrop") state.log.push(`sent ${(call as unknown as { index: number }).index}`);
       if (call.op === "word") return { op: "word", bytes: new Uint8Array([80, 75, 3, 4, state.at]), pageCount: file.pages, scanPages: file.scanPages ?? 0, check: file.check ?? { ok: true } };
       return { op: call.op };
     },
@@ -42,11 +46,21 @@ vi.mock("./office-client", () => {
 vi.mock("@/lib/pdf/pdfjs", () => ({
   warmPlainImages: () => {},
   loadPdfjs: async () => ({ OPS: {} }),
-  openPdf: async () => {
+  openPdf: async (_bytes: Uint8Array, _password?: string, options?: object) => {
+    // The second opening of a file is the PDF its backdrops are drawn from.
+    if (!options) return { ok: true, pdf: { task: { destroy: async () => {} }, doc: { numPages: 9, getPage: async () => ({ cleanup: () => {} }) } } };
     state.at++;
     const file = state.files[state.at];
-    if (file.unopenable) return { ok: false, reason: "invalid" };
+    if (file.unopenable) return { ok: false, reason: "corrupt" };
+    if (file.locked) return { ok: false, reason: file.locked };
     return { ok: true, pdf: { task: { destroy: async () => {} }, doc: { numPages: file.pages, getPage: async () => ({ cleanup: () => {} }) } } };
+  },
+}));
+vi.mock("@/lib/pdf/page-images", () => ({
+  canvasBlob: async () => new Blob([new Uint8Array(4)], { type: "image/png" }),
+  drawPage: async () => {
+    state.log.push("draw");
+    return { canvas: { width: 2, height: 2 }, blob: new Blob([new Uint8Array(4)], { type: "image/png" }) };
   },
 }));
 vi.mock("./page-read", () => ({
@@ -67,6 +81,8 @@ beforeEach(() => {
   state.files = [];
   state.at = -1;
   state.onPage = null;
+  state.backdropPages = [];
+  state.log = [];
 });
 
 describe("pdfsToWord (spec f14-pdf-to-office.md §1; AC-1904)", () => {
@@ -79,7 +95,9 @@ describe("pdfsToWord (spec f14-pdf-to-office.md §1; AC-1904)", () => {
     expect(out.blob.type).toBe(DOCX_MIME);
     expect(out.size).toBe(5);
     expect(out.warnings).toBeUndefined();
-    expect(state.calls.map((c) => c.op)).toEqual(["open", "page", "page", "page", "word", "close"]);
+    // The worker is asked which pages need a backdrop in either layout (flowing text: the pages it keeps as they are).
+    expect(state.calls.map((c) => c.op)).toEqual(["open", "page", "page", "page", "backdropPdf", "word", "close"]);
+    expect(state.calls.find((c) => c.op === "backdropPdf")!.layout).toBe("flow");
     expect(state.calls.find((c) => c.op === "word")!.layout).toBe("flow");
     // Progress only climbs, and ends at 1.
     expect(progress.length).toBeGreaterThan(3);
@@ -93,6 +111,25 @@ describe("pdfsToWord (spec f14-pdf-to-office.md §1; AC-1904)", () => {
     expect(state.calls.find((c) => c.op === "open")!.password).toBe("pw");
     expect(state.calls.find((c) => c.op === "word")!.layout).toBe("exact");
     expect(state.calls.map((c) => c.op)).toContain("backdropPdf");
+  });
+
+  it("gives the page's thread back between two backdrops, so a click is not kept waiting for the whole file (AC-1926)", async () => {
+    state.files = [{ pages: 3 }];
+    state.backdropPages = [0, 1, 2];
+    // A task of the page's own (a click handler, a frame) queued while the backdrops are drawn.
+    const ticker = setInterval(() => state.log.push("page turn"), 0);
+    try {
+      await run(["drawn.pdf"], "exact");
+    } finally {
+      clearInterval(ticker);
+    }
+    const drawn = state.log.filter((x) => x !== "page turn");
+    expect(drawn).toEqual(["draw", "sent 0", "draw", "sent 1", "draw", "sent 2"]);
+    // Between the end of one page and the start of the next, the page's own tasks ran.
+    for (const k of [0, 1]) {
+      const between = state.log.slice(state.log.indexOf(`sent ${k}`), state.log.indexOf(`sent ${k + 1}`));
+      expect(between.slice(0, between.lastIndexOf("draw"))).toContain("page turn");
+    }
   });
 
   it("hands several PDFs back as one ZIP of .docx files with names that do not clash (AC-1904)", async () => {
@@ -127,12 +164,27 @@ describe("pdfsToWord (spec f14-pdf-to-office.md §1; AC-1904)", () => {
     logged.mockRestore();
   });
 
-  it("names the file that cannot be read (damaged, or its password is missing)", async () => {
-    for (const file of [{ pages: 1, unopenable: true }, { pages: 1, openFails: "parse" }, { pages: 1, openFails: "encrypted" }]) {
+  it("names the file that cannot be read (damaged)", async () => {
+    for (const file of [{ pages: 1, unopenable: true }, { pages: 1, openFails: "parse" }]) {
       state.files = [file];
       state.at = -1;
       await expect(run(["broken.pdf"])).rejects.toThrow(`${USER_ERROR}broken.pdf could not be read.`);
     }
+  });
+
+  it("says that the password did not open the file, not that the file is broken (AC-1924)", async () => {
+    const withPassword = (password?: string) => pdfsToWord([source("locked.pdf", password)], { layout: "flow" }, new AbortController().signal, () => {});
+    // pdf.js is the one asked (the shared password dialog reads the same answer); the engine refuses the file too.
+    state.files = [{ pages: 1, locked: "wrongPassword", openFails: "encrypted" }];
+    await expect(withPassword("guess")).rejects.toThrow(`${USER_ERROR}The password did not open locked.pdf. Remove the file, add it again and enter its password.`);
+    state.files = [{ pages: 1, locked: "needPassword", openFails: "encrypted" }];
+    state.at = -1;
+    await expect(withPassword()).rejects.toThrow(`${USER_ERROR}locked.pdf is protected with a password. Remove the file, add it again and enter its password.`);
+    // pdf.js opened it and the engine did not: still a password matter, never "could not be read".
+    state.files = [{ pages: 1, openFails: "encrypted" }];
+    state.at = -1;
+    await expect(withPassword("guess")).rejects.toThrow(`${USER_ERROR}The password did not open locked.pdf.`);
+    expect(state.calls.some((c) => c.op === "page")).toBe(false);
   });
 
   it("says a file is too large for the device when memory runs out, and stops the worker", async () => {

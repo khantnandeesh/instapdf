@@ -75,7 +75,7 @@ describe("read-back check (spec f14-pdf-to-office.md §3 step 4; AC-1911)", () =
     expect(checkDocx(out.bytes.subarray(0, 200), d, "exact")).toMatchObject({ ok: false, reason: "not-a-package" });
   });
 
-  it.each(["letter", "lists", "report", "invoice", "article"])("passes %s.pdf in both layouts (AC-1911)", async (name) => {
+  it.each(["letter", "lists", "report", "invoice", "article", "paper"])("passes %s.pdf in both layouts (AC-1911)", async (name) => {
     for (const layout of LAYOUTS) expect((await pdfToDocx(fixture(name), layout)).check).toEqual({ ok: true });
   });
 });

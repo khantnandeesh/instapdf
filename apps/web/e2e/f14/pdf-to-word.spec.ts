@@ -216,6 +216,8 @@ test.describe("PDF to Word, the page around a stand-in converter", () => {
     // Converting anyway is allowed.
     await run(page);
     await expect(page.getByTestId("result-name")).toHaveText("scanned.docx");
+    // The notice was answered by converting: it never lies over the result.
+    await expect(notice(page, "is a scan")).toHaveCount(0);
     await startOver(page);
     await expect(notice(page, "is a scan")).toHaveCount(0);
 

@@ -4,7 +4,8 @@ import { checkDocx } from "./check";
 import { writeDocx, scriptSegments, type WordLayout } from "./docx";
 import { pdfToDocx, readPdf } from "./node-read";
 import { findAll, type XmlNode } from "./package";
-import { cleanText, officeFamily, type Media } from "./page-model";
+import { officeFamily, officeFont } from "./fonts";
+import { cleanText, type Media } from "./page-model";
 import { descentOf } from "./structure";
 import { child, fixture, h, line, model, openDocx, page, v } from "./test-model";
 import { encodePng } from "./png";
@@ -338,15 +339,44 @@ describe("pictures (spec §1 Pictures; AC-1908)", () => {
 describe("fonts and scripts (spec §1 Fonts; AC-1909)", () => {
   const font = (family: string, name: string, stand_ins: string[] = [], serif = false, monospace = false) => ({ family, name, stand_ins, serif, monospace });
 
-  it("names the PDF's own family when Office knows it, else the metric-compatible stand-in (AC-1909)", () => {
+  it("names the PDF's own family when Office knows it, else a true metric-compatible stand-in (AC-1909)", () => {
     expect(officeFamily(font("Arial", "ABCDEF+Arial-BoldMT"))).toBe("Arial");
     expect(officeFamily(font("Times", "Times-Roman"))).toBe("Times New Roman");
     expect(officeFamily(font("Helvetica", "Helvetica-Bold"))).toBe("Arial");
     expect(officeFamily(font("Liberation Serif", "LiberationSerif"))).toBe("Liberation Serif");
     expect(officeFamily(font("Noto Sans Devanagari", "NotoSansDevanagari-Regular"))).toBe("Noto Sans Devanagari");
-    expect(officeFamily(font("Frobnitz Grotesk", "FrobnitzGrotesk-Regular", ["Liberation Sans"]))).toBe("Liberation Sans");
-    expect(officeFamily(font("Frobnitz Slab", "FrobnitzSlab", [], true))).toBe("Liberation Serif");
-    expect(officeFamily(font("Frobnitz Code", "FrobnitzCode", [], false, true))).toBe("Liberation Mono");
+    // The engine's list reads [own name, stand-ins…, the generic face of its class, "Noto Sans"]: only a name before the generic face is a stand-in of the same widths.
+    expect(officeFamily(font("Frobnitz Office", "FrobnitzOffice-Regular", ["Frobnitz Office", "Carlito", "Liberation Sans", "Noto Sans"]))).toBe("Carlito");
+  });
+
+  it("names a font Office does not know by its class: serif Times New Roman, sans Arial, monospace Courier New (AC-1917)", () => {
+    // The engine's flags, where the name says nothing. A lone generic face in the list is the class again, not a stand-in.
+    expect(officeFamily(font("Frobnitz Grotesk", "FrobnitzGrotesk-Regular", ["Frobnitz Grotesk", "Liberation Sans", "Noto Sans"]))).toBe("Arial");
+    expect(officeFamily(font("Frobnitz", "Frobnitz", [], true))).toBe("Times New Roman");
+    expect(officeFamily(font("Frobnitz", "Frobnitz", [], false, true))).toBe("Courier New");
+    expect(officeFamily(font("Frobnitz", "Frobnitz"))).toBe("Arial");
+    // The name, where the flags are not set (TeX and URW fonts leave them so): the faces of an arXiv paper.
+    const unflagged = (name: string) => officeFont(font(name.replace(/-.*/, ""), `ABCDEF+${name}`, [name.replace(/-.*/, ""), "Liberation Sans", "Noto Sans"]));
+    expect(unflagged("NimbusRomNo9L-Regu")).toEqual({ family: "Times New Roman", bold: false, italic: false });
+    expect(unflagged("NimbusRomNo9L-Medi")).toEqual({ family: "Times New Roman", bold: true, italic: false });
+    expect(unflagged("NimbusRomNo9L-ReguItal")).toEqual({ family: "Times New Roman", bold: false, italic: true });
+    expect(unflagged("NimbusSanL-Bold")).toEqual({ family: "Arial", bold: true, italic: false });
+    expect(unflagged("NimbusMonL-Regu")).toEqual({ family: "Courier New", bold: false, italic: false });
+    expect(unflagged("CMR10")).toEqual({ family: "Times New Roman", bold: false, italic: false });
+    expect(unflagged("CMBX12")).toEqual({ family: "Times New Roman", bold: true, italic: false });
+    expect(unflagged("CMTI10")).toEqual({ family: "Times New Roman", bold: false, italic: true });
+    expect(unflagged("CMMI10")).toEqual({ family: "Times New Roman", bold: false, italic: true });
+    expect(unflagged("CMTT10")).toEqual({ family: "Courier New", bold: false, italic: false });
+    expect(unflagged("CMSS10")).toEqual({ family: "Arial", bold: false, italic: false });
+    // A symbol face leans without being italic text; "-Roman" is a style, not a serif.
+    expect(officeFont({ ...font("CMSY10", "ABCDEF+CMSY10"), italic: true })).toEqual({ family: "Times New Roman", bold: false, italic: false });
+    expect(unflagged("HelveticaNeueLTStd-Roman").family).toBe("Arial");
+    expect(unflagged("HelveticaNeueLTStd-BlkCn")).toMatchObject({ bold: true, italic: false });
+    expect(unflagged("MinionPro-BoldIt")).toEqual({ family: "Times New Roman", bold: true, italic: true });
+    // Book faces a slide deck embeds without the serif flag.
+    expect(unflagged("Granjon").family).toBe("Times New Roman");
+    expect(unflagged("LucidaGrande-Bold")).toEqual({ family: "Arial", bold: true, italic: false });
+    expect(unflagged("LucidaSansTypewriter").family).toBe("Courier New");
   });
 
   it("cuts text where the script changes (AC-1909)", () => {

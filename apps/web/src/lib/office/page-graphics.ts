@@ -13,7 +13,7 @@ type Matrix = [number, number, number, number, number, number];
 /** A picture painted upright on the page: `id` is pdf.js's object id, or null for an inline picture (`inline` holds it). */
 export type Placement = { box: Box; id: string | null; inline?: unknown };
 
-export type GraphicsRead = { placements: Placement[]; rules: Rule[]; /** Painted things that are neither text nor an upright picture. */ drawn: boolean; /** Pictures also painted turned, mirrored or cut by a clip: they stay in the backdrop everywhere. */ unplaced: Set<string> };
+export type GraphicsRead = { placements: Placement[]; rules: Rule[]; /** Painted things that are neither text nor an upright picture. */ drawn: boolean; /** How many of them are shapes: paths that are neither ruled lines nor plain boxes (curves, slanted strokes, filled outlines: what figures and charts are made of), shadings and masks. */ shapes: number; /** Pictures also painted turned, mirrored or cut by a clip: they stay in the backdrop everywhere. */ unplaced: Set<string> };
 
 const mul = (m: Matrix, n: Matrix): Matrix => [n[0] * m[0] + n[1] * m[2], n[0] * m[1] + n[1] * m[3], n[2] * m[0] + n[3] * m[2], n[2] * m[1] + n[3] * m[3], n[4] * m[0] + n[5] * m[2] + m[4], n[4] * m[1] + n[5] * m[3] + m[5]];
 const at = (m: Matrix, x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
@@ -33,6 +33,7 @@ export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly n
   const placements: Placement[] = [];
   const rules: Rule[] = [];
   let drawn = false;
+  let shapes = 0;
   let ctm = [...base] as Matrix;
   let fill: unknown = "#000000";
   let width = 1;
@@ -121,6 +122,12 @@ export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly n
       // White paint over the whole page is the paper, not a drawing.
       const paper = fills && !strokes && isWhite(fill) && axisRect && w >= 0.98 * page.width && h >= 0.98 * page.height;
       if (!paper) drawn = true;
+      // Lines along the page's axes and plain boxes are what tables and forms are drawn with; the rest is a shape.
+      // (A slanted stroke's two ends are the corners of its own box: every edge is looked at, the closing one too.)
+      const along = (a: readonly number[], b: readonly number[]) => Math.abs(a[0] - b[0]) <= 0.6 || Math.abs(a[1] - b[1]) <= 0.6;
+      const shut = s.closed || closes || fills;
+      const alongAxes = s.straight && s.pts.every((q, k) => k === 0 || along(q, s.pts[k - 1])) && (!shut || s.pts.length < 3 || along(s.pts[s.pts.length - 1], s.pts[0]));
+      if (!paper && !alongAxes) shapes++;
     }
   };
 
@@ -190,6 +197,7 @@ export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly n
       case OPS.paintInlineImageXObjectGroup:
       case OPS.paintImageXObjectRepeat:
         drawn = true;
+        shapes++;
         break;
       case OPS.paintImageXObject:
         if (typeof args[0] === "string") picture(args[0]);
@@ -201,7 +209,7 @@ export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly n
       default:
     }
   }
-  return { placements: placements.filter((p) => !p.id || !unplaced.has(p.id)), rules: mergeRules(rules), drawn, unplaced };
+  return { placements: placements.filter((p) => !p.id || !unplaced.has(p.id)), rules: mergeRules(rules), drawn, shapes, unplaced };
 }
 
 /** Joins rules that lie on one line and touch or overlap (a border drawn cell by cell is one rule). */

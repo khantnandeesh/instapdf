@@ -6,7 +6,7 @@
  */
 import { expectedPictures, type WordLayout } from "./docx";
 import { findAll, parseXml, readPackage, type XmlNode } from "./package";
-import { cleanText, type DocModel, type TextLine } from "./page-model";
+import { cleanText, shownContent, type DocModel, type TextLine } from "./page-model";
 import type { DocStructure } from "./structure";
 
 export type CheckResult = { ok: true } | { ok: false; reason: "not-a-package" | "missing-part" | "bad-xml" | "bad-relationship" | "text-differs" | "picture-count"; detail: string };
@@ -77,14 +77,16 @@ export function checkDocx(bytes: Uint8Array, doc: DocModel, layout: WordLayout, 
   }
 
   const textParts = [...trees.keys()].filter((p) => /^word\/(document|header\d+|footer\d+)\.xml$/.test(p));
-  const written = textParts.flatMap((p) => partParagraphs(trees.get(p)!));
+  // A running line that two sections share stands in the header (or footer) part of each: it counts once.
+  const running = (kind: string) => [...new Set(textParts.filter((p) => p.startsWith(`word/${kind}`)).flatMap((p) => partParagraphs(trees.get(p)!)))];
+  const written = [...partParagraphs(trees.get("word/document.xml")!), ...running("header"), ...running("footer")];
   const pictures = textParts.reduce((n, p) => n + findAll(trees.get(p)!, "a:blip", SKIP).length, 0);
   const wantPictures = expectedPictures(doc, layout, structure);
   if (pictures !== wantPictures) return { ok: false, reason: "picture-count", detail: `${wantPictures} expected, ${pictures} written` };
 
   if (layout === "exact") {
     // Order aside: the same lines, each as the PDF has it.
-    const want = doc.pages.flatMap((p) => p.lines.filter((l) => !l.hidden).map((l) => squash(l.text))).filter(Boolean).sort();
+    const want = doc.pages.flatMap((p) => shownContent(p).lines.map((l) => squash(l.text))).filter(Boolean).sort();
     const got = written.flatMap((p) => p.split("\n").map(squash)).filter(Boolean).sort();
     if (want.length !== got.length) return { ok: false, reason: "text-differs", detail: `${want.length} lines in the PDF, ${got.length} in the document` };
     for (let i = 0; i < want.length; i++) if (want[i] !== got[i]) return { ok: false, reason: "text-differs", detail: `line ${i + 1} of ${want.length} differs` };
@@ -98,9 +100,8 @@ export function checkDocx(bytes: Uint8Array, doc: DocModel, layout: WordLayout, 
   const kept = new Set<TextLine>([...s.header, ...s.footer].flatMap((p) => p.lines));
   const flowLines: string[] = [];
   for (const page of doc.pages) {
-    const visible = page.lines.some((l) => !l.hidden);
-    for (const l of page.lines) {
-      if ((visible && l.hidden) || (s.furniture.has(l) && !kept.has(l))) continue;
+    for (const l of shownContent(page).lines) {
+      if (s.furniture.has(l) && !kept.has(l)) continue;
       flowLines.push(squash(l.text.slice(s.markers.get(l) ?? 0)));
     }
   }

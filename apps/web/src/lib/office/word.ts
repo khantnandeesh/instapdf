@@ -3,7 +3,8 @@
  * This file is the tool page's only way in; the reading, structure and writers sit beside it.
  *
  * The page's thread only talks to pdf.js (operator lists, decoded pictures, drawing a backdrop to a
- * canvas); the engine, the picture encoding and the writer run in the office worker.
+ * canvas, with the thread given back between pages); the engine, the picture encoding and the writer
+ * run in the office worker.
  */
 import type { ToolOutput } from "@/components/tool-flow/types";
 import { derivedName, uniqueNames } from "@/lib/pdf/naming";
@@ -29,7 +30,22 @@ const PNG_LIMIT = 1_500_000;
 const READ_SHARE = 0.7;
 
 const aborted = () => new DOMException("Cancelled", "AbortError");
+/**
+ * Hands the page's thread back to the browser for a turn (input, a frame). A backdrop is drawn on
+ * this thread: pdf.js draws to a canvas here, in slices of some 15 ms, as every tool that renders
+ * pages does (lib/pdf/page-images.ts). Drawing in the worker instead would take a second copy of
+ * pdf.js's display code there and an OffscreenCanvas 2D context, which not every browser we serve
+ * has. So between two pages the thread is given back, and a click on Cancel is never kept waiting
+ * for more than one page.
+ */
+const breathe = (): Promise<void> => {
+  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  return typeof scheduler?.yield === "function" ? scheduler.yield() : new Promise((done) => setTimeout(done, 0));
+};
 const unreadable = (name: string) => new Error(`${USER_ERROR}${name} could not be read.`);
+/** The file is protected and was not opened: the password given is wrong (`tried`), or none was given. */
+const locked = (name: string, tried: boolean) =>
+  new Error(`${USER_ERROR}${tried ? `The password did not open ${name}. Remove the file, add it again and enter its password.` : `${name} is protected with a password. Remove the file, add it again and enter its password.`}`);
 const TOO_LARGE = `${USER_ERROR}This file is too large to convert on this device. Split it and convert the parts.`;
 
 /** Starts the worker and pdf.js's picture worker ahead of the run (the tool page calls it when a file is picked). */
@@ -45,11 +61,19 @@ async function convertOne(src: OfficeSource, layout: WordLayout, signal: AbortSi
   if (signal.aborted) throw aborted();
   // Each reader takes a copy: the worker's is moved to it, pdf.js moves its own.
   const forWorker = bytes.slice();
-  const [opened] = await Promise.all([openPdf(bytes, src.password, { plainImages: true }), callOffice({ op: "open", bytes: forWorker, password: src.password }, [forWorker.buffer])]).catch((e) => {
+  // Both readers open the file. pdf.js says why it could not (lib/pdf/pdfjs.ts, as the shared password
+  // dialog reads it): a password that does not open the file is named as that, not as a broken file.
+  const [pdf, engine] = await Promise.allSettled([openPdf(bytes, src.password, { plainImages: true }), callOffice({ op: "open", bytes: forWorker, password: src.password }, [forWorker.buffer])]);
+  if (pdf.status === "rejected") throw pdf.reason;
+  const opened = pdf.value;
+  if (!opened.ok) throw opened.reason === "wrongPassword" || opened.reason === "needPassword" ? locked(src.name, opened.reason === "wrongPassword" && src.password !== undefined) : unreadable(src.name);
+  if (engine.status === "rejected") {
+    void opened.pdf.task.destroy();
+    const e: unknown = engine.reason;
+    if (e instanceof OfficeError && e.failure.kind === "encrypted") throw locked(src.name, src.password !== undefined);
     if (e instanceof OfficeError && e.failure.kind !== "memory") throw unreadable(src.name);
     throw e;
-  });
-  if (!opened.ok) throw unreadable(src.name);
+  }
   const { doc, task } = opened.pdf;
   try {
     const { OPS } = await (await import("@/lib/pdf/pdfjs")).loadPdfjs();
@@ -70,8 +94,9 @@ async function convertOne(src: OfficeSource, layout: WordLayout, signal: AbortSi
     void task.destroy();
   }
 
-  if (layout === "exact") {
-    const backdrop = await callOffice({ op: "backdropPdf" });
+  // Backdrops: every page that draws more than text and pictures in exact layout; in flowing text only the pages kept as they are.
+  {
+    const backdrop = await callOffice({ op: "backdropPdf", layout });
     if (backdrop.bytes && backdrop.pages.length) {
       const { canvasBlob, drawPage } = await import("@/lib/pdf/page-images");
       const stripped = await openPdf(backdrop.bytes);
@@ -94,6 +119,7 @@ async function convertOne(src: OfficeSource, layout: WordLayout, signal: AbortSi
               page.cleanup();
             }
             onProgress(READ_SHARE + (0.25 * (k + 1)) / backdrop.pages.length);
+            await breathe();
           }
         } finally {
           void stripped.pdf.task.destroy();
