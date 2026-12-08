@@ -44,7 +44,7 @@ describe("smallest and largest of a list of any length (AC-1930)", () => {
 
   it("is the only way lib/office takes a smallest, a largest or a joined list from the file's lists", () => {
     const dir = new URL(".", import.meta.url);
-    const spread = /Math\.(?:min|max)\(\s*\.\.\.|\.push\(\s*\.\.\.|\.apply\(|String\.fromCharCode\(\s*\.\.\./;
+    const spread = /Math\.(?:min|max)\([^()]*\.\.\.|\.push\(\s*\.\.\.|\.apply\(|String\.fromCharCode\(\s*\.\.\./;
     const found: string[] = [];
     for (const name of readdirSync(dir)) {
       // (Not the tests, their support, or the helpers' own file, which names what it replaces.)

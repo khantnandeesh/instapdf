@@ -558,7 +558,7 @@ function flowPage(page: PageModel, lines: readonly TextLine[], pictures: readonl
   const upright = lines.filter((l) => !l.turn);
   const turned = lines.filter((l) => l.turn);
   // The frame is the running text's: a line turned up the margin (a preprint's stamp) is outside it and indents nothing.
-  const frame = { x0: Math.min(left, ...upright.map((l) => l.box.x0)), x1: Math.max(page.width - right, ...upright.map((l) => l.box.x1)) };
+  const frame = { x0: Math.min(left, minOf(upright, (l) => l.box.x0)), x1: Math.max(page.width - right, maxOf(upright, (l) => l.box.x1)) };
   const { tables, rest } = findTables(upright, page.rules);
   const items: Item[] = [...rest.map((line) => ({ box: line.box, line })), ...pictures.map((picture) => ({ box: picture.box, picture })), ...tables.map((table) => ({ box: table.box, table }))];
   const pageBlocks: Block[] = [];
