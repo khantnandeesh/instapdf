@@ -169,7 +169,7 @@ describe("raised and lowered text (spec §3 step 1)", () => {
     const raised = textRuns(exact).filter((r) => child(child(r, "w:rPr"), "w:position"));
     expect(raised.map((r) => exact.textOf(r).trim()).sort()).toEqual(["1", "2", "2", "3"]);
     for (const r of raised) {
-      const rPr = child(r, "w:rPr")!;
+      const rPr = exact.runProps(r);
       const up = Number(val(rPr, "w:position"));
       expect(up * (exact.textOf(r).trim() === "2" ? -1 : 1)).toBeGreaterThan(0);
       // The size is the small one the PDF drew, not Word's own script size.

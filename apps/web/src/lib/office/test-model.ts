@@ -59,11 +59,111 @@ export function openDocx(bytes: Uint8Array) {
   /** Paragraphs directly in the body (text boxes and table cells are not body paragraphs). */
   const body = document.children.find((c): c is XmlNode => typeof c !== "string" && c.name === "w:body")!;
   const bodyChildren = body.children.filter((c): c is XmlNode => typeof c !== "string");
-  return { parts, xml, document, body, bodyChildren, textOf, skip, raw: (path: string) => strFromU8(parts[path]) };
+  /**
+   * A run's properties as a reader resolves them: those of the character style the run names
+   * (exact layout keeps a run's font, size, weight, slant and colour there, written once in
+   * styles.xml), then the run's own.
+   */
+  let styles: Map<string, XmlNode> | undefined;
+  const runProps = (run: XmlNode): XmlNode => {
+    styles ??= new Map(findAll(xml("word/styles.xml"), "w:style").filter((s) => s.attrs["w:type"] === "character").map((s) => [s.attrs["w:styleId"], child(s, "w:rPr")!]));
+    const own = child(run, "w:rPr");
+    const named = child(own, "w:rStyle")?.attrs["w:val"];
+    if (named !== undefined && !styles.has(named)) throw new Error(`The run names the character style ${named}, which styles.xml does not define`);
+    return { name: "w:rPr", attrs: {}, children: [...(named !== undefined ? styles.get(named)!.children : []), ...(own?.children ?? [])] };
+  };
+  return { parts, xml, document, body, bodyChildren, textOf, skip, runProps, raw: (path: string) => strFromU8(parts[path]) };
 }
 
-export const child = (node: XmlNode | undefined, name: string): XmlNode | undefined => node?.children.find((c): c is XmlNode => typeof c !== "string" && c.name === name);
+export function child(node: XmlNode | undefined, name: string): XmlNode | undefined {
+  return node?.children.find((c): c is XmlNode => typeof c !== "string" && c.name === name);
+}
 
 const root = new URL("../../../../../", import.meta.url);
 /** A fixture PDF: one of this folder's (`fixtures/<name>.pdf`) or a repo path. */
 export const fixture = (name: string) => new Uint8Array(readFileSync(name.includes("/") ? new URL(name, root) : new URL(`./fixtures/${name}.pdf`, import.meta.url)));
+
+/**
+ * The order the schema (ECMA-376 Part 1, wml.xsd and dml-wordprocessingDrawing.xsd) gives the
+ * children of the elements the writer fills in. Word refuses a part, or drops a property, where
+ * LibreOffice reads it in any order, and Word cannot be run here: every part of every fixture's
+ * output is held against these lists (schema-order.test.ts). A child that is in no list is an
+ * error too, so a new property cannot be written without its place being looked up.
+ */
+export const SCHEMA_ORDER: Record<string, readonly string[]> = {
+  // CT_PPr: CT_PPrBase, then the mark's run properties, the section's properties, the change mark.
+  "w:pPr": [
+    "w:pStyle", "w:keepNext", "w:keepLines", "w:pageBreakBefore", "w:framePr", "w:widowControl", "w:numPr", "w:suppressLineNumbers", "w:pBdr", "w:shd", "w:tabs",
+    "w:suppressAutoHyphens", "w:kinsoku", "w:wordWrap", "w:overflowPunct", "w:topLinePunct", "w:autoSpaceDE", "w:autoSpaceDN", "w:bidi", "w:adjustRightInd", "w:snapToGrid",
+    "w:spacing", "w:ind", "w:contextualSpacing", "w:mirrorIndents", "w:suppressOverlap", "w:jc", "w:textDirection", "w:textAlignment", "w:textboxTightWrap", "w:outlineLvl",
+    "w:divId", "w:cnfStyle", "w:rPr", "w:sectPr", "w:pPrChange",
+  ],
+  // CT_RPr (EG_RPrBase in the order Word writes it, which the first edition of the schema fixed as a sequence).
+  "w:rPr": [
+    "w:rStyle", "w:rFonts", "w:b", "w:bCs", "w:i", "w:iCs", "w:caps", "w:smallCaps", "w:strike", "w:dstrike", "w:outline", "w:shadow", "w:emboss", "w:imprint", "w:noProof",
+    "w:snapToGrid", "w:vanish", "w:webHidden", "w:color", "w:spacing", "w:w", "w:kern", "w:position", "w:sz", "w:szCs", "w:highlight", "w:u", "w:effect", "w:bdr", "w:shd",
+    "w:fitText", "w:vertAlign", "w:rtl", "w:cs", "w:em", "w:lang", "w:eastAsianLayout", "w:specVanish", "w:oMath", "w:rPrChange",
+  ],
+  // CT_SectPr.
+  "w:sectPr": [
+    "w:headerReference", "w:footerReference", "w:footnotePr", "w:endnotePr", "w:type", "w:pgSz", "w:pgMar", "w:paperSrc", "w:pgBorders", "w:lnNumType", "w:pgNumType", "w:cols",
+    "w:formProt", "w:vAlign", "w:noEndnote", "w:titlePg", "w:textDirection", "w:bidi", "w:rtlGutter", "w:docGrid", "w:printerSettings", "w:sectPrChange",
+  ],
+  // CT_TblPr.
+  "w:tblPr": [
+    "w:tblStyle", "w:tblpPr", "w:tblOverlap", "w:bidiVisual", "w:tblStyleRowBandSize", "w:tblStyleColBandSize", "w:tblW", "w:jc", "w:tblCellSpacing", "w:tblInd", "w:tblBorders",
+    "w:shd", "w:tblLayout", "w:tblCellMar", "w:tblLook", "w:tblCaption", "w:tblDescription", "w:tblPrChange",
+  ],
+  // CT_TcPr.
+  "w:tcPr": ["w:cnfStyle", "w:tcW", "w:gridSpan", "w:hMerge", "w:vMerge", "w:tcBorders", "w:shd", "w:noWrap", "w:tcMar", "w:textDirection", "w:tcFitText", "w:vAlign", "w:hideMark", "w:headers", "w:cellIns", "w:cellDel", "w:cellMerge", "w:tcPrChange"],
+  // What sits inside them and beside them, and is a sequence too.
+  "w:tblBorders": ["w:top", "w:left", "w:start", "w:bottom", "w:right", "w:end", "w:insideH", "w:insideV"],
+  "w:tblCellMar": ["w:top", "w:left", "w:start", "w:bottom", "w:right", "w:end"],
+  "w:tbl": ["w:tblPr", "w:tblGrid", "w:tr"],
+  "w:tr": ["w:tblPrEx", "w:trPr", "w:tc"],
+  "w:tc": ["w:tcPr", "w:p", "w:tbl"],
+  "w:numPr": ["w:ilvl", "w:numId"],
+  "w:style": ["w:name", "w:aliases", "w:basedOn", "w:next", "w:link", "w:autoRedefine", "w:hidden", "w:uiPriority", "w:semiHidden", "w:unhideWhenUsed", "w:qFormat", "w:locked", "w:personal", "w:personalCompose", "w:personalReply", "w:rsid", "w:pPr", "w:rPr", "w:tblPr", "w:trPr", "w:tcPr", "w:tblStylePr"],
+  "w:styles": ["w:docDefaults", "w:latentStyles", "w:style"],
+  "w:docDefaults": ["w:rPrDefault", "w:pPrDefault"],
+  "w:lvl": ["w:start", "w:numFmt", "w:lvlRestart", "w:pStyle", "w:isLgl", "w:suff", "w:lvlText", "w:lvlPicBulletId", "w:legacy", "w:lvlJc", "w:pPr", "w:rPr"],
+  "w:abstractNum": ["w:nsid", "w:multiLevelType", "w:tmpl", "w:name", "w:styleLink", "w:numStyleLink", "w:lvl"],
+  "w:numbering": ["w:numPicBullet", "w:abstractNum", "w:num", "w:numIdMacAtCleanup"],
+  // CT_Anchor and CT_Inline (wordprocessingDrawing), and the text box shape (wordprocessingShape).
+  "wp:anchor": ["wp:simplePos", "wp:positionH", "wp:positionV", "wp:extent", "wp:effectExtent", "wp:wrapNone", "wp:wrapSquare", "wp:wrapTight", "wp:wrapThrough", "wp:wrapTopAndBottom", "wp:docPr", "wp:cNvGraphicFramePr", "a:graphic"],
+  "wp:inline": ["wp:extent", "wp:effectExtent", "wp:docPr", "wp:cNvGraphicFramePr", "a:graphic"],
+  "wps:wsp": ["wps:cNvPr", "wps:cNvSpPr", "wps:cNvCnPr", "wps:spPr", "wps:style", "wps:extLst", "wps:txbx", "wps:linkedTxbx", "wps:bodyPr"],
+  "wps:spPr": ["a:xfrm", "a:custGeom", "a:prstGeom", "a:noFill", "a:solidFill", "a:gradFill", "a:blipFill", "a:pattFill", "a:grpFill", "a:ln", "a:effectLst", "a:effectDag", "a:scene3d", "a:sp3d", "a:extLst"],
+  "pic:pic": ["pic:nvPicPr", "pic:blipFill", "pic:spPr"],
+  "mc:AlternateContent": ["mc:Choice", "mc:Fallback"],
+};
+/** Elements a parent may hold more than one of. */
+const REPEATED = new Set(["w:tr", "w:tc", "w:p", "w:tbl", "w:style", "w:lvl", "w:abstractNum", "w:num", "w:headerReference", "w:footerReference", "mc:Choice"]);
+
+/**
+ * Where a part's elements break the schema's order: a child before one the schema puts ahead of it,
+ * a child given twice, or one the list for its parent does not know. Every element of the tree is
+ * looked at, the VML fallbacks too. Empty when the part is in order.
+ */
+export function orderErrors(root: XmlNode, path = ""): string[] {
+  const out: string[] = [];
+  const here = `${path}/${root.name}`;
+  const order = SCHEMA_ORDER[root.name];
+  const children = root.children.filter((c): c is XmlNode => typeof c !== "string");
+  if (order) {
+    let last = -1;
+    let lastName = "";
+    for (const c of children) {
+      const at = order.indexOf(c.name);
+      if (at < 0) out.push(`${here}: <${c.name}> has no place in <${root.name}>`);
+      else if (at < last) out.push(`${here}: <${c.name}> comes after <${lastName}>, the schema puts it before`);
+      else if (at === last && !REPEATED.has(c.name)) out.push(`${here}: <${c.name}> is given twice`);
+      if (at >= last) {
+        last = at;
+        lastName = c.name;
+      }
+    }
+  }
+  for (const c of children) out.push(...orderErrors(c, here));
+  return out;
+}

@@ -5,6 +5,7 @@
  * table are passed in, so the same code runs in the browser and in Node tests.
  */
 import type { Box, PageLink, Rule } from "./page-model";
+import { maxOf, minOf } from "./extent";
 
 export type OpsTable = Record<string, number>;
 export type OperatorList = { fnArray: ArrayLike<number>; argsArray: ArrayLike<unknown> };
@@ -61,7 +62,7 @@ export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly n
       clipNext = false;
       if (minMax && minMax.length >= 4) {
         const c = [at(ctm, minMax[0], minMax[1]), at(ctm, minMax[2], minMax[1]), at(ctm, minMax[0], minMax[3]), at(ctm, minMax[2], minMax[3])];
-        const b = { x0: Math.min(...c.map((p) => p[0])), x1: Math.max(...c.map((p) => p[0])), y0: Math.min(...c.map((p) => p[1])), y1: Math.max(...c.map((p) => p[1])) };
+        const b = { x0: minOf(c, (p) => p[0]), x1: maxOf(c, (p) => p[0]), y0: minOf(c, (p) => p[1]), y1: maxOf(c, (p) => p[1]) };
         clip = clip ? { x0: Math.max(clip.x0, b.x0), y0: Math.max(clip.y0, b.y0), x1: Math.min(clip.x1, b.x1), y1: Math.min(clip.y1, b.y1) } : b;
       }
     }
@@ -101,9 +102,7 @@ export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly n
     const thin = width * scaleOf() <= MAX_RULE;
     for (const s of subs) {
       if (s.pts.length < 2) continue;
-      const xs = s.pts.map((p) => p[0]);
-      const ys = s.pts.map((p) => p[1]);
-      const box = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+      const box = { x0: minOf(s.pts, (p) => p[0]), x1: maxOf(s.pts, (p) => p[0]), y0: minOf(s.pts, (p) => p[1]), y1: maxOf(s.pts, (p) => p[1]) };
       const w = box.x1 - box.x0;
       const h = box.y1 - box.y0;
       const axisRect = s.straight && s.pts.every((p) => (Math.abs(p[0] - box.x0) < 0.3 || Math.abs(p[0] - box.x1) < 0.3) && (Math.abs(p[1] - box.y0) < 0.3 || Math.abs(p[1] - box.y1) < 0.3));
@@ -135,7 +134,7 @@ export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly n
     const corners = [at(ctm, 0, 0), at(ctm, 1, 0), at(ctm, 0, 1), at(ctm, 1, 1)];
     const xs = corners.map((p) => p[0]);
     const ys = corners.map((p) => p[1]);
-    const box = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+    const box = { x0: minOf(xs), x1: maxOf(xs), y0: minOf(ys), y1: maxOf(ys) };
     // Upright in display space: x runs right, y (which PDF pictures count from the bottom) runs up.
     const skew = Math.abs(ctm[1]) + Math.abs(ctm[2]);
     const upright = ctm[0] > 0 && ctm[3] < 0 && skew <= 0.002 * (Math.abs(ctm[0]) + Math.abs(ctm[3]));
@@ -254,13 +253,17 @@ export function mergeRules(rules: readonly Rule[]): Rule[] {
   return out;
 }
 
+/** The addresses a link may carry into the document: web, mail and phone. */
+const LINK_SCHEME = /^(https?:|mailto:|tel:)/i;
+
 /** Link annotations with a web address, in display space. */
-export function readLinks(annotations: readonly { subtype?: string; url?: string; unsafeUrl?: string; rect?: readonly number[] }[], base: readonly number[]): PageLink[] {
+export function readLinks(annotations: readonly { subtype?: string; url?: string; /** As the file wrote it, unchecked: never read. */ unsafeUrl?: string; rect?: readonly number[] }[], base: readonly number[]): PageLink[] {
   const m = [...base] as Matrix;
   const out: PageLink[] = [];
   for (const a of annotations) {
-    const url = a.url ?? a.unsafeUrl;
-    if (a.subtype !== "Link" || !url || !a.rect || a.rect.length < 4 || !/^(https?:|mailto:|tel:)/i.test(url)) continue;
+    // Only the address pdf.js has validated (`url`); what the file wrote as it stands (`unsafeUrl`) is never used.
+    const url = a.url;
+    if (a.subtype !== "Link" || !url || !a.rect || a.rect.length < 4 || !LINK_SCHEME.test(url) || !URL.canParse(url)) continue;
     const p = at(m, a.rect[0], a.rect[1]);
     const q = at(m, a.rect[2], a.rect[3]);
     out.push({ url, box: { x0: Math.min(p[0], q[0]), x1: Math.max(p[0], q[0]), y0: Math.min(p[1], q[1]), y1: Math.max(p[1], q[1]) } });

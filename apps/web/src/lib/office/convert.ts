@@ -15,7 +15,7 @@ import { writeDocx, type WordLayout } from "./docx";
 import type { GraphicsRead } from "./page-graphics";
 import { isScanPage, pageModel, type DocModel, type Media, type PageLink, type PageModel, type Picture } from "./page-model";
 import { encodePng } from "./png";
-import { structureDocument } from "./structure";
+import { structureDocument, type DocStructure } from "./structure";
 
 /** A decoded picture from pdf.js: `id` as the operator list names it, `ref` its PDF object ("12R") when it has one. */
 export type RawImage = { id: string; ref: string | null; width: number; height: number; kind?: number; data: Uint8Array | Uint8ClampedArray };
@@ -33,7 +33,19 @@ export type PageInput = {
   annotated?: boolean;
 };
 
-export type ConvertResult = { bytes: Uint8Array; pageCount: number; check: CheckResult; /** Pages that are scans: no text, one picture over the page. */ scanPages: number };
+export type ConvertResult = {
+  bytes: Uint8Array;
+  pageCount: number;
+  check: CheckResult;
+  /** Pages that are scans: no text, one picture over the page. */
+  scanPages: number;
+  /** Pages this layout draws a backdrop for (lines, shapes, shadings) that have none: their drawings are not in the document. */
+  lostBackdrops: number;
+  /** Pages larger than Word allows, scaled down to fit. */
+  scaledPages: number;
+  /** Bytes of the document part before it is packed (for measuring). */
+  documentBytes: number;
+};
 
 /** More pixels than this are not turned into a PNG here; the picture stays in the backdrop. */
 const MAX_PIXELS = 50_000_000;
@@ -44,6 +56,8 @@ export class Conversion {
   private backdropPages = new Set<number>();
   private placedRefs = new Set<string>();
   private keptRefs = new Set<string>();
+  /** What "Flowing text" is built from: made once, for the backdrops and for the writer, and again only after a page is added. */
+  private structured: DocStructure | null = null;
 
   constructor(
     private engine: Pick<BerryDocument, "pageText" | "pageCount">,
@@ -84,7 +98,9 @@ export class Conversion {
     const text = this.engine.pageText(input.index);
     const page = pageModel(input.index, text, { width: input.width, height: input.height, pictures, rules: input.graphics.rules, links: input.links, drawn, shapes: input.graphics.shapes ?? 0 });
     this.model.pages[input.index] = page;
+    this.structured = null;
     if (drawn) this.backdropPages.add(input.index);
+    else this.backdropPages.delete(input.index);
     return drawn;
   }
 
@@ -100,12 +116,7 @@ export class Conversion {
 
   /** The pages that need a backdrop drawn for a layout, and the PDF to draw them from (their text and placed pictures cut out). Null when no page needs one. */
   async backdropPdf(layout: WordLayout = "exact"): Promise<{ bytes: Uint8Array; pages: number[] } | null> {
-    let pages = [...this.backdropPages].sort((a, b) => a - b);
-    if (layout === "flow" && pages.length) {
-      // Flowing text has no backdrops, but for the pages it keeps as they are.
-      const kept = new Set([...structureDocument(this.document()).kept.keys()].map((p) => p.index));
-      pages = pages.filter((p) => kept.has(p));
-    }
+    const pages = this.backdropsFor(layout);
     if (!pages.length) return null;
     const doc = await this.editable();
     if (!doc) return null;
@@ -128,10 +139,30 @@ export class Conversion {
     return { pages: this.model.pages.filter((p): p is PageModel => !!p), media: this.model.media };
   }
 
+  private structure(): DocStructure {
+    return (this.structured ??= structureDocument(this.document()));
+  }
+
+  /** The pages (by index) a layout draws a backdrop for: every page that draws more than text and placed pictures; in flowing text only those among the pages kept as they are. */
+  private backdropsFor(layout: WordLayout): number[] {
+    const pages = [...this.backdropPages].sort((a, b) => a - b);
+    if (layout !== "flow" || !pages.length) return pages;
+    const kept = new Set([...this.structure().kept.keys()].map((p) => p.index));
+    return pages.filter((p) => kept.has(p));
+  }
+
   /** Writes the document and reads it back. */
   write(layout: WordLayout): ConvertResult {
     const doc = this.document();
-    const out = writeDocx(doc, layout);
-    return { bytes: out.bytes, pageCount: doc.pages.length, check: checkDocx(out.bytes, doc, layout, out.structure), scanPages: doc.pages.filter(isScanPage).length };
+    const out = writeDocx(doc, layout, layout === "flow" ? this.structure() : undefined);
+    return {
+      bytes: out.bytes,
+      pageCount: doc.pages.length,
+      check: checkDocx(out.bytes, doc, layout, out.structure),
+      scanPages: doc.pages.filter(isScanPage).length,
+      lostBackdrops: this.backdropsFor(layout).filter((p) => !this.model.pages[p]?.backdrop).length,
+      scaledPages: doc.pages.filter((p) => p.scaled).length,
+      documentBytes: out.documentBytes,
+    };
   }
 }

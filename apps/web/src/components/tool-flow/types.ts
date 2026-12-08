@@ -1,3 +1,4 @@
+import type { DOCX_MIME } from "@/lib/office/docx-mime";
 import type { Permission } from "@/tools/registry";
 import type { PageSize } from "@/lib/pdf/pdfjs";
 import type { ReactNode } from "react";
@@ -32,7 +33,7 @@ export type ReadyFile = LoadedFile & { status: "ready"; pages: PageSize[] };
 
 export type ToolOutput = {
   name: string;
-  type: "application/pdf" | "application/zip" | "image/jpeg" | "image/png" | "image/tiff" | "text/plain" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  type: "application/pdf" | "application/zip" | "image/jpeg" | "image/png" | "image/tiff" | "text/plain" | typeof DOCX_MIME;
   blob: Blob;
   size: number;
   pageCount?: number;

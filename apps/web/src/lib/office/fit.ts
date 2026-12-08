@@ -57,13 +57,16 @@ function measure(text: string, runs: readonly TextRun[], from: number, to: numbe
   return { width, unknown };
 }
 
-/** The mean blank between the words of a line, points; null for a line of one word. */
+/** A gap between two words this many ems wide was made by positioning (a tab or a column), not by a space. */
+export const TAB_GAP = 1.5;
+
+/** The mean blank between the words of a line, points; null for a line of one word. Gaps made by positioning are left out. */
 export function meanGap(line: TextLine): number | null {
   let sum = 0;
   let n = 0;
   for (let i = 1; i < line.words.length; i++) {
     const gap = line.words[i].x0 - line.words[i - 1].x1;
-    if (line.words[i].start > line.words[i - 1].end && gap > 0 && gap < 1.5 * line.size) {
+    if (line.words[i].start > line.words[i - 1].end && gap > 0 && gap < TAB_GAP * line.size) {
       sum += gap;
       n++;
     }

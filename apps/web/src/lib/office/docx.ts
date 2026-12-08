@@ -3,7 +3,10 @@
  *
  * - "exact" (Same as the PDF): one section per page with the page's size and zero margins; the
  *   page's backdrop behind the text; each picture at its place; each paragraph an anchored text box
- *   (`wps:txbx`, with the VML fallback older Word needs) with exact line spacing.
+ *   (`wps:txbx`; for a reader older than Word 2010 its words alone, at their place) with exact line
+ *   spacing. A run names a character style for its font, size, weight, slant and colour, so a page of
+ *   text is a tenth of a megabyte, not half of one; the document part is written and packed page by
+ *   page, never held as one string (spec §3 "Size and memory").
  * - "flow" (Flowing text): Normal, Heading 1 to 3 and List paragraphs, tables as `w:tbl`, pictures
  *   in line, the running header and footer once, margins from the text's own edges.
  *
@@ -11,8 +14,9 @@
  */
 import { fitLine, meanGap, NO_FIT, pinLine, type Adjust, type Fit } from "./fit";
 import { esc, OfficePackage, REL } from "./package";
-import { cleanText, shownContent, type DocModel, type Media, type PageModel, type Script, type TextLine } from "./page-model";
-import { descentOf, exactBoxes, paraPieces, structureDocument, tabStops, type Align, type Block, type DocStructure, type ExactBox, type FlowSection, type Para, type Piece, type TableBlock } from "./structure";
+import { cleanText, COMPLEX_CHAR, MAX_PAGE_SIDE, RTL_CHAR, shownContent, type DocModel, type Media, type PageModel, type Script, type TextLine } from "./page-model";
+import { descentOf, exactBoxes, paraPieces, sameStyle, structureDocument, tabStops, type Align, type Block, type DocStructure, type ExactBox, type FlowSection, type Para, type Piece, type TableBlock } from "./structure";
+import { maxOf, minOf } from "./extent";
 
 export type WordLayout = "exact" | "flow";
 
@@ -36,10 +40,17 @@ const CT = {
 /** Points to twentieths of a point (Word's page and paragraph unit) and to EMU (its drawing unit). */
 const tw = (pt: number) => Math.round(pt * 20);
 const emu = (pt: number) => Math.round(pt * 12700);
-const halfPt = (pt: number) => Math.max(2, Math.round(pt * 2));
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+/** A font size in half points: Word takes 1 to 1638 pt. */
+const MAX_HALF_POINTS = 2 * 1638;
+const halfPt = (pt: number) => clamp(Math.round(pt * 2), 2, MAX_HALF_POINTS);
+/** A page's side in twentieths of a point: Word takes 0.1 to 22 inches. (A larger page is scaled down when it is read: page-model.ts `fitPage`.) */
+const pageTw = (pt: number) => clamp(tw(pt), 144, tw(MAX_PAGE_SIDE));
+/** An exact line height in twentieths of a point: Word takes up to 1584 pt. */
+const lineTw = (pt: number) => clamp(tw(pt), 1, 31680);
+/** `xml:space="preserve"` where a reader would otherwise drop blanks: at either end of the text, or two in a row. */
+const textTag = (text: string) => (/^\s|\s$|\s\s/.test(text) ? '<w:t xml:space="preserve">' : "<w:t>") + esc(text) + "</w:t>";
 
-const RTL_CHAR = /[֐-ࣿיִ-﷿ﹰ-ﻼ]/;
-const COMPLEX_CHAR = /[ऀ-෿฀-໿ༀ-࿿က-႟ក-៿꣠-ꣿ]/;
 const STRONG_LTR = /[A-Za-zÀ-ɏͰ-ԯ]/;
 
 /** Cuts text where the script changes, so each run can be marked right-to-left or complex-script on its own. Blanks, digits and punctuation stay with the text before them. */
@@ -62,11 +73,15 @@ export function scriptSegments(text: string): { text: string; script: Script }[]
 
 class Writer {
   pkg = new OfficePackage();
-  /** Shared with the writers of the other parts (`forPart`). */
-  private state = { drawingId: 1, pictures: 0 };
+  /** Shared with the writers of the other parts (`forPart`). `styles`: the character styles of exact layout, by what they set. */
+  private state = { drawingId: 1, pictures: 0, styles: new Map<string, string>() };
   fonts = new Set<string>();
   get pictures() {
     return this.state.pictures;
+  }
+  /** The character styles the runs name, as `w:style` elements for styles.xml. */
+  get characterStyles(): string {
+    return [...this.state.styles].map(([props, id]) => `<w:style w:type="character" w:customStyle="1" w:styleId="${id}"><w:name w:val="PDF text ${id.slice(1)}"/><w:semiHidden/><w:rPr>${props}</w:rPr></w:style>`).join("");
   }
   constructor(
     private media: Map<string, Media>,
@@ -89,25 +104,29 @@ class Writer {
     return w;
   }
 
+  /**
+   * A run's properties. In exact layout what most runs share (family, weight, slant, colour, size)
+   * is a character style, written once in styles.xml, and the run carries only what is its own: its
+   * spacing, scale, rise and script. Flowing text is written for editing: its runs say it all themselves.
+   */
   private rPr(p: Piece, script: Script, fit: Fit = NO_FIT): string {
     this.fonts.add(p.family);
     const f = esc(p.family);
     // Word draws superscript and subscript smaller by itself: in flowing text the run has the size of the text around it.
     const marked = p.vert && !this.exact;
     const size = halfPt(marked ? (p.baseSize ?? p.size) : p.size);
-    return (
-      `<w:rPr><w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:eastAsia="${f}" w:cs="${f}"/>` +
-      (p.bold ? "<w:b/><w:bCs/>" : "") +
-      (p.italic ? "<w:i/><w:iCs/>" : "") +
-      `<w:color w:val="${p.color}"/>` +
-      (p.spacing || fit.spacing ? `<w:spacing w:val="${p.spacing || fit.spacing}"/>` : "") +
-      ((p.scale ?? fit.scale) !== 100 ? `<w:w w:val="${p.scale ?? fit.scale}"/>` : "") +
-      (p.vert && this.exact && p.rise ? `<w:position w:val="${Math.round(p.rise * 2)}"/>` : "") +
-      `<w:sz w:val="${size}"/><w:szCs w:val="${size}"/>` +
-      (marked ? `<w:vertAlign w:val="${p.vert === "super" ? "superscript" : "subscript"}"/>` : "") +
-      (script === "rtl" ? "<w:rtl/>" : script === "complex" ? "<w:cs/>" : "") +
-      `</w:rPr>`
-    );
+    const shared = `<w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:eastAsia="${f}" w:cs="${f}"/>` + (p.bold ? "<w:b/><w:bCs/>" : "") + (p.italic ? "<w:i/><w:iCs/>" : "") + `<w:color w:val="${p.color}"/>`;
+    const sized = `<w:sz w:val="${size}"/><w:szCs w:val="${size}"/>`;
+    const spacing = p.spacing || fit.spacing;
+    const scale = p.scale ?? fit.scale;
+    // (In the order the schema gives a run's properties: style, fonts, weight, slant, colour, spacing, scale, rise, size, raised or lowered, script.)
+    const own = (spacing ? `<w:spacing w:val="${clamp(spacing, -31680, 31680)}"/>` : "") + (scale !== 100 ? `<w:w w:val="${clamp(scale, 1, 600)}"/>` : "") + (p.vert && this.exact && p.rise ? `<w:position w:val="${Math.round(p.rise * 2)}"/>` : "");
+    const after = (marked ? `<w:vertAlign w:val="${p.vert === "super" ? "superscript" : "subscript"}"/>` : "") + (script === "rtl" ? "<w:rtl/>" : script === "complex" ? "<w:cs/>" : "");
+    if (!this.exact) return `<w:rPr>${shared}${own}${sized}${after}</w:rPr>`;
+    const props = shared + sized;
+    let id = this.state.styles.get(props);
+    if (!id) this.state.styles.set(props, (id = `c${this.state.styles.size + 1}`));
+    return `<w:rPr><w:rStyle w:val="${id}"/>${own}${after}</w:rPr>`;
   }
 
   /** The runs of one piece of text; hyperlinks wrap their runs. `fit`: how the line is set to keep its width (exact layout). */
@@ -116,7 +135,7 @@ class Writer {
     const text = cleanText(p.text);
     if (!text) return xml;
     if (p.field) return `${xml}<w:fldSimple w:instr=" PAGE "><w:r>${this.rPr(p, "plain")}<w:t>${esc(text)}</w:t></w:r></w:fldSimple>`;
-    for (const seg of scriptSegments(text)) xml += `<w:r>${this.rPr(p, seg.script, fit)}<w:t xml:space="preserve">${esc(seg.text)}</w:t></w:r>`;
+    for (const seg of scriptSegments(text)) xml += `<w:r>${this.rPr(p, seg.script, fit)}${textTag(seg.text)}</w:r>`;
     if (!p.link) return xml;
     const id = this.pkg.relate(this.part, REL.hyperlink, p.link, true);
     return `<w:hyperlink r:id="${id}">${xml}</w:hyperlink>`;
@@ -165,7 +184,12 @@ class Writer {
     return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${emu(w)}" cy="${emu(h)}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="${id}" name="Picture ${id}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>${this.pic(b.rel, id, w, h)}</wp:inline></w:drawing></w:r>`;
   }
 
-  /** A text box at its place: the DrawingML shape Word 2010 and later read, and the VML one for older Word. */
+  /**
+   * A text box at its place: the DrawingML shape Word 2010 and later, LibreOffice and the other
+   * current readers take. A reader that does not know it (Word 2007) takes the fallback instead, and
+   * without one would show nothing: the fallback is the box's words alone at its place, unstyled, not
+   * a second copy of every run (spec §3 "Size and memory": the full copy was half of the file).
+   */
   textBox(b: ExactBox): string {
     const content = this.boxContent(b);
     const w = b.box.x1 - b.box.x0;
@@ -183,7 +207,7 @@ class Writer {
       // A quarter turn is the box's own text direction (Word and LibreOffice both draw it): the box stands
       // upright and the line runs down (90) or up (270) from where its baseline starts.
       const line = b.lines[0];
-      const descent = Math.max(...line.runs.map((r) => descentOf(r.family) * r.size));
+      const descent = maxOf(line.runs, (r) => descentOf(r.family) * r.size);
       bw = b.pitch + 2;
       bh = 1.25 * h + 6;
       if (quarter === 90) {
@@ -203,7 +227,7 @@ class Writer {
       const off = Math.abs((b.turn % 180) - 90);
       const long = off < 5 ? h : off > 85 ? w : Math.hypot(w, h);
       const line = b.lines[0];
-      const descent = Math.max(...line.runs.map((r) => descentOf(r.family) * r.size));
+      const descent = maxOf(line.runs, (r) => descentOf(r.family) * r.size);
       bw = long + 0.25 * long + 6;
       bh = b.pitch + 2;
       const t = (b.turn * Math.PI) / 180;
@@ -225,14 +249,14 @@ class Writer {
     const pt = (v: number) => `${Math.round(v * 100) / 100}pt`;
     const vml =
       `<w:pict><v:rect id="tb${a.id}" style="position:absolute;margin-left:${pt(x)};margin-top:${pt(y)};width:${pt(bw)};height:${pt(bh)};z-index:${a.id};${vmlRot}mso-position-horizontal-relative:page;mso-position-vertical-relative:page" filled="f" stroked="f">` +
-      `<v:textbox${vmlFlow ? ` style="${vmlFlow}"` : ""} inset="0,0,0,0"><w:txbxContent>${content}</w:txbxContent></v:textbox></v:rect></w:pict>`;
+      `<v:textbox${vmlFlow ? ` style="${vmlFlow}"` : ""} inset="0,0,0,0"><w:txbxContent><w:p>${b.lines.map((l, i) => `<w:r>${i ? "<w:br/>" : ""}${textTag(cleanText(l.text))}</w:r>`).join("")}</w:p></w:txbxContent></v:textbox></v:rect></w:pict>`;
     return `<w:r><mc:AlternateContent><mc:Choice Requires="wps">${shape}</mc:Choice><mc:Fallback>${vml}</mc:Fallback></mc:AlternateContent></w:r>`;
   }
 
   /** The paragraphs inside a text box: lines end with a line break; a line with tab gaps is a paragraph of its own. */
   private boxContent(b: ExactBox): string {
     const left = b.turn ? b.lines[0].box.x0 : b.box.x0;
-    const line = tw(b.pitch);
+    const line = lineTw(b.pitch);
     // A pinned box holds its words itself: Word must not stretch its lines a second time.
     const jc = jcOf(b.pinned && b.align === "both" ? "left" : b.align, b.rtl);
     const pPr = (tabs: number[], firstLine: number) =>
@@ -289,7 +313,11 @@ function linePieces(line: TextLine, tabsBefore: number[], adjusts: readonly Adju
       if (tabsBefore.includes(to)) text = text.replace(/\s+$/, "");
       if (tab && out.length) out[out.length - 1].text = out[out.length - 1].text.replace(/\s+$/, "");
       const inside = adjusts.filter((a) => from >= a.at && to <= a.at + a.length);
-      out.push({ text, family: r.family, bold: r.bold, italic: r.italic, size: r.size, color: r.color, script: r.script, link: r.link, vert: r.vert, rise: r.rise, baseSize: r.baseSize, tab, spacing: inside.find((a) => a.twips)?.twips, scale: inside.find((a) => a.scale)?.scale });
+      const piece: Piece = { text, family: r.family, bold: r.bold, italic: r.italic, size: r.size, color: r.color, script: r.script, link: r.link, vert: r.vert, rise: r.rise, baseSize: r.baseSize, tab, spacing: inside.find((a) => a.twips)?.twips, scale: inside.find((a) => a.scale)?.scale };
+      // Words that are set alike are one run: a new one starts only where the style, the scale or the spacing changes.
+      const last = out[out.length - 1];
+      if (last && sameStyle(last, piece) && last.rise === piece.rise && last.spacing === piece.spacing && last.scale === piece.scale) last.text += piece.text;
+      else out.push(piece);
     }
   }
   return out;
@@ -298,10 +326,16 @@ function linePieces(line: TextLine, tabsBefore: number[], adjusts: readonly Adju
 type Margins = { top: number; right: number; bottom: number; left: number; header?: number; footer?: number };
 /** Section properties. `more`: what comes before the page size (header and footer references, the section's type) and after the margins (columns). */
 const sectPr = (width: number, height: number, margins: Margins, refs = "", cols = "") =>
-  `<w:sectPr>${refs}<w:pgSz w:w="${tw(width)}" w:h="${tw(height)}"${width > height ? ' w:orient="landscape"' : ""}/>` +
+  `<w:sectPr>${refs}<w:pgSz w:w="${pageTw(width)}" w:h="${pageTw(height)}"${width > height ? ' w:orient="landscape"' : ""}/>` +
   `<w:pgMar w:top="${tw(margins.top)}" w:right="${tw(margins.right)}" w:bottom="${tw(margins.bottom)}" w:left="${tw(margins.left)}" w:header="${tw(margins.header ?? 0)}" w:footer="${tw(margins.footer ?? 0)}" w:gutter="0"/>${cols}</w:sectPr>`;
 
 const ZERO = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/**
+ * The small paragraph that holds a page's anchors or ends a section: next to no height. In a
+ * paragraph's properties the schema (CT_PPr) puts the mark's run properties before the section's.
+ */
+const anchorPara = (content: string, section = "") => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr>${section}</w:pPr>${content}</w:p>`;
 
 /** One page in exact layout: its backdrop, pictures and text boxes, anchored in one small paragraph. `section`: the section properties that end in it. */
 function exactPage(page: PageModel, w: Writer, section: string): string {
@@ -311,17 +345,15 @@ function exactPage(page: PageModel, w: Writer, section: string): string {
   for (const p of shown.pictures) xml += w.anchoredPicture(p.media, p.box.x0, p.box.y0, p.box.x1 - p.box.x0, p.box.y1 - p.box.y0, false);
   for (const b of exactBoxes(page)) xml += w.textBox(b);
   // One small paragraph holds the page's anchors; the section that ends in it gives the page its size.
-  return `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>${section}<w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr>${xml}</w:p>`;
+  return anchorPara(xml, section);
 }
 
-function exactBody(doc: DocModel, w: Writer): string {
+/** "Same as the PDF": page after page, each handed to `out` as it is made. */
+function exactBody(doc: DocModel, w: Writer, out: (xml: string) => void): void {
   const pages = doc.pages;
-  let body = "";
-  pages.forEach((page, i) => {
-    body += exactPage(page, w, i === pages.length - 1 ? "" : sectPr(page.width, page.height, ZERO));
-  });
+  pages.forEach((page, i) => out(exactPage(page, w, i === pages.length - 1 ? "" : sectPr(page.width, page.height, ZERO))));
   const lastPage = pages[pages.length - 1] ?? { width: 595.28, height: 841.89 };
-  return body + sectPr(lastPage.width, lastPage.height, ZERO);
+  out(sectPr(lastPage.width, lastPage.height, ZERO));
 }
 
 type Numbering = { abstract: string[]; nums: string[]; ids: Map<number, number> };
@@ -401,8 +433,8 @@ function tableXml(t: TableBlock, s: DocStructure, w: Writer, n: Numbering, measu
       // Text that sits in the middle of its cell's height (or at its foot) keeps doing so.
       let vAlign = "";
       if (cell && first && cell.lines.length) {
-        const above = Math.min(...cell.lines.map((l) => l.box.y0)) - table.rows[cell.row];
-        const below = table.rows[cell.row + cell.rowSpan] - Math.max(...cell.lines.map((l) => l.box.y1));
+        const above = minOf(cell.lines, (l) => l.box.y0) - table.rows[cell.row];
+        const below = table.rows[cell.row + cell.rowSpan] - maxOf(cell.lines, (l) => l.box.y1);
         vAlign = above > 2 && Math.abs(above - below) <= 3 ? '<w:vAlign w:val="center"/>' : below < above - 3 ? '<w:vAlign w:val="bottom"/>' : "";
       }
       xml += `<w:tc><w:tcPr><w:tcW w:w="${cw}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ""}${merge}${vAlign}</w:tcPr>${paras.map((p) => flowPara(p, s, w, n, true)).join("") || "<w:p/>"}</w:tc>`;
@@ -433,7 +465,7 @@ function flowBlocks(blocks: readonly Block[], s: DocStructure, w: Writer, n: Num
   }
   for (const b of blocks) {
     if (placed.has(b)) continue;
-    if (turned(b)) body += `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr>${boxOf(b as Para)}</w:p>`;
+    if (turned(b)) body += anchorPara(boxOf(b as Para));
     else if (b.kind === "para") body += flowPara(b, s, w, n, false, hung.get(b));
     else if (b.kind === "picture") {
       const pw = b.picture.box.x1 - b.picture.box.x0;
@@ -453,14 +485,14 @@ function flowBlocks(blocks: readonly Block[], s: DocStructure, w: Writer, n: Num
 }
 
 /** The paragraph a section that is not the document's last ends in: next to no height, and the section's properties. */
-const sectionEnd = (section: string) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>${section}<w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>`;
+const sectionEnd = (section: string) => anchorPara("", section);
 
 /**
  * "Flowing text": the document's sections in order. A flowing section has the body's margins, its
  * running header and footer (from the page they first appear on) and its columns; a page kept as it
  * is has its own size, no margins and no header or footer.
  */
-function flowBody(s: DocStructure, w: Writer, n: Numbering): string {
+function flowBody(s: DocStructure, w: Writer, n: Numbering, out: (xml: string) => void): void {
   const pkg = w.pkg;
   const contentWidth = s.page.width - s.margins.left - s.margins.right;
   const furnished = s.sections.some((x) => x.kind === "flow" && (x.header.length || x.footer.length));
@@ -482,29 +514,27 @@ function flowBody(s: DocStructure, w: Writer, n: Numbering): string {
     return `<w:${kind}Reference w:type="default" r:id="${rel}"/>`;
   };
   const sections = s.sections.length ? s.sections : [{ kind: "flow", blocks: [], columns: 1, gap: 0, newPage: true, header: [], footer: [] } satisfies FlowSection];
-  let body = "";
   sections.forEach((section, i) => {
     const last = i === sections.length - 1;
     if (section.kind === "exact") {
       const page = section.page;
       const props = sectPr(page.width, page.height, ZERO, reference("header", []) + reference("footer", []) + '<w:type w:val="nextPage"/>');
-      body += exactPage(page, w.asExact(), last ? "" : props);
-      if (last) body += props;
+      out(exactPage(page, w.asExact(), last ? "" : props));
+      if (last) out(props);
       return;
     }
     const margins: Margins = { ...s.margins, header: 0, footer: 0 };
-    if (section.header.length) margins.header = Math.max(12, Math.min(...section.header.map((p) => p.box.y0)) - 2);
-    if (section.footer.length) margins.footer = Math.max(12, s.page.height - Math.max(...section.footer.map((p) => p.box.y1)) - 2);
+    if (section.header.length) margins.header = Math.max(12, minOf(section.header, (p) => p.box.y0) - 2);
+    if (section.footer.length) margins.footer = Math.max(12, s.page.height - maxOf(section.footer, (p) => p.box.y1) - 2);
     const columns = Math.max(1, section.columns);
     const cols = columns > 1 ? `<w:cols w:num="${columns}" w:space="${tw(section.gap)}"/>` : "";
     const props = sectPr(s.page.width, s.page.height, margins, reference("header", section.header) + reference("footer", section.footer) + `<w:type w:val="${section.newPage ? "nextPage" : "continuous"}"/>`, cols);
     const content = flowBlocks(section.blocks, s, w, n, (contentWidth - (columns - 1) * section.gap) / columns);
-    body += last ? (content || "<w:p/>") + props : content + sectionEnd(props);
+    out(last ? (content || "<w:p/>") + props : content + sectionEnd(props));
   });
-  return body;
 }
 
-function stylesXml(size: number, family: string): string {
+function stylesXml(size: number, family: string, characterStyles: string): string {
   const f = esc(family);
   const heading = (n: number, sz: number) =>
     `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr></w:style>`;
@@ -513,13 +543,14 @@ function stylesXml(size: number, family: string): string {
     `<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:eastAsia="${f}" w:cs="${f}"/><w:sz w:val="${base}"/><w:szCs w:val="${base}"/></w:rPr></w:rPrDefault>` +
     `<w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>` +
     `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>` +
-    heading(1, Math.round(base * 1.6)) +
-    heading(2, Math.round(base * 1.3)) +
-    heading(3, Math.round(base * 1.1)) +
+    heading(1, clamp(Math.round(base * 1.6), 2, MAX_HALF_POINTS)) +
+    heading(2, clamp(Math.round(base * 1.3), 2, MAX_HALF_POINTS)) +
+    heading(3, clamp(Math.round(base * 1.1), 2, MAX_HALF_POINTS)) +
     `<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:qFormat/></w:style>` +
     `<w:style w:type="paragraph" w:styleId="Header"><w:name w:val="header"/><w:basedOn w:val="Normal"/></w:style>` +
     `<w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/></w:style>` +
     `<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>` +
+    characterStyles +
     `</w:styles>`
   );
 }
@@ -547,26 +578,33 @@ const fontTableXml = (fonts: Iterable<string>) =>
 
 const SETTINGS = `<w:settings ${NS}><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`;
 
-export type DocxResult = { bytes: Uint8Array; /** What "Flowing text" was built from (absent for "exact"). */ structure?: DocStructure; pictures: number };
+export type DocxResult = { bytes: Uint8Array; /** What "Flowing text" was built from (absent for "exact"). */ structure?: DocStructure; pictures: number; /** Bytes of word/document.xml before it is packed. */ documentBytes: number };
 
-/** Writes the .docx. The model's media must hold every picture and backdrop its pages name. */
-export function writeDocx(doc: DocModel, layout: WordLayout): DocxResult {
+/**
+ * Writes the .docx. The model's media must hold every picture and backdrop its pages name.
+ * `structure`: what `structureDocument` made of this model, when the caller has it already (flowing text).
+ */
+export function writeDocx(doc: DocModel, layout: WordLayout, structure?: DocStructure): DocxResult {
   const w = new Writer(doc.media, layout === "exact");
   const pkg = w.pkg;
-  let body: string;
-  let structure: DocStructure | undefined;
   let size = 11;
   let family = "Arial";
   const numbering: Numbering = { abstract: [], nums: [], ids: new Map() };
-  if (layout === "exact") body = exactBody(doc, w);
-  else {
-    const s = (structure = structureDocument(doc));
+  // The document part is packed as it is written: a page (or a section of flowing text) at a time.
+  const part = pkg.openXml("word/document.xml", CT.document);
+  part.write(`<w:document ${NS} mc:Ignorable=""><w:body>`);
+  if (layout === "exact") {
+    structure = undefined;
+    exactBody(doc, w, part.write);
+  } else {
+    const s = (structure ??= structureDocument(doc));
     size = s.bodySize;
     family = s.bodyFamily;
-    body = flowBody(s, w, numbering);
+    flowBody(s, w, numbering, part.write);
   }
-  pkg.addXml("word/document.xml", `<w:document ${NS} mc:Ignorable="">` + `<w:body>${body}</w:body></w:document>`, CT.document);
-  pkg.addXml("word/styles.xml", stylesXml(size, family), CT.styles);
+  part.write("</w:body></w:document>");
+  part.end();
+  pkg.addXml("word/styles.xml", stylesXml(size, family, w.characterStyles), CT.styles);
   pkg.addXml("word/settings.xml", SETTINGS, CT.settings);
   pkg.addXml("word/fontTable.xml", fontTableXml(w.fonts), CT.fontTable);
   pkg.relate("", REL.officeDocument, "word/document.xml");
@@ -577,13 +615,22 @@ export function writeDocx(doc: DocModel, layout: WordLayout): DocxResult {
     pkg.addXml("word/numbering.xml", `<w:numbering ${NS}>${numbering.abstract.join("")}${numbering.nums.join("")}</w:numbering>`, CT.numbering);
     pkg.relate("word/document.xml", REL.numbering, "numbering.xml");
   }
-  return { bytes: pkg.toBytes(), structure, pictures: w.pictures };
+  return { bytes: pkg.toBytes(), structure, pictures: w.pictures, documentBytes: part.size };
+}
+
+/** The pages a layout writes as they are (every page in exact layout; in flowing text the pages kept so). */
+function exactPages(doc: DocModel, layout: WordLayout, structure?: DocStructure): PageModel[] {
+  return layout === "exact" ? doc.pages : structure ? [...structure.kept.keys()] : [];
+}
+
+/** How many page backdrops (pictures behind the text) a layout places for these pages. */
+export function expectedBackdrops(doc: DocModel, layout: WordLayout, structure?: DocStructure): number {
+  return exactPages(doc, layout, structure).filter((p) => p.backdrop && doc.media.has(p.backdrop)).length;
 }
 
 /** How many pictures a layout must place for these pages (the read-back check counts them). */
 export function expectedPictures(doc: DocModel, layout: WordLayout, structure?: DocStructure): number {
   const onPage = (p: PageModel) => shownContent(p).pictures.length + (p.backdrop ? 1 : 0);
-  if (layout === "exact") return doc.pages.reduce((n, p) => n + onPage(p), 0);
-  if (!structure) return 0;
-  return structure.blocks.filter((b) => b.kind === "picture").length + [...structure.kept.keys()].reduce((n, p) => n + onPage(p), 0);
+  const placed = exactPages(doc, layout, structure).reduce((n, p) => n + onPage(p), 0);
+  return layout === "exact" || !structure ? placed : placed + structure.blocks.filter((b) => b.kind === "picture").length;
 }

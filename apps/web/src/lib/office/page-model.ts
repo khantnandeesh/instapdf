@@ -6,6 +6,7 @@
  */
 import type { PageText, Rect } from "@/lib/editor/berry-engine";
 import { officeFont } from "./fonts";
+import { maxOf, minOf, pushAll } from "./extent";
 
 export { officeFamily } from "./fonts";
 /** One function drops what XML cannot carry: the package writer's (package.ts). */
@@ -86,6 +87,8 @@ export type PageModel = PageGraphics & {
   lines: TextLine[];
   /** The page without its text and placed pictures, as a picture (key into `DocModel.media`); absent when nothing else is drawn. */
   backdrop?: string;
+  /** The page was larger than Word allows and everything on it is this share of its size in the PDF (`fitPage`). */
+  scaled?: number;
 };
 
 export type DocModel = { pages: PageModel[]; media: Map<string, Media> };
@@ -93,9 +96,10 @@ export type DocModel = { pages: PageModel[]; media: Map<string, Media> };
 const hex = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0");
 export const colorHex = (c: readonly [number, number, number]) => `${hex(c[0])}${hex(c[1])}${hex(c[2])}`.toUpperCase();
 
-const RTL_CHAR = /[֐-ࣿיִ-﷿ﹰ-ﻼ]/;
+/** Hebrew, Arabic and the other scripts written right to left. */
+export const RTL_CHAR = /[֐-ࣿיִ-﷿ﹰ-ﻼ]/;
 /** Indic, South-East Asian and other scripts Word lays out through its complex-script path. */
-const COMPLEX_CHAR = /[ऀ-෿฀-໿ༀ-࿿က-႟ក-៿꣠-ꣿ]/;
+export const COMPLEX_CHAR = /[ऀ-෿฀-໿ༀ-࿿က-႟ក-៿꣠-ꣿ]/;
 export const scriptOf = (text: string): Script => (RTL_CHAR.test(text) ? "rtl" : COMPLEX_CHAR.test(text) ? "complex" : "plain");
 
 /** Maps engine user space (y up, unrotated) to display space for a page box and clockwise rotation. */
@@ -179,8 +183,8 @@ export function textLines(text: PageText): TextLine[] {
     }
     const inked = words.filter((w) => w.text.trim());
     if (upright && inked.length) {
-      box.x0 = Math.max(box.x0, Math.min(...inked.map((w) => w.x0)));
-      box.x1 = Math.min(box.x1, Math.max(...inked.map((w) => w.x1)));
+      box.x0 = Math.max(box.x0, minOf(inked, (w) => w.x0));
+      box.x1 = Math.min(box.x1, maxOf(inked, (w) => w.x1));
     }
     out.push({
       text: trimmed,
@@ -214,7 +218,7 @@ export function splitLine(line: TextLine, at: number): [TextLine, TextLine] {
       return e > s ? [{ ...r, start: s - a, end: e - a, text: r.text.slice(s - r.start, e - r.start) }] : [];
     });
     const inked = words.filter((w) => w.text.trim());
-    const box = inked.length ? { ...line.box, x0: Math.min(...inked.map((w) => w.x0)), x1: Math.max(...inked.map((w) => w.x1)) } : { ...line.box };
+    const box = inked.length ? { ...line.box, x0: minOf(inked, (w) => w.x0), x1: maxOf(inked, (w) => w.x1) } : { ...line.box };
     return { ...line, text, box, runs, words: words.map((w) => ({ ...w, start: w.start - lead, end: w.end - lead })), };
   };
   return [part(0, at), part(at, line.text.length)];
@@ -258,7 +262,7 @@ function spliceLine(line: TextLine, pos: number, drop: number, insert: { text: s
     const from = Math.max(r.start, pos + drop);
     if (r.end > from) runs.push({ ...r, start: from + delta, end: r.end + delta, text: r.text.slice(from - r.start) });
   }
-  runs.push(...insert.runs.map((r) => ({ ...r, start: r.start + pos, end: r.end + pos })));
+  pushAll(runs, insert.runs.map((r) => ({ ...r, start: r.start + pos, end: r.end + pos })));
   const words: Word[] = [...line.words.filter((w) => w.end <= pos), ...insert.words.map((w) => ({ ...w, start: w.start + pos, end: w.end + pos })), ...line.words.filter((w) => w.start >= pos + drop).map((w) => ({ ...w, start: w.start + delta, end: w.end + delta }))].sort((a, b) => a.start - b.start);
   line.text = line.text.slice(0, pos) + insert.text + line.text.slice(pos + drop);
   line.runs = runs.filter((r) => r.end > r.start).sort((a, b) => a.start - b.start);
@@ -269,6 +273,8 @@ function spliceLine(line: TextLine, pos: number, drop: number, insert: { text: s
 /** A raised or lowered piece is at most this long, and this much smaller than the text it belongs to. */
 const SCRIPT_CHARS = 24;
 const SCRIPT_SIZE = 0.86;
+/** A raised piece stands at most this share of its line's size above the baseline (a lowered one less far below). */
+const SCRIPT_RISE = 0.75;
 
 /**
  * Footnote marks, exponents and indexes ("d" with a small "model" below the line) come from the
@@ -282,13 +288,35 @@ export function attachScripts(lines: readonly TextLine[]): TextLine[] {
   const work = lines.map((l) => ({ ...l, box: { ...l.box } }));
   const gone = new Set<TextLine>();
   const plain = (l: TextLine) => !l.turn && !l.rtl;
+  // A piece and its line stand within a line's height of each other: the lines are looked up by
+  // baseline, not each against every other. (A baseline never changes here; the order within a
+  // band is the page's own, so the same line wins a tie.)
+  const order = new Map(work.map((l, i) => [l, i] as const));
+  const byBaseline = work.filter(plain).sort((a, b) => a.baseline - b.baseline);
+  const baselines = byBaseline.map((l) => l.baseline);
+  const reach = SCRIPT_RISE * maxOf(byBaseline, (l) => l.size);
+  const firstFrom = (y: number) => {
+    let lo = 0;
+    let hi = baselines.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (baselines[mid] < y) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const near = (y: number, span: number): TextLine[] => {
+    const out: TextLine[] = [];
+    for (let k = firstFrom(y - span); k < byBaseline.length && baselines[k] <= y + span; k++) out.push(byBaseline[k]);
+    return out.sort((a, b) => order.get(a)! - order.get(b)!);
+  };
   for (const s of [...work].sort((a, b) => a.box.x0 - b.box.x0)) {
     if (gone.has(s) || !plain(s) || s.text.length > SCRIPT_CHARS) continue;
     let best: { base: TextLine; pos: number; drop: number; rise: number; cost: number; end: boolean } | null = null;
-    for (const b of work) {
+    for (const b of near(s.baseline, reach)) {
       if (b === s || gone.has(b) || !plain(b) || b.hidden !== s.hidden || s.size > SCRIPT_SIZE * b.size) continue;
       const rise = b.baseline - s.baseline;
-      const raised = rise >= 0.15 * b.size && rise <= 0.75 * b.size;
+      const raised = rise >= 0.15 * b.size && rise <= SCRIPT_RISE * b.size;
       const lowered = rise <= -0.08 * b.size && rise >= -0.5 * b.size;
       if (!raised && !lowered) continue;
       const tol = 0.12 * b.size;
@@ -321,7 +349,7 @@ export function attachScripts(lines: readonly TextLine[]): TextLine[] {
     if (!end) continue;
     // What follows on the base's own baseline is the rest of the line.
     for (;;) {
-      const next = work.find((c) => c !== base && !gone.has(c) && plain(c) && c.hidden === base.hidden && Math.abs(c.baseline - base.baseline) <= 0.6 && Math.abs(c.size - base.size) <= 0.12 * base.size && c.box.x0 - base.box.x1 >= -0.12 * base.size && c.box.x0 - base.box.x1 <= base.size);
+      const next = near(base.baseline, 0.6).find((c) => c !== base && !gone.has(c) && plain(c) && c.hidden === base.hidden && Math.abs(c.baseline - base.baseline) <= 0.6 && Math.abs(c.size - base.size) <= 0.12 * base.size && c.box.x0 - base.box.x1 >= -0.12 * base.size && c.box.x0 - base.box.x1 <= base.size);
       if (!next) break;
       const sep = next.box.x0 - base.box.x1 > 0.18 * base.size ? " " : "";
       const at = base.text.length;
@@ -349,16 +377,49 @@ export function applyLinks(lines: TextLine[], links: readonly PageLink[]): void 
         return mid >= link.box.x0 - 0.5 && mid <= link.box.x1 + 0.5;
       });
       if (!inside.length) continue;
-      line.runs = linkRange(line.runs, Math.min(...inside.map((w) => w.start)), Math.max(...inside.map((w) => w.end)), link.url);
+      line.runs = linkRange(line.runs, minOf(inside, (w) => w.start), maxOf(inside, (w) => w.end), link.url);
     }
   }
 }
 
-/** One page's model from the engine's text and pdf.js's graphics. */
+/** The longest side a page can have in Word: 22 inches, in points. */
+export const MAX_PAGE_SIDE = 22 * 72;
+
+/**
+ * A page larger than Word allows (a poster, a plan) cannot keep its size: Word would refuse the
+ * file or cut the page. It is scaled to fit, with everything on it (text sizes, places, pictures,
+ * rules, links), and says so in `scaled`. Any other page is returned as it is.
+ */
+export function fitPage(page: PageModel): PageModel {
+  const side = Math.max(page.width, page.height);
+  if (!(side > MAX_PAGE_SIDE)) return page;
+  const k = MAX_PAGE_SIDE / side;
+  const box = <T extends Box>(b: T): T => ({ ...b, x0: b.x0 * k, y0: b.y0 * k, x1: b.x1 * k, y1: b.y1 * k });
+  return {
+    ...page,
+    width: page.width * k,
+    height: page.height * k,
+    scaled: k * (page.scaled ?? 1),
+    pictures: page.pictures.map((p) => ({ ...p, box: box(p.box) })),
+    rules: page.rules.map(box),
+    links: page.links.map((l) => ({ ...l, box: box(l.box) })),
+    lines: page.lines.map((l) => ({
+      ...l,
+      box: box(l.box),
+      baseline: l.baseline * k,
+      origin: [l.origin[0] * k, l.origin[1] * k],
+      size: l.size * k,
+      runs: l.runs.map((r) => ({ ...r, size: r.size * k, ...(r.rise === undefined ? {} : { rise: r.rise * k }), ...(r.baseSize === undefined ? {} : { baseSize: r.baseSize * k }) })),
+      words: l.words.map((w) => ({ ...w, x0: w.x0 * k, x1: w.x1 * k })),
+    })),
+  };
+}
+
+/** One page's model from the engine's text and pdf.js's graphics, within the page size Word allows. */
 export function pageModel(index: number, text: PageText, graphics: PageGraphics): PageModel {
   const lines = attachScripts(splitAtRules(textLines(text), graphics.rules));
   applyLinks(lines, graphics.links);
-  return { ...graphics, index, lines };
+  return fitPage({ ...graphics, index, lines });
 }
 
 const coversPage = (p: Picture, page: Pick<PageModel, "width" | "height">) => (p.box.x1 - p.box.x0) * (p.box.y1 - p.box.y0) >= 0.7 * page.width * page.height;

@@ -1,12 +1,17 @@
 /**
  * The Office Open XML package shared by the Word, PowerPoint and Excel writers (spec §0): a ZIP of
  * XML parts with `[Content_Types].xml`, relationships and media. Also the small XML reader the
- * read-back check uses (workers have no DOMParser). Pure; `fflate` is the only import.
+ * read-back check uses (workers have no DOMParser). Pure; `fflate` is the only library.
+ *
+ * A long part (a document of a thousand pages) is never one string or one array: it is written
+ * piece by piece and deflated as it comes (`openXml`), and read back the same way (`readPart`,
+ * `XmlScanner`).
  */
-import { unzipSync, zipSync, type Zippable } from "fflate";
+import { Deflate, deflateSync, Inflate, unzipSync } from "fflate";
+import { crc32 } from "./crc32";
 
-/** Fixed timestamp: the file does not say when it was made (same choice as lib/pdf/zip.ts). */
-const MTIME = new Date("2000-01-01T00:00:00Z");
+/** Fixed timestamp, 1 January 2000 as a ZIP entry carries it: the file does not say when it was made (same choice as lib/pdf/zip.ts). */
+const DOS_DATE = ((2000 - 1980) << 9) | (1 << 5) | 1;
 
 /**
  * The characters XML 1.0 cannot carry: the control characters but tab, line feed and carriage
@@ -44,9 +49,15 @@ const dirOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
 const relsPath = (source: string) => (source ? `${dirOf(source)}_rels/${source.slice(source.lastIndexOf("/") + 1)}.rels` : "_rels/.rels");
 
 type Rel = { id: string; type: string; target: string; external: boolean };
+/** A part as the archive holds it: deflated (method 8) or stored (0), in pieces. */
+type Entry = { method: 0 | 8; crc: number; size: number; data: Uint8Array[] };
+const LEVEL = 6;
+
+/** A part written piece by piece. Each piece is encoded and deflated as it comes; nothing of it is kept but the packed bytes. */
+export type PartWriter = { write(xml: string): void; /** Uncompressed bytes written so far. */ readonly size: number; end(): void };
 
 export class OfficePackage {
-  private parts = new Map<string, { bytes: Uint8Array; store: boolean }>();
+  private parts = new Map<string, Entry | null>();
   private overrides = new Map<string, string>();
   private defaults = new Map<string, string>([
     ["rels", "application/vnd.openxmlformats-package.relationships+xml"],
@@ -56,10 +67,48 @@ export class OfficePackage {
   private media = new Map<string, string>();
   private encoder = new TextEncoder();
 
+  private packed(body: string): Entry {
+    const bytes = this.encoder.encode(XML_HEAD + body);
+    return { method: 8, crc: crc32(bytes), size: bytes.length, data: [deflateSync(bytes, { level: LEVEL })] };
+  }
+
   /** Adds an XML part (the declaration is written for it). */
   addXml(path: string, body: string, contentType?: string): void {
-    this.parts.set(path, { bytes: this.encoder.encode(XML_HEAD + body), store: false });
+    this.parts.set(path, this.packed(body));
     if (contentType) this.overrides.set(path, contentType);
+  }
+
+  /** Opens an XML part to be written in pieces (the declaration is written for it). It takes its place among the parts now and must be ended before `toBytes`. */
+  openXml(path: string, contentType?: string): PartWriter {
+    const entry: Entry = { method: 8, crc: 0, size: 0, data: [] };
+    const deflate = new Deflate({ level: LEVEL }, (chunk) => {
+      if (chunk.length) entry.data.push(chunk);
+    });
+    let open = true;
+    this.parts.set(path, null);
+    if (contentType) this.overrides.set(path, contentType);
+    const push = (text: string, last: boolean) => {
+      const bytes = this.encoder.encode(text);
+      entry.crc = crc32(bytes, 0, bytes.length, entry.crc);
+      entry.size += bytes.length;
+      deflate.push(bytes, last);
+    };
+    push(XML_HEAD, false);
+    return {
+      write: (xml) => {
+        if (!open) throw new Error(`${path} is closed`);
+        if (xml) push(xml, false);
+      },
+      get size() {
+        return entry.size;
+      },
+      end: () => {
+        if (!open) return;
+        open = false;
+        push("", true);
+        this.parts.set(path, entry);
+      },
+    };
   }
 
   /** A relationship from `source` ("" for the package itself) and its id. Targets are relative to the source's folder. */
@@ -80,37 +129,156 @@ export class OfficePackage {
     const ext = mime === "image/jpeg" ? "jpeg" : "png";
     const path = `${folder}image${this.media.size + 1}.${ext}`;
     this.media.set(key, path);
-    this.parts.set(path, { bytes, store: true });
+    this.parts.set(path, { method: 0, crc: crc32(bytes), size: bytes.length, data: [bytes] });
     this.defaults.set(ext, mime);
     return path;
   }
 
   toBytes(): Uint8Array {
-    const files: Zippable = {};
-    const xml = (body: string) => this.encoder.encode(XML_HEAD + body);
     const types =
       `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
       [...this.defaults].map(([ext, type]) => `<Default Extension="${esc(ext)}" ContentType="${esc(type)}"/>`).join("") +
       [...this.overrides].map(([path, type]) => `<Override PartName="/${esc(path)}" ContentType="${esc(type)}"/>`).join("") +
       `</Types>`;
     // The content types come first in the archive: some readers sniff the format from it.
-    files["[Content_Types].xml"] = [xml(types), { level: 6, mtime: MTIME }];
+    const files: [string, Entry][] = [["[Content_Types].xml", this.packed(types)]];
     for (const [source, list] of this.rels) {
       const body = `<Relationships xmlns="${REL_NS}">${list.map((r) => `<Relationship Id="${r.id}" Type="${r.type}" Target="${esc(r.target)}"${r.external ? ' TargetMode="External"' : ""}/>`).join("")}</Relationships>`;
-      files[relsPath(source)] = [xml(body), { level: 6, mtime: MTIME }];
+      files.push([relsPath(source), this.packed(body)]);
     }
-    for (const [path, part] of this.parts) files[path] = [part.bytes, { level: part.store ? 0 : 6, mtime: MTIME }];
-    return zipSync(files);
+    for (const [path, part] of this.parts) {
+      if (!part) throw new Error(`${path} was not ended`);
+      files.push([path, part]);
+    }
+    return zipArchive(files, this.encoder);
   }
 }
 
-/** The parts of a package by path. Throws when the bytes are not a ZIP. */
+const LOCAL = 0x04034b50;
+const CENTRAL = 0x02014b50;
+const END = 0x06054b50;
+/** Bit 11 of an entry's flags: its name is UTF-8. */
+const UTF8_NAME = 0x800;
+/** What the plain ZIP format (no ZIP64) can carry: sizes and offsets in 32 bits, entries in 16. */
+const MAX_OFFSET = 0xffffffff;
+const MAX_ENTRIES = 0xffff;
+
+/**
+ * A ZIP archive from parts that are already packed: every size and checksum is known, so each entry's
+ * header carries them (no data descriptors after the data). One array of the archive's size is made;
+ * the packed pieces are copied into it once.
+ */
+function zipArchive(files: readonly [string, Entry][], encoder: TextEncoder): Uint8Array {
+  if (files.length > MAX_ENTRIES) throw new RangeError("Too many parts for a ZIP archive");
+  const named = files.map(([path, entry]) => ({ name: encoder.encode(path), ascii: !/[^\x20-\x7e]/.test(path), entry, packed: entry.data.reduce((n, d) => n + d.length, 0), offset: 0 }));
+  let total = 22;
+  for (const f of named) total += 30 + f.name.length + f.packed + 46 + f.name.length;
+  if (total > MAX_OFFSET) throw new RangeError("The document is too large for a ZIP archive");
+  const out = new Uint8Array(total);
+  const view = new DataView(out.buffer);
+  let at = 0;
+  /** The fields a local header and a central entry share, from the "version needed" on. */
+  const common = (f: (typeof named)[number]) => {
+    view.setUint16(at, 20, true);
+    view.setUint16(at + 2, f.ascii ? 0 : UTF8_NAME, true);
+    view.setUint16(at + 4, f.entry.method, true);
+    view.setUint16(at + 6, 0, true);
+    view.setUint16(at + 8, DOS_DATE, true);
+    view.setUint32(at + 10, f.entry.crc, true);
+    view.setUint32(at + 14, f.packed, true);
+    view.setUint32(at + 18, f.entry.size, true);
+    view.setUint16(at + 22, f.name.length, true);
+    view.setUint16(at + 24, 0, true);
+    at += 26;
+  };
+  for (const f of named) {
+    f.offset = at;
+    view.setUint32(at, LOCAL, true);
+    at += 4;
+    common(f);
+    out.set(f.name, at);
+    at += f.name.length;
+    for (const d of f.entry.data) {
+      out.set(d, at);
+      at += d.length;
+    }
+  }
+  const directory = at;
+  for (const f of named) {
+    view.setUint32(at, CENTRAL, true);
+    view.setUint16(at + 4, 20, true);
+    at += 6;
+    common(f);
+    // (Comment length, disk, internal and external attributes: zero.)
+    view.setUint32(at + 10, f.offset, true);
+    at += 14;
+    out.set(f.name, at);
+    at += f.name.length;
+  }
+  view.setUint32(at, END, true);
+  view.setUint16(at + 8, named.length, true);
+  view.setUint16(at + 10, named.length, true);
+  view.setUint32(at + 12, at - directory, true);
+  view.setUint32(at + 16, directory, true);
+  return out;
+}
+
+/** The parts of a package by path, each inflated whole (tests and small packages). Throws when the bytes are not a ZIP. */
 export const readPackage = (bytes: Uint8Array): Record<string, Uint8Array> => unzipSync(bytes);
+
+/** Where a part's packed bytes lie in the archive. */
+export type PartEntry = { method: number; /** Offset and length of the packed data. */ start: number; packed: number; size: number };
+
+/**
+ * The parts of a package from the archive's directory, without inflating any. Throws when the bytes
+ * are not a ZIP (or one this reader does not take: ZIP64, several disks).
+ */
+export function packageEntries(bytes: Uint8Array): Map<string, PartEntry> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let end = bytes.length - 22;
+  // The end record is the last thing in the file, but for a comment of up to 65,535 bytes.
+  for (const stop = Math.max(0, end - 0xffff); end >= stop && view.getUint32(end, true) !== END; end--);
+  if (end < 0 || view.getUint32(end, true) !== END) throw new Error("ZIP: no end record");
+  const count = view.getUint16(end + 10, true);
+  let at = view.getUint32(end + 16, true);
+  const decoder = new TextDecoder();
+  const out = new Map<string, PartEntry>();
+  for (let i = 0; i < count; i++) {
+    if (at + 46 > bytes.length || view.getUint32(at, true) !== CENTRAL) throw new Error("ZIP: bad directory");
+    const method = view.getUint16(at + 10, true);
+    const packed = view.getUint32(at + 20, true);
+    const size = view.getUint32(at + 24, true);
+    const nameLength = view.getUint16(at + 28, true);
+    const local = view.getUint32(at + 42, true);
+    const name = decoder.decode(bytes.subarray(at + 46, at + 46 + nameLength));
+    at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+    if (local + 30 > bytes.length || view.getUint32(local, true) !== LOCAL) throw new Error("ZIP: bad entry");
+    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+    if (start + packed > bytes.length) throw new Error("ZIP: entry past the end");
+    out.set(name, { method, start, packed, size });
+  }
+  return out;
+}
+
+/** Packed bytes are fed to the inflater this many at a time, so a part comes out in pieces of a bounded size. */
+const INFLATE_STEP = 16384;
+
+/** A part's bytes, inflated piece by piece into `sink`: the whole part is never in memory. */
+export function readPart(bytes: Uint8Array, entry: PartEntry, sink: (chunk: Uint8Array) => void): void {
+  const data = bytes.subarray(entry.start, entry.start + entry.packed);
+  if (entry.method === 0) return sink(data);
+  if (entry.method !== 8) throw new Error("ZIP: unknown compression");
+  const inflate = new Inflate((chunk) => {
+    if (chunk.length) sink(chunk);
+  });
+  for (let i = 0; i < data.length || i === 0; i += INFLATE_STEP) inflate.push(data.subarray(i, i + INFLATE_STEP), i + INFLATE_STEP >= data.length);
+}
 
 export type XmlNode = { name: string; attrs: Record<string, string>; children: (XmlNode | string)[] };
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 function unescape(s: string, where: number): string {
+  if (!s.includes("&")) return s;
   return s.replace(/&([^;&\s]*);?/g, (all, name: string) => {
     if (!all.endsWith(";")) throw new Error(`XML: bare & near ${where}`);
     if (name in ENTITIES) return ENTITIES[name];
@@ -123,102 +291,186 @@ function unescape(s: string, where: number): string {
 }
 
 const NAME = /^[A-Za-z_][\w.\-]*(?::[A-Za-z_][\w.\-]*)?$/;
+const isSpace = (c: number) => c === 32 || c === 9 || c === 10 || c === 13;
+
+/** What an `XmlScanner` tells of a document as it reads it: each element as it opens and closes (an empty element does both), and the text between. */
+export type XmlEvents = { open(name: string, attrs: Record<string, string>): void; close(name: string): void; text(text: string): void };
 
 /**
- * Parses an XML document into a tree, throwing on anything that is not well-formed: unbalanced or
- * misnamed tags, unquoted or repeated attributes, bare `&` or `<`, forbidden characters, text
- * outside the root. Namespaces are kept as written in the names ("w:p").
+ * Reads an XML document piece by piece (`push`, then `end`), calling `events` as it goes and keeping
+ * nothing but the names of the open elements. It throws on anything that is not well-formed:
+ * unbalanced or misnamed tags, unquoted or repeated attributes, bare `&` or `<`, forbidden
+ * characters, text outside the root. Namespaces are kept as written in the names ("w:p"). A piece
+ * may end anywhere but inside a surrogate pair (a streaming `TextDecoder` never cuts one).
  */
-export function parseXml(text: string): XmlNode {
-  if (FORBIDDEN.test(text)) throw new Error("XML: forbidden character");
-  let i = 0;
-  const n = text.length;
-  if (text.startsWith("﻿")) i = 1;
-  if (text.startsWith("<?xml", i)) {
-    const end = text.indexOf("?>", i);
-    if (end < 0) throw new Error("XML: open declaration");
-    i = end + 2;
+export class XmlScanner {
+  private buffer = "";
+  /** Characters read before the buffer's start (for the place an error names). */
+  private before = 0;
+  private stack: string[] = [];
+  private started = false;
+  private rooted = false;
+
+  constructor(private events: XmlEvents) {}
+
+  push(chunk: string): void {
+    if (FORBIDDEN.test(chunk)) throw new Error("XML: forbidden character");
+    this.buffer += chunk;
+    this.read(false);
   }
-  const root: XmlNode = { name: "#document", attrs: {}, children: [] };
-  const stack: XmlNode[] = [root];
-  while (i < n) {
-    const lt = text.indexOf("<", i);
-    const chunk = text.slice(i, lt < 0 ? n : lt);
-    if (chunk) {
-      if (chunk.includes(">") && chunk.includes("]]>")) throw new Error("XML: ]]> in text");
-      if (stack.length === 1) {
-        if (chunk.trim()) throw new Error("XML: text outside the root element");
-      } else stack[stack.length - 1].children.push(unescape(chunk, i));
+
+  end(): void {
+    this.read(true);
+    if (this.stack.length) throw new Error(`XML: <${this.stack[this.stack.length - 1]}> is not closed`);
+    if (!this.rooted) throw new Error("XML: no root element");
+  }
+
+  /** Reads every whole token in the buffer; with `last`, what is left must be whole too. */
+  private read(last: boolean): void {
+    const text = this.buffer;
+    const n = text.length;
+    let i = 0;
+    if (!this.started) {
+      // The byte order mark and the declaration, when the document starts with them.
+      if (!last && n < 6) return;
+      this.started = true;
+      if (text.charCodeAt(0) === 0xfeff) i = 1;
+      if (text.startsWith("<?xml", i)) {
+        const close = text.indexOf("?>", i);
+        if (close < 0) {
+          if (last) throw new Error("XML: open declaration");
+          this.started = false;
+          return;
+        }
+        i = close + 2;
+      }
     }
-    if (lt < 0) break;
-    i = lt;
-    if (text.startsWith("<!--", i)) {
-      const end = text.indexOf("-->", i + 4);
-      if (end < 0) throw new Error("XML: open comment");
-      i = end + 3;
-      continue;
-    }
-    if (text.startsWith("<?", i)) {
-      const end = text.indexOf("?>", i);
-      if (end < 0) throw new Error("XML: open instruction");
-      i = end + 2;
-      continue;
-    }
-    if (text[i + 1] === "/") {
-      const end = text.indexOf(">", i);
-      if (end < 0) throw new Error("XML: open end tag");
-      const name = text.slice(i + 2, end).trim();
-      const top = stack.pop();
-      if (!top || stack.length === 0 || top.name !== name) throw new Error(`XML: </${name}> does not close <${top?.name}>`);
-      i = end + 1;
-      continue;
-    }
-    // A start tag: name, then attributes.
-    let j = i + 1;
-    while (j < n && !/[\s/>]/.test(text[j])) j++;
-    const name = text.slice(i + 1, j);
-    if (!NAME.test(name)) throw new Error(`XML: bad tag name near ${i}`);
-    const node: XmlNode = { name, attrs: {}, children: [] };
-    let selfClosing = false;
     for (;;) {
-      while (j < n && /\s/.test(text[j])) j++;
-      if (j >= n) throw new Error("XML: open start tag");
-      if (text[j] === ">") {
-        j++;
+      const lt = text.indexOf("<", i);
+      // Text ends at the next tag; until one is seen (or the document ends) more of it may come.
+      if (lt < 0 && !last) break;
+      const stop = lt < 0 ? n : lt;
+      if (stop > i) this.chars(text.slice(i, stop), this.before + i);
+      i = stop;
+      if (lt < 0) break;
+      const next = this.token(text, i, last);
+      if (next < 0) break;
+      i = next;
+    }
+    this.before += i;
+    this.buffer = text.slice(i);
+  }
+
+  private chars(chunk: string, where: number): void {
+    if (chunk.includes("]]>")) throw new Error("XML: ]]> in text");
+    if (!this.stack.length) {
+      if (chunk.trim()) throw new Error("XML: text outside the root element");
+    } else this.events.text(unescape(chunk, where));
+  }
+
+  /** Reads the tag, comment or instruction at `i`. Returns where it ends, or -1 when the buffer does not hold all of it yet. */
+  private token(text: string, i: number, last: boolean): number {
+    const n = text.length;
+    const open = (what: string): number => {
+      if (last) throw new Error(`XML: open ${what}`);
+      return -1;
+    };
+    if (i + 1 >= n) return open("start tag");
+    const second = text.charCodeAt(i + 1);
+    if (second === 33 /* ! */) {
+      if (n - i < 4 && !last) return -1;
+      if (text.startsWith("<!--", i)) {
+        const close = text.indexOf("-->", i + 4);
+        return close < 0 ? open("comment") : close + 3;
+      }
+    }
+    if (second === 63 /* ? */) {
+      const close = text.indexOf("?>", i);
+      return close < 0 ? open("instruction") : close + 2;
+    }
+    if (second === 47 /* / */) {
+      const close = text.indexOf(">", i);
+      if (close < 0) return open("end tag");
+      const name = text.slice(i + 2, close).trim();
+      const top = this.stack.pop();
+      if (top === undefined || top !== name) throw new Error(`XML: </${name}> does not close <${top}>`);
+      this.events.close(name);
+      return close + 1;
+    }
+    // A start tag: it ends at the first ">" outside a quoted value.
+    let close = -1;
+    for (let k = i + 1, quote = 0; k < n; k++) {
+      const c = text.charCodeAt(k);
+      if (quote) {
+        if (c === quote) quote = 0;
+      } else if (c === 34 || c === 39) quote = c;
+      else if (c === 62) {
+        close = k;
         break;
       }
-      if (text[j] === "/" && text[j + 1] === ">") {
+    }
+    if (close < 0) return open("start tag");
+    let j = i + 1;
+    while (j < close && !isSpace(text.charCodeAt(j)) && text.charCodeAt(j) !== 47) j++;
+    const name = text.slice(i + 1, j);
+    if (!NAME.test(name)) throw new Error(`XML: bad tag name near ${this.before + i}`);
+    const attrs: Record<string, string> = {};
+    let selfClosing = false;
+    for (;;) {
+      while (j < close && isSpace(text.charCodeAt(j))) j++;
+      if (j >= close) break;
+      if (text.charCodeAt(j) === 47 && j + 1 === close) {
         selfClosing = true;
-        j += 2;
         break;
       }
       let k = j;
-      while (k < n && !/[\s=/>]/.test(text[k])) k++;
+      for (let c = text.charCodeAt(k); k < close && !isSpace(c) && c !== 61 && c !== 47; c = text.charCodeAt(++k));
       const attr = text.slice(j, k);
-      if (!NAME.test(attr)) throw new Error(`XML: bad attribute name near ${j}`);
-      while (k < n && /\s/.test(text[k])) k++;
-      if (text[k] !== "=") throw new Error(`XML: attribute ${attr} has no value`);
+      if (!NAME.test(attr)) throw new Error(`XML: bad attribute name near ${this.before + j}`);
+      while (k < close && isSpace(text.charCodeAt(k))) k++;
+      if (text.charCodeAt(k) !== 61) throw new Error(`XML: attribute ${attr} has no value`);
       k++;
-      while (k < n && /\s/.test(text[k])) k++;
+      while (k < close && isSpace(text.charCodeAt(k))) k++;
       const quote = text[k];
       if (quote !== '"' && quote !== "'") throw new Error(`XML: attribute ${attr} is not quoted`);
-      const close = text.indexOf(quote, k + 1);
-      if (close < 0) throw new Error("XML: open attribute value");
-      const raw = text.slice(k + 1, close);
+      const end = text.indexOf(quote, k + 1);
+      if (end < 0 || end > close) throw new Error("XML: open attribute value");
+      const raw = text.slice(k + 1, end);
       if (raw.includes("<")) throw new Error("XML: < in an attribute value");
-      if (attr in node.attrs) throw new Error(`XML: attribute ${attr} given twice`);
-      node.attrs[attr] = unescape(raw, k);
-      j = close + 1;
+      if (attr in attrs) throw new Error(`XML: attribute ${attr} given twice`);
+      attrs[attr] = unescape(raw, this.before + k);
+      j = end + 1;
     }
-    if (stack.length === 1 && root.children.length) throw new Error("XML: more than one root element");
-    stack[stack.length - 1].children.push(node);
-    if (!selfClosing) stack.push(node);
-    i = j;
+    if (!this.stack.length) {
+      if (this.rooted) throw new Error("XML: more than one root element");
+      this.rooted = true;
+    }
+    this.events.open(name, attrs);
+    if (selfClosing) this.events.close(name);
+    else this.stack.push(name);
+    return close + 1;
   }
-  if (stack.length !== 1) throw new Error(`XML: <${stack[stack.length - 1].name}> is not closed`);
-  const first = root.children.find((c): c is XmlNode => typeof c !== "string");
-  if (!first) throw new Error("XML: no root element");
-  return first;
+}
+
+/**
+ * Parses an XML document into a tree, throwing on anything that is not well-formed (see
+ * `XmlScanner`, which reads it). For parts small enough to hold as a tree.
+ */
+export function parseXml(text: string): XmlNode {
+  const root: XmlNode = { name: "#document", attrs: {}, children: [] };
+  const stack: XmlNode[] = [root];
+  const scanner = new XmlScanner({
+    open: (name, attrs) => {
+      const node: XmlNode = { name, attrs, children: [] };
+      stack[stack.length - 1].children.push(node);
+      stack.push(node);
+    },
+    close: () => void stack.pop(),
+    text: (t) => void stack[stack.length - 1].children.push(t),
+  });
+  scanner.push(text);
+  scanner.end();
+  return root.children.find((c): c is XmlNode => typeof c !== "string")!;
 }
 
 /** Every descendant element (and the node itself) with this name, in document order; subtrees under a name in `skip` are left out. */

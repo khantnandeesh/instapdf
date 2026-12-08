@@ -1,0 +1,1 @@
+Our own test documents for PDF to Word: each PDF was printed with LibreOffice 24.2 (its Producer field says so) from the source of the same name in `src/`, which we wrote for these tests (`chart.png` and `photo.jpg` are the pictures those sources place); none of it is taken from the reference product.

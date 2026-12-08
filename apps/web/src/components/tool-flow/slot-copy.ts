@@ -1,4 +1,5 @@
 import { formatCount, plural } from "@/lib/format-count";
+import { DOCX_MIME } from "@/lib/office/docx-mime";
 /**
  * The action slot's and the progress pill's words (F25 §6, §7). Their own module so they ship with the
  * loaded chrome (loaded-chrome.ts), the result and the editor, never in a tool's first load.
@@ -29,7 +30,7 @@ export const slotCopy = {
         ? "Your image is ready"
         : type === "text/plain"
           ? "Your text is ready"
-          : type.endsWith("wordprocessingml.document")
+          : type === DOCX_MIME
             ? "Your Word file is ready"
             : "Your PDF is ready",
 };

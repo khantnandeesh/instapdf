@@ -785,7 +785,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "What does not carry over to Word?",
-        a: "Form fields do not become Word form fields, footnotes are not linked as footnotes, and text set vertically stays part of the page picture. Links on text are kept as links. Check the result against the PDF before you send it on.",
+        a: "Form fields do not become Word form fields, footnotes are not linked as footnotes, and equations arrive as text, not as Word equations. Text turned on the page stays text you can edit, in a box turned the same way. Links on text are kept as links. Check the result against the PDF before you send it on.",
       },
     ],
     related: ["ocr-pdf", "pdf-to-text", "word-to-pdf", "pdf-to-jpg", "extract-images", "compress-pdf"],

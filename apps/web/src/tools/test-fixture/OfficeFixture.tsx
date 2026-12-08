@@ -5,11 +5,11 @@
  * scan notice and its hand-over) is tested apart from the converter in `lib/office`. Its route answers
  * 404 unless the server runs with IP_TEST_FIXTURES=1 (middleware.ts).
  */
+import { DOCX_MIME } from "@/lib/office/docx-mime";
 import { baseName } from "@/lib/pdf/naming";
 import { OfficeTool } from "@/tools/office/OfficeTool";
 import { wordKind } from "@/tools/office/PdfToWordTool";
 
-const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document" as const;
 const text = (t: string) => new TextEncoder().encode(t);
 
 const standIn: typeof wordKind = {
@@ -25,10 +25,10 @@ const standIn: typeof wordKind = {
       zip.add("[Content_Types].xml", text('<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'));
       zip.add("word/document.xml", text(`<?xml version="1.0"?><document><p>${f.name}|${f.pageCount} pages|layout=${layout}|password=${f.password ? "given" : "none"}</p></document>`));
       onProgress((i + 1) / files.length);
-      return { name: `${baseName(f.name)}.docx`, blob: new Blob([zip.finish()], { type: DOCX }), pageCount: f.pageCount };
+      return { name: `${baseName(f.name)}.docx`, blob: new Blob([zip.finish()], { type: DOCX_MIME }), pageCount: f.pageCount };
     });
     if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
-    if (made.length === 1) return { name: made[0].name, type: DOCX, blob: made[0].blob, size: made[0].blob.size, pageCount: made[0].pageCount, wasEncrypted: false };
+    if (made.length === 1) return { name: made[0].name, type: DOCX_MIME, blob: made[0].blob, size: made[0].blob.size, pageCount: made[0].pageCount, wasEncrypted: false };
     const zip = createZipWriter();
     for (const m of made) zip.add(m.name, new Uint8Array(await m.blob.arrayBuffer()));
     const blob = zip.finish();

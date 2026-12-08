@@ -8,8 +8,7 @@
 import type { PDFDocument } from "@cantoo/pdf-lib";
 import type { BerryDocument, BerryError } from "@/lib/editor/berry-engine";
 import { loadEngineModule } from "@/lib/editor/engine-module";
-import type { CheckResult } from "./check";
-import { Conversion, type PageInput } from "./convert";
+import { Conversion, type ConvertResult, type PageInput } from "./convert";
 import type { WordLayout } from "./docx";
 import type { Media } from "./page-model";
 
@@ -26,7 +25,7 @@ export type OfficeReply =
   | { op: "page"; backdrop: boolean; /** PDF objects whose pictures are now held. */ held: string[] }
   | { op: "backdropPdf"; bytes: Uint8Array | null; pages: number[] }
   | { op: "backdrop" }
-  | { op: "word"; bytes: Uint8Array; pageCount: number; check: CheckResult; scanPages: number }
+  | ({ op: "word" } & ConvertResult)
   | { op: "close" };
 
 /** `kind`: "encrypted" and "parse" come from the engine; "memory" when the file is too large for this device; "internal" for the rest. */

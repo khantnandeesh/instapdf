@@ -11,7 +11,7 @@ import { readGraphics, readLinks, type OperatorList, type OpsTable } from "./pag
 export type ReadablePage = {
   getViewport(o: { scale: number }): { width: number; height: number; transform: number[] };
   getOperatorList(): Promise<OperatorList>;
-  getAnnotations(): Promise<{ subtype?: string; url?: string; unsafeUrl?: string; rect?: number[]; hasAppearance?: boolean }[]>;
+  getAnnotations(): Promise<{ subtype?: string; url?: string; rect?: number[]; hasAppearance?: boolean }[]>;
   objs: Objs;
   commonObjs: Objs;
 };

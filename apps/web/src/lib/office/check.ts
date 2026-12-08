@@ -2,38 +2,70 @@
  * The read-back check (spec §3 step 4): before a .docx is handed out it is opened again. Every
  * part must parse as XML, every relationship must point at a part that is there, the document's
  * text must equal the text read from the PDF (order aside in exact layout), and the picture count
- * must match. A failed check is our fault: the caller says so and hands out nothing.
+ * must match, the pages' backdrops among them. A failed check is our fault: the caller says so and
+ * hands out nothing.
+ *
+ * The package is read part by part and each part piece by piece (package.ts `readPart`,
+ * `XmlScanner`): a document of a thousand pages is never held as one string or one tree, and the
+ * pictures are not unpacked at all (a relationship only asks that its part is there).
  */
-import { expectedPictures, type WordLayout } from "./docx";
-import { findAll, parseXml, readPackage, type XmlNode } from "./package";
+import { expectedBackdrops, expectedPictures, type WordLayout } from "./docx";
+import { packageEntries, readPart, XmlScanner, type PartEntry } from "./package";
 import { cleanText, shownContent, type DocModel, type TextLine } from "./page-model";
 import type { DocStructure } from "./structure";
 
 export type CheckResult = { ok: true } | { ok: false; reason: "not-a-package" | "missing-part" | "bad-xml" | "bad-relationship" | "text-differs" | "picture-count"; detail: string };
 
 const squash = (s: string) => cleanText(s).replace(/\s+/g, "");
-const SKIP = new Set(["mc:Fallback"]);
+/** The VML copy of a text box (for readers older than Word 2010) repeats its text: it is not read. */
+const FALLBACK = "mc:Fallback";
 
-/** The text of each paragraph of a part, in order: `w:t` as written, a tab for `w:tab`, a line end for `w:br`. The VML copies of text boxes are left out. */
-export function partParagraphs(root: XmlNode): string[] {
-  const out: string[] = [];
-  const text = (node: XmlNode): string => {
-    let s = "";
-    for (const c of node.children) {
-      if (typeof c === "string") continue;
-      if (SKIP.has(c.name)) continue;
-      if (c.name === "w:t") s += c.children.filter((x): x is string => typeof x === "string").join("");
-      else if (c.name === "w:tab" && node.name === "w:r") s += "\t";
-      else if (c.name === "w:br") s += "\n";
-      else if (c.name === "w:p") continue; // a paragraph inside (a text box): listed on its own
-      else s += text(c);
-    }
-    return s;
+/** What the check reads from a part with text: its paragraphs, and the pictures it places. */
+type PartText = { paragraphs: string[]; pictures: number; backdrops: number };
+
+/**
+ * Reads a part's text as it is scanned. The text of each paragraph, in the order the paragraphs
+ * open: `w:t` as written, a tab for `w:tab`, a line end for `w:br`. A paragraph that holds text
+ * boxes has its own text and, separately, each box's paragraphs.
+ */
+function textReader(): { events: ConstructorParameters<typeof XmlScanner>[0]; result: PartText } {
+  const result: PartText = { paragraphs: [], pictures: 0, backdrops: 0 };
+  const path: string[] = [];
+  /** Index in `result.paragraphs` of each open paragraph, innermost last. */
+  const open: number[] = [];
+  let skipped = 0;
+  let inText = 0;
+  const add = (s: string) => {
+    if (open.length) result.paragraphs[open[open.length - 1]] += s;
   };
-  // A paragraph that holds text boxes has its own text and, separately, each box's paragraphs.
-  for (const p of findAll(root, "w:p", SKIP)) out.push(text(p));
-  return out;
+  return {
+    result,
+    events: {
+      open(name, attrs) {
+        const parent = path[path.length - 1];
+        path.push(name);
+        if (skipped || name === FALLBACK) return void skipped++;
+        if (name === "w:p") open.push(result.paragraphs.push("") - 1);
+        else if (name === "w:t") inText++;
+        else if (name === "w:tab" && parent === "w:r") add("\t");
+        else if (name === "w:br") add("\n");
+        else if (name === "a:blip") result.pictures++;
+        else if (name === "wp:anchor" && attrs.behindDoc === "1") result.backdrops++;
+      },
+      close(name) {
+        path.pop();
+        if (skipped) return void skipped--;
+        if (name === "w:p") open.pop();
+        else if (name === "w:t") inText--;
+      },
+      text(text) {
+        if (inText && !skipped) add(text);
+      },
+    },
+  };
 }
+
+/** The text of each paragraph of a parsed part, in order (see `textReader`); the VML copies of text boxes are left out. */
 
 function histogram(s: string): Map<string, number> {
   const m = new Map<string, number>();
@@ -46,50 +78,71 @@ function sameCounts(a: Map<string, number>, b: Map<string, number>): string | nu
   return null;
 }
 
+const TEXT_PART = /^word\/(document|header\d+|footer\d+)\.xml$/;
+
 /** Reads the package back and compares it with the model it was written from. */
 export function checkDocx(bytes: Uint8Array, doc: DocModel, layout: WordLayout, structure?: DocStructure): CheckResult {
-  let parts: Record<string, Uint8Array>;
+  let entries: Map<string, PartEntry>;
   try {
-    parts = readPackage(bytes);
+    entries = packageEntries(bytes);
   } catch {
     return { ok: false, reason: "not-a-package", detail: "not a ZIP" };
   }
-  for (const need of ["[Content_Types].xml", "_rels/.rels", "word/document.xml", "word/styles.xml"]) if (!parts[need]) return { ok: false, reason: "missing-part", detail: need };
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  const trees = new Map<string, XmlNode>();
-  for (const [path, data] of Object.entries(parts)) {
+  for (const need of ["[Content_Types].xml", "_rels/.rels", "word/document.xml", "word/styles.xml"]) if (!entries.has(need)) return { ok: false, reason: "missing-part", detail: need };
+
+  const texts = new Map<string, PartText>();
+  const relationships: { from: string; target: string }[] = [];
+  for (const [path, entry] of entries) {
     if (!/\.(xml|rels)$/.test(path)) continue;
+    const reader = TEXT_PART.test(path) ? textReader() : null;
+    const rels = path.endsWith(".rels");
+    const scanner = new XmlScanner(
+      reader?.events ?? {
+        open: (name, attrs) => {
+          if (rels && name === "Relationship" && attrs.TargetMode !== "External") relationships.push({ from: path, target: attrs.Target ?? "" });
+        },
+        close: () => {},
+        text: () => {},
+      },
+    );
+    // (`fatal`: bytes that are not UTF-8 are refused. The decoder keeps a character cut by a piece's end for the next piece.)
+    const decoder = new TextDecoder("utf-8", { fatal: true });
     try {
-      trees.set(path, parseXml(decoder.decode(data)));
+      readPart(bytes, entry, (chunk) => scanner.push(decoder.decode(chunk, { stream: true })));
+      scanner.push(decoder.decode());
+      scanner.end();
     } catch (e) {
       return { ok: false, reason: "bad-xml", detail: `${path}: ${e instanceof Error ? e.message : "not well-formed"}` };
     }
+    if (reader) texts.set(path, reader.result);
   }
-  for (const [path, tree] of trees) {
-    if (!path.endsWith(".rels")) continue;
-    const base = path.replace(/_rels\/[^/]*$/, "");
-    for (const rel of findAll(tree, "Relationship")) {
-      if (rel.attrs.TargetMode === "External") continue;
-      const target = rel.attrs.Target ?? "";
-      const full = target.startsWith("/") ? target.slice(1) : base + target;
-      if (!parts[full]) return { ok: false, reason: "bad-relationship", detail: `${path} → ${target}` };
-    }
+  for (const { from, target } of relationships) {
+    const full = target.startsWith("/") ? target.slice(1) : from.replace(/_rels\/[^/]*$/, "") + target;
+    if (!entries.has(full)) return { ok: false, reason: "bad-relationship", detail: `${from} → ${target}` };
   }
 
-  const textParts = [...trees.keys()].filter((p) => /^word\/(document|header\d+|footer\d+)\.xml$/.test(p));
+  const textParts = [...texts.keys()];
   // A running line that two sections share stands in the header (or footer) part of each: it counts once.
-  const running = (kind: string) => [...new Set(textParts.filter((p) => p.startsWith(`word/${kind}`)).flatMap((p) => partParagraphs(trees.get(p)!)))];
-  const written = [...partParagraphs(trees.get("word/document.xml")!), ...running("header"), ...running("footer")];
-  const pictures = textParts.reduce((n, p) => n + findAll(trees.get(p)!, "a:blip", SKIP).length, 0);
+  const running = (kind: string) => [...new Set(textParts.filter((p) => p.startsWith(`word/${kind}`)).flatMap((p) => texts.get(p)!.paragraphs))];
+  const written = [...texts.get("word/document.xml")!.paragraphs, ...running("header"), ...running("footer")];
+  const count = (what: "pictures" | "backdrops") => textParts.reduce((n, p) => n + texts.get(p)![what], 0);
   const wantPictures = expectedPictures(doc, layout, structure);
-  if (pictures !== wantPictures) return { ok: false, reason: "picture-count", detail: `${wantPictures} expected, ${pictures} written` };
+  if (count("pictures") !== wantPictures) return { ok: false, reason: "picture-count", detail: `${wantPictures} expected, ${count("pictures")} written` };
+  // The pages' backdrops (pictures behind the text) are counted on their own: one lost and another picture doubled must not pass.
+  const wantBackdrops = expectedBackdrops(doc, layout, structure);
+  if (count("backdrops") !== wantBackdrops) return { ok: false, reason: "picture-count", detail: `${wantBackdrops} page backdrops expected, ${count("backdrops")} written` };
 
   if (layout === "exact") {
     // Order aside: the same lines, each as the PDF has it.
-    const want = doc.pages.flatMap((p) => shownContent(p).lines.map((l) => squash(l.text))).filter(Boolean).sort();
-    const got = written.flatMap((p) => p.split("\n").map(squash)).filter(Boolean).sort();
-    if (want.length !== got.length) return { ok: false, reason: "text-differs", detail: `${want.length} lines in the PDF, ${got.length} in the document` };
-    for (let i = 0; i < want.length; i++) if (want[i] !== got[i]) return { ok: false, reason: "text-differs", detail: `line ${i + 1} of ${want.length} differs` };
+    const want: string[] = [];
+    for (const p of doc.pages) for (const l of shownContent(p).lines) want.push(squash(l.text));
+    const got: string[] = [];
+    for (const p of written) for (const l of p.split("\n")) got.push(squash(l));
+    const lines = (list: string[]) => list.filter(Boolean).sort();
+    const a = lines(want);
+    const b = lines(got);
+    if (a.length !== b.length) return { ok: false, reason: "text-differs", detail: `${a.length} lines in the PDF, ${b.length} in the document` };
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return { ok: false, reason: "text-differs", detail: `line ${i + 1} of ${a.length} differs` };
     return { ok: true };
   }
 

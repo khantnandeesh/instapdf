@@ -72,13 +72,13 @@ describe('"Same as the PDF" layout (spec §3 step 3; AC-1905)', () => {
     const doc = model([page([line("Bold red serif", 72, 100, { size: 13.5, bold: true, italic: true, color: "C00000", family: "Liberation Serif" }), line("Plain", 72, 200)])]);
     const d = openDocx(writeDocx(doc, "exact").bytes);
     const runs = findAll(d.document, "w:r", d.skip).filter((r) => child(r, "w:t"));
-    const styled = child(runs.find((r) => d.textOf(r) === "Bold red serif"), "w:rPr")!;
+    const styled = d.runProps(runs.find((r) => d.textOf(r) === "Bold red serif")!);
     expect(child(styled, "w:rFonts")!.attrs["w:ascii"]).toBe("Liberation Serif");
     expect(child(styled, "w:b")).toBeDefined();
     expect(child(styled, "w:i")).toBeDefined();
     expect(val(styled, "w:color")).toBe("C00000");
     expect(val(styled, "w:sz")).toBe("27");
-    const plain = child(runs.find((r) => d.textOf(r) === "Plain"), "w:rPr")!;
+    const plain = d.runProps(runs.find((r) => d.textOf(r) === "Plain")!);
     expect(child(plain, "w:b")).toBeUndefined();
     expect(child(plain, "w:i")).toBeUndefined();
     expect(val(plain, "w:sz")).toBe("20");
@@ -398,7 +398,7 @@ describe("fonts and scripts (spec §1 Fonts; AC-1909)", () => {
     expect(hindi.length).toBeGreaterThan(0);
     expect(arabic.length).toBeGreaterThan(0);
     for (const x of hindi) {
-      const rPr = child(x, "w:rPr")!;
+      const rPr = d.runProps(x);
       expect(child(rPr, "w:cs")).toBeDefined();
       expect(child(rPr, "w:rFonts")!.attrs["w:cs"]).toBeTruthy();
       expect(child(rPr, "w:szCs")).toBeDefined();
@@ -415,7 +415,7 @@ describe("fonts and scripts (spec §1 Fonts; AC-1909)", () => {
 
   it("lists every family the document names in the font table (AC-1909)", async () => {
     const d = openDocx((await pdfToDocx(fixture("letter"), "exact")).bytes);
-    const named = new Set(findAll(d.document, "w:rFonts", d.skip).map((f) => f.attrs["w:ascii"]));
+    const named = new Set(findAll(d.document, "w:r", d.skip).filter((r) => child(r, "w:t")).map((r) => child(d.runProps(r), "w:rFonts")!.attrs["w:ascii"]));
     const table = new Set(findAll(d.xml("word/fontTable.xml"), "w:font").map((f) => f.attrs["w:name"]));
     expect(named.size).toBeGreaterThan(0);
     for (const n of named) expect(table).toContain(n);

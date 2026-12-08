@@ -4,6 +4,7 @@
  * later, the Excel writer.
  */
 import { markerOf, type Box, type Rule, type TextLine } from "./page-model";
+import { maxOf, minOf, pushAll } from "./extent";
 
 export type Cell = { row: number; col: number; rowSpan: number; colSpan: number; lines: TextLine[] };
 export type Table = {
@@ -26,7 +27,7 @@ const TOL = 2;
 /** The side a column's lines keep to: numbers line up on the right, most text on the left. Undefined when they agree on none. */
 export function columnAlign(own: readonly TextLine[]): ColumnAlign | undefined {
   if (own.length < 2) return undefined;
-  const spread = (v: number[]) => Math.max(...v) - Math.min(...v);
+  const spread = (v: number[]) => maxOf(v) - minOf(v);
   const lefts = spread(own.map((l) => l.box.x0));
   const rights = spread(own.map((l) => l.box.x1));
   const mids = spread(own.map((l) => (l.box.x0 + l.box.x1) / 2));
@@ -81,7 +82,7 @@ export function ruledTables(lines: readonly TextLine[], rules: readonly Rule[]):
   const tables: Table[] = [];
   // A line belongs to one table: the innermost grid around it (a box drawn in a box), smallest first.
   const taken = new Set<TextLine>();
-  const area = (g: Rule[]) => (Math.max(...g.map((r) => r.x1)) - Math.min(...g.map((r) => r.x0))) * (Math.max(...g.map((r) => r.y1)) - Math.min(...g.map((r) => r.y0)));
+  const area = (g: Rule[]) => (maxOf(g, (r) => r.x1) - minOf(g, (r) => r.x0)) * (maxOf(g, (r) => r.y1) - minOf(g, (r) => r.y0));
   for (const group of [...groups.values()].sort((a, b) => area(a) - area(b))) {
     const hs = group.filter(horizontal);
     const vs = group.filter((r) => !horizontal(r));
@@ -192,6 +193,35 @@ function gaps(lines: readonly TextLine[], min: number): [number, number][] {
   return out;
 }
 
+/**
+ * The x-ranges of `lines` added to `spans`: ranges less than `min` apart are one span, so the spans
+ * are the columns and what lies between two of them is a free gap (as `gaps` finds them). A new list;
+ * `spans` is sorted and stays as it is.
+ */
+function addSpans(spans: readonly (readonly [number, number])[], lines: readonly TextLine[], min: number): [number, number][] {
+  let out = spans.map(([a, b]) => [a, b] as [number, number]);
+  for (const l of lines) {
+    let a = l.box.x0;
+    let b = l.box.x1;
+    const next: [number, number][] = [];
+    let placed = false;
+    for (const s of out) {
+      if (a - s[1] >= min) next.push(s);
+      else if (s[0] - b >= min) {
+        if (!placed) next.push([a, b]);
+        placed = true;
+        next.push(s);
+      } else {
+        a = Math.min(a, s[0]);
+        b = Math.max(b, s[1]);
+      }
+    }
+    if (!placed) next.push([a, b]);
+    out = next;
+  }
+  return out;
+}
+
 const MIN_GAP = 7;
 const median = (v: number[]) => {
   const s = [...v].sort((a, b) => a - b);
@@ -209,15 +239,17 @@ export function alignedTables(lines: readonly TextLine[]): Table[] {
       continue;
     }
     let run = [rows[i]];
+    let spans = addSpans([], rows[i].cells, MIN_GAP);
     let most = rows[i].cells.length;
     let j = i + 1;
     for (; j < rows.length; j++) {
       const prev = run[run.length - 1];
       const row = rows[j];
       if (row.baseline - prev.baseline > 3.2 * Math.max(row.size, prev.size)) break;
-      const all = [...run.flatMap((r) => r.cells), ...row.cells];
-      const cols = gaps(all, MIN_GAP).length + 1;
-      if (cols < Math.max(2, most, row.cells.length)) break;
+      // The columns the run has with this row: its free gaps are kept as the run grows, not found again from every cell.
+      const withRow = addSpans(spans, row.cells, MIN_GAP);
+      if (withRow.length < Math.max(2, most, row.cells.length)) break;
+      spans = withRow;
       run.push(row);
       most = Math.max(most, row.cells.length);
     }
@@ -235,21 +267,21 @@ export function alignedTables(lines: readonly TextLine[]): Table[] {
       const merged: Row[] = [];
       for (const r of run) {
         const prev = merged[merged.length - 1];
-        if (prev && r.cells.length < prev.cells.length && pitch > 0 && r.baseline - prev.baseline < 0.8 * pitch) prev.cells.push(...r.cells);
+        if (prev && r.cells.length < prev.cells.length && pitch > 0 && r.baseline - prev.baseline < 0.8 * pitch) pushAll(prev.cells, r.cells);
         else merged.push({ ...r, cells: [...r.cells] });
       }
       run = merged;
       const all = run.flatMap((r) => r.cells);
       const between = gaps(all, MIN_GAP);
-      const x0 = Math.min(...all.map((l) => l.box.x0));
-      const x1 = Math.max(...all.map((l) => l.box.x1));
+      const x0 = minOf(all, (l) => l.box.x0);
+      const x1 = maxOf(all, (l) => l.box.x1);
       // The side each column keeps to: numbers line up on the right, most text on the left.
       const columnOf = (l: TextLine) => between.filter(([, b]) => centre(l).x >= b).length;
       const aligns = Array.from({ length: between.length + 1 }, (_, c) => columnAlign(all.filter((l) => columnOf(l) === c)) ?? "left");
       // A column edge sits against the side its text keeps to, so the text keeps its place in the cell.
       const cols = [x0, ...between.map(([a, b], k) => (aligns[k] === "right" ? a : aligns[k + 1] === "left" ? b : (a + b) / 2)), x1];
-      const tops = run.map((r) => Math.min(...r.cells.map((c) => c.box.y0)));
-      const bottoms = run.map((r) => Math.max(...r.cells.map((c) => c.box.y1)));
+      const tops = run.map((r) => minOf(r.cells, (c) => c.box.y0));
+      const bottoms = run.map((r) => maxOf(r.cells, (c) => c.box.y1));
       const edges = [tops[0] - 1, ...run.slice(1).map((_, k) => (bottoms[k] + tops[k + 1]) / 2), bottoms[bottoms.length - 1] + 1];
       const cells: Cell[] = [];
       run.forEach((r, ri) => {

@@ -11,16 +11,17 @@ import { derivedName, uniqueNames } from "@/lib/pdf/naming";
 import { openPdf, warmPlainImages } from "@/lib/pdf/pdfjs";
 import { USER_ERROR } from "@/lib/pdf/user-error";
 import type { WordLayout } from "./docx";
+import { DOCX_MIME } from "./docx-mime";
 import { callOffice, disposeOffice, OfficeError, warmOffice } from "./office-client";
 import type { OpsTable } from "./page-graphics";
 import { readPage, type ReadablePage } from "./page-read";
 
 export type { WordLayout };
+export { DOCX_MIME };
 /** "exact": each page as it looked, text in boxes at their place. "flow": one continuous, easily edited document. */
 export type WordOptions = { layout: WordLayout };
 export type OfficeSource = { name: string; source: Blob; password?: string };
 
-export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 /** Backdrops are drawn at this resolution: sharp at 100% zoom and in print, a few hundred KB a page. */
 const BACKDROP_DPI = 150;
@@ -54,7 +55,7 @@ export function warmWord(): void {
   warmPlainImages();
 }
 
-type Converted = { name: string; bytes: Uint8Array; pages: number; scanPages: number };
+type Converted = { name: string; bytes: Uint8Array; pages: number; scanPages: number; lostBackdrops: number; scaledPages: number };
 
 async function convertOne(src: OfficeSource, layout: WordLayout, signal: AbortSignal, onProgress: (fraction: number) => void): Promise<Converted> {
   const bytes = new Uint8Array(await src.source.arrayBuffer());
@@ -134,7 +135,7 @@ async function convertOne(src: OfficeSource, layout: WordLayout, signal: AbortSi
     console.error(`[office] read-back check failed: ${out.check.reason}`);
     throw new Error(`${USER_ERROR}We could not make a sound Word file from ${src.name}. That is a fault on our side, not in your file. Try the other layout.`);
   }
-  return { name: derivedName(src.name, ".docx"), bytes: out.bytes, pages: out.pageCount, scanPages: out.scanPages };
+  return { name: derivedName(src.name, ".docx"), bytes: out.bytes, pages: out.pageCount, scanPages: out.scanPages, lostBackdrops: out.lostBackdrops ?? 0, scaledPages: out.scaledPages ?? 0 };
 }
 
 /** One .docx per PDF; several come as one ZIP. Throws the shared USER_ERROR messages for files it cannot convert. */
@@ -160,9 +161,14 @@ export async function pdfsToWord(sources: readonly OfficeSource[], options: Word
     signal.removeEventListener("abort", stop);
   }
   onProgress(1);
+  const pagesOf = (n: number) => (n === 1 ? "1 page" : `${n} pages`);
   const scans = outputs.filter((o) => o.scanPages > 0);
   const warnings = scans.map((o) => (o.scanPages === o.pages ? `${o.name}: the pages are scans, so they went in as pictures. Run OCR first to get text you can edit.` : `${o.name}: ${o.scanPages === 1 ? "1 page is a scan and went" : `${o.scanPages} pages are scans and went`} in as ${o.scanPages === 1 ? "a picture" : "pictures"}.`));
-  const pagesOf = (n: number) => (n === 1 ? "1 page" : `${n} pages`);
+  // A page's drawings (its lines, shapes and shading) go in as a picture behind the text, drawn from a copy
+  // of the PDF without its text. When that copy cannot be made or opened, the text is all there and the
+  // drawings are not: the result says so.
+  for (const o of outputs) if (o.lostBackdrops > 0) warnings.push(`${o.name}: the lines, shapes and shading on ${pagesOf(o.lostBackdrops)} could not be kept. The text is all there.`);
+  for (const o of outputs) if (o.scaledPages > 0) warnings.push(`${o.name}: ${o.scaledPages === 1 ? "1 page is" : `${o.scaledPages} pages are`} larger than Word allows (22 inches) and ${o.scaledPages === 1 ? "was" : "were"} made smaller to fit.`);
   if (outputs.length === 1) {
     const o = outputs[0];
     const blob = new Blob([o.bytes as Uint8Array<ArrayBuffer>], { type: DOCX_MIME });

@@ -104,11 +104,14 @@ describe("page graphics from the operator list (spec f14-pdf-to-office.md §3 st
     ]);
   });
 
-  it("reads web, mail and phone links in display space and nothing else", () => {
+  it("reads web, mail and phone links in display space and nothing else (AC-1936)", () => {
     const got = readLinks(
       [
         { subtype: "Link", url: "https://example.org/a", rect: [72, 690, 172, 702] },
-        { subtype: "Link", unsafeUrl: "mailto:hello@example.org", rect: [72, 600, 172, 612] },
+        { subtype: "Link", url: "mailto:hello@example.org", unsafeUrl: "mailto:hello@example.org", rect: [72, 600, 172, 612] },
+        // What the file wrote and pdf.js did not accept as an address (`unsafeUrl` alone) is no link, whatever it looks like.
+        { subtype: "Link", unsafeUrl: "https://example.org/unchecked", rect: [72, 560, 172, 572] },
+        { subtype: "Link", url: "https://", unsafeUrl: "https://", rect: [72, 540, 172, 552] },
         { subtype: "Link", url: "javascript:alert(1)", rect: [72, 500, 172, 512] },
         { subtype: "Link", url: "file:///etc/passwd", rect: [72, 500, 172, 512] },
         { subtype: "Link", rect: [72, 400, 172, 412] },

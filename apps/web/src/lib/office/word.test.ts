@@ -10,11 +10,13 @@ const state = vi.hoisted(() => ({
   calls: [] as { op: string; layout?: string; password?: string }[],
   disposed: 0,
   /** Per file, in order: what the worker's "word" call answers, or the failure "open" rejects with. */
-  files: [] as { pages: number; scanPages?: number; check?: { ok: boolean; reason?: string }; openFails?: string; unopenable?: boolean; /** What pdf.js answers for a protected file it did not open. */ locked?: "needPassword" | "wrongPassword" }[],
+  files: [] as { pages: number; scanPages?: number; /** Pages whose backdrop the worker found missing, and pages it scaled to fit Word. */ lostBackdrops?: number; scaledPages?: number; check?: { ok: boolean; reason?: string }; openFails?: string; unopenable?: boolean; /** What pdf.js answers for a protected file it did not open. */ locked?: "needPassword" | "wrongPassword" }[],
   at: -1,
   onPage: null as null | (() => void),
   /** Pages the worker asks a backdrop for, and what happened while they were drawn, in order. */
   backdropPages: [] as number[],
+  /** The PDF the backdrops are drawn from does not open. */
+  strippedFails: false,
   log: [] as string[],
 }));
 
@@ -38,7 +40,7 @@ vi.mock("./office-client", () => {
       if (call.op === "page") return { op: "page", held: [] };
       if (call.op === "backdropPdf") return state.backdropPages.length ? { op: "backdropPdf", bytes: new Uint8Array([37, 80, 68, 70]), pages: state.backdropPages } : { op: "backdropPdf", bytes: null, pages: [] };
       if (call.op === "backdrop") state.log.push(`sent ${(call as unknown as { index: number }).index}`);
-      if (call.op === "word") return { op: "word", bytes: new Uint8Array([80, 75, 3, 4, state.at]), pageCount: file.pages, scanPages: file.scanPages ?? 0, check: file.check ?? { ok: true } };
+      if (call.op === "word") return { op: "word", bytes: new Uint8Array([80, 75, 3, 4, state.at]), pageCount: file.pages, scanPages: file.scanPages ?? 0, lostBackdrops: file.lostBackdrops ?? 0, scaledPages: file.scaledPages ?? 0, check: file.check ?? { ok: true } };
       return { op: call.op };
     },
   };
@@ -48,6 +50,7 @@ vi.mock("@/lib/pdf/pdfjs", () => ({
   loadPdfjs: async () => ({ OPS: {} }),
   openPdf: async (_bytes: Uint8Array, _password?: string, options?: object) => {
     // The second opening of a file is the PDF its backdrops are drawn from.
+    if (!options && state.strippedFails) return { ok: false, reason: "corrupt" };
     if (!options) return { ok: true, pdf: { task: { destroy: async () => {} }, doc: { numPages: 9, getPage: async () => ({ cleanup: () => {} }) } } };
     state.at++;
     const file = state.files[state.at];
@@ -82,6 +85,7 @@ beforeEach(() => {
   state.at = -1;
   state.onPage = null;
   state.backdropPages = [];
+  state.strippedFails = false;
   state.log = [];
 });
 
@@ -144,6 +148,39 @@ describe("pdfsToWord (spec f14-pdf-to-office.md §1; AC-1904)", () => {
     const files = unzipSync(new Uint8Array(await out.blob.arrayBuffer()));
     expect(Object.keys(files)).toEqual(out.entries!.map((e) => e.name));
     expect([...files["b.docx"]]).toEqual([80, 75, 3, 4, 1]);
+  });
+
+  it("says so when a page's drawings could not be kept: the PDF they are drawn from did not open, or could not be made (AC-1933)", async () => {
+    // The worker made the PDF without text, and pdf.js does not open it: no backdrop is drawn or sent.
+    state.files = [{ pages: 3, lostBackdrops: 2 }];
+    state.backdropPages = [0, 2];
+    state.strippedFails = true;
+    const one = await run(["plan.pdf"], "exact");
+    expect(state.log).toEqual([]);
+    expect(one).toMatchObject({ name: "plan.docx", pageCount: 3 });
+    expect(one.warnings).toEqual(["plan.docx: the lines, shapes and shading on 2 pages could not be kept. The text is all there."]);
+    // The worker could not make that PDF at all (it answers with none), and says how many pages are without their drawing.
+    state.at = -1;
+    state.files = [{ pages: 1, lostBackdrops: 1 }, { pages: 4 }];
+    state.backdropPages = [];
+    state.strippedFails = false;
+    const two = await run(["chart.pdf", "text.pdf"], "exact");
+    expect(two.warnings).toEqual(["chart.docx: the lines, shapes and shading on 1 page could not be kept. The text is all there."]);
+    // Nothing is said when every backdrop went in.
+    state.at = -1;
+    state.files = [{ pages: 2 }];
+    state.backdropPages = [0, 1];
+    expect((await run(["fine.pdf"], "exact")).warnings).toBeUndefined();
+  });
+
+  it("says so when a page was larger than Word allows and was made smaller (AC-1934)", async () => {
+    state.files = [{ pages: 1, scaledPages: 1 }, { pages: 6, scaledPages: 4, scanPages: 6 }];
+    const out = await run(["poster.pdf", "plans.pdf"], "exact");
+    expect(out.warnings).toEqual([
+      "plans.docx: the pages are scans, so they went in as pictures. Run OCR first to get text you can edit.",
+      "poster.docx: 1 page is larger than Word allows (22 inches) and was made smaller to fit.",
+      "plans.docx: 4 pages are larger than Word allows (22 inches) and were made smaller to fit.",
+    ]);
   });
 
   it("says which files were scans and went in as pictures (spec §1 Scanned pages)", async () => {

@@ -92,7 +92,10 @@ turns turned; Word draws every angle).
 ## 3. How a page becomes Word
 
 1. **Read** each page into the page model: lines and runs from the engine, picture placements and
-   path segments from pdf.js, links from the annotations. Rotated pages are turned upright first.
+   path segments from pdf.js, links from the annotations (only the address pdf.js has validated,
+   which must parse and be `http`, `https`, `mailto` or `tel`; any other link is dropped and its
+   text stays). Rotated pages are turned upright first. A page with a side over 22 inches, the
+   largest Word takes, is made smaller to fit, and the result says so.
 2. **Structure** (pure functions, unit-tested on recorded page models): small raised or lowered lines
    that touch a line (an exponent, an index, a footnote mark) are put back into it as raised or
    lowered runs; a line starts at its first inked character; columns by the whitespace between text
@@ -109,10 +112,11 @@ turns turned; Word draws every angle).
    characters is kept when a sixth of its text is turned, two fifths is placed, it has a dozen loose
    rules and a twentieth of its text placed or aligned, or it draws 30 or more shapes.
 3. **Write**. Same as the PDF: one section per page with the page's size and zero margins, the backdrop
-   as a behind-text picture, each paragraph an anchored text box (`wps:txbx`, with the VML fallback
-   older Word needs) with exact line spacing. A text box never wraps or clips a line: where the
+   as a behind-text picture, each paragraph an anchored text box (`wps:txbx`, with a small fallback, see
+   "Size and memory") with exact line spacing. A text box never wraps or clips a line: where the
    widths of the named family are known (Times New Roman, Arial, Courier New and their metric twins,
-   from the Adobe Core 14 metrics), each word is held at its PDF place by character scale (`w:w`) on
+   from the advance widths of Liberation Fonts 2.1.5, SIL OFL 1.1, written to `font-widths.ts` by
+   `scripts/office-font-widths.mjs`), each word is held at its PDF place by character scale (`w:w`) on
    the blank before it, or on the word itself where its face is wider or narrower than the family,
    and the box is written unjustified with room to spare; where they are not known, a line is set
    closer by spacing until it fits. Raised and lowered runs keep their own size with `w:position`.
@@ -126,7 +130,65 @@ turns turned; Word draws every angle).
    which is given back to the browser between two pages.
 4. **Check** before the download is offered: the package is read back, every part parses as XML,
    the text of the document equals the text read from the PDF (order aside in exact layout), and
-   the picture count matches. A failed check is our fault and says so; no broken file is handed out.
+   the picture count and the backdrop count match. The check reads the package part by part as a
+   stream and never unpacks the pictures. A failed check is our fault and says so; no broken file
+   is handed out. A page whose backdrop could not be drawn is not a failed check: the file is
+   offered with the shared warning "the lines, shapes and shading on n pages could not be kept.
+   The text is all there."
+
+### Size and memory
+
+Same as the PDF used to write every run's full properties twice (once in the text box, once in its
+VML fallback): 106 MB of `document.xml` and 1.2 GB of memory for 200 pages of the article fixture.
+Now:
+
+- **Character styles.** Each distinct look (family, size, bold, italic, colour) is one character
+  style (`cN`, "PDF text N", hidden from the style gallery); a run names it with `w:rStyle` and
+  carries only what is its own (spacing, scale, position, direction). Flowing text keeps direct
+  properties: a person edits that file.
+- **Merged runs.** Neighbouring pieces of a line with the same look, rise, spacing and scale are one
+  run.
+- **A small fallback, kept.** The fallback is what a reader without `wps` shows in place of the box:
+  Word 2007, and other readers that only know VML. MS-ODRAWXML 2.2.7.3 defines the pair (`mc:Choice
+  Requires="wps"`, `mc:Fallback` with a `w:pict`), and the markup-compatibility rules say a reader
+  takes only the alternative it understands, so with no fallback such a reader shows nothing where
+  the box was: the page's text would be gone. Word 2010 and later, LibreOffice and Google Docs take
+  the Choice. Word 2007 left support in October 2017, so the fallback need not look the same, but it
+  must not lose words. It is therefore the box's words only, at the box's place, with no run or
+  paragraph properties: under 12% of the document part (unit-tested). Sources: Microsoft Learn,
+  MS-ODRAWXML "wps" (learn.microsoft.com/openspecs/office_standards/ms-odrawxml/1ba79d37-c640-41dc-ba4e-9180ed31651e),
+  "Introduction to markup compatibility" (learn.microsoft.com/office/open-xml/general/introduction-to-markup-compatibility)
+  and "Office 2007 end of support" (learn.microsoft.com/lifecycle/announcements/office-2007-end-of-support).
+  Known cost: a text extractor that ignores markup compatibility reads the words twice, as it does
+  with a text box Word itself saves.
+- **Written and checked as a stream.** The document part goes through the deflater page by page
+  (`OfficePackage.openXml`), so the whole XML is never one string; the check inflates one part at a
+  time in 16 KB steps into a SAX-style reader.
+
+Measured in Node (`node scripts/office-memory.mjs 40 200 1000`, the article fixture repeated, Same
+as the PDF; the process with the engine and the page models loaded stands at about 290 MB before a
+page is written):
+
+| Pages | `document.xml` | `.docx` | Write | Check | Peak RSS: model built | after write | after check |
+|---|---|---|---|---|---|---|---|
+| 40 | 4.2 MB | 0.2 MB | 0.3 s | 0.2 s | 294 MB | 304 MB | 315 MB |
+| 200 | 21.1 MB | 1.1 MB | 1.2 s | 0.8 s | 305 MB | 319 MB | 368 MB |
+| 1,000 | 105.3 MB | 5.2 MB | 5.7 s | 3.3 s | 448 MB | 469 MB | 712 MB |
+
+Before: 200 pages 106 MB of XML and 1.2 GB, 1,000 pages 527 MB and 5.4 GB. **Page cap: the shared
+1,000 pages in total stays** (registry `maxTotalPages`, the FAQ says the same number); 1,000 pages
+fit in well under 1 GB.
+
+### Word's limits
+
+Word refuses or misreads values outside its ranges, so the writer holds them: a page side is 0.1 to
+22 inches (`w:pgSz` 144 to 31,680; a larger page is scaled as a whole in the page model, with the
+warning "n pages are larger than Word allows (22 inches) and were made smaller to fit."), a font
+size is 1 to 1,638 pt (`w:sz` 2 to 3,276), exact line spacing is at most 31,680. Property elements
+are written in the schema's order (`w:pPr`: its `w:rPr` before `w:sectPr`); a test holds every
+fixture's output in both layouts to the order of `w:pPr`, `w:rPr`, `w:sectPr`, `w:tblPr` and
+`w:tcPr`. Sizes that come from the file (points of a path, lines of a page) never go through
+`Math.min(...list)`: `extent.ts` has the loops.
 
 Test oracle (dev and CI where LibreOffice is present, never shipped): `scripts/office-roundtrip.mjs`
 converts fixtures, prints them back to PDF with LibreOffice and compares text and line positions
@@ -193,6 +255,26 @@ the print's lines otherwise than the source's).
   downloaded `.docx` whole and in reading order in both layouts; the shaping build is not fetched.
 - AC-1928 (unit) Turned text in Flowing text stays at its place in a turned text box and moves no
   flowing text or margin.
+- AC-1929 (unit) Every property element of every fixture's output, in both layouts, has its children
+  in the schema's order (`w:pPr`, `w:rPr`, `w:sectPr`, `w:tblPr`, `w:tcPr`); the paragraph that ends
+  a section has its `w:rPr` before its `w:sectPr`.
+- AC-1930 (unit) A path of 200,000 points and a page of 200,000 lines convert without a range error:
+  no file-sized list is spread into `Math.min`, `Math.max` or `push`; 3,000 rows that are not a
+  table, and 20,000 lines with raised marks, are structured within the time bound.
+- AC-1931 (unit) The width table is generated from Liberation Fonts 2.1.5 (named in its header and
+  in the third-party notices), regenerates byte for byte where the fonts are installed, holds no
+  other foundry's metrics, and covers Latin, Greek, Cyrillic and the common maths signs.
+- AC-1932 (unit) Same as the PDF: a look is a character style written once; like neighbours are one
+  run; the fallback is the box's words only and under 12% of the document part; the document part is
+  written through the deflater in pieces; the check reads parts as a stream and inflates no picture.
+- AC-1933 (unit) A backdrop that could not be drawn is counted, the check expects the true number of
+  backdrops, and the result warns with the shared words.
+- AC-1934 (unit) A page over 22 inches is scaled to fit with a warning; `w:sz`, `w:pgSz` and exact
+  `w:line` stay inside Word's ranges for any input.
+- AC-1935 (unit) The structure of a document is worked out once per conversion, and again only after
+  a page is added.
+- AC-1936 (unit) A link is written only for an address pdf.js validated that parses and is `http`,
+  `https`, `mailto` or `tel`.
 
 ## 5. PDF to PowerPoint (next PR)
 
