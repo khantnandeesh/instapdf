@@ -244,6 +244,23 @@ test.describe("HTML to PDF §4.3: paste on the page", () => {
     expect(job.calls.put).toBe(0);
   });
 
+  test("AC-1896: with the dialog's part already loaded, a real paste on the page puts the address in once, not twice (key checks run 4)", async ({ page, context }) => {
+    await open(page, { name: "example.com-pricing.pdf", queue: [] });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    // The part arrives at the first opening; Escape puts focus back on the button, in no field.
+    await page.getByTestId("paste-source-address").click();
+    await expect(addressBox(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(addressBox(page)).toBeHidden();
+    await page.evaluate((text) => navigator.clipboard.writeText(text), ADDRESS);
+    // The browser's own paste, which lands wherever focus is by then.
+    await page.keyboard.press("ControlOrMeta+V");
+    await expect(addressBox(page)).toBeVisible();
+    await expect(addressField(page)).toHaveValue(ADDRESS);
+    await page.waitForTimeout(300);
+    await expect(addressField(page)).toHaveValue(ADDRESS);
+  });
+
   test("AC-1896: text that starts with < opens Paste HTML with it in; its footer is Add HTML and Convert to PDF, which uploads pasted.html and converts", async ({ page }) => {
     const job = await open(page, { name: "pasted.pdf", queue: [] });
     const code = "<!doctype html>\n<h1>Order 1042</h1>";

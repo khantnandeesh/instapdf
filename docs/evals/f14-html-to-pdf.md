@@ -1,12 +1,152 @@
 # Key checks: F14 HTML to PDF
 
-**Verdict (run 3, 2026-12-07): FAIL.** The web address source is built and works: a public page converts in 4.0–11.1 s, private addresses are refused in the dialog and after Convert, the failure words and Change address are right, the dialog works by keyboard and at 390 px, Lighthouse is 92 and axe is clean. Run 2's loss (M2, no web address) is closed. Three micro-checks are lost and none is waived. **M7 on its own terms:** address jobs started together are not safe. Of five started at the same moment, two ended "The conversion failed on our side" (in both of two tries, 4 of 10 jobs); of two started together, one waited 16 s and one 84 s under "1st in line, about 10 seconds". **M6:** with addresses live, the reference's address options count (viewport width, hide cookie notices, language, region, address and date on the page); ours has none of them, 5 fields against 10. **M5 (narrow):** a web address takes five actions on ours and four on the reference. The reference half of M3, M7 and M8 is waived (below) and was not compared.
+**Verdict (run 4, 2026-12-08): FAIL.** Two things block, and both are small. **M6:** "Load the page from another country" is not built. The owner has been asked to waive it and has not answered, so it is a loss pending that waiver; every other option the reference has is now here or stood in for, and each one I measured does what it says. **AC-1903:** pasting an address on the page puts the text in twice whenever a dialog has already been opened in that visit, the doubled text is accepted as an address, and the tile shows the right name, so the visitor converts a page they did not ask for. On a fresh page the paste path works in three presses. Run 3's other two losses are closed: five address jobs started together finished 10 of 10, twice (M7), and an address converts in four presses, the same as the reference (M5).
 
 **Owner's waiver (bhargav, 2026-12-06, in the project chat, asked for one reference conversion timed by hand or a waiver): "skip do yuor best now we will beat sejtain time but not at an scale so that my be an issue".** The reference half of M3, M7 and M8, which its human check kept from being compared, is waived. His note on throughput under load stands as an open point for both server tools.
 
-Run 2 (2026-12-06) and run 1 (2026-12-05) were FAIL; both are kept below.
+**Asked for and not yet given (as of run 4):** a waiver of "region" in M6 (spec §4.1). Until the owner writes it, M6 is a loss.
+
+Run 3 (2026-12-07), run 2 (2026-12-06) and run 1 (2026-12-05) were FAIL; all three are kept below.
+
+## Run 4 (2026-12-08)
+
+- Run: 00:48–02:24 UTC, by parity-evaluator. Key checks on spec §4 (AC-1886 to AC-1903), above all the staging criterion AC-1903, with M1 to M12 again on our side.
+- Candidate: staging https://web-staging-qzq5fa2g7q-uc.a.run.app/html-to-pdf, `/api/health` version `22ba730` at the start and at the end.
+- Reference: **no task and no page load.** Its options are read from the cached capture of 5 Dec (`ref-options-1280.png`) and the discovery page; its landing page from the two loads of 7 Dec. Timing and output stay waived.
+- Our jobs: **58, all address jobs**, from 16 differently set up headless browsers: 6 at 00:51–00:53, 10 at 01:09–01:11 (the two bursts), 12 at 01:11–01:17, 6 at 01:52–01:55, 24 at 02:10–02:23. At most 30 in any hour (01:23–02:23). **No job was refused for a limit.**
+- Harness: Playwright (headless Chromium), 1280×632 and 390×664 (phone emulation, 2x), fit also at 1366×657, 1536×730, 1920×969. Result PDFs read from the staging bucket and checked with pikepdf and pypdfium2. Lighthouse 13.7.0, axe-core 4.14.1. I read no source and no builder notes.
+- Evidence (not in git): `/mnt/project-files/evals-cache/f14-html-to-pdf/run4/` (`pdf/` the 43 outputs, `out/` captures, logs with job ids removed and `run4-numbers.json`, `pre/` the choice of cookie pages, `lighthouse/`, `scripts/`). Side by sides: `/mnt/project-files/comparisons/f14-html-to-pdf/` (run 3's moved to `run3/`). Notes and hashes: `docs/evals/cache/f14-html-to-pdf/manifest.json`.
+
+### AC-1903, clause by clause
+
+| Clause | What I measured | Pass? |
+|---|---|---|
+| Four presses by the button | Web address, paste, Convert to PDF, Download: 4 presses, 6.0 s from Convert to ready. Nothing but the wake goes out before Convert. Focus sits on the `h1` while it converts and on Download when ready; Enter downloaded `example.com.pdf` | yes |
+| Three presses by pasting | **Fresh page:** paste, Enter, Enter: 3 presses, `httpbingo.org-headers.pdf`. **After any dialog has been opened in the visit** (opened and closed, an address added and removed, Paste HTML used): the pasted text is in the field twice, 8 of 8 tries (0 of 5 on a fresh page) (`https://example.com/ahttps://example.com/a`). Add address accepts it, and the tile is named `iana.org-example-domains` as if it were right | **no** (gap 2) |
+| A page that answers by `Accept-Language` | mozilla.org with German came back as `https://www.mozilla.org/de/`, in German ("Willkommen bei Mozilla"). A page that prints the request showed `en-US,en` by default and `pt-BR,pt,en` with Portuguese (Brazil) | yes |
+| Twenty pages with a cookie notice | Next table. **Without the notice: 8 of 20 with Skip, 1 of 20 with Show.** Listed services 8 of 10 (the other two did not convert); the site's own notice 0 of 10 | recorded |
+| Empty with Skip, full with Show | None printed empty. **One did not convert with Skip and did with Show: ilpost.it** (iubenda): "This page took too long to load and convert" after 33.4 s and again after 33.0 s; with Show, 5 pages in 27.9 s | recorded (gap 3) |
+| Address and date with the visitor's day | A browser set to Los Angeles at 00:52 UTC on 8 Dec sent `day: 2026-12-07`, and all 10 pages end `https://www.mozilla.org/de/ 2026-12-07` (the address after the redirect, left; the date, right; 15 pt from the foot). A browser in Tokyo printed `2026-12-08` | yes |
+| A2 | 1191.1×1684.1 pt, which is 420.2×594.1 mm | yes |
+| A 0.5 in margin | Sent as `marginUnit: in`, `marginIn: 0.5`. The ink starts 36 pt from each of the four edges | yes |
+| A 390 px width | The text is 1.846 times the size of the same page at full size; 190 mm over 390 px gives 1.841. Lines wrap as on a phone | yes |
+| Auto orientation | A4, small margin: portrait at 390 px (595×842 pt), landscape at 1280 px (842×595 pt), as §4.1 says | yes |
+| M5 and M6 again, region recorded | M5 a tie at four presses. M6: region is **a loss pending the owner's waiver**, not waived | recorded |
+
+**The twenty pages.** Chosen by loading 72 candidates once each in a local browser and keeping pages where a notice showed; a listed service means its host is on the list in §4.1. Each was converted twice, back to back, with Screen styles and Laptop 1280 on A4, once with Show and once with Skip. Judged from page 1 of each PDF and the text of all pages (`08-output-cookie-notices-1` to `-5`).
+
+| Page | Notice from | Show | Skip |
+|---|---|---|---|
+| rockwool.com/group/ | Cookiebot | notice, page dimmed | **clean** |
+| atlassian.com | OneTrust | no notice (none is drawn for our server) | no notice |
+| hugoboss.com/uk/home | Usercentrics | notice, page dimmed | **clean** |
+| visitdenmark.com | Cookie Information | notice, dimmed, 1 page | **clean**, 4 pages |
+| ico.org.uk | Civic | notice over the left third | **clean** |
+| 20minutes.fr | Didomi | notice, page dimmed | **clean** |
+| ilpost.it | iubenda | notice, page dimmed, 5 pages | **did not convert** (too slow, twice) |
+| theguardian.com/international | Sourcepoint | did not convert (too slow, 33.3 s) | did not convert (too slow, 33.3 s) |
+| arla.com | OneTrust | notice, page dimmed | **clean** |
+| termly.io | Termly | notice | **clean** |
+| gov.uk | the site | notice | notice |
+| commission.europa.eu/index_en | the site | notice | notice |
+| nhs.uk | the site | notice | notice |
+| ecb.europa.eu | the site | notice | notice |
+| service-public.fr | the site | notice | notice |
+| gov.scot | the site | notice | notice |
+| nationalarchives.gov.uk | the site | notice | notice |
+| bundesregierung.de/breg-en | the site | notice | notice |
+| rijksmuseum.nl/en | the site | notice | notice |
+| nature.com | the site | notice | notice |
+
+- Skip did what §4.1 says and no more: every listed service's notice that was drawn with Show was gone with Skip wherever the page converted (7 of 7), and the dimming with it; no page of the ten self-served ones changed by a byte of text.
+- For a visitor that is 8 pages in 20. Every government and institution page I tried keeps its notice. This is the number §4.1 asked for to decide on the next step; the page's FAQ says the limit honestly.
+- Nothing printed empty or dimmed with Skip. visitdenmark.com printed more with Skip (4 pages) than with Show (1 page, cut off under the notice).
+
+### Micro-checks
+
+Captures are file names in `/mnt/project-files/comparisons/f14-html-to-pdf/`.
+
+| # | Check | Reference | Ours (run 4) | Numbers | Result | Captures |
+|---|---|---|---|---|---|---|
+| M1 | Landing | As run 3: heading, subtitle, two promotion links, three tabs, the address box and the button | Heading, the picker, "Paste HTML" and "Web address", two short lines; unchanged | Load event: ours 832, 286, 267 ms at 1280 and 852, 283, 301 ms at 390; reference 1,397 and 769 ms (7 Dec) | tie | `01-landing`, `01-landing-390` |
+| M2 | Upload start | Web addresses (20 a task), an HTML file, pasted code; the address box is on the page | The same three sources, one address a task, and a paste on the page opens the right dialog. Nothing is sent when an address is added. **The first press of "Web address" shows the dialog after 0.9–1.4 s** (run 3: 0.67–0.89 s), still 0.9 s when the page has been open for 20 s; later presses 0.1 s | 3 sources against 3 | tie (the first press is gap 6) | `02-upload-start-address`, `02-upload-start-address-390` |
+| M3 | Progress | Not seen; **waived** | "Converting…" with Cancel from the press to the result. "Uploading" was not shown in any of 47 single jobs, looked at every 0.1 s. In line, the estimate now grows: a job that had waited 10 s under "about 10 seconds" was told "about 30 seconds" and started 3 s later. The spoken status kept saying "5th in line" while the pill counted down to 2nd | – | reference half waived; right on its own terms (the spoken place is gap 7) | `07-processing-address`, `07-processing-burst-last` |
+| M4 | Document display | The typed addresses in the box | A sheet with a "Web" badge, `example.com-pricing`, "Web address", no size; the full address as its tooltip and accessible name; "Change address" opens the dialog on it. The result shows the pages in a viewer | – | tie (run 3's gaps 7 and 8 are closed) | `04-document-display-address`, `04-document-display-address-390` |
+| M5 | Interaction | Click the box, paste, Convert, Download: 4 | By the button: Web address, paste, Convert to PDF, Download: **4**. By pasting on a fresh page: **3**. Options first: Add address puts focus on Convert to PDF (the top row at 1280, the dock at 390). The file chooser opened at no point. Dialog Tab order: field, Add address, Convert to PDF, close. Escape closes, returns focus and keeps the text. **A paste on the page after any dialog has been opened puts the text in twice** | 4 against 4; 3 on a fresh page | tie (run 3's loss is closed; the doubled paste is gap 2 and fails AC-1903) | `05-interaction-four-presses`, `05-interaction-paste-on-page`, `05-interaction-paste-doubled` |
+| M6 | Options | Ten: page size (one long page, A4, A3, A2, Letter), orientation with auto, viewport width, margin in px, in, cm or mm, initial delay 0–5 s, **geo location (United States or Europe)**, language (54), hide cookie notices, print or screen styles, address and date | Nine fields for an address, six for a file: page size (A4, Letter, A3, A2, Legal), orientation with Auto, margin (three presets, or a length in mm or in), styles, pages (one long page), screen width (four presets or 320–3840 px), language (62), skip common cookie notices, address and date. All sent as chosen, remembered after a reload, and each one measured does what it says (table above). No delay field: the page is printed when it has gone quiet. **No region:** one line says "Pages load from our server in the United States." | 8 of the reference's 10 matched, 1 stood in for (delay), 1 absent (region). Languages 62 against 54 | **lose, pending the owner's waiver of region** (asked, not answered). With the waiver written this is a tie: gap 1 | `06-options`, `06-options-390`, `08-output-options`, `08-output-cookie-notices-1` |
+| M7 | Processing time | Not measured; **waived** | **Five address jobs at once, twice: 10 of 10 done, none failed.** After 16 idle minutes: 8.1, 13.6, 19.6, 25.0, 25.3 s. Eighty seconds later: 4.6, 8.1, 9.2, 14.0, 15.1 s. One job at a time, light pages (example.com, iana.org, a headers page, mozilla.org 10 pages): 5.9–7.5 s, median 6.4 s (run 3: 4.0–5.4 s, median 4.5 s). The 37 cookie-page jobs that converted: 4.2–47.8 s, median 12.0 s; atlassian.com took 47.8 and 44.4 s; theguardian.com and ilpost.it with Skip ended "too slow" at 33 s | Longest of a burst 25.3 s cold, 15.1 s warm (builder: 38 and 22 s) | reference half waived; **passes on its own terms** (run 3's loss is closed; the slower single job and the pages that time out are gap 5) | `07-processing-address`, `07-processing-burst-last` |
+| M8 | Output fidelity | No output; **waived** | All 43 PDFs open clean (pikepdf, 0 problems), tagged, in the size chosen. A2, the inch margin, 390 px, Auto, the language and the footer line measure as chosen. Web fonts, pictures and script-drawn pages are there | – | reference half waived; passes on its own terms | `08-output-options`, `08-output-cookie-notices-1` to `-5` |
+| M9 | Errors and limits | Not run | Dialog: empty, not an address, and "Only public web pages…" for the metadata address, each in the hint's place with the field marked, at 1280, 1366 and 390 with Convert to PDF in view. After Convert at 390: a name that does not exist gives the "couldn't load" words in 2.9 s with Change address in the dock, which opens the dialog on the failed address; the notice is gone the moment a good address is added. "Too slow" seen for the first time (4 jobs), with Try again. A `.url` file is refused in the wrong-type words with no call; the chooser lists `.html,.htm`. A margin of 51 or 2.55 mm and a width of 319 px hold Convert back with "Margin from 0 to 50 mm" and "Screen width from 320 to 3840 px"; no height changes | – | tie (reference side not run) | `09-errors-dialog-refused`, `09-errors-dialog-refused-390`, `09-errors-margin-not-valid-390`, `09-errors-url-file-refused` |
+| M10 | Privacy and cost | As run 3 | Before Convert only the wake goes out. Convert sends the address and the options and no file. The site saw `Accept-Language: en-US,en` unless another language was chosen, and nothing else of the visitor. The dialog, the FAQ (visible and JSON-LD) and /privacy now carry one sentence word for word; "a day or two" is in no sentence about an address. 58 jobs, 30 in the busiest hour, none refused | The reference allows 60 addresses an hour against our 6 | tie (run 3's gap 4 is closed; addresses an hour is gap 11) | `02-upload-start-address` |
+| M11 | Look and motion | Tabs and a form with labels | One card, a small dialog whose filled button converts, the options in one popover of two columns (a sheet on the phone), the result shows the document. The Language field cuts its value to "English (Uni" at both widths | – | win | `06-options`, `06-options-390`, `11-result-address` |
+| M12 | First screen fit | Landing: the button in view at the four desktop sizes; at 390×664 cut by the fold | Picker and both source buttons in view at all five sizes. The dialog in every state with Convert to PDF in view (y 425–463 of 632; 441–479 of 664). The whole options panel on screen with nothing to scroll: bottom at y 433 of 632 and of 657, and 651 of 664 on the phone. Download in view on all 25 result screens measured, no sideways scroll | – | win (on the phone landing; the rest a tie) | `12-panel-390`, `12-panel-1366`, `12-result-address-390`, `11-result-address` |
+
+### Section 4 criteria, as seen on staging
+
+The unit, pytest and CI parts of these are CI's and the lead's; this is what the deployed page showed. Priority is P0 for each (the spec gives no other).
+
+| AC | Reference | Ours | Pass? |
+|---|---|---|---|
+| AC-1886 option names and values | – | every job carried `size`, `orientation`, `margin`, `styles`, `pages`, `width`, `lang`, `notices`, `stamp`; `day` only with Address and date on; `marginUnit` and `marginIn` only with Custom | yes, as far as it shows |
+| AC-1887 the length field | whole or decimal, four units | 2.5 stays 2.5, 2,5 stays 2,5, a minus changes nothing, 2.55 and 51 are marked not valid, 25 mm becomes 0.98 in and 1 in becomes 25.4 mm, and the field shows 2.5 after a reload | yes |
+| AC-1888 paper, margin, width, Auto | – | measured on real pages (table above) | yes |
+| AC-1889 a width on a file | – | not run on staging (no file job this run) | not checked |
+| AC-1890 language | 54 languages | header as §4.1 for en-US and pt-BR; a German page for `de`. What a script reads was not checked | yes |
+| AC-1891, AC-1892 skipping notices | hides notices (not compared) | 7 of 7 listed-service notices gone with Skip where the page converted, 10 of 10 self-served notices stay; one page stops converting with Skip (gap 3) | yes, with gap 3 |
+| AC-1893 address and date | has it | the address after a redirect and the visitor's day on every page; off by default and absent then | yes |
+| AC-1894 four presses | 4 | 4, nothing sent before Convert but the wake, focus on the `h1` then on Download, Enter downloads. A second Enter while converting was not tried | yes |
+| AC-1895 Add address | – | focus on Convert to PDF at 1280 and 390, no file chooser, Escape keeps the text, a margin that is not valid holds Convert back with its words | yes |
+| AC-1896 paste on the page | – | an address opens Web address, text starting with `<` opens Paste HTML, other text opens nothing, a paste in a field is the field's own, nothing is sent. **After any dialog has been opened, the text is in twice** (both dialogs) | **no** (gap 2) |
+| AC-1897 the tile | – | name without `.url`, "Web address", "Web", no size, the full address as its name, Change address, `.html,.htm`, a `.url` file refused with no call | yes |
+| AC-1898 words through a job | – | never "Uploading" in 47 jobs; a failure notice goes when another address is added. Our-fault words were not met (no job failed that way) | yes, as far as it shows |
+| AC-1899 one privacy sentence | – | word for word in the dialog, the FAQ answer, its JSON-LD and /privacy; the guide and FAQ name each new option, what Skip cannot catch and the country | yes |
+| AC-1900 the panel | 10 options | nine fields in §4.6's order and the country line for an address, six for a file; sent as chosen, remembered after a reload; 62 languages, English (United States) first; `day` is the browser's date | yes |
+| AC-1901 fit, axe, keyboard | – | panel and dialog on screen at 390×664, 1280×632 and 1366×657, no height change with Custom or an error, no sideways scroll, axe 0, Tab order as §4.6 with a visible ring | yes |
+| AC-1902 budgets | – | CI's. From outside: 24 static files on load, the rest at idle or at the first press | not checked |
+| AC-1903 staging | – | the table at the top: the paste clause fails, region is a loss pending waiver | **no** |
+
+14 of 18 pass as far as staging shows, 2 fail (one cause: the doubled paste; AC-1903 also carries the region loss), 2 were not checked by me.
+
+### Lighthouse, axe, SEO, Core Web Vitals
+
+- Lighthouse mobile performance: **96** median of 3 (96, 96, 93). LCP 1.4–1.5 s, CLS 0, TBT 210–310 ms. Accessibility 100, best practices 100.
+- axe: 0 violations on landing at all five sizes, and at 1280, 1366 and 390 on the address dialog, the dialog with an error, the address tile, the options panel and the panel with a value that is not valid.
+- SEO: Lighthouse SEO 66, `is-crawlable` only, right for staging (`x-robots-tag: noindex, nofollow`, `Disallow: /`). One `h1`, a 60-character title, a 143-character description, canonical and hreflang to the public host, `index, follow`, a sitemap entry, headings in order with the guide starting below the first screen (y 758 of 632). One JSON-LD graph that parses: WebApplication, BreadcrumbList, HowTo, FAQPage with 8 answers, each the same text as the visible one. The guide and FAQ match what I measured: A2, the widths, the 62 languages, what Skip does and cannot catch, the United States, the visitor's own day, 6 an hour and 20 a day. No open crawl, canonical or structured-data finding. The public host and its OG image answered 503, so the public-URL checks are still to do.
+- Core Web Vitals: lab only. LCP 0.53–0.59 s on desktop and 0.84 s with the processor slowed four times, CLS 0, TTFB 0.13–0.14 s. Interactions 64–160 ms on desktop; slowed four times the first press took 272 ms and Add address 400 ms, over the 200 ms mark for a slow phone (run 3: 512 and 368 ms).
+
+### What blocks PASS
+
+1. **Region (M6).** The owner's written waiver of "load the page from another country", recorded in this file, or the option built. Nothing else in M6 loses: with the waiver it is a tie. The lead has asked; no answer is on record.
+2. **A paste on the page puts the text in twice (AC-1896, AC-1903).** Steps: open the page, press Web address, press Escape, click nowhere, paste `https://example.com/a`. The field holds `https://example.com/ahttps://example.com/a`. The same after an address was added and removed, after Paste HTML was used, and for pasted HTML (`<p>x</p><p>x</p>`), at 1280 and at 390; 8 of 8 tries, 0 of 5 on a fresh page. It looks as if the page's own listener fills the field and the browser's paste then lands in the field as well, once the dialog's part is already loaded and opens at once. The doubled text passes the address check and the tile's name looks right, so the visitor is not warned. What to change: when the page takes a paste, stop the browser's own paste; add an end-to-end test that pastes on the page with the dialog's part already loaded. Worth one look by a person in an ordinary browser, since I can only press keys through automation.
+
+### Other gaps, in order of weight
+
+3. **Skip can stop a page converting (ilpost.it).** With Skip on, "This page took too long to load and convert. Try again in a moment." after 33 s, twice; with Show it converts in 27.9 s. I cannot tell from outside whether the refused consent host holds the page's load or the page is simply near the 30 s limit; the renderer's log line (`skipped`, the duration) will say. Either way the words send the visitor round again with the same result. For an address job with Skip on, the "too slow" notice should offer the other setting, as the FAQ already does for an empty page.
+4. **Skip catches under half of real notices.** 8 of 20, and 0 of 10 where the site serves its own. That is the spec's stated limit and the page says it, but a visitor converting a government or news page will still get the notice. The owner should decide on the next step §4.1 names (a filter on paths, or a permissively licensed rule set); I would not call the option equal to the reference's "hide cookie notices" until it is measured against it.
+5. **Slower, and some large sites do not convert.** A light page is 5.9–7.5 s (median 6.4 s) against 4.0–5.4 s (median 4.5 s) on the previous build, about 2 s more for the same example.com. atlassian.com took 44–48 s. theguardian.com ended "too slow" at 33 s in both settings though it opens in a browser in a few seconds. Find where a single job's extra 2 s went, and what holds `load` on those pages.
+6. **The first press of "Web address" takes 0.9–1.4 s** (0.67–0.89 s in run 3), and still 0.9 s after the page has sat for 20 s with the files fetched. The reference's box is on the page. The second press takes 0.1 s, so the wait is in the first opening.
+7. **The spoken place in line goes stale.** The status for screen readers said "5th in line" while the pill showed 4th, 3rd and 2nd; it changed only at 1st.
+8. **Small, new.** The Language field shows "English (Uni" (cut) at 1280 and at 390. After Remove the status still says "example.com ready" and focus drops to the page body (the second is carried from run 3). The wake was answered 429 with an empty body twice in one session, with no effect I could see.
+9. **Small, carried.** The dialog's buttons are 38 px tall at 390. No delete-now on the result. Margin units are mm and in (the reference also has px and cm). No start delay: I found no page where the settling rule fell short, and did not go looking for one.
+10. **Cold start.** After 16 idle minutes the five jobs of a burst took 8–25 s; the estimate was honest about it.
+11. **One address a task.** The reference states 20 a task and 3 tasks an hour, 60 pages an hour against our 6. The spec defers it.
+
+Closed since run 3: jobs that overlap (gap 1), the missing options but region (gap 2), the fifth press (gap 3), the two privacy lines (gap 4), "Uploading" on an address job and the stale failure notice (gap 5), Change address before converting (gap 7), the tile that read as a file and `.url` in the chooser (gap 8), the margin field that rewrote what was typed (gap 10), pasting an address on the page (gap 10; see gap 2 above).
+
+### Not checked in run 4
+
+- The reference's processing, timing and output (waived), and whether its "hide cookie notices" catches the ten self-served notices.
+- A file or pasted-code job on this build (AC-1889, and M7 and M8 for a file): the day's 60 jobs went to addresses.
+- Private targets after Convert (`localtest.me`, the metadata name): run 3 saw them refused; only the dialog's refusal and a name that does not exist were repeated.
+- The our-fault words, the "too large" words, the limit words on this build (none was met), a second Enter while converting, what a script reads as `navigator.language`.
+- The paste on the page in an ordinary browser with a person's hands (gap 2).
+- Every server-side claim (logs, the renderer's account, deletion of the address from the job's record), the public URL (503).
 
 ## Run 3 (2026-12-07)
+
+Kept as written on 2026-12-07, with its verdict moved here from the top. Its side-by-side captures are now in `/mnt/project-files/comparisons/f14-html-to-pdf/run3/`.
+
+**Run 3 verdict: FAIL.** The web address source is built and works: a public page converts in 4.0–11.1 s, private addresses are refused in the dialog and after Convert, the failure words and Change address are right, the dialog works by keyboard and at 390 px, Lighthouse is 92 and axe is clean. Run 2's loss (M2, no web address) is closed. Three micro-checks are lost and none is waived. **M7 on its own terms:** address jobs started together are not safe. Of five started at the same moment, two ended "The conversion failed on our side" (in both of two tries, 4 of 10 jobs); of two started together, one waited 16 s and one 84 s under "1st in line, about 10 seconds". **M6:** with addresses live, the reference's address options count (viewport width, hide cookie notices, language, region, address and date on the page); ours has none of them, 5 fields against 10. **M5 (narrow):** a web address takes five actions on ours and four on the reference. The reference half of M3, M7 and M8 is waived (below) and was not compared.
 
 - Run: 19:24–20:07 UTC, by parity-evaluator. Lean key checks: the web address source in full, files and pasted code briefly.
 - Candidate: staging https://web-staging-qzq5fa2g7q-uc.a.run.app/html-to-pdf, `/api/health` version `8f2e7e3` at the start and at the end.

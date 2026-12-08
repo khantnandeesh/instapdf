@@ -2,8 +2,8 @@
   "feature": "f14-html-to-pdf",
   "captured": "2026-12-05T20:31:00Z/20:38:00Z",
   "expires": "2027-01-04",
-  "raw_evidence": "/mnt/project-files/evals-cache/f14-html-to-pdf/ (reference captures, network log and task log at the top level; ours/ our outputs, captures, logs and renders; lighthouse/). Scripts and fixtures are in /mnt/project-files/evals-cache/f14-word-to-pdf/. Not in git. Run 2: ref2-* at the top level (today's reference captures, network log, task log) and run2/ (our outputs, captures, logs with job ids removed, lighthouse/). Run 2 scripts are in f14-word-to-pdf/run2/scripts/. Run 3: run3/ (our outputs in pdf-*/, captures, logs with job ids removed, burst*.json, lighthouse/, scripts/) and ref3-* at the top level (two landing page loads, no task).",
-  "comparisons": "/mnt/project-files/comparisons/f14-html-to-pdf/ (run 3 at the top level, run 2 in run2/, run 1 in run1/)",
+  "raw_evidence": "/mnt/project-files/evals-cache/f14-html-to-pdf/ (reference captures, network log and task log at the top level; ours/ our outputs, captures, logs and renders; lighthouse/). Scripts and fixtures are in /mnt/project-files/evals-cache/f14-word-to-pdf/. Not in git. Run 2: ref2-* at the top level (today's reference captures, network log, task log) and run2/ (our outputs, captures, logs with job ids removed, lighthouse/). Run 2 scripts are in f14-word-to-pdf/run2/scripts/. Run 3: run3/ (our outputs in pdf-*/, captures, logs with job ids removed, burst*.json, lighthouse/, scripts/) and ref3-* at the top level (two landing page loads, no task). Run 4: run4/ (pdf/ the 43 outputs read from the staging bucket, out/ captures and logs with job ids removed, pre/ the local pre-screen of cookie pages, lighthouse/, scripts/). No reference request was made in run 4.",
+  "comparisons": "/mnt/project-files/comparisons/f14-html-to-pdf/ (run 4 at the top level, run 3 in run3/, run 2 in run2/, run 1 in run1/)",
   "reference_tasks_used": 0,
   "reference_tasks_attempted": 1,
   "reference_tasks_note": "At 2026-12-05T20:34:10Z the task call for the uploaded file was answered with HTTP 430 and a human-check page. Reference side stopped there; no request was made to it afterwards. It was the third task call in two minutes (two on the Word tool).",
@@ -67,7 +67,7 @@
     "axe_violations": 0
   },
   "verdict_run1": "FAIL: M2, M6 and M8 lose; M3, M7 and the reference half of M8 not compared",
-  "verdict": "Run 3 (2026-12-07): FAIL. M7 lose on its own terms (address jobs started together: 4 of 10 failed as our fault in two bursts of five; waits up to 84 s under an estimate of 10 s), M6 lose (address options missing, 5 fields against 10), M5 lose, narrow (an address takes 5 actions against 4). M2 now a tie. Reference half of M3, M7, M8 waived by the owner on 2026-12-06.",
+  "verdict": "Run 4 (2026-12-08): FAIL. M6 is a loss pending the owner's waiver of region (asked, not answered; nothing else in M6 loses). AC-1903 fails on one clause: a paste on the page puts the text in twice once any dialog has been opened in the visit, and the doubled text is accepted as an address. M5 now a tie (4 presses against 4), M7 passes on its own terms (10 of 10 in two bursts of five). Reference half of M3, M7, M8 waived by the owner on 2026-12-06.",
   "reference_run2": {
     "at": "2026-12-06T02:43:46Z",
     "tasks_attempted": 1,
@@ -435,5 +435,537 @@
       "first press on a slow network",
       "real Drive pick, a file near 10 MB, public URL (503)"
     ]
+  },
+  "verdict_run3": "Run 3 (2026-12-07): FAIL. M7 lose on its own terms, M6 lose (5 fields against 10), M5 lose, narrow (5 actions against 4).",
+  "waiver_pending": {
+    "asked": "region in M6 (spec section 4.1)",
+    "answered": false,
+    "as_of": "2026-12-08T02:24Z"
+  },
+  "ours_2026-12-08": {
+    "run": "2026-12-08T00:48Z/02:24Z",
+    "staging_version": "22ba730 at start and end",
+    "reference_requests": 0,
+    "jobs_this_tool": 58,
+    "address_jobs": 58,
+    "file_or_code_jobs": 0,
+    "jobs_times_utc": [
+      "00:51-00:53 (6)",
+      "01:09-01:11 (10, two bursts)",
+      "01:11-01:17 (12)",
+      "01:52-01:55 (6)",
+      "02:10-02:23 (24)"
+    ],
+    "limit_refusals": "none; 30 jobs in the busiest hour",
+    "presses": {
+      "by the button": 4,
+      "by pasting on a fresh page": 3,
+      "reference (cached)": 4
+    },
+    "paste_on_page_defect": "text entered twice in 8 of 8 tries after any dialog had been opened in the visit (1280 and 390, both dialogs); 0 of 5 on a fresh page; the doubled address is accepted and the tile name looks right",
+    "language": {
+      "default header": "en-US,en",
+      "pt-BR header": "pt-BR,pt,en",
+      "de on mozilla.org": "redirected to /de/, German text"
+    },
+    "stamp": {
+      "Los Angeles browser at 00:52Z on 8 Dec": "day sent 2026-12-07; footer \"https://www.mozilla.org/de/ 2026-12-07\" on 10 of 10 pages",
+      "Tokyo browser": "2026-12-08"
+    },
+    "measured": {
+      "A2_pt": [
+        1191.1,
+        1684.1
+      ],
+      "margin_0.5in_ink_pt_each_edge": 36,
+      "width_390_scale_measured": 1.846,
+      "width_390_scale_expected": 1.841,
+      "auto_390": "portrait 595x841.9",
+      "auto_1280": "landscape 841.9x595"
+    },
+    "cookie_pages": {
+      "set_up": "Screen styles, Laptop 1280, A4 paged; Show then Skip back to back",
+      "without_notice_skip": "8 of 20",
+      "without_notice_show": "1 of 20",
+      "listed_services": "skip 8 of 10 clean (2 did not convert), show 1 of 10 clean (atlassian.com draws none for our server), 1 did not convert",
+      "self_served": "0 of 10 clean with either",
+      "empty_with_skip_full_with_show": "none",
+      "failed_with_skip_done_with_show": "ilpost.it (too slow at 33.4 s and 33.0 s with skip; 27.9 s, 5 pages with show)",
+      "failed_both": "theguardian.com/international (too slow, 33.3 s)"
+    },
+    "bursts": {
+      "5 address jobs together after 16 idle minutes, 01:09:36Z": {
+        "done_ms": [
+          8066,
+          13640,
+          19629,
+          25006,
+          25314
+        ],
+        "failed": 0
+      },
+      "5 address jobs together, 01:10:59Z": {
+        "done_ms": [
+          4626,
+          8097,
+          9157,
+          13989,
+          15061
+        ],
+        "failed": 0
+      }
+    },
+    "single_job_ms": {
+      "light pages (6)": [
+        5856,
+        6016,
+        6381,
+        6391,
+        6733,
+        7474
+      ],
+      "median light": 6386,
+      "cookie pages that converted (37)": {
+        "min": 4223,
+        "median": 11982,
+        "max": 47821
+      }
+    },
+    "first_press_web_address_ms": [
+      1445,
+      909,
+      875,
+      1360,
+      1404
+    ],
+    "lighthouse_mobile": {
+      "performance": [
+        96,
+        96,
+        93
+      ],
+      "accessibility": 100,
+      "best_practices": 100,
+      "seo": 66,
+      "lcp_s": [
+        1.5,
+        1.4,
+        1.4
+      ],
+      "tbt_ms": [
+        210,
+        220,
+        310
+      ],
+      "cls": 0
+    },
+    "axe_violations": 0,
+    "convert_ms_by_job": {
+      "ck-L01-rockwool-show": [
+        "done",
+        13682
+      ],
+      "ck-L01-rockwool-skip": [
+        "done",
+        12267
+      ],
+      "ck-L02-atlassian-show": [
+        "done",
+        47821
+      ],
+      "ck-L02-atlassian-skip": [
+        "done",
+        44413
+      ],
+      "ck-L03-hugoboss-show": [
+        "done",
+        18278
+      ],
+      "ck-L03-hugoboss-skip": [
+        "done",
+        15605
+      ],
+      "ck-L04-visitdenmark-show": [
+        "done",
+        27361
+      ],
+      "ck-L04-visitdenmark-skip": [
+        "done",
+        12697
+      ],
+      "ck-L05-ico-show": [
+        "done",
+        7559
+      ],
+      "ck-L05-ico-skip": [
+        "done",
+        7681
+      ],
+      "ck-L06-20minutes-show": [
+        "done",
+        13403
+      ],
+      "ck-L06-20minutes-skip": [
+        "done",
+        12314
+      ],
+      "ck-L07-ilpost-show": [
+        "done",
+        27940
+      ],
+      "ck-L07-ilpost-skip-retry": [
+        "failed",
+        32999
+      ],
+      "ck-L07-ilpost-skip": [
+        "failed",
+        33376
+      ],
+      "ck-L08-guardian-show": [
+        "failed",
+        33303
+      ],
+      "ck-L08-guardian-skip": [
+        "failed",
+        33326
+      ],
+      "ck-L09-arla-show": [
+        "done",
+        12860
+      ],
+      "ck-L09-arla-skip": [
+        "done",
+        10626
+      ],
+      "ck-L10-termly-show": [
+        "done",
+        12410
+      ],
+      "ck-L10-termly-skip": [
+        "done",
+        6910
+      ],
+      "ck-S01-govuk-show": [
+        "done",
+        4223
+      ],
+      "ck-S01-govuk-skip": [
+        "done",
+        5154
+      ],
+      "ck-S02-eucommission-show": [
+        "done",
+        9943
+      ],
+      "ck-S02-eucommission-skip": [
+        "done",
+        7948
+      ],
+      "ck-S03-nhs-show": [
+        "done",
+        7963
+      ],
+      "ck-S03-nhs-skip": [
+        "done",
+        7837
+      ],
+      "ck-S04-ecb-show": [
+        "done",
+        11982
+      ],
+      "ck-S04-ecb-skip": [
+        "done",
+        12654
+      ],
+      "ck-S05-servicepublic-show": [
+        "done",
+        23235
+      ],
+      "ck-S05-servicepublic-skip": [
+        "done",
+        11322
+      ],
+      "ck-S06-govscot-show": [
+        "done",
+        4639
+      ],
+      "ck-S06-govscot-skip": [
+        "done",
+        5374
+      ],
+      "ck-S07-nationalarchives-show": [
+        "done",
+        6596
+      ],
+      "ck-S07-nationalarchives-skip": [
+        "done",
+        7162
+      ],
+      "ck-S08-bundesregierung-show": [
+        "done",
+        9213
+      ],
+      "ck-S08-bundesregierung-skip": [
+        "done",
+        9799
+      ],
+      "ck-S09-rijksmuseum-show": [
+        "done",
+        23167
+      ],
+      "ck-S09-rijksmuseum-skip": [
+        "done",
+        23407
+      ],
+      "ck-S10-nature-show": [
+        "done",
+        8878
+      ],
+      "ck-S10-nature-skip": [
+        "done",
+        12217
+      ],
+      "m5-button": [
+        "done",
+        6016
+      ],
+      "m5-paste": [
+        "done",
+        6391
+      ],
+      "opt-390-auto": [
+        "done",
+        6381
+      ],
+      "opt-a2-halfinch": [
+        "done",
+        5856
+      ],
+      "opt-de-stamp-auto1280": [
+        "done",
+        6733
+      ],
+      "opt-ptbr-headers": [
+        "done",
+        7474
+      ]
+    },
+    "outputs": {
+      "ck-L01-rockwool-show.pdf": {
+        "sha256": "f2ad3e7bceb3ebfee98bdf9ffe883735289a57238212e12533ad8ddf82b6733d",
+        "bytes": 7382214,
+        "pages": 3
+      },
+      "ck-L01-rockwool-skip.pdf": {
+        "sha256": "7960c17f688e0839df09ff85029290521a13789042334bc86579397d8cbb1da1",
+        "bytes": 7359198,
+        "pages": 3
+      },
+      "ck-L02-atlassian-show.pdf": {
+        "sha256": "26864c0524f3c5703adfe41cb32ef842d43c1fe4a24c13a0fcab30fc2bb42fae",
+        "bytes": 2791635,
+        "pages": 3
+      },
+      "ck-L02-atlassian-skip.pdf": {
+        "sha256": "f38b04613aa4d2ba03840057b3316f4f1cf5414d2afca973b7298fa83ecef13a",
+        "bytes": 2595918,
+        "pages": 3
+      },
+      "ck-L03-hugoboss-show.pdf": {
+        "sha256": "a39dd2a8c4c23a7dd4ec67975890f696a39e87fff586ea2ac9440145ff6704cf",
+        "bytes": 7625505,
+        "pages": 2
+      },
+      "ck-L03-hugoboss-skip.pdf": {
+        "sha256": "32311356796526824677b5c20c8c1cb51c75cc0b36ac8d65caf36d7c16bb2d5c",
+        "bytes": 7422396,
+        "pages": 2
+      },
+      "ck-L04-visitdenmark-show.pdf": {
+        "sha256": "ebba842369facbd9bbcf0b57f03e172a5bf41d9e1c73c9e50fb20a990c50e8c5",
+        "bytes": 6197085,
+        "pages": 1
+      },
+      "ck-L04-visitdenmark-skip.pdf": {
+        "sha256": "8e0b220bad1d3cd9ceb92ed3d62fa5604816047fdf88e3ef2c29c504426c69fb",
+        "bytes": 16116757,
+        "pages": 4
+      },
+      "ck-L05-ico-show.pdf": {
+        "sha256": "c1c9afa397f05636a6e27e19e76b1b3a2aeb0dbb4715d07951a6d4e4d711292a",
+        "bytes": 267023,
+        "pages": 1
+      },
+      "ck-L05-ico-skip.pdf": {
+        "sha256": "4a358b088fdda31e107dad552524ae9eff03d0c412e1207ab6b70fddc4f5e097",
+        "bytes": 235202,
+        "pages": 1
+      },
+      "ck-L06-20minutes-show.pdf": {
+        "sha256": "2e047f8868c4cbbb1e8ae4b3cae7311bfe4309e75f89d644b44fda2e92fbf4be",
+        "bytes": 11484674,
+        "pages": 7
+      },
+      "ck-L06-20minutes-skip.pdf": {
+        "sha256": "88d3588eb0dfa5e0461618117213c94370d9232390eeb63a874950a4191bafb6",
+        "bytes": 11423746,
+        "pages": 7
+      },
+      "ck-L07-ilpost-show.pdf": {
+        "sha256": "20c615d17c34e7e5c4636d038d7566acd97887e5b4a2b426424eb430ed3090b1",
+        "bytes": 28411374,
+        "pages": 5
+      },
+      "ck-L09-arla-show.pdf": {
+        "sha256": "44661b8cd1d156c37902d8bfc4811c8cecea35737bf4154fc6148fea60417f7e",
+        "bytes": 2406520,
+        "pages": 3
+      },
+      "ck-L09-arla-skip.pdf": {
+        "sha256": "2aac2ec7575305f31d1e3d10a37f1dc15a4f836c525fb935865955c569e9e638",
+        "bytes": 2233754,
+        "pages": 3
+      },
+      "ck-L10-termly-show.pdf": {
+        "sha256": "d5f10127eeb5ecd3767bdce8c028c25925e043e397058cfd34e0cc54370454e0",
+        "bytes": 2114918,
+        "pages": 6
+      },
+      "ck-L10-termly-skip.pdf": {
+        "sha256": "0d44de7486568a2a41e99be0ce6509c9a16c75bb86047abe98c0b5890a213d2e",
+        "bytes": 2010823,
+        "pages": 6
+      },
+      "ck-S01-govuk-show.pdf": {
+        "sha256": "e806cb955b14eb8ff358f437069dc6840127b3e92e74d674ab697b1c116200bf",
+        "bytes": 151604,
+        "pages": 3
+      },
+      "ck-S01-govuk-skip.pdf": {
+        "sha256": "292efa861fa0cf8f279d73037716c83b161dece5350ac568bb86acc2ea132b0b",
+        "bytes": 151604,
+        "pages": 3
+      },
+      "ck-S02-eucommission-show.pdf": {
+        "sha256": "00be86349bad70facdb4455fb7c98b22ebe8e019ae037fe89e7b1426f0386e1b",
+        "bytes": 3199597,
+        "pages": 3
+      },
+      "ck-S02-eucommission-skip.pdf": {
+        "sha256": "ff0821d29ba7581f94e87e6a3616d2f18dcef57ed934c9f9f5849b661425b253",
+        "bytes": 3199596,
+        "pages": 3
+      },
+      "ck-S03-nhs-show.pdf": {
+        "sha256": "af52f0e927c7a7bf669f83f6758c1f83055f8bcf7896222baa42c38ad8ce3f28",
+        "bytes": 882360,
+        "pages": 3
+      },
+      "ck-S03-nhs-skip.pdf": {
+        "sha256": "5051e03e013388747d016587ca53ee166c04992aee0bf21cfb49825ee710315c",
+        "bytes": 882360,
+        "pages": 3
+      },
+      "ck-S04-ecb-show.pdf": {
+        "sha256": "c75c9d0809140b0151bbabe4c3cd001a82930300ca20e51c168f2577c5c2ae2d",
+        "bytes": 8407752,
+        "pages": 2
+      },
+      "ck-S04-ecb-skip.pdf": {
+        "sha256": "2039d85321493935c061d42df6e9eca34c2d8f7d13399fa928620ed04abac837",
+        "bytes": 8407752,
+        "pages": 2
+      },
+      "ck-S05-servicepublic-show.pdf": {
+        "sha256": "238cdcd9bcf30727827fa53162e81ef6abbd469979eb2d7b808e6e193c3422d2",
+        "bytes": 847366,
+        "pages": 3
+      },
+      "ck-S05-servicepublic-skip.pdf": {
+        "sha256": "f90094534a4baef06ed310bb4a13be33789b5668894eb28c9325584223a6eef0",
+        "bytes": 847366,
+        "pages": 3
+      },
+      "ck-S06-govscot-show.pdf": {
+        "sha256": "b103d1100f13e3478e848404cc655532e4dbb5c8bdb7817859d7228eeefc91b2",
+        "bytes": 298398,
+        "pages": 3
+      },
+      "ck-S06-govscot-skip.pdf": {
+        "sha256": "c979c760e3b14d31307fac3905c3c3fd2757f79542119b81d563c79829c9f1d7",
+        "bytes": 298398,
+        "pages": 3
+      },
+      "ck-S07-nationalarchives-show.pdf": {
+        "sha256": "a91e4b58a4dc726d6a25e743d575f0f1a9b73eec099d4428803cefa4f947b994",
+        "bytes": 2579629,
+        "pages": 3
+      },
+      "ck-S07-nationalarchives-skip.pdf": {
+        "sha256": "2aa371899372cb7377c66640c6d78d499a1798fc0998070ef0a4c354d888dcbe",
+        "bytes": 2579633,
+        "pages": 3
+      },
+      "ck-S08-bundesregierung-show.pdf": {
+        "sha256": "f40aaf20dce713124e85104517ea18cdaeee83896559b7f65537bf6774a36b8f",
+        "bytes": 5849929,
+        "pages": 5
+      },
+      "ck-S08-bundesregierung-skip.pdf": {
+        "sha256": "da49fe11860814fe6ce8ce6caf2eeade00902c9ac0e16e0b16bd0a46e8054328",
+        "bytes": 5849929,
+        "pages": 5
+      },
+      "ck-S09-rijksmuseum-show.pdf": {
+        "sha256": "bf3a595f64cc235d67e64186ae8300900e2a13a273cb6d2012d231bd21ff2d9c",
+        "bytes": 9779102,
+        "pages": 5
+      },
+      "ck-S09-rijksmuseum-skip.pdf": {
+        "sha256": "ee5389872a146bec1a8bd594033e81606e7a4047eecb7bde7aa73189a440d9fb",
+        "bytes": 9779102,
+        "pages": 5
+      },
+      "ck-S10-nature-show.pdf": {
+        "sha256": "1deb9cdd572bd53853b468685163a7157ef49c525810f616b64d2951b69a0bd6",
+        "bytes": 2148299,
+        "pages": 4
+      },
+      "ck-S10-nature-skip.pdf": {
+        "sha256": "f7fac8e7c8092c3b24018dea26dbf5747f79e19053e4c1cd79524c97dac6f1c0",
+        "bytes": 2201692,
+        "pages": 4
+      },
+      "m5-button.pdf": {
+        "sha256": "10809c3c5d6bf79e05b7bbdc5a3b33d3cdfd5bbc4e2e2f2c4140b5138cdaf5af",
+        "bytes": 94456,
+        "pages": 1
+      },
+      "m5-paste.pdf": {
+        "sha256": "6cdd8346226fffbbaa51f8f2319696fe349ab7571ccfd3f9a9cbdd5095b287ab",
+        "bytes": 16975,
+        "pages": 1
+      },
+      "opt-390-auto.pdf": {
+        "sha256": "6cb41824232dccf83d6dfcfe23b2ab2745fd37cba64dac61d0ed01a9489d18f3",
+        "bytes": 95013,
+        "pages": 2
+      },
+      "opt-a2-halfinch.pdf": {
+        "sha256": "b847119c0c12290e907a7c9313577ed2c20774b8ce838c60452d881bab32dc6c",
+        "bytes": 121197,
+        "pages": 1
+      },
+      "opt-de-stamp-auto1280.pdf": {
+        "sha256": "48569de5f6589df6e71540cde2f9d8aa976c7171aa7cc28dea0f7d37d353e419",
+        "bytes": 937057,
+        "pages": 10
+      },
+      "opt-ptbr-headers.pdf": {
+        "sha256": "c273232ed91da3208dba05c78b2d18dcf4e4b3dd4d50063fd04919605213216c",
+        "bytes": 25020,
+        "pages": 1
+      }
+    }
   }
 }
