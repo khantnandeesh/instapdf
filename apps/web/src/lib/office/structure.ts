@@ -63,6 +63,29 @@ export type ExactBox = {
   pinned: boolean;
 };
 
+/**
+ * Where the shape of a turned line stands before it is turned (Word, PowerPoint and LibreOffice all
+ * turn a shape about its centre): the line laid flat in a box with room to spare, placed so that,
+ * once turned by `turn`, the start of its baseline lands where the PDF's baseline starts. `descent`:
+ * how far below the baseline the reader ends the line (the font's own unless given), points.
+ */
+export function turnedFrame(b: ExactBox, descent?: number): { x: number; y: number; w: number; h: number } {
+  const width = b.box.x1 - b.box.x0;
+  const height = b.box.y1 - b.box.y0;
+  const off = Math.abs((b.turn % 180) - 90);
+  const long = off < 5 ? height : off > 85 ? width : Math.hypot(width, height);
+  const line = b.lines[0];
+  descent ??= maxOf(line.runs, (r) => descentOf(r.family) * r.size);
+  const w = long + 0.25 * long + 6;
+  const h = b.pitch + 2;
+  const t = (b.turn * Math.PI) / 180;
+  const lx = -w / 2;
+  const ly = b.pitch - descent - h / 2;
+  const cx = line.origin[0] - (lx * Math.cos(t) - ly * Math.sin(t));
+  const cy = line.origin[1] - (lx * Math.sin(t) + ly * Math.cos(t));
+  return { x: cx - w / 2, y: cy - h / 2, w, h };
+}
+
 /** The mean blank between the words of a line, points (0 for a line of one word). */
 const wordGap = (line: TextLine): number => meanGap(line) ?? 0;
 
@@ -890,7 +913,7 @@ function markLists(blocks: Block[], markers: Map<TextLine, number>): void {
 }
 
 /** One styled piece of a paragraph's text. `tab`: a tab comes before it; `field`: it is the page number. */
-export type Piece = Pick<TextRun, "text" | "family" | "bold" | "italic" | "size" | "color" | "script" | "link" | "vert" | "rise" | "baseSize"> & { tab?: boolean; field?: boolean; /** Exact layout: character spacing in twentieths of a point, and character scale in percent, of this piece alone. */ spacing?: number; scale?: number };
+export type Piece = Pick<TextRun, "text" | "family" | "bold" | "italic" | "size" | "color" | "script" | "link" | "vert" | "rise" | "baseSize"> & { tab?: boolean; field?: boolean; /** A slide: points added to each character of this piece. */ track?: number; /** Exact layout: character spacing in twentieths of a point, and character scale in percent, of this piece alone. */ spacing?: number; scale?: number };
 
 /** Two pieces that one run can hold: the same look, and nothing (a tab, a field) between them. */
 export const sameStyle = (a: Piece, b: Piece) => a.family === b.family && a.bold === b.bold && a.italic === b.italic && a.size === b.size && a.color === b.color && a.script === b.script && a.link === b.link && a.vert === b.vert && !a.field && !b.field && !b.tab;

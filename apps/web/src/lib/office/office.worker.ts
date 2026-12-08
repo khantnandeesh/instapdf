@@ -8,16 +8,19 @@
 import type { PDFDocument } from "@cantoo/pdf-lib";
 import type { BerryDocument, BerryError } from "@/lib/editor/berry-engine";
 import { loadEngineModule } from "@/lib/editor/engine-module";
-import { Conversion, type ConvertResult, type PageInput } from "./convert";
+import { Conversion, type ConvertResult, type OfficeKind, type PageInput } from "./convert";
 import type { WordLayout } from "./docx";
 import type { Media } from "./page-model";
+import type { ExcelOptions } from "./sheets";
 
 export type OfficeRequest =
-  | { id: number; op: "open"; bytes: Uint8Array; password?: string }
+  | { id: number; op: "open"; bytes: Uint8Array; password?: string; /** The file to make (Word when left out). */ kind?: OfficeKind }
   | { id: number; op: "page"; input: PageInput }
   | { id: number; op: "backdropPdf"; layout: WordLayout }
   | { id: number; op: "backdrop"; index: number; media: Media }
   | { id: number; op: "word"; layout: WordLayout }
+  | { id: number; op: "powerpoint" }
+  | { id: number; op: "excel"; options: ExcelOptions }
   | { id: number; op: "close" };
 
 export type OfficeReply =
@@ -26,6 +29,8 @@ export type OfficeReply =
   | { op: "backdropPdf"; bytes: Uint8Array | null; pages: number[] }
   | { op: "backdrop" }
   | ({ op: "word" } & ConvertResult)
+  | ({ op: "powerpoint" } & ConvertResult)
+  | ({ op: "excel" } & ConvertResult)
   | { op: "close" };
 
 /** `kind`: "encrypted" and "parse" come from the engine; "memory" when the file is too large for this device; "internal" for the rest. */
@@ -60,7 +65,7 @@ async function handle(req: OfficeRequest): Promise<{ reply: OfficeReply; transfe
         () => null,
       );
       return editable;
-    });
+    }, req.kind);
     return { reply: { op: "open", pageCount: conversion.pageCount } };
   }
   if (req.op === "close") {
@@ -81,8 +86,9 @@ async function handle(req: OfficeRequest): Promise<{ reply: OfficeReply; transfe
     conversion.setBackdrop(req.index, req.media);
     return { reply: { op: "backdrop" } };
   }
-  const out = conversion.write(req.layout);
-  return { reply: { op: "word", ...out }, transfer: [out.bytes.buffer as ArrayBuffer] };
+  // The writer is the one of the kind the file was opened for; only Word has layouts.
+  const out = conversion.write(req.op === "word" ? req.layout : "exact", req.op === "excel" ? req.options : undefined);
+  return { reply: { op: req.op, ...out }, transfer: [out.bytes.buffer as ArrayBuffer] };
 }
 
 scope.onmessage = async (event: MessageEvent<OfficeRequest>) => {

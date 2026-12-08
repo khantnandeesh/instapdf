@@ -42,6 +42,10 @@ export const REL = {
   header: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header",
   footer: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer",
   coreProperties: "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties",
+  slide: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide",
+  slideLayout: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
+  slideMaster: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster",
+  theme: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme",
 } as const;
 
 const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';

@@ -1,5 +1,5 @@
 /**
- * One PDF's way from pages to a .docx, without a word about where it runs: the converter's worker
+ * One PDF's way from pages to an Office file (a .docx, a .pptx), without a word about where it runs: the converter's worker
  * (office.worker.ts) and the Node test support (node-read.ts) both drive this class.
  *
  * The caller reads each page's graphics with pdf.js and hands them over with the decoded pictures;
@@ -10,12 +10,15 @@ import type { PDFDocument } from "@cantoo/pdf-lib";
 import type { BerryDocument } from "@/lib/editor/berry-engine";
 import { jpegPassthrough, parseRef } from "@/lib/pdf/embedded-images";
 import { toRgba } from "@/lib/pdf/pdfjs-images";
-import { checkDocx, type CheckResult } from "./check";
+import { checkDocx, checkPptx, type CheckResult } from "./check";
 import { writeDocx, type WordLayout } from "./docx";
 import type { GraphicsRead } from "./page-graphics";
-import { isScanPage, pageModel, type DocModel, type Media, type PageLink, type PageModel, type Picture } from "./page-model";
+import { isScanPage, MAX_PAGE_SIDE, pageModel, type DocModel, type Media, type PageLink, type PageModel, type Picture } from "./page-model";
 import { encodePng } from "./png";
+import { MAX_SLIDE_SIDE, writePptx } from "./pptx";
+import type { ExcelOptions } from "./sheets";
 import { structureDocument, type DocStructure } from "./structure";
+import { writeWorkbook, type SheetsResult } from "./workbook";
 
 /** A decoded picture from pdf.js: `id` as the operator list names it, `ref` its PDF object ("12R") when it has one. */
 export type RawImage = { id: string; ref: string | null; width: number; height: number; kind?: number; data: Uint8Array | Uint8ClampedArray };
@@ -41,10 +44,43 @@ export type ConvertResult = {
   scanPages: number;
   /** Pages this layout draws a backdrop for (lines, shapes, shadings) that have none: their drawings are not in the document. */
   lostBackdrops: number;
-  /** Pages larger than Word allows, scaled down to fit. */
+  /** Pages larger than the file allows (Word: 22 inches, PowerPoint: 56), scaled down to fit. */
   scaledPages: number;
-  /** Bytes of the document part before it is packed (for measuring). */
+  /** PowerPoint: pages of another size or shape than the slide, scaled to stand whole on it. */
+  fittedPages?: number;
+  /** Bytes of the document part (PowerPoint: of all the slides; Excel: of all the sheets) before it is packed (for measuring). */
   documentBytes: number;
+  /** Excel: the tables and rows found, the pages without any, and for CSV the file of each sheet. */
+  sheets?: SheetsResult;
+};
+
+/** The Office file a conversion makes. */
+export type OfficeKind = "word" | "powerpoint" | "excel";
+
+/** What a writer hands back: the file, read back and checked, and what only its kind counts. */
+type Written = Pick<ConvertResult, "bytes" | "check" | "documentBytes"> & Partial<Pick<ConvertResult, "fittedPages" | "sheets">>;
+/**
+ * The writers, by kind: each makes the file from the pages and reads it back. `maxSide`: the
+ * longest page side the file takes, points (a larger page is scaled to fit when it is read).
+ * `structure` gives what "Flowing text" is built from, worked out once. `excel`: the workbook's options.
+ */
+const WRITERS: { [K in OfficeKind]?: { maxSide: number; write(doc: DocModel, layout: WordLayout, structure: () => DocStructure, excel?: ExcelOptions): Written } } = {
+  word: {
+    maxSide: MAX_PAGE_SIDE,
+    write(doc, layout, structure) {
+      const out = writeDocx(doc, layout, layout === "flow" ? structure() : undefined);
+      return { bytes: out.bytes, check: checkDocx(out.bytes, doc, layout, out.structure), documentBytes: out.documentBytes };
+    },
+  },
+  powerpoint: {
+    maxSide: MAX_SLIDE_SIDE,
+    write(doc) {
+      const out = writePptx(doc);
+      return { bytes: out.bytes, check: checkPptx(out.bytes, doc), documentBytes: out.documentBytes, fittedPages: out.fittedPages };
+    },
+  },
+  // A sheet has no page size: no page is scaled.
+  excel: { maxSide: Infinity, write: (doc, _layout, _structure, excel) => writeWorkbook(doc, excel) },
 };
 
 /** More pixels than this are not turned into a PNG here; the picture stays in the backdrop. */
@@ -63,6 +99,8 @@ export class Conversion {
     private engine: Pick<BerryDocument, "pageText" | "pageCount">,
     /** The PDF opened for editing (decrypted); loaded on first use. Null when it cannot be opened that way. */
     private editable: () => Promise<PDFDocument | null>,
+    /** The file this conversion makes. */
+    private kind: OfficeKind = "word",
   ) {}
 
   get pageCount(): number {
@@ -96,7 +134,7 @@ export class Conversion {
       pictures.push({ box: place.box, media: key });
     }
     const text = this.engine.pageText(input.index);
-    const page = pageModel(input.index, text, { width: input.width, height: input.height, pictures, rules: input.graphics.rules, links: input.links, drawn, shapes: input.graphics.shapes ?? 0 });
+    const page = pageModel(input.index, text, { width: input.width, height: input.height, pictures, rules: input.graphics.rules, links: input.links, drawn, shapes: input.graphics.shapes ?? 0 }, WRITERS[this.kind]?.maxSide);
     this.model.pages[input.index] = page;
     this.structured = null;
     if (drawn) this.backdropPages.add(input.index);
@@ -151,18 +189,18 @@ export class Conversion {
     return pages.filter((p) => kept.has(p));
   }
 
-  /** Writes the document and reads it back. */
-  write(layout: WordLayout): ConvertResult {
+  /** Writes the file of this conversion's kind and reads it back. `layout`: Word's; a slide is always its page as it looked ("exact"). */
+  write(layout: WordLayout = "exact", excel?: ExcelOptions): ConvertResult {
     const doc = this.document();
-    const out = writeDocx(doc, layout, layout === "flow" ? this.structure() : undefined);
+    const writer = WRITERS[this.kind];
+    if (!writer) throw new Error(`No writer for ${this.kind}`);
+    const out = writer.write(doc, layout, () => this.structure(), excel);
     return {
-      bytes: out.bytes,
+      ...out,
       pageCount: doc.pages.length,
-      check: checkDocx(out.bytes, doc, layout, out.structure),
       scanPages: doc.pages.filter(isScanPage).length,
       lostBackdrops: this.backdropsFor(layout).filter((p) => !this.model.pages[p]?.backdrop).length,
       scaledPages: doc.pages.filter((p) => p.scaled).length,
-      documentBytes: out.documentBytes,
     };
   }
 }

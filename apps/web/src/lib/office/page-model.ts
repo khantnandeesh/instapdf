@@ -5,7 +5,8 @@
  * lines and links from pdf.js (page-graphics.ts). Everything here is pure.
  */
 import type { PageText, Rect } from "@/lib/editor/berry-engine";
-import { officeFont } from "./fonts";
+import { advanceOf } from "./font-widths";
+import { metricClass, officeFont } from "./fonts";
 import { maxOf, minOf, pushAll } from "./extent";
 
 export { officeFamily } from "./fonts";
@@ -87,7 +88,7 @@ export type PageModel = PageGraphics & {
   lines: TextLine[];
   /** The page without its text and placed pictures, as a picture (key into `DocModel.media`); absent when nothing else is drawn. */
   backdrop?: string;
-  /** The page was larger than Word allows and everything on it is this share of its size in the PDF (`fitPage`). */
+  /** The page was larger than its file allows and everything on it is this share of its size in the PDF (`fitPage`). */
   scaled?: number;
 };
 
@@ -270,9 +271,96 @@ function spliceLine(line: TextLine, pos: number, drop: number, insert: { text: s
   line.box = { ...line.box, x0: Math.min(line.box.x0, insert.box.x0), x1: Math.max(line.box.x1, insert.box.x1) };
 }
 
+const LETTER = /[\p{L}\p{N}]/u;
+/** Text drawn again stands this near to its first drawing, as a share of its size; and k characters drawn on one another are together at most this share of their size wide each. */
+const REPEAT_NEAR = 0.2;
+const REPEAT_ADVANCE = 0.3;
+
+/** The width of every `step`th character of a line in its runs' families, points; null where a family's or a character's width is not known. */
+function naturalWidth(text: string, runs: readonly TextRun[], step: number): number | null {
+  let width = 0;
+  for (const r of runs) {
+    const cls = metricClass(r.family);
+    if (!cls) return null;
+    for (let i = r.start; i < r.end; i++) {
+      if (i % step) continue;
+      const advance = advanceOf(text[i], cls, r.bold, r.italic);
+      if (advance === null) return null;
+      width += (advance * r.size) / 1000;
+    }
+  }
+  return width;
+}
+
+/**
+ * Text a page draws more than once at one place shows once (slides exported with their build
+ * steps draw a line again for every step). The engine reads such text either as one line with
+ * each character k times over ("ssaavvee  aa  lliinnkk"), or as lines of their own that lie on
+ * one another. Both are put right here, for every writer and for the read-back check alike:
+ *
+ * - a line in which every character, blanks too, stands k times in a row, and which is too narrow
+ *   to hold that many characters side by side, keeps one of each;
+ * - a line with the text, size and place of a line before it is left out.
+ */
+export function mergeRepeats(lines: readonly TextLine[]): TextLine[] {
+  const out: TextLine[] = [];
+  for (const source of lines) {
+    let line = source;
+    const text = line.text;
+    let k = 1;
+    while (k < text.length && text[k] === text[0]) k++;
+    let fold = k >= 2 && text.length % k === 0 && !line.turn;
+    for (let i = 0; fold && i < text.length; i += k) for (let j = 1; j < k; j++) if (text[i + j] !== text[i]) fold = false;
+    let once = "";
+    for (let i = 0; fold && i < text.length; i += k) once += text[i];
+    if (fold) {
+      // The line is as wide as its characters once, not as all of them side by side: by the widths of its
+      // family where they are known, else by being too narrow for that many characters of any face.
+      const width = line.box.x1 - line.box.x0;
+      const all = naturalWidth(text, line.runs, 1);
+      const one = all === null ? null : naturalWidth(text, line.runs, k);
+      fold = all !== null && one !== null ? Math.abs(width - one) < Math.abs(width - all) : text.length >= 2 * k && width / text.length <= REPEAT_ADVANCE * line.size;
+    }
+    if (fold) {
+      // (Of the drawings of a character the last one is on top: its look is the one kept.)
+      const at = (i: number) => Math.floor(i / k);
+      const cut = <T extends { start: number; end: number }>(piece: T): T => ({ ...piece, start: at(piece.start), end: at(piece.end), text: once.slice(at(piece.start), at(piece.end)) });
+      line = { ...line, text: once, runs: line.runs.map(cut).filter((r) => r.end > r.start), words: line.words.map(cut).filter((w) => w.end > w.start) };
+    }
+    const near = REPEAT_NEAR * line.size;
+    const drawn = out.some((o) => o.text === line.text && o.hidden === line.hidden && o.turn === line.turn && Math.abs(o.size - line.size) <= 0.02 * line.size && Math.abs(o.box.x0 - line.box.x0) <= near && Math.abs(o.box.x1 - line.box.x1) <= near && Math.abs(o.baseline - line.baseline) <= near);
+    if (!drawn) out.push(line);
+  }
+  return out.length === lines.length && out.every((l, i) => l === lines[i]) ? [...lines] : out;
+}
+
+/** What the engine gives for a glyph its font maps to no character. */
+const UNMAPPED = "\uFFFD";
+
+/**
+ * List bullets drawn from a font that names no character for them come from the engine as lines of
+ * one unmapped glyph, and would be written as the "no such character" sign. Two or more such lines
+ * of one size that start at one place down the page are a list's bullets: each becomes "•". A lone
+ * unmapped glyph (an icon, a sign in a formula) is left as it is.
+ */
+export function nameBullets(lines: readonly TextLine[]): TextLine[] {
+  const marks = new Map<string, TextLine[]>();
+  for (const l of lines) {
+    if (l.text !== UNMAPPED || l.turn) continue;
+    const key = `${Math.round(l.box.x0)}:${Math.round(10 * l.size)}:${l.hidden}`;
+    marks.set(key, [...(marks.get(key) ?? []), l]);
+  }
+  const bullets = new Set([...marks.values()].filter((g) => g.length >= 2).flat());
+  if (!bullets.size) return [...lines];
+  const named = <T extends { text: string }>(piece: T): T => ({ ...piece, text: "•" });
+  return lines.map((l) => (bullets.has(l) ? { ...named(l), runs: l.runs.map(named), words: l.words.map(named) } : l));
+}
+
 /** A raised or lowered piece is at most this long, and this much smaller than the text it belongs to. */
 const SCRIPT_CHARS = 24;
 const SCRIPT_SIZE = 0.86;
+/** A footnote's mark: a number or two ("2", "2,4"), a sign, or one letter ("r" for revised). */
+const MARK = /^(?:\d{1,2}(?:,\s?\d{1,2})*|[*†‡§]{1,3}|[a-z])$/;
 /** A raised piece stands at most this share of its line's size above the baseline (a lowered one less far below). */
 const SCRIPT_RISE = 0.75;
 
@@ -283,8 +371,12 @@ const SCRIPT_RISE = 0.75;
  * fraction of a line above or below its baseline, and touches it (in a gap between two of its words,
  * or at its start or end). Text on the same baseline that follows a raised or lowered end ("= 512."
  * after the index) is the rest of that line.
+ *
+ * `marks`: a footnote's mark set raised at the end of a text in the text's own size ("Q2" with a
+ * raised "r", "Consumer credit" with a raised "2", as statistics tables print them) is taken too.
+ * Only where the caller reads cells, not running text: a table's row must not count the mark as a cell.
  */
-export function attachScripts(lines: readonly TextLine[]): TextLine[] {
+export function attachScripts(lines: readonly TextLine[], marks = false): TextLine[] {
   const work = lines.map((l) => ({ ...l, box: { ...l.box } }));
   const gone = new Set<TextLine>();
   const plain = (l: TextLine) => !l.turn && !l.rtl;
@@ -314,11 +406,14 @@ export function attachScripts(lines: readonly TextLine[]): TextLine[] {
     if (gone.has(s) || !plain(s) || s.text.length > SCRIPT_CHARS) continue;
     let best: { base: TextLine; pos: number; drop: number; rise: number; cost: number; end: boolean } | null = null;
     for (const b of near(s.baseline, reach)) {
-      if (b === s || gone.has(b) || !plain(b) || b.hidden !== s.hidden || s.size > SCRIPT_SIZE * b.size) continue;
+      // (A line of nothing but a bullet or a rule has no text to raise anything from: the smaller text beside a large bullet is that item's text.)
+      const mark = s.size > SCRIPT_SIZE * b.size;
+      if (b === s || gone.has(b) || !plain(b) || b.hidden !== s.hidden || (mark && !(marks && MARK.test(s.text) && s.size <= 1.05 * b.size)) || !LETTER.test(b.text)) continue;
       const rise = b.baseline - s.baseline;
       const raised = rise >= 0.15 * b.size && rise <= SCRIPT_RISE * b.size;
       const lowered = rise <= -0.08 * b.size && rise >= -0.5 * b.size;
       if (!raised && !lowered) continue;
+      if (mark && !raised) continue;
       const tol = 0.12 * b.size;
       const reach = 0.35 * b.size;
       const take = (pos: number, drop: number, cost: number, end = false) => {
@@ -327,6 +422,7 @@ export function attachScripts(lines: readonly TextLine[]): TextLine[] {
       const after = s.box.x0 - b.box.x1;
       const before = b.box.x0 - s.box.x1;
       if (after >= -tol && after <= reach) take(b.text.length, 0, Math.abs(after), true);
+      else if (mark) continue;
       else if (before >= -tol && before <= reach) take(0, 0, Math.abs(before));
       else if (s.box.x0 > b.box.x0 && s.box.x1 < b.box.x1) {
         for (let i = 0; i + 1 < b.words.length; i++) {
@@ -386,20 +482,15 @@ export function applyLinks(lines: TextLine[], links: readonly PageLink[]): void 
 export const MAX_PAGE_SIDE = 22 * 72;
 
 /**
- * A page larger than Word allows (a poster, a plan) cannot keep its size: Word would refuse the
- * file or cut the page. It is scaled to fit, with everything on it (text sizes, places, pictures,
- * rules, links), and says so in `scaled`. Any other page is returned as it is.
+ * A page with everything on it (text sizes, places, pictures, rules, links) at `k` times its size:
+ * how a page too large for its file is made to fit, and how a page stands on a slide of another size.
  */
-export function fitPage(page: PageModel): PageModel {
-  const side = Math.max(page.width, page.height);
-  if (!(side > MAX_PAGE_SIDE)) return page;
-  const k = MAX_PAGE_SIDE / side;
+export function scalePage(page: PageModel, k: number): PageModel {
   const box = <T extends Box>(b: T): T => ({ ...b, x0: b.x0 * k, y0: b.y0 * k, x1: b.x1 * k, y1: b.y1 * k });
   return {
     ...page,
     width: page.width * k,
     height: page.height * k,
-    scaled: k * (page.scaled ?? 1),
     pictures: page.pictures.map((p) => ({ ...p, box: box(p.box) })),
     rules: page.rules.map(box),
     links: page.links.map((l) => ({ ...l, box: box(l.box) })),
@@ -415,11 +506,24 @@ export function fitPage(page: PageModel): PageModel {
   };
 }
 
-/** One page's model from the engine's text and pdf.js's graphics, within the page size Word allows. */
-export function pageModel(index: number, text: PageText, graphics: PageGraphics): PageModel {
-  const lines = attachScripts(splitAtRules(textLines(text), graphics.rules));
+/**
+ * A page larger than its file allows (a poster, a plan; `maxSide` points a side: Word's 22 inches
+ * unless the writer takes more) cannot keep its size: Word would refuse the file or cut the page.
+ * It is scaled to fit, with everything on it, and says so in `scaled`. Any other page is returned
+ * as it is.
+ */
+export function fitPage(page: PageModel, maxSide: number = MAX_PAGE_SIDE): PageModel {
+  const side = Math.max(page.width, page.height);
+  if (!(side > maxSide)) return page;
+  const k = maxSide / side;
+  return { ...scalePage(page, k), scaled: k * (page.scaled ?? 1) };
+}
+
+/** One page's model from the engine's text and pdf.js's graphics, within the page size the file allows (`maxSide`: Word's unless given). */
+export function pageModel(index: number, text: PageText, graphics: PageGraphics, maxSide?: number): PageModel {
+  const lines = attachScripts(splitAtRules(nameBullets(mergeRepeats(textLines(text))), graphics.rules));
   applyLinks(lines, graphics.links);
-  return fitPage({ ...graphics, index, lines });
+  return fitPage({ ...graphics, index, lines }, maxSide);
 }
 
 const coversPage = (p: Picture, page: Pick<PageModel, "width" | "height">) => (p.box.x1 - p.box.x0) * (p.box.y1 - p.box.y0) >= 0.7 * page.width * page.height;

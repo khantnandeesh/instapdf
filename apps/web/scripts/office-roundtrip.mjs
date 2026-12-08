@@ -1,8 +1,10 @@
 // The LibreOffice oracle for PDF to Word (spec docs/specs/f14-pdf-to-office.md §3, AC-1915). Dev and CI
 // where LibreOffice is present, never shipped:
 //
-//   node apps/web/scripts/office-roundtrip.mjs [file.pdf ...] [--out dir] [--no-png] [--lines] [--pages 1,4,9]
+//   node apps/web/scripts/office-roundtrip.mjs [file.pdf ...] [--kind word|powerpoint] [--out dir] [--no-png] [--lines] [--pages 1,4,9] [--tolerance 3]
 //
+// --kind powerpoint runs the oracle for PDF to PowerPoint (spec §5, AC-1949): each file becomes a .pptx
+// (one slide per page), which must print back with the page count, the text and every line start kept.
 // --lines names each line that moved more than the tolerance or was not found.
 // --pages draws these pages (counted from 1) of the source and of each print for a look by eye; the first page when left out.
 //
@@ -31,14 +33,16 @@ const flag = (name) => {
   const [, value] = args.splice(i, 2);
   return value ?? "";
 };
-const outDir = resolve(flag("--out") ?? join(tmpdir(), "office-roundtrip"));
+const kind = flag("--kind") ?? "word";
+const outDir = resolve(flag("--out") ?? join(tmpdir(), kind === "word" ? "office-roundtrip" : `office-roundtrip-${kind}`));
 const pngPages = (flag("--pages") ?? "1").split(",").map((p) => Number(p) - 1).filter((p) => Number.isInteger(p) && p >= 0);
+// (A smaller --tolerance with --lines names the lines that moved less than the bar: for a closer look, never for the verdict in CI.)
+const TOLERANCE = Number(flag("--tolerance") ?? 3);
 const noPng = args.includes("--no-png");
 const verbose = args.includes("--lines");
 const files = args.filter((a) => !a.startsWith("--"));
 const fixtureDir = join(web, "src/lib/office/fixtures");
 const inputs = files.length ? files.map((f) => resolve(f)) : readdirSync(fixtureDir).filter((f) => f.endsWith(".pdf")).sort().map((f) => join(fixtureDir, f));
-const TOLERANCE = 3;
 
 const soffice = ["soffice", "libreoffice"].find((bin) => spawnSync(bin, ["--version"], { stdio: "ignore" }).status === 0);
 if (!soffice) {
@@ -61,8 +65,10 @@ const work = mkdtempSync(join(tmpdir(), "office-rt-"));
 const server = await createServer({ root: web, configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] }, resolve: { alias: { "@": join(web, "src") } } });
 let failed = false;
 try {
-  const { pdfToDocx, nodeEngine } = await server.ssrLoadModule("/src/lib/office/node-read.ts");
-  const { displayMap } = await server.ssrLoadModule("/src/lib/office/page-model.ts");
+  const { pdfToDocx, pdfToPptx, nodeEngine } = await server.ssrLoadModule("/src/lib/office/node-read.ts");
+  // What is made of each file: Word's two layouts, or the slides. A print is held to the source line by line where the pages are kept as they looked.
+  const targets = kind === "powerpoint" ? [{ layout: "slides", ext: "pptx", exact: true, make: (bytes) => pdfToPptx(bytes, { drawBackdrops }) }] : ["exact", "flow"].map((layout) => ({ layout, ext: "docx", exact: layout === "exact", make: (bytes) => pdfToDocx(bytes, layout, { drawBackdrops }) }));
+  const { mergeRepeats, nameBullets, textLines } = await server.ssrLoadModule("/src/lib/office/page-model.ts");
   const { BerryDocument } = await nodeEngine();
   const squash = (s) => s.replace(/\s+/g, "");
   /**
@@ -74,26 +80,22 @@ try {
     const doc = new BerryDocument(bytes);
     const out = [];
     for (let p = 0; p < doc.pageCount; p++) {
-      const t = doc.pageText(p);
-      // On the page as it is shown (its own rotation applied): where the line's box starts, and its baseline.
-      const map = displayMap(t.page_box, t.rotation);
-      for (const l of t.lines) {
+      // The page's lines as the converters take them: on the page as it is shown (its own rotation applied),
+      // and text the page draws several times at one place once (page-model.ts `mergeRepeats`, `nameBullets`).
+      for (const l of nameBullets(mergeRepeats(textLines(doc.pageText(p))))) {
         if (!squash(l.text)) continue;
-        const rtl = l.direction === "rtl";
-        const upright = Math.abs(((map.rotation - l.angle) % 360 + 360) % 360) < 1;
         const inked = l.words.filter((w) => squash(w.text));
         const starts = [];
         let at = 0;
         // Word starts are told for upright left-to-right lines; other lines are placed by their box.
-        if (!rtl && upright) for (const w of inked) {
-          starts.push([at, map.rect(w.bbox).x0]);
+        if (!l.rtl && !l.turn) for (const w of inked) {
+          starts.push([at, w.x0]);
           at += squash(w.text).length;
         }
         const exact = starts.length && at === squash(l.text).length;
-        const [ox, oy] = map.point(l.origin[0], l.origin[1]);
         // A right-to-left line starts at its right end. A turned line is placed by where its baseline starts:
         // its box is as wide as its font's ascent and descent, which differ from one font file to the next.
-        out.push({ page: p, text: squash(l.text), x: !upright ? ox : rtl ? map.rect(l.bbox).x1 : exact ? starts[0][1] : map.rect(l.bbox).x0, y: oy, starts: exact ? starts : [] });
+        out.push({ page: p, text: squash(l.text), x: l.turn ? l.origin[0] : l.rtl ? l.box.x1 : exact ? starts[0][1] : l.box.x0, y: l.origin[1], starts: exact ? starts : [] });
       }
     }
     const pages = doc.pageCount;
@@ -122,9 +124,9 @@ try {
     const source = linesOf(bytes);
     const look = (count) => pngPages.filter((p) => p < count);
     if (canDraw && !noPng) draw(input, join(outDir, `${name}-source-p`), 1, look(source.pages));
-    for (const layout of ["exact", "flow"]) {
-      const made = await pdfToDocx(bytes, layout, { drawBackdrops });
-      const docx = join(outDir, `${name}-${layout}.docx`);
+    for (const { layout, ext, exact, make } of targets) {
+      const made = await make(bytes);
+      const docx = join(outDir, `${name}-${layout}.${ext}`);
       writeFileSync(docx, made.bytes);
       execFileSync(soffice, ["--headless", "--convert-to", "pdf", "--outdir", outDir, docx], { stdio: "ignore" });
       const printed = join(outDir, `${name}-${layout}.pdf`);
@@ -146,7 +148,7 @@ try {
       let worst = 0;
       let moved = 0;
       let unmatched = 0;
-      if (layout === "exact") {
+      if (exact) {
         // Each source line against the nearest place its text stands in the print, on its page. The engine
         // groups text into lines by the gaps it sees, and a gap a fraction of a point wider or narrower in
         // the print can end a line elsewhere: so a source line may be a whole printed line, the part of
@@ -182,14 +184,14 @@ try {
           }
         }
       }
-      const ok = made.check.ok && (layout === "flow" || (back.pages === source.pages && differing === 0 && unmatched === 0 && moved === 0));
-      if (!ok && layout === "exact") failed = true;
+      const ok = made.check.ok && (!exact || (back.pages === source.pages && differing === 0 && unmatched === 0 && moved === 0));
+      if (!ok && exact) failed = true;
       if (!made.check.ok) failed = true;
-      rows.push({ fixture: name, layout, check: made.check.ok ? "ok" : made.check.reason, pages: `${source.pages} → ${back.pages}`, text: differing === 0 ? "same" : `${differing} of ${total} characters differ`, "lines not found": layout === "exact" ? unmatched : "", "max line-start offset (pt)": layout === "exact" ? worst.toFixed(2) : "", [`lines over ${TOLERANCE} pt`]: layout === "exact" ? moved : "", kb: (made.bytes.length / 1024).toFixed(1) });
+      rows.push({ fixture: name, layout, check: made.check.ok ? "ok" : made.check.reason, pages: `${source.pages} → ${back.pages}`, text: differing === 0 ? "same" : `${differing} of ${total} characters differ`, "lines not found": exact ? unmatched : "", "max line-start offset (pt)": exact ? worst.toFixed(2) : "", [`lines over ${TOLERANCE} pt`]: exact ? moved : "", kb: (made.bytes.length / 1024).toFixed(1) });
     }
   }
   console.table(rows);
-  console.log(`Word files, their prints${canDraw && !noPng ? " and page PNGs (<fixture>-source-p<n>.png, <fixture>-<layout>-p<n>.png, n from 0)" : ""}: ${outDir}`);
+  console.log(`${kind === "powerpoint" ? "PowerPoint" : "Word"} files, their prints${canDraw && !noPng ? " and page PNGs (<fixture>-source-p<n>.png, <fixture>-<layout>-p<n>.png, n from 0)" : ""}: ${outDir}`);
   if (!canDraw) console.log("pypdfium2 is not installed: backdrops were left out and no PNGs were drawn.");
 } finally {
   await server.close();

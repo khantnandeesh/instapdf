@@ -20,16 +20,17 @@ type Decoded = { width: number; height: number; kind?: number; data?: Uint8Array
 
 /**
  * `known`: PDF objects whose picture the conversion already holds, so its pixels are not sent again
- * (a logo on every page is encoded once).
+ * (a logo on every page is encoded once). `pictures` false: the file to make holds none (a
+ * workbook), so none is decoded.
  */
-export async function readPage(page: ReadablePage, OPS: OpsTable, index: number, signal: AbortSignal, known?: ReadonlySet<string>): Promise<PageInput> {
+export async function readPage(page: ReadablePage, OPS: OpsTable, index: number, signal: AbortSignal, known?: ReadonlySet<string>, pictures = true): Promise<PageInput> {
   const viewport = page.getViewport({ scale: 1 });
   const [list, annotations] = await Promise.all([page.getOperatorList(), page.getAnnotations().catch(() => [])]);
   const graphics = readGraphics(list, OPS, viewport.transform, viewport);
   const images: RawImage[] = [];
   const refOf = (img: Decoded | null) => (img && typeof img.ref === "string" ? img.ref : null);
   const seen = new Set<string>();
-  for (const place of graphics.placements) {
+  for (const place of pictures ? graphics.placements : []) {
     if (!place.id || seen.has(place.id)) continue;
     seen.add(place.id);
     const img = (await resolveImage(page, place.id, signal)) as Decoded | null;
@@ -40,7 +41,7 @@ export async function readPage(page: ReadablePage, OPS: OpsTable, index: number,
     images.push({ id: place.id, ref, width: img.width, height: img.height, kind: img.kind, data: have || !img.data ? new Uint8Array(0) : img.data });
   }
   const keptRefs: string[] = [];
-  for (const id of graphics.unplaced) {
+  for (const id of pictures ? graphics.unplaced : []) {
     const ref = refOf((await resolveImage(page, id, signal)) as Decoded | null);
     if (ref) keptRefs.push(ref);
   }

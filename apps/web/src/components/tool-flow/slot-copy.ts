@@ -1,5 +1,7 @@
 import { formatCount, plural } from "@/lib/format-count";
 import { DOCX_MIME } from "@/lib/office/docx-mime";
+import { PPTX_MIME } from "@/lib/office/pptx-mime";
+import { CSV_MIME, XLSX_MIME } from "@/lib/office/xlsx-mime";
 /**
  * The action slot's and the progress pill's words (F25 §6, §7). Their own module so they ship with the
  * loaded chrome (loaded-chrome.ts), the result and the editor, never in a tool's first load.
@@ -32,7 +34,13 @@ export const slotCopy = {
           ? "Your text is ready"
           : type === DOCX_MIME
             ? "Your Word file is ready"
-            : "Your PDF is ready",
+            : type === PPTX_MIME
+              ? "Your PowerPoint file is ready"
+              : type === XLSX_MIME
+                ? "Your Excel file is ready"
+                : type === CSV_MIME
+                  ? "Your CSV file is ready"
+                  : "Your PDF is ready",
 };
 
 /** One estimate, two wordings: "20 sec" for the pill's second line, "20 seconds" for the progressbar's value text. Minutes from 60 seconds. */

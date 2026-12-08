@@ -276,14 +276,416 @@ the print's lines otherwise than the source's).
 - AC-1936 (unit) A link is written only for an address pdf.js validated that parses and is `http`,
   `https`, `mailto` or `tel`.
 
-## 5. PDF to PowerPoint (next PR)
+## 5. PDF to PowerPoint
 
-One slide per page, the slide the page's size; the page backdrop as the slide's background picture;
-each paragraph an editable text box at its place (the same structure pass and placement as §3, exact
-layout); pictures as pictures. No options (the reference has none). `.pptx` written by `lib/office/pptx.ts`.
+Each PDF becomes a `.pptx`, in the browser, with the engine, the page model and the worker of §3:
+**one slide per page, the page as it looked**, every paragraph a text box that can be edited. The
+tool has no options (the reference has none). Several PDFs come back as one ZIP
+(`berrypdf-powerpoint.zip`). `lib/office/powerpoint.ts` is the tool page's way in
+(`pdfsToPowerPoint`, `warmPowerPoint`), `lib/office/pptx.ts` the writer, `checkPptx` in
+`lib/office/check.ts` the read-back.
 
-## 6. PDF to Excel (after that)
+**What is shared with Word, and how.** Nothing of §3 is copied. `office-run.ts` holds the page's
+side of every converter (reading, backdrops, messages, the ZIP); `word.ts` and `powerpoint.ts` each
+hand it an `OfficeTarget` (the worker's writer, the file's extension and MIME type, the program's
+name and its largest page). `convert.ts` keeps the writers in a table by kind (`word`,
+`powerpoint`, `excel`): a kind is its writer, its read-back and the largest page side it takes.
+The read-back (`check.ts`) reads any package the same way (parts, relationships, well-formed XML,
+pictures and backdrops counted apart, the text line for line); a file format is a `Dialect` (which
+elements are text, a line end, a picture). A slide's boxes are `exactBoxes` of "Same as the PDF",
+its runs `linePieces` and `scriptSegments` of the Word writer, a turned box `turnedFrame`.
 
-Tables found by `lib/office/tables.ts`, one sheet per table or all on one sheet; numbers, dates and
-currency typed as such, not as text; `.xlsx` or `.csv` (the reference's two buttons and its "keep
-layout" / "tables only" choice). Written by `lib/office/xlsx.ts`.
+### Slide size
+
+A presentation has one slide size. It is the **first page's**, within what PowerPoint takes: each
+side from **1 to 56 inches** (ECMA-376 Part 1 §19.2.1.39 `sldSz`, whose `cx` and `cy` are an
+`ST_SlideSizeCoordinate` of 914,400 to 51,206,400 EMU; the same range in Microsoft's
+[MS-OI29500] 2.1.1110, and what PowerPoint's Slide Size dialog accepts). A page larger than 56
+inches is scaled when it is read, as Word's 22 inches are (`fitPage` with the writer's limit), and
+the result says so. A later page of **another size or shape** stands whole on its slide, as large
+as fits, in the middle (`placeOnSlide`), and the result says how many pages that was: "`name.pptx`:
+2 pages have another size than the first page and were scaled to fit the slide."
+
+### What a slide holds
+
+In this order, back to front:
+
+1. **The backdrop**: the page without its text and its placed pictures (lines, shapes, shading,
+   clipped or turned pictures), as one picture over the whole page, named "Page n" (the read-back
+   counts backdrops apart from pictures).
+2. **Each placed picture** as a `p:pic` at its place and size. A stored JPEG is in the package byte
+   for byte; a picture several pages show is stored once.
+3. **Each paragraph as a text box** (`p:sp` with `txBox="1"`) at its place: every run with its font
+   (`a:latin`, `a:cs` for a complex script, `a:ea` for CJK), size, weight, slant and colour; the
+   paragraph's alignment and first-line indent; `wrap="none"`, no autofit (`a:noAutofit`), all four
+   insets 0, exact line spacing (`a:lnSpc`/`a:spcPts`), no space before or after, no bullet. A
+   justified paragraph is written from the left with each line as wide as in the PDF (below):
+   nothing wraps on a slide, so nothing can be justified by the reader. Text turned on the page is
+   a box turned about its centre (`rot`). A link is `a:hlinkClick` with an external relationship.
+   Right-to-left paragraphs carry `rtl="1"`. Raised and lowered text keeps the PDF's own distance
+   (`baseline`, in thousandths of a percent of the size).
+4. **The page's heading as the slide's title placeholder** (`p:ph type="title"`), at its place and
+   with its look, on the "Title Only" layout; a page with no heading uses the blank layout. So the
+   outline, the slide sorter and a screen reader have a title, and the page still looks the same.
+   The heading (`slideTitle`) is the largest upright text that starts in the upper half of the
+   page (the topmost of two as large), at most 3 lines and 200 characters, and either at least 1.15
+   times the size that half of the page's other letters are set at, or the page's only text. The
+   text of an OCR layer is never a title.
+
+A scanned page is its picture over the slide, and the result says so (the words of §1 "Scanned
+pages"); the text of an OCR'd scan is written as text boxes without the page's picture.
+
+### Where a line stands, and how it keeps its width
+
+PowerPoint cannot be run here; LibreOffice Impress 24.2 is the oracle, and these are measured in it:
+
+- **Baseline.** In a line of exact height the baseline is the line's foot less **0.2 × the largest
+  size on the line**, whatever the font (Liberation Serif, Liberation Sans, Noto Naskh Arabic; line
+  heights from two thirds of the size to four times it). A box's top is therefore
+  `baseline − (pitch − 0.2 × size)`. (Word goes by the font's own descent; `turnedFrame` takes
+  either.)
+- **Width.** DrawingML has character spacing (`spc`, hundredths of a point after each character)
+  and no character scale. A line whose family's widths are known here (§3, `fit.ts`) and that is a
+  little wider or narrower in the PDF than the family makes it is set wider or closer **evenly**,
+  by at most 0.015 em a character (`trackLine`): too little to see, and every reader applies one
+  value alike. A line whose blanks are stretched further (a justified line with few words), or one
+  with a character of unknown width, is held word by word (`pinLine` in its `track` mode): the
+  spacing goes on the last letter of a word and the blank after it, so it falls into the gap and
+  never between two letters. A blank is never spaced alone: Impress sets a run of one character
+  closer by none of a negative spacing and a run of n by n − 1 of it.
+- **Gaps a blank cannot make** (the cells of a row, a label and its amount): the line is cut at
+  the gap and each piece is a box of its own in the column it starts in (`slideLines`); the
+  read-back expects the same pieces. A tab would hold the gap only while the text before it is no
+  wider than in the PDF.
+- **Raised and lowered text** is drawn by the reader at 58% of the run's size, so a run is written
+  at the size that comes out as the PDF's, but never larger than the text it stands in (a line's
+  place goes by its largest size); what the reader then draws too narrow is made up by spacing.
+
+Known differences, in Impress: a line with lowered text stands up to 3 pt higher than in the PDF;
+a negative spacing is half applied on a run of two characters; a family we cannot measure (one
+that is not metric-compatible with a Liberation family) is not held to its width, so its lines end
+where the reader's font ends them (their starts are right).
+
+### The package
+
+The least a presentation needs and nothing else: `ppt/presentation.xml`, one slide master, two
+layouts (blank, title only), one theme, a slide part per page with its relationships, the media. No
+`docProps` (no author, no title, no clock: the same model gives the same bytes). Slide ids from
+256, the master's 2,147,483,648 and the layouts' after it, shape ids unique within a slide. Sizes
+are held to the schema's ranges (`sz` 1 to 4,000 pt, `spcPts` to 1,584 pt, `spc` ±4,000 pt). The
+children of every element are written in the schema's order (pml.xsd, dml-main.xsd), which
+PowerPoint insists on and LibreOffice does not: the lists of AC-1929 now hold `p:presentation`,
+`p:sld`, `p:sldMaster`, `p:sldLayout`, `p:cSld`, `p:spTree`, `p:sp`, `p:pic`, `p:spPr`, `p:txBody`,
+`a:bodyPr`, `a:p`, `a:pPr`, `a:rPr` and the theme's elements.
+
+Each slide part is written to the package and packed as it is made (`OfficePackage.openXml`), and
+the read-back scans part by part without a tree. Measured with
+`node apps/web/scripts/office-memory.mjs --kind powerpoint` (article.pdf repeated; Node 22, peak
+resident set of the whole process, which starts near 310 MB with the engine and Vite loaded):
+
+| Slides | Slide parts, unpacked | `.pptx` | Write | Check | Peak after write | Peak after check |
+|---|---|---|---|---|---|---|
+| 40 | 3.2 MB | 0.2 MB | 0.5 s | 0.2 s | 357 MB | 362 MB |
+| 200 | 15.8 MB | 1.0 MB | 1.3 s | 0.5 s | 415 MB | 441 MB |
+| 1,000 | 78.5 MB | 5.0 MB | 9.4 s | 2.3 s | 554 MB | 745 MB |
+
+(Word, same pages, 1,000: 105.3 MB of `document.xml`, peak 491 MB after the write and 753 MB after
+the check.)
+
+### What the page model now puts right for every writer
+
+Found on real slide decks, fixed in `page-model.ts`, so Word, Excel and the read-back have them too:
+
+- **Text drawn more than once at one place** (decks exported with their build steps): the engine
+  reads it as one line with each character k times over, or as lines lying on one another.
+  `mergeRepeats` keeps one of each: a line folds only if every character, blanks too, stands k
+  times in a row *and* the line is as wide as its characters once (by the family's widths where
+  known, else narrower than 0.3 em a character), so "aabb" set side by side is never touched.
+- **List bullets whose font names no character** arrive as U+FFFD: two or more of one size that
+  start at one place down the page become "•" (`nameBullets`); a lone one is left as it is.
+- **A large bullet is no base for raised text**: `attachScripts` only attaches a raised or lowered
+  piece to a line that has a letter or a digit.
+
+Not put right (the engine gives no clip or paint order): text a later drawing covers or a clip
+hides is still written; text drawn twice with the two drawings interleaved irregularly
+("nn  nn   uuuullllllll") stays as the engine reads it.
+
+### Acceptance criteria (PDF to PowerPoint)
+
+- AC-1937 (unit) The package: exactly the parts above, no `docProps`; every relationship resolves;
+  slide, master, layout and shape ids as PowerPoint takes them, each once; markup and astral
+  characters carried, control characters dropped; the same model gives the same bytes; each slide
+  is a part of its own, written as it is made. (`pptx.test.ts`)
+- AC-1938 (unit) The slide is the first page's size, clamped to 1 to 56 inches (914,400 to
+  51,206,400 EMU); a page of another size is scaled to fit and centred, and counted; a 30-inch page
+  is kept and a 60-inch page scaled when read, while Word's limit stays 22 inches.
+- AC-1939 (unit) A paragraph is a text box within 0.01 pt of its place by the baseline rule above,
+  with each run's font, size, weight, slant and colour, its alignment and hanging indent,
+  `wrap="none"`, zero insets, `a:noAutofit`, exact line spacing and no space around; the line break
+  and the paragraph's end carry the text's size; turned text is a turned box whose baseline starts
+  where the PDF's does; sizes and line heights stay in the schema's ranges.
+- AC-1940 (unit) The backdrop is the first shape, over the whole page, named "Page n"; each placed
+  picture follows at its place; a stored JPEG is in the package byte for byte; a picture several
+  slides show is stored once; a picture with no bytes fails the read-back.
+- AC-1941 (unit) The page's heading is the title placeholder on the "Title Only" layout, at its
+  place with its look; a page without one uses the blank layout; `slideTitle` picks and refuses as
+  described (low text, text barely larger, turned text, body text alone, an OCR layer).
+- AC-1942 (unit) A link is `a:hlinkClick` with an external relationship and never on a line break
+  or the paragraph's end; right-to-left paragraphs carry `rtl="1"` and end at their right edge;
+  complex scripts name `a:cs`, CJK `a:ea`, only where needed; raised and lowered runs are written
+  at size ÷ 0.58, capped at the line's size, with `baseline` and the spacing that makes up the rest.
+- AC-1943 (unit) `trackLine` leaves a natural line alone, tracks a slightly wide or narrow one
+  evenly, and hands a far-stretched one to `pinLine`'s `track` mode, whose spacings always cover a
+  letter and its blank; unmeasurable, turned and right-to-left lines are untouched; Word's `scale`
+  mode is unchanged; `slideLines` cuts at wide gaps into column pieces and no tab is written.
+- AC-1944 (unit) Every `ppt/**/*.xml` part of every fixture and of hand-made slides (title, link,
+  raised, right-to-left and turned text, pictures, backdrop) has its children in the schema's
+  order; the order check finds each kind of fault in PresentationML and DrawingML, and allows
+  shapes and pictures in any order.
+- AC-1945 (unit) `checkPptx` passes every fixture with a slide per page, and refuses: a changed
+  digit, a lost word, a doubled line, a missing slide, a lost picture, a lost or renamed backdrop,
+  a relationship to a missing part, a missing required part, XML that does not parse, and bytes
+  that are no package.
+- AC-1946 (unit) A scanned page is one picture of the page's shape and no text box, counted in
+  `scanPages`; an OCR'd scan is text boxes without the picture; losing that text fails the check.
+- AC-1947 (unit) `pdfsToPowerPoint`: one PDF gives `name.pptx` with the PresentationML MIME type and
+  its page count; several give `berrypdf-powerpoint.zip` ("3 presentations") with names that do not
+  clash; the worker is asked `open` (kind `powerpoint`), `page`…, `backdropPdf` (exact),
+  `powerpoint`, `close`; the warnings for scans, lost backdrops, pages over 56 inches and pages of
+  another size; a failed read-back hands out nothing and says the fault is ours.
+  (`powerpoint.test.ts`)
+- AC-1948 (unit) `mergeRepeats` folds k-fold text (k = 2, 3) to its words and runs, drops a line
+  drawn again at its place, and leaves "aabb", "1100", plain lines and turned text alone;
+  `nameBullets` names a list's unmapped bullets and leaves a lone one; a large bullet takes no
+  text for raised text, and a real exponent still attaches.
+- AC-1949 (unit + oracle) Every box of report.pdf is within 0.05 pt of its place by the baseline
+  rule, and its JPEG is kept byte for byte (unit). `node apps/web/scripts/office-roundtrip.mjs
+  --kind powerpoint` prints each fixture's `.pptx` back to PDF with LibreOffice and must find the
+  page count kept, the text the same, and every line start within 3 pt, or exits 1. PowerPoint
+  itself is not run in CI: `spc` adding its value after each character of a run, the 0.2 × size
+  baseline and the 58% script size are Impress's measured behaviour and the schema's wording, to
+  be confirmed in PowerPoint by the evaluator.
+
+## 6. PDF to Excel
+
+The tables of a PDF as a workbook whose cells are values: numbers that sum, dates that sort, text
+that stays text. Runs in the browser on the same page model, table finder, package writer, worker
+and read-back check as Word and PowerPoint (`convert.ts` kind `"excel"`); nothing is uploaded.
+Library: `lib/office/excel.ts` (entry), `sheets.ts` (what goes on which sheet), `cell-values.ts`
+(what a cell's text is), `xlsx.ts` and `csv.ts` (the writers), `workbook.ts` (model to bytes),
+`xlsx-mime.ts` (the MIME constants, import-free). The page comes later.
+
+### Options
+
+| Option | Values | What it does |
+|---|---|---|
+| `content` | `tables` (default), `page` | `tables`: only what the table finder takes for a table. `page` ("Whole page"): every line of the page, placed in the columns its text stands in, tables or not. |
+| `sheets` | `per-table` (default), `per-page`, `one` | A sheet per table ("Table 1", …), a sheet per page that has something ("Page 3", …; its tables one under the other, a blank row between), or all on one sheet. With `page` content, `per-table` reads as `per-page`. |
+| `format` | `xlsx` (default), `csv` | One workbook, or one `.csv` per sheet (several in a ZIP). |
+
+These are the reference's two buttons and its "keep layout" / "tables only" choice, plus the sheet
+choice it does not have. Several PDFs give a workbook each, in `berrypdf-excel.zip`. The result
+line says what was found: "4 tables, 212 rows" (or "3 pages, 96 rows" for whole pages).
+
+### Typed values (`cell-values.ts`)
+
+The first rule: never change what a value means. A cell becomes a number or a date only when its
+text can be read one way; the number format then shows it as the PDF did, so the sheet looks like
+the page and still sums. Every cell is first read on its own (`readCell`), then decided with its
+column (`decideColumn`): where a text can be read two ways the evidence of its column decides,
+then its table's, then the document's, and when none of them says anything, or they disagree, the
+cell stays text.
+
+| Written | Becomes | Shown as |
+|---|---|---|
+| `1,234.50`, `1234.5`, `.5` | 1234.5, 0.5 | as written (`#,##0.00`, `0.0`) |
+| `12,34,567.00` (Indian lakh and crore groups) | 1234567 | `[>=10000000]##\,##\,##\,##0.00;[>=100000]##\,##\,##0.00;##,##0.00` |
+| `1.234,50`, `1 234,50` is refused (below), `1'234.50` | 1234.5 | grouped, two decimals (the reader's own separators) |
+| `(1,234.50)`, `1,234.50-`, `−12`, `–12` | negative | brackets, a trailing minus or a leading one, as written |
+| `+3.2` | 3.2 | `+0.0;-0.0;0.0` |
+| `12.5%` | 0.125 (moved on the digits, not by division) | `0.0%` |
+| `$1,234.50`, `₹ 1,234`, `1,234.50 EUR`, `Rs. 500`, `1,234.50 Cr` / `Dr` | the number | the sign or word kept before or after as quoted text in the format |
+| `$` in a column of its own beside the amounts (`foldSigns`) | folded into the amount | as above |
+| `12/03/2024`, `12-Mar-2024`, `12 March 2024`, `March 12, 2024`, `2024-03-12`, with a time | a date (serial number) | its own order, separators and month form (`dd/mm/yyyy`, `dd mmm yyyy`, …) |
+
+Refusals, each with a test:
+
+- **Leading zeros** (`007`, `0123`) are text, and so are the bare whole numbers of a column that
+  holds any (`ids`).
+- **Long digit runs**: 10 or more digits with no separator, sign or decimals (account, phone,
+  reference numbers) are text; so is anything over Excel's 15 significant digits.
+- **One separator before exactly three digits** (`1,234`, `1.234`) reads both ways. A column whose
+  other cells read one way only (`1,234.50`; three or more groups; a dollar, rupee or pound sign)
+  decides; then the table; then the document. No evidence, or evidence both ways: text.
+- **`03/04/2025`** is day-first or month-first by the column's unambiguous dates (`13/04/2025`),
+  then the table's, then the document's; with none, text. Two-digit years follow Excel's own rule
+  (00 to 29 are 2000 to 2029).
+- **Dates Excel cannot hold** (before 1 March 1900, because of its 29 February 1900; not a real
+  day such as 31/02) are text.
+- **Mixed text** (`12 kg`, `Q3 2024`, `A-102`, `1,234.50 (b)`, `1 234,50` with a blank as the
+  group) is text. A lone dash, `n.a.`, `nil`, dots are text and do not count against a column.
+- **Header cells** are text, even where they read as years or dates.
+- **A text that starts with `=`** is the text, never a formula (below).
+
+### Tables found well (`tables.ts`, `sheets.ts`)
+
+Ruled tables are read from their rules as for Word. Where a PDF only aligns its columns, the grid
+finder (`gridTables`) builds each table up from the aligned pieces `findTables` gives:
+
+- pieces one under the other whose columns agree are one table; a row that only heads columns (a
+  group heading across several) joins as a row with its span, and does not merge the columns;
+- a line the engine read as one although it stands in several columns is cut: at a blank wider
+  than 1.2 word spaces of its own line (`cutAtStarts`), at a wide strip that stays free of words
+  down the rows, at the columns of the rows that were not joined (`splitAtColumns`, `splitAtGaps`);
+  never after a lone sign, and never inside a date written in words;
+- a right-aligned number column is parted from long names that reach under its widest number
+  (`partRightColumns`);
+- a row belongs to the table when no text of it bridges two columns; a row that does, and any text
+  over 45 characters under the page's lowest full-width rule, ends the table (footnotes, sources);
+- a grid drawn only around columns or the header (cells holding five or more lines) is not taken
+  for a drawn table, and the rows inside it are found by alignment;
+- footnote marks set raised against a text (`attachScripts(lines, true)`) go into that cell as a
+  superscript character, never into a cell of their own;
+- no row is in two tables.
+
+Structure on the sheet: the header rows (bold, or the rows over the first row of values) are bold
+and frozen (`pane ySplit`); merged cells are merged (`mergeCells`); column widths follow the PDF's
+columns; numbers are right-aligned as written, text keeps left, centre or right; bold and italic
+cells keep them. A wrapped cell is one cell with a line break. **A table that goes on over pages**
+(`continuation`) is one table: the next page's rows are added and its repeated header rows
+dropped. A row numbered `1`, `2.` or `1)` in the first column never joins the row above.
+
+### Nothing found, scans
+
+A page with no table is named in a warning ("statement.pdf: no table was found on pages 2, 5-7.
+Whole page keeps their text."). No table in the whole PDF: nothing is handed out; the error is
+`NOTHING_TO_DO` with "No tables were found. Try Whole page.". Scanned pages hold no text: they are
+counted and warned about with the OCR hint, and a PDF of scans only fails with "… pictures, with
+no text to read. Run OCR first." Page pictures are never read for Excel (`textOnly` in the shared
+runner), so a scan costs no memory.
+
+### A valid minimal workbook (`xlsx.ts`)
+
+Parts: `[Content_Types].xml`, `_rels/.rels`, `xl/workbook.xml`, `xl/_rels/workbook.xml.rels`,
+`xl/styles.xml`, `xl/sharedStrings.xml`, `xl/worksheets/sheetN.xml`; no `docProps`, no theme, no
+macro, no formula, no external link. The same model gives the same bytes.
+
+- **Text is a shared string** (`t="s"`), never `t="inlineStr"` and never `<f>`. Excel, LibreOffice
+  and Google Sheets read inline strings, but readers that lose them are on record (Okapi
+  Framework issue 1116, "XLSX: inline strings are not extracted when the shared strings part is
+  absent"; read-excel-file issue 118, "throws on inlineStr cells with no `<is>` child"), and Excel
+  itself always writes the shared table. The cost is one map of the distinct texts.
+- **Numbers** are `<v>` with the shortest digits that give the value back; **dates** are serial
+  numbers in the 1900 system with a date format. Styles are made once for each mix of number
+  format, bold, italic, alignment and wrap.
+- **Sheet names**: at most 31 characters (cut on characters, not code units), none of `: \ / ? * [ ]`,
+  no apostrophe at either end, not empty, not "History", unique without regard to case
+  (`sheetNames`).
+- **Excel's limits** (`withinLimits`): 1,048,576 rows (a longer table goes on on a further sheet,
+  "Table 1 (2)"), 16,384 columns (cells beyond are dropped) and 32,767
+  characters a cell (cut). Each is counted and said in a warning; none is silent.
+- Each sheet goes through the deflater as its rows are written (`OfficePackage.openXml`).
+- Children of every element stand in the schema's order (ECMA-376 Part 1, §18): in a worksheet
+  `sheetPr`, `dimension`, `sheetViews`, `sheetFormatPr`, `cols`, `sheetData`, `mergeCells`, ….
+
+### CSV (`csv.ts`)
+
+One file per sheet, as RFC 4180: a field with a comma, a quote, a line break or a leading
+apostrophe is quoted and its quotes doubled; lines end with CR LF; every line has the same number
+of fields; UTF-8 with a byte order mark, so Excel reads the characters right. A CSV holds values:
+a number is written plain (`1234.50` for `1,234.50` and for `1.234,50`; `-12` for `(12)`; `12.5%`
+as it is), a date as `2024-03-12`. One sheet gives `name.csv`; several give `name-csv.zip` holding
+`name-Table 1.csv`, ….
+
+**Formula injection.** A text cell a spreadsheet would run as a formula is made harmless as the
+OWASP page "CSV Injection" (https://owasp.org/www-community/attacks/CSV_Injection) says: a single
+quote is put before a cell that starts with `=`, `+`, `-`, `@`, a tab, a carriage return or a line
+feed (we add the full-width forms of the four signs), and the field is quoted with its quotes
+doubled. Our own plain numbers (`-12`, `+3.2`) and a lone dash are left as they are. In `.xlsx`
+the same text is a string cell, which no spreadsheet runs.
+
+### Read-back check (`check.ts`: `checkXlsx`, `checkCsv`)
+
+Before anything is handed out the bytes are opened again: the package and every relationship, the
+sheet count, and every cell against the plan: the text of a text cell, the value of a number or a
+date. A changed digit, a lost cell, a lost sheet, a string index that points nowhere or XML that
+does not parse hands out nothing and says the fault is ours. The CSV is parsed back by the RFC's
+rules and compared field by field.
+
+### Size and memory
+
+`node apps/web/scripts/office-memory.mjs --kind excel 40 1000` builds a 1,000-page statement
+(about 24,000 rows) and must stay well under 1 GB of resident memory; the model is the cost, the
+sheets a few megabytes.
+
+### Not done
+
+- European formats (`1.234,50`) are typed right, but shown with the separators of the reader's own
+  locale: an Excel format cannot hold another locale's separators.
+- Indian-grouped negatives are shown with a leading minus (the conditional format has no place for
+  brackets); numbers grouped by a blank stay text; the CSV drops the currency sign of a typed
+  amount; a lone `(12)` with no other evidence of an amount column stays text.
+- A value with a footnote mark of its own size on the line (`1,234 (b)`) stays text.
+- Hand-filled forms come out as grids of labels, not as data; charts' labels can be taken for a
+  small table; a table whose every row the engine reads as one line with single blanks cannot be
+  cut.
+
+### Acceptance criteria (PDF to Excel)
+
+- AC-1950 (unit) Numbers: plain, grouped by thousands, Indian groups, the Swiss apostrophe, decimals
+  kept as written, a leading decimal point; the format shows each as the PDF did; 15 significant
+  digits at most. (`cell-values.test.ts`)
+- AC-1951 (unit) `1.234,50` is 1234.5; `1,234` and `1.234` are decided by the column, then the
+  table, then the document, and stay text with no evidence or with evidence both ways.
+- AC-1952 (unit) Negatives in brackets, with a trailing minus, with a typographic minus; a plus
+  sign kept; percent moved on the digits (12.3% is 0.123 exactly); currency signs and words before
+  and after, `Cr` and `Dr`; a blank astray before a separator is tolerated.
+- AC-1953 (unit) Refusals: leading zeros and their column's bare numbers, digit runs of 10 or more,
+  more than 15 digits, mixed text, blank-grouped numbers, dates Excel cannot hold, a formula's
+  text.
+- AC-1954 (unit) Dates: numeric with `/`, `-`, `.`; month names short and long, either order;
+  ISO; with a time; two-digit years; day-first against month-first by the column's evidence, text
+  without; the format repeats the PDF's order and separators.
+- AC-1955 (unit) Tables found whole: aligned columns with no rules; joined lines cut at their
+  columns; close numeric columns; a number column parted from long names; raised footnote marks in
+  their cell; a currency-sign column folded; a table all in bold has no header of amounts; a date
+  in words stays one cell; text around a table stays out. (`sheets.test.ts`)
+- AC-1956 (unit) Rows: a wrapped cell is one cell with a line break; a numbered row never joins the
+  one above; totals stay in the table; blank cells stay blank.
+- AC-1957 (unit) Headers and merges: header rows bold and frozen; a group heading spans its
+  columns; merged cells are in `mergeCells`; header cells are text.
+- AC-1958 (unit) A table that goes on over pages is one table with the repeated header dropped; a
+  different table on the next page is not joined.
+- AC-1959 (unit) Options: `per-table`, `per-page` and `one` place the same tables as described;
+  `page` content puts every line in its column and drops empty columns; pages without a table are
+  listed.
+- AC-1960 (unit) Sheet names by Excel's rules, unique without case; over-long tables go on on a
+  further sheet; columns and characters over the limits are cut and counted.
+- AC-1961 (unit) The package: exactly the parts above; every relationship resolves; text cells are
+  shared strings, each distinct text once; `=1+1` is a string; numbers and dates are values with
+  their formats; the same model gives the same bytes. (`xlsx.test.ts`)
+- AC-1962 (unit) Every `xl/**/*.xml` part of every fixture and of hand-made sheets (merges, frozen
+  header, widths, styles) has its children in the schema's order; the order check finds each kind
+  of fault in SpreadsheetML.
+- AC-1963 (unit) CSV: the byte order mark, CR LF, quoting and doubled quotes, equal field counts,
+  plain numbers and ISO dates, the single quote before `=`, `+`, `-`, `@`, tab, CR, LF and the
+  full-width signs, numbers and a lone dash left alone. (`csv.test.ts`)
+- AC-1964 (unit) `checkXlsx` and `checkCsv` pass what the writers give and refuse: a changed digit,
+  a lost cell, a lost sheet, a bad string index, XML that does not parse, bytes that are no
+  package.
+- AC-1965 (unit) The five fixtures (`ledger`, `statement`, `totals`, `side-by-side`, `prices-eu`):
+  the tables a person counts, and for the statement every cell equal to its HTML source (71 rows,
+  6 columns: dates typed, references text, Indian grouping, the running balance).
+  (`excel-fixtures.test.ts`)
+- AC-1966 (unit) `pdfsToExcel`: one PDF gives `name.xlsx` (or `name.csv`, or a ZIP of them) with
+  its MIME type and the lead "n tables, m rows"; several give `berrypdf-excel.zip`; the warnings
+  for pages without a table, scans and limits; no table at all is `NOTHING_TO_DO` with "No tables
+  were found. Try Whole page."; a failed read-back hands out nothing. (`excel.test.ts`)
+- AC-1967 (unit + script) A 20,000-row table is written in pieces, never as one string; the memory
+  script's 1,000 pages stay well under 1 GB.
+- AC-1968 (unit) The shared runner asks the worker `open` (kind `excel`), `page`…, `excel`, `close`
+  and reads no page picture (`textOnly`).
+- AC-1969 (oracle) `node apps/web/scripts/office-tables.mjs` converts each fixture, opens the
+  workbook with LibreOffice and must find every cell's value equal to the plan and the tables the
+  fixture's source has, or exits 1; `--cells` prints what is shown differently from the PDF (the
+  locale cases above). Excel itself is not run in CI: to be confirmed by the evaluator.

@@ -126,7 +126,7 @@ export const measurable = (line: TextLine): boolean => !line.turn && !line.rtl &
  * How `length` characters of a line from character `at` are set: a blank scaled to `scale` percent
  * of its width, or `twips` twentieths of a point added after a character.
  */
-export type Adjust = { at: number; length: number; scale?: number; twips?: number };
+export type Adjust = { at: number; length: number; scale?: number; twips?: number; /** Points added after each of the characters (a slide's text, which has no character scale). */ track?: number };
 
 /** A word may stand this far from its place before the blank before it is changed, points. */
 const PIN_SLACK = 0.25;
@@ -135,6 +135,9 @@ const WORD_SLACK = 0.8;
 /** The scale Word takes for a run, percent. */
 const BLANK_MIN = 1;
 const BLANK_MAX = 600;
+
+/** Where the character that ends at `end` starts (a character outside the BMP is two units long). */
+const lastCharacter = (text: string, end: number) => end - (end >= 2 && /[\udc00-\udfff]/.test(text[end - 1]) ? 2 : 1);
 
 const WORD_MIN = 50;
 const WORD_MAX = 200;
@@ -155,11 +158,29 @@ const wordScale = (want: number, natural: number) => Math.max(WORD_MIN, Math.min
  *
  * A justified line keeps its stretched or squeezed blanks this way without being justified by Word,
  * so it cannot wrap. Words after a tab (`tabsBefore`: their character offsets) start at their stop.
+ *
+ * `by` "track": for a slide. DrawingML has character spacing (`spc`, to a hundredth of a point,
+ * added after each character of a run) and no character scale. So the same words are held by
+ * spacing alone (`track`), and `scale` is 100:
+ *
+ * - The blank before a word gets the PDF's width by spacing on the last character of the word
+ *   before it and on the blank: both spacings fall into the gap, none between two letters. (The
+ *   blank is not set alone: LibreOffice Impress 24.2 sets a run of one character closer by none of
+ *   a negative spacing, and a run of n by n - 1 of it; a run of two keeps half, a blank alone none.)
+ * - A word wider or narrower than its family makes it is spaced between its letters.
  */
-export function pinLine(line: TextLine, scale: number, tabsBefore: readonly number[] = []): Adjust[] {
+export function pinLine(line: TextLine, scale: number, tabsBefore: readonly number[] = [], by: "scale" | "track" = "scale"): Adjust[] {
   if (!measurable(line) || !line.words.length) return [];
   const classes = new Map(line.runs.map((r) => [r, metricClass(r.family)] as const));
   const out: Adjust[] = [];
+  const track = by === "track";
+  /** `over` points shared among the characters of [from, to), to a hundredth of a point each; returns what they take. */
+  const spread = (from: number, to: number, over: number): number => {
+    const count = [...line.text.slice(from, to)].length;
+    const each = Math.round((100 * over) / count) / 100;
+    if (each) out.push({ at: from, length: to - from, track: each });
+    return each * count;
+  };
   let cursor = line.words[0].x0;
   for (let k = 0; k < line.words.length; k++) {
     const w = line.words[k];
@@ -171,7 +192,12 @@ export function pinLine(line: TextLine, scale: number, tabsBefore: readonly numb
     const source = w.x1 - w.x0;
     let end: number;
     if (natural === null) end = cursor + source;
-    else {
+    else if (track) {
+      // What follows without a blank starts after the word's last character; else the spacing after that one belongs to the gap.
+      const off = (touching ? next.x0 - cursor : source) - natural;
+      const moved = touching ? spread(w.start, w.end, off) : w.end - w.start >= 3 && Math.abs(off) > Math.max(WORD_SLACK, 0.03 * source) ? spread(w.start, lastCharacter(line.text, w.end), off) : 0;
+      end = cursor + natural + moved;
+    } else {
       let percent = scale;
       if (touching) percent = wordScale(next.x0 - cursor, natural);
       else if (w.end - w.start >= 3 && Math.abs(source - (natural * scale) / 100) > Math.max(WORD_SLACK, 0.03 * source)) percent = wordScale(source, natural);
@@ -189,7 +215,8 @@ export function pinLine(line: TextLine, scale: number, tabsBefore: readonly numb
       cursor = plain;
       continue;
     }
-    if (blank && blank.width > 0) {
+    if (track) cursor = plain + (blank ? spread(lastCharacter(line.text, w.end), next.start, next.x0 - plain) : 0);
+    else if (blank && blank.width > 0) {
       const percent = Math.max(BLANK_MIN, Math.min(BLANK_MAX, Math.round((100 * (next.x0 - end)) / blank.width)));
       if (percent !== scale) out.push({ at: w.end, length: next.start - w.end, scale: percent });
       cursor = end + (blank.width * percent) / 100;
@@ -198,6 +225,40 @@ export function pinLine(line: TextLine, scale: number, tabsBefore: readonly numb
       if (twips) out.push({ at: w.end - 1, length: 1, twips });
       cursor = plain + twips / 20;
     }
+  }
+  return out;
+}
+
+/** Text set wider by more than this share of its size a character looks spaced out: its blanks are widened instead. */
+const EVEN_TRACK = 0.015;
+/** A piece this near to its width in the PDF is left as it is, points. */
+const TRACK_SLACK = 0.5;
+
+/**
+ * How a line of a slide keeps its width (the `track` of its characters). Between two tabs
+ * (`tabsBefore`), a piece that is a little wider or narrower in the PDF than its family makes it
+ * (a justified line, a narrower face) is set wider or closer evenly, by a spacing too small to
+ * see: one value for the piece, which every reader follows alike. Only a line whose blanks are
+ * stretched far, or one with a character whose width is not known, is held word by word (`pinLine`).
+ */
+export function trackLine(line: TextLine, tabsBefore: readonly number[] = []): Adjust[] {
+  if (!measurable(line) || !line.words.length) return [];
+  const classes = new Map(line.runs.map((r) => [r, metricClass(r.family)] as const));
+  const cuts = [0, ...tabsBefore, line.text.length];
+  const out: Adjust[] = [];
+  for (let k = 0; k + 1 < cuts.length; k++) {
+    const words = line.words.filter((w) => w.start >= cuts[k] && w.end <= cuts[k + 1] && w.text.trim());
+    if (!words.length) continue;
+    const from = words[0].start;
+    const to = words[words.length - 1].end;
+    const m = measure(line.text, line.runs, from, to, classes);
+    const gaps = [...line.text.slice(from, to)].length - 1;
+    if (!m || m.unknown) return pinLine(line, 100, tabsBefore, "track");
+    const over = words[words.length - 1].x1 - words[0].x0 - m.width;
+    if (gaps < 1 || Math.abs(over) < TRACK_SLACK) continue;
+    const each = Math.round((100 * over) / gaps) / 100;
+    if (each > EVEN_TRACK * line.size) return pinLine(line, 100, tabsBefore, "track");
+    if (each) out.push({ at: from, length: to - from, track: each });
   }
   return out;
 }

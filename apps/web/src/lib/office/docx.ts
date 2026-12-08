@@ -15,7 +15,7 @@
 import { fitLine, meanGap, NO_FIT, pinLine, type Adjust, type Fit } from "./fit";
 import { esc, OfficePackage, REL } from "./package";
 import { cleanText, COMPLEX_CHAR, MAX_PAGE_SIDE, RTL_CHAR, shownContent, type DocModel, type Media, type PageModel, type Script, type TextLine } from "./page-model";
-import { descentOf, exactBoxes, paraPieces, sameStyle, structureDocument, tabStops, type Align, type Block, type DocStructure, type ExactBox, type FlowSection, type Para, type Piece, type TableBlock } from "./structure";
+import { descentOf, exactBoxes, paraPieces, sameStyle, structureDocument, tabStops, turnedFrame, type Align, type Block, type DocStructure, type ExactBox, type FlowSection, type Para, type Piece, type TableBlock } from "./structure";
 import { maxOf, minOf } from "./extent";
 
 export type WordLayout = "exact" | "flow";
@@ -222,21 +222,8 @@ class Writer {
         vmlFlow = "layout-flow:vertical;mso-layout-flow-alt:bottom-to-top;";
       }
     } else if (b.turn) {
-      // A turned line: the shape is the line laid flat, turned about its centre (as Word turns shapes) so
-      // that the start of its baseline lands where the PDF's baseline starts.
-      const off = Math.abs((b.turn % 180) - 90);
-      const long = off < 5 ? h : off > 85 ? w : Math.hypot(w, h);
-      const line = b.lines[0];
-      const descent = maxOf(line.runs, (r) => descentOf(r.family) * r.size);
-      bw = long + 0.25 * long + 6;
-      bh = b.pitch + 2;
-      const t = (b.turn * Math.PI) / 180;
-      const lx = -bw / 2;
-      const ly = b.pitch - descent - bh / 2;
-      const cx = line.origin[0] - (lx * Math.cos(t) - ly * Math.sin(t));
-      const cy = line.origin[1] - (lx * Math.sin(t) + ly * Math.cos(t));
-      x = cx - bw / 2;
-      y = cy - bh / 2;
+      // A turned line: the shape is the line laid flat, turned about its centre (structure.ts `turnedFrame`).
+      ({ x, y, w: bw, h: bh } = turnedFrame(b));
       rot = ` rot="${Math.round(b.turn * 60000)}"`;
       vmlRot = `rotation:${Math.round(b.turn)};`;
     }
@@ -300,7 +287,7 @@ class Writer {
 const jcOf = (align: Align, rtl: boolean) => (align === "both" ? "both" : align === "center" ? "center" : (align === "right") !== rtl ? "right" : "left");
 
 /** A line's runs as pieces, with a tab before the words at `tabsBefore` and the spacing of `adjusts` on the characters they name. */
-function linePieces(line: TextLine, tabsBefore: number[], adjusts: readonly Adjust[] = []): Piece[] {
+export function linePieces(line: TextLine, tabsBefore: number[], adjusts: readonly Adjust[] = []): Piece[] {
   const out: Piece[] = [];
   const marks = [...tabsBefore, ...adjusts.flatMap((a) => [a.at, a.at + a.length])];
   for (const r of line.runs) {
@@ -313,10 +300,10 @@ function linePieces(line: TextLine, tabsBefore: number[], adjusts: readonly Adju
       if (tabsBefore.includes(to)) text = text.replace(/\s+$/, "");
       if (tab && out.length) out[out.length - 1].text = out[out.length - 1].text.replace(/\s+$/, "");
       const inside = adjusts.filter((a) => from >= a.at && to <= a.at + a.length);
-      const piece: Piece = { text, family: r.family, bold: r.bold, italic: r.italic, size: r.size, color: r.color, script: r.script, link: r.link, vert: r.vert, rise: r.rise, baseSize: r.baseSize, tab, spacing: inside.find((a) => a.twips)?.twips, scale: inside.find((a) => a.scale)?.scale };
+      const piece: Piece = { text, family: r.family, bold: r.bold, italic: r.italic, size: r.size, color: r.color, script: r.script, link: r.link, vert: r.vert, rise: r.rise, baseSize: r.baseSize, tab, spacing: inside.find((a) => a.twips)?.twips, scale: inside.find((a) => a.scale)?.scale, track: inside.find((a) => a.track)?.track };
       // Words that are set alike are one run: a new one starts only where the style, the scale or the spacing changes.
       const last = out[out.length - 1];
-      if (last && sameStyle(last, piece) && last.rise === piece.rise && last.spacing === piece.spacing && last.scale === piece.scale) last.text += piece.text;
+      if (last && sameStyle(last, piece) && last.rise === piece.rise && last.spacing === piece.spacing && last.scale === piece.scale && last.track === piece.track) last.text += piece.text;
       else out.push(piece);
     }
   }

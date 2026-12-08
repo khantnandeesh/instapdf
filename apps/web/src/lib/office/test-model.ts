@@ -136,34 +136,73 @@ export const SCHEMA_ORDER: Record<string, readonly string[]> = {
   "wps:spPr": ["a:xfrm", "a:custGeom", "a:prstGeom", "a:noFill", "a:solidFill", "a:gradFill", "a:blipFill", "a:pattFill", "a:grpFill", "a:ln", "a:effectLst", "a:effectDag", "a:scene3d", "a:sp3d", "a:extLst"],
   "pic:pic": ["pic:nvPicPr", "pic:blipFill", "pic:spPr"],
   "mc:AlternateContent": ["mc:Choice", "mc:Fallback"],
+  // PresentationML (pml.xsd) and the DrawingML text and shapes a slide is made of (dml-main.xsd). "a|b": a choice that may repeat, in any order.
+  "p:presentation": ["p:sldMasterIdLst", "p:notesMasterIdLst", "p:handoutMasterIdLst", "p:sldIdLst", "p:sldSz", "p:notesSz", "p:smartTags", "p:embeddedFontLst", "p:custShowLst", "p:photoAlbum", "p:custDataLst", "p:kinsoku", "p:defaultTextStyle", "p:modifyVerifier", "p:extLst"],
+  "p:sld": ["p:cSld", "p:clrMapOvr", "p:transition", "p:timing", "p:extLst"],
+  "p:sldLayout": ["p:cSld", "p:clrMapOvr", "p:transition", "p:timing", "p:hf", "p:extLst"],
+  "p:sldMaster": ["p:cSld", "p:clrMap", "p:sldLayoutIdLst", "p:transition", "p:timing", "p:hf", "p:txStyles", "p:extLst"],
+  "p:cSld": ["p:bg", "p:spTree", "p:custDataLst", "p:controls", "p:extLst"],
+  "p:spTree": ["p:nvGrpSpPr", "p:grpSpPr", "p:sp|p:grpSp|p:graphicFrame|p:cxnSp|p:pic|p:contentPart", "p:extLst"],
+  "p:sp": ["p:nvSpPr", "p:spPr", "p:style", "p:txBody", "p:extLst"],
+  "p:pic": ["p:nvPicPr", "p:blipFill", "p:spPr", "p:style", "p:extLst"],
+  "p:nvSpPr": ["p:cNvPr", "p:cNvSpPr", "p:nvPr"],
+  "p:nvPicPr": ["p:cNvPr", "p:cNvPicPr", "p:nvPr"],
+  "p:nvGrpSpPr": ["p:cNvPr", "p:cNvGrpSpPr", "p:nvPr"],
+  "p:spPr": ["a:xfrm", "a:custGeom", "a:prstGeom", "a:noFill", "a:solidFill", "a:gradFill", "a:blipFill", "a:pattFill", "a:grpFill", "a:ln", "a:effectLst", "a:effectDag", "a:scene3d", "a:sp3d", "a:extLst"],
+  "p:grpSpPr": ["a:xfrm", "a:noFill", "a:solidFill", "a:gradFill", "a:blipFill", "a:pattFill", "a:grpFill", "a:effectLst", "a:effectDag", "a:scene3d", "a:extLst"],
+  "p:blipFill": ["a:blip", "a:srcRect", "a:tile", "a:stretch"],
+  "p:bgPr": ["a:noFill", "a:solidFill", "a:gradFill", "a:blipFill", "a:pattFill", "a:grpFill", "a:effectLst", "a:effectDag", "a:extLst"],
+  "p:txBody": ["a:bodyPr", "a:lstStyle", "a:p"],
+  "p:txStyles": ["p:titleStyle", "p:bodyStyle", "p:otherStyle", "p:extLst"],
+  "a:xfrm": ["a:off", "a:ext", "a:chOff", "a:chExt"],
+  "a:bodyPr": ["a:prstTxWarp", "a:noAutofit", "a:normAutofit", "a:spAutoFit", "a:scene3d", "a:sp3d", "a:flatTx", "a:extLst"],
+  "a:p": ["a:pPr", "a:r|a:br|a:fld", "a:endParaRPr"],
+  "a:r": ["a:rPr", "a:t"],
+  "a:br": ["a:rPr"],
+  ...Object.fromEntries(
+    ["a:pPr", "a:lvl1pPr"].map((name) => [name, ["a:lnSpc", "a:spcBef", "a:spcAft", "a:buClrTx", "a:buClr", "a:buSzTx", "a:buSzPct", "a:buSzPts", "a:buFontTx", "a:buFont", "a:buNone", "a:buAutoNum", "a:buChar", "a:buBlip", "a:tabLst", "a:defRPr", "a:extLst"]]),
+  ),
+  ...Object.fromEntries(
+    ["a:rPr", "a:endParaRPr", "a:defRPr"].map((name) => [
+      name,
+      ["a:ln", "a:noFill", "a:solidFill", "a:gradFill", "a:blipFill", "a:pattFill", "a:grpFill", "a:effectLst", "a:effectDag", "a:highlight", "a:uLnTx", "a:uLn", "a:uFillTx", "a:uFill", "a:latin", "a:ea", "a:cs", "a:sym", "a:hlinkClick", "a:hlinkMouseOver", "a:rtl", "a:extLst"],
+    ]),
+  ),
+  "a:theme": ["a:themeElements", "a:objectDefaults", "a:extraClrSchemeLst", "a:custClrLst", "a:extLst"],
+  "a:themeElements": ["a:clrScheme", "a:fontScheme", "a:fmtScheme", "a:extLst"],
+  "a:clrScheme": ["a:dk1", "a:lt1", "a:dk2", "a:lt2", "a:accent1", "a:accent2", "a:accent3", "a:accent4", "a:accent5", "a:accent6", "a:hlink", "a:folHlink", "a:extLst"],
+  "a:fontScheme": ["a:majorFont", "a:minorFont", "a:extLst"],
+  "a:fmtScheme": ["a:fillStyleLst", "a:lnStyleLst", "a:effectStyleLst", "a:bgFillStyleLst"],
+  "a:majorFont": ["a:latin", "a:ea", "a:cs", "a:font", "a:extLst"],
+  "a:minorFont": ["a:latin", "a:ea", "a:cs", "a:font", "a:extLst"],
 };
 /** Elements a parent may hold more than one of. */
-const REPEATED = new Set(["w:tr", "w:tc", "w:p", "w:tbl", "w:style", "w:lvl", "w:abstractNum", "w:num", "w:headerReference", "w:footerReference", "mc:Choice"]);
+const REPEATED = new Set(["w:tr", "w:tc", "w:p", "w:tbl", "w:style", "w:lvl", "w:abstractNum", "w:num", "w:headerReference", "w:footerReference", "mc:Choice", "a:p"]);
 
 /**
  * Where a part's elements break the schema's order: a child before one the schema puts ahead of it,
  * a child given twice, or one the list for its parent does not know. Every element of the tree is
  * looked at, the VML fallbacks too. Empty when the part is in order.
  */
-export function orderErrors(root: XmlNode, path = ""): string[] {
+export function orderErrors(root: XmlNode, path = "", orders: Record<string, readonly string[]> = SCHEMA_ORDER, repeated: ReadonlySet<string> = REPEATED): string[] {
   const out: string[] = [];
   const here = `${path}/${root.name}`;
-  const order = SCHEMA_ORDER[root.name];
+  const order = orders[root.name];
   const children = root.children.filter((c): c is XmlNode => typeof c !== "string");
   if (order) {
     let last = -1;
     let lastName = "";
     for (const c of children) {
-      const at = order.indexOf(c.name);
+      const at = order.findIndex((o) => o === c.name || (o.includes("|") && o.split("|").includes(c.name)));
       if (at < 0) out.push(`${here}: <${c.name}> has no place in <${root.name}>`);
       else if (at < last) out.push(`${here}: <${c.name}> comes after <${lastName}>, the schema puts it before`);
-      else if (at === last && !REPEATED.has(c.name)) out.push(`${here}: <${c.name}> is given twice`);
+      else if (at === last && !repeated.has(c.name) && !order[at].includes("|")) out.push(`${here}: <${c.name}> is given twice`);
       if (at >= last) {
         last = at;
         lastName = c.name;
       }
     }
   }
-  for (const c of children) out.push(...orderErrors(c, here));
+  for (const c of children) out.push(...orderErrors(c, here, orders, repeated));
   return out;
 }
