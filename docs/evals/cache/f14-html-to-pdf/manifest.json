@@ -1,971 +1,1058 @@
 {
-  "feature": "f14-html-to-pdf",
-  "captured": "2026-12-05T20:31:00Z/20:38:00Z",
-  "expires": "2027-01-04",
-  "raw_evidence": "/mnt/project-files/evals-cache/f14-html-to-pdf/ (reference captures, network log and task log at the top level; ours/ our outputs, captures, logs and renders; lighthouse/). Scripts and fixtures are in /mnt/project-files/evals-cache/f14-word-to-pdf/. Not in git. Run 2: ref2-* at the top level (today's reference captures, network log, task log) and run2/ (our outputs, captures, logs with job ids removed, lighthouse/). Run 2 scripts are in f14-word-to-pdf/run2/scripts/. Run 3: run3/ (our outputs in pdf-*/, captures, logs with job ids removed, burst*.json, lighthouse/, scripts/) and ref3-* at the top level (two landing page loads, no task). Run 4: run4/ (pdf/ the 43 outputs read from the staging bucket, out/ captures and logs with job ids removed, pre/ the local pre-screen of cookie pages, lighthouse/, scripts/). No reference request was made in run 4.",
-  "comparisons": "/mnt/project-files/comparisons/f14-html-to-pdf/ (run 4 at the top level, run 3 in run3/, run 2 in run2/, run 1 in run1/)",
-  "reference_tasks_used": 0,
-  "reference_tasks_attempted": 1,
-  "reference_tasks_note": "At 2026-12-05T20:34:10Z the task call for the uploaded file was answered with HTTP 430 and a human-check page. Reference side stopped there; no request was made to it afterwards. It was the third task call in two minutes (two on the Word tool).",
-  "reference_page_loads": 3,
-  "harness": "Playwright headless Chromium, 1280x632.",
-  "input": {
-    "file": "order-summary.html",
-    "bytes": 5953,
-    "sha256": "2e05ad1bcdfd75d0f4a5d15871ad1526c37184587e4365a48c21b72417512724",
-    "content": "heading, coloured band, 6-row table, page background colour, 300x150 data: picture, a screen-only line, a forced page break, a picture linked from the internet, a box filled by a script"
+ "feature": "f14-html-to-pdf",
+ "captured": "2026-12-05T20:31:00Z/20:38:00Z",
+ "expires": "2027-01-04",
+ "raw_evidence": "/mnt/project-files/evals-cache/f14-html-to-pdf/ (reference captures, network log and task log at the top level; ours/ our outputs, captures, logs and renders; lighthouse/). Scripts and fixtures are in /mnt/project-files/evals-cache/f14-word-to-pdf/. Not in git. Run 2: ref2-* at the top level (today's reference captures, network log, task log) and run2/ (our outputs, captures, logs with job ids removed, lighthouse/). Run 2 scripts are in f14-word-to-pdf/run2/scripts/. Run 3: run3/ (our outputs in pdf-*/, captures, logs with job ids removed, burst*.json, lighthouse/, scripts/) and ref3-* at the top level (two landing page loads, no task). Run 4: run4/ (pdf/ the 43 outputs read from the staging bucket, out/ captures and logs with job ids removed, pre/ the local pre-screen of cookie pages, lighthouse/, scripts/). No reference request was made in run 4.",
+ "comparisons": "/mnt/project-files/comparisons/f14-html-to-pdf/ (run 4 at the top level, run 3 in run3/, run 2 in run2/, run 1 in run1/)",
+ "reference_tasks_used": 0,
+ "reference_tasks_attempted": 1,
+ "reference_tasks_note": "At 2026-12-05T20:34:10Z the task call for the uploaded file was answered with HTTP 430 and a human-check page. Reference side stopped there; no request was made to it afterwards. It was the third task call in two minutes (two on the Word tool).",
+ "reference_page_loads": 3,
+ "harness": "Playwright headless Chromium, 1280x632.",
+ "input": {
+  "file": "order-summary.html",
+  "bytes": 5953,
+  "sha256": "2e05ad1bcdfd75d0f4a5d15871ad1526c37184587e4365a48c21b72417512724",
+  "content": "heading, coloured band, 6-row table, page background colour, 300x150 data: picture, a screen-only line, a forced page break, a picture linked from the internet, a box filled by a script"
+ },
+ "reference": {
+  "flow": [
+   "Landing: heading, subtitle, two promotion links, three source tabs (web addresses, HTML files, HTML code), a text box, a convert button and an options link. Stated free limits: 20 links a task, 3 tasks an hour.",
+   "File tab: an upload button with a cloud menu; the file field accepts .html. Choosing a file uploads it (check, then upload, done about 0.9 s after choosing) and shows the options with the convert button; the page scrolls to them. Unlike its Word tool, the task does not start by itself.",
+   "Options: page size (one long page by default, A4, A3, A2, Letter, Legal), orientation (auto by default, portrait, landscape), viewport width in px, margin as a number with a unit (px, in, cm, mm; 0 by default), start delay 0-5 s, region (2), language (53), hide cookie notices (on), use print styles (off), address and date on the page (off)."
+  ],
+  "actions_file_to_download": "3 expected (choose, convert, download); not completed",
+  "landing_load_ms": {
+   "1280": 765
   },
-  "reference": {
-    "flow": [
-      "Landing: heading, subtitle, two promotion links, three source tabs (web addresses, HTML files, HTML code), a text box, a convert button and an options link. Stated free limits: 20 links a task, 3 tasks an hour.",
-      "File tab: an upload button with a cloud menu; the file field accepts .html. Choosing a file uploads it (check, then upload, done about 0.9 s after choosing) and shows the options with the convert button; the page scrolls to them. Unlike its Word tool, the task does not start by itself.",
-      "Options: page size (one long page by default, A4, A3, A2, Letter, Legal), orientation (auto by default, portrait, landscape), viewport width in px, margin as a number with a unit (px, in, cm, mm; 0 by default), start delay 0-5 s, region (2), language (53), hide cookie notices (on), use print styles (off), address and date on the page (off)."
-    ],
-    "actions_file_to_download": "3 expected (choose, convert, download); not completed",
-    "landing_load_ms": {
-      "1280": 765
-    },
-    "output": null,
-    "not_captured": "Any output or timing, the processing and result screens, anything at 390, error states."
+  "output": null,
+  "not_captured": "Any output or timing, the processing and result screens, anything at 390, error states."
+ },
+ "ours_2026-12-05": {
+  "staging_version": "d2804f3 at 20:30 UTC, ee8e30f at 21:43 UTC (redeployed during the run)",
+  "convert_to_download_ms": {
+   "order-summary.html A4 portrait small, 1280": 8713,
+   "order-summary.html Letter landscape large, 390": 4832,
+   "scripts-test.html, 1280": 10113
   },
-  "ours_2026-12-05": {
-    "staging_version": "d2804f3 at 20:30 UTC, ee8e30f at 21:43 UTC (redeployed during the run)",
-    "convert_to_download_ms": {
-      "order-summary.html A4 portrait small, 1280": 8713,
-      "order-summary.html Letter landscape large, 390": 4832,
-      "scripts-test.html, 1280": 10113
-    },
-    "outputs": {
-      "order-summary.pdf A4": {
-        "bytes": 45938,
-        "sha256": "167a9b8a24839ab06289bbb65fd3147b71c419ebcc5050a0779477337c9ea0ed",
-        "pages": 2,
-        "page_pt": "595x842"
-      },
-      "order-summary.pdf Letter landscape": {
-        "bytes": 46425,
-        "sha256": "7c3a97dba07e37b9bb6b90edfccf8db4daaa354399238dd6b8e113f3b2ddd530",
-        "pages": 2,
-        "page_pt": "792x612"
-      },
-      "scripts-test.pdf": {
-        "bytes": 63611,
-        "sha256": "eebc097ebc54da5aab0154cc84221e154df870fff4e584ea7afff84ecdd87dac",
-        "pages": 1
-      }
-    },
-    "output_observations": [
-      "Table, band, background, embedded picture, print rules and page break all right; qpdf clean; tagged; title kept.",
-      "Linked picture absent and script text absent, as the spec intends.",
-      "Chinese, Japanese and Korean drawn as empty boxes (characters kept in the text layer); other scripts right."
-    ],
-    "lighthouse_mobile_performance": [
-      95,
-      99,
-      97
-    ],
-    "axe_violations": 0
+  "outputs": {
+   "order-summary.pdf A4": {
+    "bytes": 45938,
+    "sha256": "167a9b8a24839ab06289bbb65fd3147b71c419ebcc5050a0779477337c9ea0ed",
+    "pages": 2,
+    "page_pt": "595x842"
+   },
+   "order-summary.pdf Letter landscape": {
+    "bytes": 46425,
+    "sha256": "7c3a97dba07e37b9bb6b90edfccf8db4daaa354399238dd6b8e113f3b2ddd530",
+    "pages": 2,
+    "page_pt": "792x612"
+   },
+   "scripts-test.pdf": {
+    "bytes": 63611,
+    "sha256": "eebc097ebc54da5aab0154cc84221e154df870fff4e584ea7afff84ecdd87dac",
+    "pages": 1
+   }
   },
-  "verdict_run1": "FAIL: M2, M6 and M8 lose; M3, M7 and the reference half of M8 not compared",
-  "verdict": "Run 4 (2026-12-08): FAIL. M6 is a loss pending the owner's waiver of region (asked, not answered; nothing else in M6 loses). AC-1903 fails on one clause: a paste on the page puts the text in twice once any dialog has been opened in the visit, and the doubled text is accepted as an address. M5 now a tie (4 presses against 4), M7 passes on its own terms (10 of 10 in two bursts of five). Reference half of M3, M7, M8 waived by the owner on 2026-12-06.",
-  "reference_run2": {
-    "at": "2026-12-06T02:43:46Z",
-    "tasks_attempted": 1,
-    "tasks_completed": 0,
-    "page_loads": 1,
-    "landing_load_ms": 1425,
-    "observations": [
-      "Upload check and upload calls for order-summary.html answered 200 (upload done 0.67 s after choosing).",
-      "With a file chosen and the options closed, the convert button is in view at 1280x632 (y about 345); the options sit behind a link. This corrects the run 1 M12 note.",
-      "The task call was answered with HTTP 430 after 0.28 s and the page dimmed for the human-check overlay. No reference task had been made from this machine for six hours. Stopped; no second attempt."
-    ],
-    "output": null,
-    "not_captured": "processing screen, timing, output, result screen, anything at 390"
+  "output_observations": [
+   "Table, band, background, embedded picture, print rules and page break all right; qpdf clean; tagged; title kept.",
+   "Linked picture absent and script text absent, as the spec intends.",
+   "Chinese, Japanese and Korean drawn as empty boxes (characters kept in the text layer); other scripts right."
+  ],
+  "lighthouse_mobile_performance": [
+   95,
+   99,
+   97
+  ],
+  "axe_violations": 0
+ },
+ "verdict_run1": "FAIL: M2, M6 and M8 lose; M3, M7 and the reference half of M8 not compared",
+ "verdict": "PASS (run 5, 2026-12-08, staging 3d19c4f): region waived by the owner in writing; a paste on the page is in the field once; all else carried from run 4 on 22ba730",
+ "reference_run2": {
+  "at": "2026-12-06T02:43:46Z",
+  "tasks_attempted": 1,
+  "tasks_completed": 0,
+  "page_loads": 1,
+  "landing_load_ms": 1425,
+  "observations": [
+   "Upload check and upload calls for order-summary.html answered 200 (upload done 0.67 s after choosing).",
+   "With a file chosen and the options closed, the convert button is in view at 1280x632 (y about 345); the options sit behind a link. This corrects the run 1 M12 note.",
+   "The task call was answered with HTTP 430 after 0.28 s and the page dimmed for the human-check overlay. No reference task had been made from this machine for six hours. Stopped; no second attempt."
+  ],
+  "output": null,
+  "not_captured": "processing screen, timing, output, result screen, anything at 390"
+ },
+ "ours_2026-12-06": {
+  "run": "2026-12-06T02:41Z/03:56Z",
+  "staging_version": "17146d5 at start and end",
+  "jobs_this_tool": 4,
+  "jobs_both_server_tools": 10,
+  "jobs_times_utc": [
+   "02:50-02:52 (5)",
+   "03:53-03:55 (5)"
+  ],
+  "limit_refusals": 0,
+  "convert_to_download_ms": {
+   "order-summary.html defaults (A4, portrait, small, print, paged), 1280": 4241,
+   "order-summary.html custom 0 mm, screen, one long page, 1280": 4167,
+   "order-summary.html Letter landscape, custom 30 mm, screen, paged, 1280": 4875,
+   "scripts-test.html pasted as code, defaults, 390": 6864,
+   "median of the three order-summary runs": 4241
   },
-  "ours_2026-12-06": {
-    "run": "2026-12-06T02:41Z/03:56Z",
-    "staging_version": "17146d5 at start and end",
-    "jobs_this_tool": 4,
-    "jobs_both_server_tools": 10,
-    "jobs_times_utc": [
-      "02:50-02:52 (5)",
-      "03:53-03:55 (5)"
+  "outputs": {
+   "order-summary.pdf defaults": {
+    "file": "order-summary.pdf",
+    "bytes": 50036,
+    "sha256": "1e062c4e499b39520a94a2d73b945c9febb63683a5e938f96222de1444f158dc",
+    "pages": 2,
+    "page_pt": "595x842"
+   },
+   "order-summary.pdf long page, screen, 0 mm": {
+    "file": "order-summary.pdf",
+    "bytes": 52208,
+    "sha256": "eb48e672ae05adc9a354bfa4697bbaa37a30540b5a70a67db62a446eee95103a",
+    "pages": 1,
+    "page_pt": "595.9x442.1",
+    "page_mm": "210.2x156.0"
+   },
+   "order-summary.pdf Letter landscape, 30 mm, screen": {
+    "file": "order-summary.pdf",
+    "bytes": 54715,
+    "sha256": "705905093e61d53c0a4497102a0449987fbe086d0f098a574861f626eb263dad",
+    "pages": 2,
+    "page_pt": "792x612",
+    "measured_margin_mm": 30.0
+   },
+   "pasted.pdf (scripts-test)": {
+    "file": "pasted.pdf",
+    "bytes": 109848,
+    "sha256": "48380d7859e8461e7cb9c3a23a34d2ad9b197437a8ec280a2518b9e05ade84f8",
+    "pages": 1,
+    "page_pt": "595x842"
+   }
+  },
+  "output_observations": [
+   "All four qpdf clean, tagged, title kept.",
+   "Print styles hide the screen-only line; Screen styles show it. One long page ignores the page break and is as tall as the content.",
+   "Linked picture and script text absent, as the page says.",
+   "All 13 scripts drawn and in the text layer, Chinese, Japanese and Korean included; emoji in one colour."
+  ],
+  "paste_html": "dialog with a text box; code becomes pasted.html (969 B tile); 0 non-GET requests before Convert; result pasted.pdf; offered on the empty card only; Esc closes and returns focus; an empty box adds nothing and says nothing",
+  "options": {
+   "fields": "size (A4, Letter, A3, Legal), orientation, margin (small, none, large, custom 0-50 mm), styles (print, screen), pages (paged, one long page)",
+   "remembered_after_reload": true,
+   "custom_margin_field": "51 or empty: message and Convert held back; typing 2.5 becomes 25 and -1 becomes 1 with no message"
+  },
+  "actions": {
+   "file": 3,
+   "pasted code": 5
+  },
+  "lighthouse_mobile_performance": [
+   99,
+   99,
+   98
+  ],
+  "lighthouse_other": {
+   "accessibility": 100,
+   "best_practices": 100,
+   "seo": 66,
+   "seo_failing": "is-crawlable (staging noindex)"
+  },
+  "lab": {
+   "lcp_s": 1.4,
+   "cls": 0,
+   "tbt_ms": "110-150",
+   "transfer_kb": 310
+  },
+  "axe_violations": 0,
+  "axe_note": "a scan 0.5 s after the Paste HTML dialog opened flagged color-contrast on its confirm button (serious); clean at 2.5 s, so the fade-in",
+  "landing_load_ms": [
+   897,
+   720,
+   779
+  ],
+  "micro_checks": {
+   "M1": "tie",
+   "M2": "lose (no web address; no waiver)",
+   "M3": "not compared",
+   "M4": "tie",
+   "M5": "tie on a file (pasted code takes one more press)",
+   "M6": "tie",
+   "M7": "not compared",
+   "M8": "not compared; passes on its own terms",
+   "M9": "tie (reference not run)",
+   "M10": "win",
+   "M11": "win",
+   "M12": "tie (run 1 said win; corrected)"
+  },
+  "run1_gaps": {
+   "G-1": "closed",
+   "G-2": "half closed (pasted code built; web address not)",
+   "G-3": "closed for the three named",
+   "G-4": "improved, not comparable",
+   "G-5": "closed",
+   "G-6": "closed",
+   "G-7": "open; automation cannot close it"
+  },
+  "not_checked": [
+   "reference processing, timing, output and result",
+   "worker logs for outbound requests",
+   "the per-visitor limit refusal",
+   "Drive pick, .htm, a file near 10 MB, the 5080 mm cap, @page under each option",
+   "public URL (answered 503)"
+  ]
+ },
+ "owner_waiver": {
+  "date": "2026-12-06",
+  "covers": "the reference half of M3, M7 and M8 (its human check answers automation with HTTP 430)",
+  "recorded_in": "docs/evals/f14-html-to-pdf.md"
+ },
+ "reference_run3": {
+  "at": "2026-12-07T20:06Z",
+  "tasks_attempted": 0,
+  "page_loads": 2,
+  "why": "the cache held nothing at 390 and did not say whether the address box takes focus on load (M1, M5, M12)",
+  "landing_load_ms": {
+   "1280": 1397,
+   "390": 769
+  },
+  "observations": [
+   "Focus is on the page body after load, not in the address box, at both widths.",
+   "Words before the convert button: 54 at 1280, 43 at 390.",
+   "Convert button at y 529-568 at 1280x632, 1366x657, 1536x730 and 1920x969; at 390x664 it is at y 627-666, cut by the fold.",
+   "Address flow counted from the page: click the box, paste, convert, download: 4 actions (the last not seen)."
+  ]
+ },
+ "ours_2026-12-07": {
+  "run": "2026-12-07T19:24Z/20:07Z",
+  "staging_version": "8f2e7e3 at start and end",
+  "jobs_this_tool": 39,
+  "jobs_times_utc": [
+   "19:25-19:46 (27)",
+   "20:01-20:05 (12)"
+  ],
+  "address_jobs": 33,
+  "file_or_code_jobs": 6,
+  "limit_refusals": {
+   "visitor-hour": "7th job of one browser in the hour: 429, \"You've used this hour's 6 free server jobs. Try again in 32 minutes.\"",
+   "network-hour": "at my 28th job of the hour from this machine: 429, \"Your network has used this hour's free server jobs. Try again in 13 minutes.\" (7 attempts refused, none counted)"
+  },
+  "convert_to_download_ms": {
+   "address example.com, defaults, 1280": 5423,
+   "address example.com, 390": 4525,
+   "address example.com (typed without scheme), 390": 4244,
+   "address example.com, keyboard only, 1280": 4007,
+   "median of the first three example.com runs": 4525,
+   "address Wikipedia article, 24 pages, 1.1 MB": 6555,
+   "address GitHub settings signed out (sign-in page)": 5149,
+   "address TodoMVC React, Screen, One long page": 5293,
+   "address MDN page, Letter landscape, large margin, 12 pages, 1.6 MB": 7485,
+   "address iana.org, Convert pressed with no pause": 5321,
+   "address EU home page, Screen, One long page, 2.7 MB": 11064,
+   "address gov.uk, 6 pages": 4446,
+   "address httpbin.org/anything": 4774,
+   "file order-summary.html, 390": 5254,
+   "pasted scripts-test.html, 390": 3994
+  },
+  "failures_ms": {
+   "name that does not exist (unreachable)": [
+    2409,
+    2878
+   ],
+   "localtest.me (blocked)": 2618,
+   "169.254.169.254.nip.io (blocked)": 2899,
+   "visitor-hour refusal": 547
+  },
+  "bursts": {
+   "5 address jobs together, 19:46Z": {
+    "done_ms": [
+     4433,
+     9515,
+     33139
     ],
-    "limit_refusals": 0,
-    "convert_to_download_ms": {
-      "order-summary.html defaults (A4, portrait, small, print, paged), 1280": 4241,
-      "order-summary.html custom 0 mm, screen, one long page, 1280": 4167,
-      "order-summary.html Letter landscape, custom 30 mm, screen, paged, 1280": 4875,
-      "scripts-test.html pasted as code, defaults, 390": 6864,
-      "median of the three order-summary runs": 4241
-    },
-    "outputs": {
-      "order-summary.pdf defaults": {
-        "file": "order-summary.pdf",
-        "bytes": 50036,
-        "sha256": "1e062c4e499b39520a94a2d73b945c9febb63683a5e938f96222de1444f158dc",
-        "pages": 2,
-        "page_pt": "595x842"
-      },
-      "order-summary.pdf long page, screen, 0 mm": {
-        "file": "order-summary.pdf",
-        "bytes": 52208,
-        "sha256": "eb48e672ae05adc9a354bfa4697bbaa37a30540b5a70a67db62a446eee95103a",
-        "pages": 1,
-        "page_pt": "595.9x442.1",
-        "page_mm": "210.2x156.0"
-      },
-      "order-summary.pdf Letter landscape, 30 mm, screen": {
-        "file": "order-summary.pdf",
-        "bytes": 54715,
-        "sha256": "705905093e61d53c0a4497102a0449987fbe086d0f098a574861f626eb263dad",
-        "pages": 2,
-        "page_pt": "792x612",
-        "measured_margin_mm": 30.0
-      },
-      "pasted.pdf (scripts-test)": {
-        "file": "pasted.pdf",
-        "bytes": 109848,
-        "sha256": "48380d7859e8461e7cb9c3a23a34d2ad9b197437a8ec280a2518b9e05ade84f8",
-        "pages": 1,
-        "page_pt": "595x842"
-      }
-    },
-    "output_observations": [
-      "All four qpdf clean, tagged, title kept.",
-      "Print styles hide the screen-only line; Screen styles show it. One long page ignores the page break and is as tall as the content.",
-      "Linked picture and script text absent, as the page says.",
-      "All 13 scripts drawn and in the text layer, Chinese, Japanese and Korean included; emoji in one colour."
-    ],
-    "paste_html": "dialog with a text box; code becomes pasted.html (969 B tile); 0 non-GET requests before Convert; result pasted.pdf; offered on the empty card only; Esc closes and returns focus; an empty box adds nothing and says nothing",
-    "options": {
-      "fields": "size (A4, Letter, A3, Legal), orientation, margin (small, none, large, custom 0-50 mm), styles (print, screen), pages (paged, one long page)",
-      "remembered_after_reload": true,
-      "custom_margin_field": "51 or empty: message and Convert held back; typing 2.5 becomes 25 and -1 becomes 1 with no message"
-    },
-    "actions": {
-      "file": 3,
-      "pasted code": 5
-    },
-    "lighthouse_mobile_performance": [
-      99,
-      99,
-      98
-    ],
-    "lighthouse_other": {
-      "accessibility": 100,
-      "best_practices": 100,
-      "seo": 66,
-      "seo_failing": "is-crawlable (staging noindex)"
-    },
-    "lab": {
-      "lcp_s": 1.4,
-      "cls": 0,
-      "tbt_ms": "110-150",
-      "transfer_kb": 310
-    },
-    "axe_violations": 0,
-    "axe_note": "a scan 0.5 s after the Paste HTML dialog opened flagged color-contrast on its confirm button (serious); clean at 2.5 s, so the fade-in",
-    "landing_load_ms": [
-      897,
-      720,
-      779
-    ],
-    "micro_checks": {
-      "M1": "tie",
-      "M2": "lose (no web address; no waiver)",
-      "M3": "not compared",
-      "M4": "tie",
-      "M5": "tie on a file (pasted code takes one more press)",
-      "M6": "tie",
-      "M7": "not compared",
-      "M8": "not compared; passes on its own terms",
-      "M9": "tie (reference not run)",
-      "M10": "win",
-      "M11": "win",
-      "M12": "tie (run 1 said win; corrected)"
-    },
-    "run1_gaps": {
-      "G-1": "closed",
-      "G-2": "half closed (pasted code built; web address not)",
-      "G-3": "closed for the three named",
-      "G-4": "improved, not comparable",
-      "G-5": "closed",
-      "G-6": "closed",
-      "G-7": "open; automation cannot close it"
-    },
-    "not_checked": [
-      "reference processing, timing, output and result",
-      "worker logs for outbound requests",
-      "the per-visitor limit refusal",
-      "Drive pick, .htm, a file near 10 MB, the 5080 mm cap, @page under each option",
-      "public URL (answered 503)"
+    "failed_internal_ms": [
+     5724,
+     9623
     ]
-  },
-  "owner_waiver": {
-    "date": "2026-12-06",
-    "covers": "the reference half of M3, M7 and M8 (its human check answers automation with HTTP 430)",
-    "recorded_in": "docs/evals/f14-html-to-pdf.md"
-  },
-  "reference_run3": {
-    "at": "2026-12-07T20:06Z",
-    "tasks_attempted": 0,
-    "page_loads": 2,
-    "why": "the cache held nothing at 390 and did not say whether the address box takes focus on load (M1, M5, M12)",
-    "landing_load_ms": {
-      "1280": 1397,
-      "390": 769
-    },
-    "observations": [
-      "Focus is on the page body after load, not in the address box, at both widths.",
-      "Words before the convert button: 54 at 1280, 43 at 390.",
-      "Convert button at y 529-568 at 1280x632, 1366x657, 1536x730 and 1920x969; at 390x664 it is at y 627-666, cut by the fold.",
-      "Address flow counted from the page: click the box, paste, convert, download: 4 actions (the last not seen)."
+   },
+   "5 address jobs together, 20:05Z": {
+    "done_ms": [
+     5243,
+     7270,
+     9108
+    ],
+    "failed_internal_ms": [
+     5369,
+     6901
     ]
-  },
-  "ours_2026-12-07": {
-    "run": "2026-12-07T19:24Z/20:07Z",
-    "staging_version": "8f2e7e3 at start and end",
-    "jobs_this_tool": 39,
-    "jobs_times_utc": [
-      "19:25-19:46 (27)",
-      "20:01-20:05 (12)"
+   },
+   "2 address jobs together, 20:01Z (after 15 idle minutes)": {
+    "done_ms": [
+     22453,
+     84425
     ],
-    "address_jobs": 33,
-    "file_or_code_jobs": 6,
-    "limit_refusals": {
-      "visitor-hour": "7th job of one browser in the hour: 429, \"You've used this hour's 6 free server jobs. Try again in 32 minutes.\"",
-      "network-hour": "at my 28th job of the hour from this machine: 429, \"Your network has used this hour's free server jobs. Try again in 13 minutes.\" (7 attempts refused, none counted)"
-    },
-    "convert_to_download_ms": {
-      "address example.com, defaults, 1280": 5423,
-      "address example.com, 390": 4525,
-      "address example.com (typed without scheme), 390": 4244,
-      "address example.com, keyboard only, 1280": 4007,
-      "median of the first three example.com runs": 4525,
-      "address Wikipedia article, 24 pages, 1.1 MB": 6555,
-      "address GitHub settings signed out (sign-in page)": 5149,
-      "address TodoMVC React, Screen, One long page": 5293,
-      "address MDN page, Letter landscape, large margin, 12 pages, 1.6 MB": 7485,
-      "address iana.org, Convert pressed with no pause": 5321,
-      "address EU home page, Screen, One long page, 2.7 MB": 11064,
-      "address gov.uk, 6 pages": 4446,
-      "address httpbin.org/anything": 4774,
-      "file order-summary.html, 390": 5254,
-      "pasted scripts-test.html, 390": 3994
-    },
-    "failures_ms": {
-      "name that does not exist (unreachable)": [
-        2409,
-        2878
-      ],
-      "localtest.me (blocked)": 2618,
-      "169.254.169.254.nip.io (blocked)": 2899,
-      "visitor-hour refusal": 547
-    },
-    "bursts": {
-      "5 address jobs together, 19:46Z": {
-        "done_ms": [
-          4433,
-          9515,
-          33139
-        ],
-        "failed_internal_ms": [
-          5724,
-          9623
-        ]
-      },
-      "5 address jobs together, 20:05Z": {
-        "done_ms": [
-          5243,
-          7270,
-          9108
-        ],
-        "failed_internal_ms": [
-          5369,
-          6901
-        ]
-      },
-      "2 address jobs together, 20:01Z (after 15 idle minutes)": {
-        "done_ms": [
-          22453,
-          84425
-        ],
-        "note": "the 84 s job showed '1st in line, about 10 seconds' for 80 s"
-      },
-      "2 address jobs together, 20:03Z": {
-        "done_ms": [
-          4137,
-          15948
-        ]
-      },
-      "3 file jobs together, 20:04Z": {
-        "done_ms": [
-          5784,
-          7607,
-          10041
-        ]
-      },
-      "failure_words": "The conversion failed on our side and your file was deleted. Please try again. (button: Try again)"
-    },
-    "outputs": {
-      "example.com.pdf (1280)": {
-        "bytes": 94456,
-        "sha256": "98dc73d6d683a57ed8138a0c00ff98c225aa3f67ec7f32a398c1199c4c54e686",
-        "pages": 1,
-        "page_pt": "595x842"
-      },
-      "en.wikipedia.org-PDF.pdf": {
-        "bytes": 1143476,
-        "sha256": "43f7fc22d9e67f895d5dd6ff2af6c91c8d05599f5e8ad176b1eeda87ffee95b7",
-        "pages": 24,
-        "page_pt": "595x842"
-      },
-      "github.com-profile.pdf": {
-        "bytes": 41018,
-        "sha256": "d6437fe8cdd111df7903c02cbd2ea5d5a2982f35be371886b4eb4065954bb27e",
-        "pages": 1
-      },
-      "todomvc.com-dist.pdf (Screen, long)": {
-        "bytes": 81042,
-        "sha256": "6816603c215ece5f3ce5591f7c6bd7f0dddf181b6db780c2a7e81a4ce84a24b9",
-        "pages": 1,
-        "page_pt": "595.9x396"
-      },
-      "developer.mozilla.org-font-face.pdf (Letter landscape)": {
-        "bytes": 1689002,
-        "sha256": "f5073ae8512149f0b9637dcf52782e46d5790de0c4cc6e6e4057ae97c7d0a5d3",
-        "pages": 12,
-        "page_pt": "792x612"
-      },
-      "iana.org-example-domains.pdf": {
-        "bytes": 121491,
-        "sha256": "0a1f875561a6c9dc69a357c557b02957a5994fc087c80208669ad70a600de5cd",
-        "pages": 1
-      },
-      "european-union.europa.eu-index-en.pdf (Screen, long)": {
-        "bytes": 2849299,
-        "sha256": "eb500d72f67fdb689d33edaef46736898ffc5da374f0d142e7471ed3b129c28e",
-        "pages": 1,
-        "page_pt": "595.9x1543"
-      },
-      "gov.uk.pdf": {
-        "bytes": 166775,
-        "sha256": "bbe3ba8f95a15d9c2494a9f4a5b01716bf00ae44d341e8a226eac9c738b281c9",
-        "pages": 6,
-        "text_ratio_vs_local_chromium_print": 1.0
-      },
-      "httpbin.org-anything.pdf": {
-        "bytes": 16552,
-        "sha256": "7413f89752eff1dd8d67bf354c436e7cf2648dcce9ff6249773cc47172235f20",
-        "pages": 1
-      },
-      "order-summary.pdf (file, 390)": {
-        "bytes": 50036,
-        "sha256": "e3d9638f4b8e679f4b08f37a324a8daceb7707fbcb96840ffe42a788f510736e",
-        "pages": 2
-      },
-      "pasted.pdf (scripts-test, 390)": {
-        "bytes": 109848,
-        "sha256": "988d81540f594b4c829382ae67324eddfadac7c4337b93342c27d833e07db7f3",
-        "pages": 1
-      }
-    },
-    "output_observations": [
-      "All open clean in pikepdf, tagged, title kept.",
-      "Script-drawn content, web fonts and lazy pictures are drawn; a signed-out page comes back as its sign-in page.",
-      "With Screen styles the EU page's cookie notice is drawn at the foot of the long page; with Print styles the site's own print rules hide it.",
-      "What the fetched site saw: user agent ending BerryPDF/1 (+staging /html-to-pdf), client hints naming HeadlessChrome, no cookie, no referrer, no Accept-Language, no forwarded address; caller a Google address."
-    ],
-    "network": "before Convert only POST /api/jobs/wake, with {\"target\":\"render\"} when the address dialog opens and no body when a tile is added; Convert sends POST /api/jobs {tool, options, address} -> 201 {id, uploads: []}, then start; no PUT to storage on an address job; Cancel sends DELETE and gets 204",
-    "dialog": "380 px wide (350 at 390); field takes focus; Tab stays inside; Esc and Cancel close and return focus to the button; Cancel keeps the text; 22 private or odd spellings refused with the 'Only public web pages' words, other schemes and a one-label name with the 'isn't a web address' words; first press to dialog 0.67-0.89 s, later presses 0.02-0.04 s",
-    "actions": {
-      "file": 3,
-      "pasted code": 5,
-      "web address": 5
-    },
-    "lighthouse_mobile_performance": [
-      82,
-      92,
-      92
-    ],
-    "lighthouse_extra_runs": [
-      95,
-      "one run failed (NO_NAVSTART)"
-    ],
-    "lighthouse_version": "13.7.0",
-    "lighthouse_control_word_to_pdf": 93,
-    "lighthouse_other": {
-      "accessibility": 100,
-      "best_practices": 100,
-      "seo": 66,
-      "seo_failing": "is-crawlable (staging noindex)"
-    },
-    "lab": {
-      "lcp_s": 1.4,
-      "cls": 0,
-      "tbt_ms": "250-710",
-      "transfer_kb": 319,
-      "script_kb": 166
-    },
-    "axe_violations": 0,
-    "landing_load_ms": [
-      1305,
-      814,
-      804
-    ],
-    "micro_checks": {
-      "M1": "tie",
-      "M2": "tie (run 2's loss closed)",
-      "M3": "reference half waived; right for one job, wrong under load (counted in M7)",
-      "M4": "tie",
-      "M5": "lose, narrow (address 5 actions against 4)",
-      "M6": "lose (5 fields against 10; address options missing)",
-      "M7": "reference half waived; lose on its own terms (overlapping address jobs)",
-      "M8": "reference half waived; passes on its own terms",
-      "M9": "tie (reference not run)",
-      "M10": "tie",
-      "M11": "win",
-      "M12": "win (phone landing)"
-    },
-    "not_checked": [
-      "reference processing, timing, output, result (waived)",
-      "redirect from a public page to a private address; every server-side claim (address removed from the record, logs, renderer account, sandbox, token, watchdog)",
-      "too-slow and too-large failure words; a failure notice at 390",
-      "first press on a slow network",
-      "real Drive pick, a file near 10 MB, public URL (503)"
+    "note": "the 84 s job showed '1st in line, about 10 seconds' for 80 s"
+   },
+   "2 address jobs together, 20:03Z": {
+    "done_ms": [
+     4137,
+     15948
     ]
+   },
+   "3 file jobs together, 20:04Z": {
+    "done_ms": [
+     5784,
+     7607,
+     10041
+    ]
+   },
+   "failure_words": "The conversion failed on our side and your file was deleted. Please try again. (button: Try again)"
   },
-  "verdict_run3": "Run 3 (2026-12-07): FAIL. M7 lose on its own terms, M6 lose (5 fields against 10), M5 lose, narrow (5 actions against 4).",
-  "waiver_pending": {
-    "asked": "region in M6 (spec section 4.1)",
-    "answered": false,
-    "as_of": "2026-12-08T02:24Z"
+  "outputs": {
+   "example.com.pdf (1280)": {
+    "bytes": 94456,
+    "sha256": "98dc73d6d683a57ed8138a0c00ff98c225aa3f67ec7f32a398c1199c4c54e686",
+    "pages": 1,
+    "page_pt": "595x842"
+   },
+   "en.wikipedia.org-PDF.pdf": {
+    "bytes": 1143476,
+    "sha256": "43f7fc22d9e67f895d5dd6ff2af6c91c8d05599f5e8ad176b1eeda87ffee95b7",
+    "pages": 24,
+    "page_pt": "595x842"
+   },
+   "github.com-profile.pdf": {
+    "bytes": 41018,
+    "sha256": "d6437fe8cdd111df7903c02cbd2ea5d5a2982f35be371886b4eb4065954bb27e",
+    "pages": 1
+   },
+   "todomvc.com-dist.pdf (Screen, long)": {
+    "bytes": 81042,
+    "sha256": "6816603c215ece5f3ce5591f7c6bd7f0dddf181b6db780c2a7e81a4ce84a24b9",
+    "pages": 1,
+    "page_pt": "595.9x396"
+   },
+   "developer.mozilla.org-font-face.pdf (Letter landscape)": {
+    "bytes": 1689002,
+    "sha256": "f5073ae8512149f0b9637dcf52782e46d5790de0c4cc6e6e4057ae97c7d0a5d3",
+    "pages": 12,
+    "page_pt": "792x612"
+   },
+   "iana.org-example-domains.pdf": {
+    "bytes": 121491,
+    "sha256": "0a1f875561a6c9dc69a357c557b02957a5994fc087c80208669ad70a600de5cd",
+    "pages": 1
+   },
+   "european-union.europa.eu-index-en.pdf (Screen, long)": {
+    "bytes": 2849299,
+    "sha256": "eb500d72f67fdb689d33edaef46736898ffc5da374f0d142e7471ed3b129c28e",
+    "pages": 1,
+    "page_pt": "595.9x1543"
+   },
+   "gov.uk.pdf": {
+    "bytes": 166775,
+    "sha256": "bbe3ba8f95a15d9c2494a9f4a5b01716bf00ae44d341e8a226eac9c738b281c9",
+    "pages": 6,
+    "text_ratio_vs_local_chromium_print": 1.0
+   },
+   "httpbin.org-anything.pdf": {
+    "bytes": 16552,
+    "sha256": "7413f89752eff1dd8d67bf354c436e7cf2648dcce9ff6249773cc47172235f20",
+    "pages": 1
+   },
+   "order-summary.pdf (file, 390)": {
+    "bytes": 50036,
+    "sha256": "e3d9638f4b8e679f4b08f37a324a8daceb7707fbcb96840ffe42a788f510736e",
+    "pages": 2
+   },
+   "pasted.pdf (scripts-test, 390)": {
+    "bytes": 109848,
+    "sha256": "988d81540f594b4c829382ae67324eddfadac7c4337b93342c27d833e07db7f3",
+    "pages": 1
+   }
   },
-  "ours_2026-12-08": {
-    "run": "2026-12-08T00:48Z/02:24Z",
-    "staging_version": "22ba730 at start and end",
-    "reference_requests": 0,
-    "jobs_this_tool": 58,
-    "address_jobs": 58,
-    "file_or_code_jobs": 0,
-    "jobs_times_utc": [
-      "00:51-00:53 (6)",
-      "01:09-01:11 (10, two bursts)",
-      "01:11-01:17 (12)",
-      "01:52-01:55 (6)",
-      "02:10-02:23 (24)"
+  "output_observations": [
+   "All open clean in pikepdf, tagged, title kept.",
+   "Script-drawn content, web fonts and lazy pictures are drawn; a signed-out page comes back as its sign-in page.",
+   "With Screen styles the EU page's cookie notice is drawn at the foot of the long page; with Print styles the site's own print rules hide it.",
+   "What the fetched site saw: user agent ending BerryPDF/1 (+staging /html-to-pdf), client hints naming HeadlessChrome, no cookie, no referrer, no Accept-Language, no forwarded address; caller a Google address."
+  ],
+  "network": "before Convert only POST /api/jobs/wake, with {\"target\":\"render\"} when the address dialog opens and no body when a tile is added; Convert sends POST /api/jobs {tool, options, address} -> 201 {id, uploads: []}, then start; no PUT to storage on an address job; Cancel sends DELETE and gets 204",
+  "dialog": "380 px wide (350 at 390); field takes focus; Tab stays inside; Esc and Cancel close and return focus to the button; Cancel keeps the text; 22 private or odd spellings refused with the 'Only public web pages' words, other schemes and a one-label name with the 'isn't a web address' words; first press to dialog 0.67-0.89 s, later presses 0.02-0.04 s",
+  "actions": {
+   "file": 3,
+   "pasted code": 5,
+   "web address": 5
+  },
+  "lighthouse_mobile_performance": [
+   82,
+   92,
+   92
+  ],
+  "lighthouse_extra_runs": [
+   95,
+   "one run failed (NO_NAVSTART)"
+  ],
+  "lighthouse_version": "13.7.0",
+  "lighthouse_control_word_to_pdf": 93,
+  "lighthouse_other": {
+   "accessibility": 100,
+   "best_practices": 100,
+   "seo": 66,
+   "seo_failing": "is-crawlable (staging noindex)"
+  },
+  "lab": {
+   "lcp_s": 1.4,
+   "cls": 0,
+   "tbt_ms": "250-710",
+   "transfer_kb": 319,
+   "script_kb": 166
+  },
+  "axe_violations": 0,
+  "landing_load_ms": [
+   1305,
+   814,
+   804
+  ],
+  "micro_checks": {
+   "M1": "tie",
+   "M2": "tie (run 2's loss closed)",
+   "M3": "reference half waived; right for one job, wrong under load (counted in M7)",
+   "M4": "tie",
+   "M5": "lose, narrow (address 5 actions against 4)",
+   "M6": "lose (5 fields against 10; address options missing)",
+   "M7": "reference half waived; lose on its own terms (overlapping address jobs)",
+   "M8": "reference half waived; passes on its own terms",
+   "M9": "tie (reference not run)",
+   "M10": "tie",
+   "M11": "win",
+   "M12": "win (phone landing)"
+  },
+  "not_checked": [
+   "reference processing, timing, output, result (waived)",
+   "redirect from a public page to a private address; every server-side claim (address removed from the record, logs, renderer account, sandbox, token, watchdog)",
+   "too-slow and too-large failure words; a failure notice at 390",
+   "first press on a slow network",
+   "real Drive pick, a file near 10 MB, public URL (503)"
+  ]
+ },
+ "verdict_run3": "Run 3 (2026-12-07): FAIL. M7 lose on its own terms, M6 lose (5 fields against 10), M5 lose, narrow (5 actions against 4).",
+ "waiver_pending": {
+  "asked": "region (M6)",
+  "answered": true,
+  "as_of": "2026-12-08T17:19Z",
+  "note": "given; see owner_waiver_region"
+ },
+ "ours_2026-12-08": {
+  "run": "2026-12-08T00:48Z/02:24Z",
+  "staging_version": "22ba730 at start and end",
+  "reference_requests": 0,
+  "jobs_this_tool": 58,
+  "address_jobs": 58,
+  "file_or_code_jobs": 0,
+  "jobs_times_utc": [
+   "00:51-00:53 (6)",
+   "01:09-01:11 (10, two bursts)",
+   "01:11-01:17 (12)",
+   "01:52-01:55 (6)",
+   "02:10-02:23 (24)"
+  ],
+  "limit_refusals": "none; 30 jobs in the busiest hour",
+  "presses": {
+   "by the button": 4,
+   "by pasting on a fresh page": 3,
+   "reference (cached)": 4
+  },
+  "paste_on_page_defect": "text entered twice in 8 of 8 tries after any dialog had been opened in the visit (1280 and 390, both dialogs); 0 of 5 on a fresh page; the doubled address is accepted and the tile name looks right",
+  "language": {
+   "default header": "en-US,en",
+   "pt-BR header": "pt-BR,pt,en",
+   "de on mozilla.org": "redirected to /de/, German text"
+  },
+  "stamp": {
+   "Los Angeles browser at 00:52Z on 8 Dec": "day sent 2026-12-07; footer \"https://www.mozilla.org/de/ 2026-12-07\" on 10 of 10 pages",
+   "Tokyo browser": "2026-12-08"
+  },
+  "measured": {
+   "A2_pt": [
+    1191.1,
+    1684.1
+   ],
+   "margin_0.5in_ink_pt_each_edge": 36,
+   "width_390_scale_measured": 1.846,
+   "width_390_scale_expected": 1.841,
+   "auto_390": "portrait 595x841.9",
+   "auto_1280": "landscape 841.9x595"
+  },
+  "cookie_pages": {
+   "set_up": "Screen styles, Laptop 1280, A4 paged; Show then Skip back to back",
+   "without_notice_skip": "8 of 20",
+   "without_notice_show": "1 of 20",
+   "listed_services": "skip 8 of 10 clean (2 did not convert), show 1 of 10 clean (atlassian.com draws none for our server), 1 did not convert",
+   "self_served": "0 of 10 clean with either",
+   "empty_with_skip_full_with_show": "none",
+   "failed_with_skip_done_with_show": "ilpost.it (too slow at 33.4 s and 33.0 s with skip; 27.9 s, 5 pages with show)",
+   "failed_both": "theguardian.com/international (too slow, 33.3 s)"
+  },
+  "bursts": {
+   "5 address jobs together after 16 idle minutes, 01:09:36Z": {
+    "done_ms": [
+     8066,
+     13640,
+     19629,
+     25006,
+     25314
     ],
-    "limit_refusals": "none; 30 jobs in the busiest hour",
-    "presses": {
-      "by the button": 4,
-      "by pasting on a fresh page": 3,
-      "reference (cached)": 4
-    },
-    "paste_on_page_defect": "text entered twice in 8 of 8 tries after any dialog had been opened in the visit (1280 and 390, both dialogs); 0 of 5 on a fresh page; the doubled address is accepted and the tile name looks right",
-    "language": {
-      "default header": "en-US,en",
-      "pt-BR header": "pt-BR,pt,en",
-      "de on mozilla.org": "redirected to /de/, German text"
-    },
-    "stamp": {
-      "Los Angeles browser at 00:52Z on 8 Dec": "day sent 2026-12-07; footer \"https://www.mozilla.org/de/ 2026-12-07\" on 10 of 10 pages",
-      "Tokyo browser": "2026-12-08"
-    },
-    "measured": {
-      "A2_pt": [
-        1191.1,
-        1684.1
-      ],
-      "margin_0.5in_ink_pt_each_edge": 36,
-      "width_390_scale_measured": 1.846,
-      "width_390_scale_expected": 1.841,
-      "auto_390": "portrait 595x841.9",
-      "auto_1280": "landscape 841.9x595"
-    },
-    "cookie_pages": {
-      "set_up": "Screen styles, Laptop 1280, A4 paged; Show then Skip back to back",
-      "without_notice_skip": "8 of 20",
-      "without_notice_show": "1 of 20",
-      "listed_services": "skip 8 of 10 clean (2 did not convert), show 1 of 10 clean (atlassian.com draws none for our server), 1 did not convert",
-      "self_served": "0 of 10 clean with either",
-      "empty_with_skip_full_with_show": "none",
-      "failed_with_skip_done_with_show": "ilpost.it (too slow at 33.4 s and 33.0 s with skip; 27.9 s, 5 pages with show)",
-      "failed_both": "theguardian.com/international (too slow, 33.3 s)"
-    },
-    "bursts": {
-      "5 address jobs together after 16 idle minutes, 01:09:36Z": {
-        "done_ms": [
-          8066,
-          13640,
-          19629,
-          25006,
-          25314
-        ],
-        "failed": 0
-      },
-      "5 address jobs together, 01:10:59Z": {
-        "done_ms": [
-          4626,
-          8097,
-          9157,
-          13989,
-          15061
-        ],
-        "failed": 0
-      }
-    },
-    "single_job_ms": {
-      "light pages (6)": [
-        5856,
-        6016,
-        6381,
-        6391,
-        6733,
-        7474
-      ],
-      "median light": 6386,
-      "cookie pages that converted (37)": {
-        "min": 4223,
-        "median": 11982,
-        "max": 47821
-      }
-    },
-    "first_press_web_address_ms": [
-      1445,
-      909,
-      875,
-      1360,
-      1404
+    "failed": 0
+   },
+   "5 address jobs together, 01:10:59Z": {
+    "done_ms": [
+     4626,
+     8097,
+     9157,
+     13989,
+     15061
     ],
-    "lighthouse_mobile": {
-      "performance": [
-        96,
-        96,
-        93
-      ],
-      "accessibility": 100,
-      "best_practices": 100,
-      "seo": 66,
-      "lcp_s": [
-        1.5,
-        1.4,
-        1.4
-      ],
-      "tbt_ms": [
-        210,
-        220,
-        310
-      ],
-      "cls": 0
-    },
-    "axe_violations": 0,
-    "convert_ms_by_job": {
-      "ck-L01-rockwool-show": [
-        "done",
-        13682
-      ],
-      "ck-L01-rockwool-skip": [
-        "done",
-        12267
-      ],
-      "ck-L02-atlassian-show": [
-        "done",
-        47821
-      ],
-      "ck-L02-atlassian-skip": [
-        "done",
-        44413
-      ],
-      "ck-L03-hugoboss-show": [
-        "done",
-        18278
-      ],
-      "ck-L03-hugoboss-skip": [
-        "done",
-        15605
-      ],
-      "ck-L04-visitdenmark-show": [
-        "done",
-        27361
-      ],
-      "ck-L04-visitdenmark-skip": [
-        "done",
-        12697
-      ],
-      "ck-L05-ico-show": [
-        "done",
-        7559
-      ],
-      "ck-L05-ico-skip": [
-        "done",
-        7681
-      ],
-      "ck-L06-20minutes-show": [
-        "done",
-        13403
-      ],
-      "ck-L06-20minutes-skip": [
-        "done",
-        12314
-      ],
-      "ck-L07-ilpost-show": [
-        "done",
-        27940
-      ],
-      "ck-L07-ilpost-skip-retry": [
-        "failed",
-        32999
-      ],
-      "ck-L07-ilpost-skip": [
-        "failed",
-        33376
-      ],
-      "ck-L08-guardian-show": [
-        "failed",
-        33303
-      ],
-      "ck-L08-guardian-skip": [
-        "failed",
-        33326
-      ],
-      "ck-L09-arla-show": [
-        "done",
-        12860
-      ],
-      "ck-L09-arla-skip": [
-        "done",
-        10626
-      ],
-      "ck-L10-termly-show": [
-        "done",
-        12410
-      ],
-      "ck-L10-termly-skip": [
-        "done",
-        6910
-      ],
-      "ck-S01-govuk-show": [
-        "done",
-        4223
-      ],
-      "ck-S01-govuk-skip": [
-        "done",
-        5154
-      ],
-      "ck-S02-eucommission-show": [
-        "done",
-        9943
-      ],
-      "ck-S02-eucommission-skip": [
-        "done",
-        7948
-      ],
-      "ck-S03-nhs-show": [
-        "done",
-        7963
-      ],
-      "ck-S03-nhs-skip": [
-        "done",
-        7837
-      ],
-      "ck-S04-ecb-show": [
-        "done",
-        11982
-      ],
-      "ck-S04-ecb-skip": [
-        "done",
-        12654
-      ],
-      "ck-S05-servicepublic-show": [
-        "done",
-        23235
-      ],
-      "ck-S05-servicepublic-skip": [
-        "done",
-        11322
-      ],
-      "ck-S06-govscot-show": [
-        "done",
-        4639
-      ],
-      "ck-S06-govscot-skip": [
-        "done",
-        5374
-      ],
-      "ck-S07-nationalarchives-show": [
-        "done",
-        6596
-      ],
-      "ck-S07-nationalarchives-skip": [
-        "done",
-        7162
-      ],
-      "ck-S08-bundesregierung-show": [
-        "done",
-        9213
-      ],
-      "ck-S08-bundesregierung-skip": [
-        "done",
-        9799
-      ],
-      "ck-S09-rijksmuseum-show": [
-        "done",
-        23167
-      ],
-      "ck-S09-rijksmuseum-skip": [
-        "done",
-        23407
-      ],
-      "ck-S10-nature-show": [
-        "done",
-        8878
-      ],
-      "ck-S10-nature-skip": [
-        "done",
-        12217
-      ],
-      "m5-button": [
-        "done",
-        6016
-      ],
-      "m5-paste": [
-        "done",
-        6391
-      ],
-      "opt-390-auto": [
-        "done",
-        6381
-      ],
-      "opt-a2-halfinch": [
-        "done",
-        5856
-      ],
-      "opt-de-stamp-auto1280": [
-        "done",
-        6733
-      ],
-      "opt-ptbr-headers": [
-        "done",
-        7474
-      ]
-    },
-    "outputs": {
-      "ck-L01-rockwool-show.pdf": {
-        "sha256": "f2ad3e7bceb3ebfee98bdf9ffe883735289a57238212e12533ad8ddf82b6733d",
-        "bytes": 7382214,
-        "pages": 3
-      },
-      "ck-L01-rockwool-skip.pdf": {
-        "sha256": "7960c17f688e0839df09ff85029290521a13789042334bc86579397d8cbb1da1",
-        "bytes": 7359198,
-        "pages": 3
-      },
-      "ck-L02-atlassian-show.pdf": {
-        "sha256": "26864c0524f3c5703adfe41cb32ef842d43c1fe4a24c13a0fcab30fc2bb42fae",
-        "bytes": 2791635,
-        "pages": 3
-      },
-      "ck-L02-atlassian-skip.pdf": {
-        "sha256": "f38b04613aa4d2ba03840057b3316f4f1cf5414d2afca973b7298fa83ecef13a",
-        "bytes": 2595918,
-        "pages": 3
-      },
-      "ck-L03-hugoboss-show.pdf": {
-        "sha256": "a39dd2a8c4c23a7dd4ec67975890f696a39e87fff586ea2ac9440145ff6704cf",
-        "bytes": 7625505,
-        "pages": 2
-      },
-      "ck-L03-hugoboss-skip.pdf": {
-        "sha256": "32311356796526824677b5c20c8c1cb51c75cc0b36ac8d65caf36d7c16bb2d5c",
-        "bytes": 7422396,
-        "pages": 2
-      },
-      "ck-L04-visitdenmark-show.pdf": {
-        "sha256": "ebba842369facbd9bbcf0b57f03e172a5bf41d9e1c73c9e50fb20a990c50e8c5",
-        "bytes": 6197085,
-        "pages": 1
-      },
-      "ck-L04-visitdenmark-skip.pdf": {
-        "sha256": "8e0b220bad1d3cd9ceb92ed3d62fa5604816047fdf88e3ef2c29c504426c69fb",
-        "bytes": 16116757,
-        "pages": 4
-      },
-      "ck-L05-ico-show.pdf": {
-        "sha256": "c1c9afa397f05636a6e27e19e76b1b3a2aeb0dbb4715d07951a6d4e4d711292a",
-        "bytes": 267023,
-        "pages": 1
-      },
-      "ck-L05-ico-skip.pdf": {
-        "sha256": "4a358b088fdda31e107dad552524ae9eff03d0c412e1207ab6b70fddc4f5e097",
-        "bytes": 235202,
-        "pages": 1
-      },
-      "ck-L06-20minutes-show.pdf": {
-        "sha256": "2e047f8868c4cbbb1e8ae4b3cae7311bfe4309e75f89d644b44fda2e92fbf4be",
-        "bytes": 11484674,
-        "pages": 7
-      },
-      "ck-L06-20minutes-skip.pdf": {
-        "sha256": "88d3588eb0dfa5e0461618117213c94370d9232390eeb63a874950a4191bafb6",
-        "bytes": 11423746,
-        "pages": 7
-      },
-      "ck-L07-ilpost-show.pdf": {
-        "sha256": "20c615d17c34e7e5c4636d038d7566acd97887e5b4a2b426424eb430ed3090b1",
-        "bytes": 28411374,
-        "pages": 5
-      },
-      "ck-L09-arla-show.pdf": {
-        "sha256": "44661b8cd1d156c37902d8bfc4811c8cecea35737bf4154fc6148fea60417f7e",
-        "bytes": 2406520,
-        "pages": 3
-      },
-      "ck-L09-arla-skip.pdf": {
-        "sha256": "2aac2ec7575305f31d1e3d10a37f1dc15a4f836c525fb935865955c569e9e638",
-        "bytes": 2233754,
-        "pages": 3
-      },
-      "ck-L10-termly-show.pdf": {
-        "sha256": "d5f10127eeb5ecd3767bdce8c028c25925e043e397058cfd34e0cc54370454e0",
-        "bytes": 2114918,
-        "pages": 6
-      },
-      "ck-L10-termly-skip.pdf": {
-        "sha256": "0d44de7486568a2a41e99be0ce6509c9a16c75bb86047abe98c0b5890a213d2e",
-        "bytes": 2010823,
-        "pages": 6
-      },
-      "ck-S01-govuk-show.pdf": {
-        "sha256": "e806cb955b14eb8ff358f437069dc6840127b3e92e74d674ab697b1c116200bf",
-        "bytes": 151604,
-        "pages": 3
-      },
-      "ck-S01-govuk-skip.pdf": {
-        "sha256": "292efa861fa0cf8f279d73037716c83b161dece5350ac568bb86acc2ea132b0b",
-        "bytes": 151604,
-        "pages": 3
-      },
-      "ck-S02-eucommission-show.pdf": {
-        "sha256": "00be86349bad70facdb4455fb7c98b22ebe8e019ae037fe89e7b1426f0386e1b",
-        "bytes": 3199597,
-        "pages": 3
-      },
-      "ck-S02-eucommission-skip.pdf": {
-        "sha256": "ff0821d29ba7581f94e87e6a3616d2f18dcef57ed934c9f9f5849b661425b253",
-        "bytes": 3199596,
-        "pages": 3
-      },
-      "ck-S03-nhs-show.pdf": {
-        "sha256": "af52f0e927c7a7bf669f83f6758c1f83055f8bcf7896222baa42c38ad8ce3f28",
-        "bytes": 882360,
-        "pages": 3
-      },
-      "ck-S03-nhs-skip.pdf": {
-        "sha256": "5051e03e013388747d016587ca53ee166c04992aee0bf21cfb49825ee710315c",
-        "bytes": 882360,
-        "pages": 3
-      },
-      "ck-S04-ecb-show.pdf": {
-        "sha256": "c75c9d0809140b0151bbabe4c3cd001a82930300ca20e51c168f2577c5c2ae2d",
-        "bytes": 8407752,
-        "pages": 2
-      },
-      "ck-S04-ecb-skip.pdf": {
-        "sha256": "2039d85321493935c061d42df6e9eca34c2d8f7d13399fa928620ed04abac837",
-        "bytes": 8407752,
-        "pages": 2
-      },
-      "ck-S05-servicepublic-show.pdf": {
-        "sha256": "238cdcd9bcf30727827fa53162e81ef6abbd469979eb2d7b808e6e193c3422d2",
-        "bytes": 847366,
-        "pages": 3
-      },
-      "ck-S05-servicepublic-skip.pdf": {
-        "sha256": "f90094534a4baef06ed310bb4a13be33789b5668894eb28c9325584223a6eef0",
-        "bytes": 847366,
-        "pages": 3
-      },
-      "ck-S06-govscot-show.pdf": {
-        "sha256": "b103d1100f13e3478e848404cc655532e4dbb5c8bdb7817859d7228eeefc91b2",
-        "bytes": 298398,
-        "pages": 3
-      },
-      "ck-S06-govscot-skip.pdf": {
-        "sha256": "c979c760e3b14d31307fac3905c3c3fd2757f79542119b81d563c79829c9f1d7",
-        "bytes": 298398,
-        "pages": 3
-      },
-      "ck-S07-nationalarchives-show.pdf": {
-        "sha256": "a91e4b58a4dc726d6a25e743d575f0f1a9b73eec099d4428803cefa4f947b994",
-        "bytes": 2579629,
-        "pages": 3
-      },
-      "ck-S07-nationalarchives-skip.pdf": {
-        "sha256": "2aa371899372cb7377c66640c6d78d499a1798fc0998070ef0a4c354d888dcbe",
-        "bytes": 2579633,
-        "pages": 3
-      },
-      "ck-S08-bundesregierung-show.pdf": {
-        "sha256": "f40aaf20dce713124e85104517ea18cdaeee83896559b7f65537bf6774a36b8f",
-        "bytes": 5849929,
-        "pages": 5
-      },
-      "ck-S08-bundesregierung-skip.pdf": {
-        "sha256": "da49fe11860814fe6ce8ce6caf2eeade00902c9ac0e16e0b16bd0a46e8054328",
-        "bytes": 5849929,
-        "pages": 5
-      },
-      "ck-S09-rijksmuseum-show.pdf": {
-        "sha256": "bf3a595f64cc235d67e64186ae8300900e2a13a273cb6d2012d231bd21ff2d9c",
-        "bytes": 9779102,
-        "pages": 5
-      },
-      "ck-S09-rijksmuseum-skip.pdf": {
-        "sha256": "ee5389872a146bec1a8bd594033e81606e7a4047eecb7bde7aa73189a440d9fb",
-        "bytes": 9779102,
-        "pages": 5
-      },
-      "ck-S10-nature-show.pdf": {
-        "sha256": "1deb9cdd572bd53853b468685163a7157ef49c525810f616b64d2951b69a0bd6",
-        "bytes": 2148299,
-        "pages": 4
-      },
-      "ck-S10-nature-skip.pdf": {
-        "sha256": "f7fac8e7c8092c3b24018dea26dbf5747f79e19053e4c1cd79524c97dac6f1c0",
-        "bytes": 2201692,
-        "pages": 4
-      },
-      "m5-button.pdf": {
-        "sha256": "10809c3c5d6bf79e05b7bbdc5a3b33d3cdfd5bbc4e2e2f2c4140b5138cdaf5af",
-        "bytes": 94456,
-        "pages": 1
-      },
-      "m5-paste.pdf": {
-        "sha256": "6cdd8346226fffbbaa51f8f2319696fe349ab7571ccfd3f9a9cbdd5095b287ab",
-        "bytes": 16975,
-        "pages": 1
-      },
-      "opt-390-auto.pdf": {
-        "sha256": "6cb41824232dccf83d6dfcfe23b2ab2745fd37cba64dac61d0ed01a9489d18f3",
-        "bytes": 95013,
-        "pages": 2
-      },
-      "opt-a2-halfinch.pdf": {
-        "sha256": "b847119c0c12290e907a7c9313577ed2c20774b8ce838c60452d881bab32dc6c",
-        "bytes": 121197,
-        "pages": 1
-      },
-      "opt-de-stamp-auto1280.pdf": {
-        "sha256": "48569de5f6589df6e71540cde2f9d8aa976c7171aa7cc28dea0f7d37d353e419",
-        "bytes": 937057,
-        "pages": 10
-      },
-      "opt-ptbr-headers.pdf": {
-        "sha256": "c273232ed91da3208dba05c78b2d18dcf4e4b3dd4d50063fd04919605213216c",
-        "bytes": 25020,
-        "pages": 1
-      }
-    }
+    "failed": 0
+   }
+  },
+  "single_job_ms": {
+   "light pages (6)": [
+    5856,
+    6016,
+    6381,
+    6391,
+    6733,
+    7474
+   ],
+   "median light": 6386,
+   "cookie pages that converted (37)": {
+    "min": 4223,
+    "median": 11982,
+    "max": 47821
+   }
+  },
+  "first_press_web_address_ms": [
+   1445,
+   909,
+   875,
+   1360,
+   1404
+  ],
+  "lighthouse_mobile": {
+   "performance": [
+    96,
+    96,
+    93
+   ],
+   "accessibility": 100,
+   "best_practices": 100,
+   "seo": 66,
+   "lcp_s": [
+    1.5,
+    1.4,
+    1.4
+   ],
+   "tbt_ms": [
+    210,
+    220,
+    310
+   ],
+   "cls": 0
+  },
+  "axe_violations": 0,
+  "convert_ms_by_job": {
+   "ck-L01-rockwool-show": [
+    "done",
+    13682
+   ],
+   "ck-L01-rockwool-skip": [
+    "done",
+    12267
+   ],
+   "ck-L02-atlassian-show": [
+    "done",
+    47821
+   ],
+   "ck-L02-atlassian-skip": [
+    "done",
+    44413
+   ],
+   "ck-L03-hugoboss-show": [
+    "done",
+    18278
+   ],
+   "ck-L03-hugoboss-skip": [
+    "done",
+    15605
+   ],
+   "ck-L04-visitdenmark-show": [
+    "done",
+    27361
+   ],
+   "ck-L04-visitdenmark-skip": [
+    "done",
+    12697
+   ],
+   "ck-L05-ico-show": [
+    "done",
+    7559
+   ],
+   "ck-L05-ico-skip": [
+    "done",
+    7681
+   ],
+   "ck-L06-20minutes-show": [
+    "done",
+    13403
+   ],
+   "ck-L06-20minutes-skip": [
+    "done",
+    12314
+   ],
+   "ck-L07-ilpost-show": [
+    "done",
+    27940
+   ],
+   "ck-L07-ilpost-skip-retry": [
+    "failed",
+    32999
+   ],
+   "ck-L07-ilpost-skip": [
+    "failed",
+    33376
+   ],
+   "ck-L08-guardian-show": [
+    "failed",
+    33303
+   ],
+   "ck-L08-guardian-skip": [
+    "failed",
+    33326
+   ],
+   "ck-L09-arla-show": [
+    "done",
+    12860
+   ],
+   "ck-L09-arla-skip": [
+    "done",
+    10626
+   ],
+   "ck-L10-termly-show": [
+    "done",
+    12410
+   ],
+   "ck-L10-termly-skip": [
+    "done",
+    6910
+   ],
+   "ck-S01-govuk-show": [
+    "done",
+    4223
+   ],
+   "ck-S01-govuk-skip": [
+    "done",
+    5154
+   ],
+   "ck-S02-eucommission-show": [
+    "done",
+    9943
+   ],
+   "ck-S02-eucommission-skip": [
+    "done",
+    7948
+   ],
+   "ck-S03-nhs-show": [
+    "done",
+    7963
+   ],
+   "ck-S03-nhs-skip": [
+    "done",
+    7837
+   ],
+   "ck-S04-ecb-show": [
+    "done",
+    11982
+   ],
+   "ck-S04-ecb-skip": [
+    "done",
+    12654
+   ],
+   "ck-S05-servicepublic-show": [
+    "done",
+    23235
+   ],
+   "ck-S05-servicepublic-skip": [
+    "done",
+    11322
+   ],
+   "ck-S06-govscot-show": [
+    "done",
+    4639
+   ],
+   "ck-S06-govscot-skip": [
+    "done",
+    5374
+   ],
+   "ck-S07-nationalarchives-show": [
+    "done",
+    6596
+   ],
+   "ck-S07-nationalarchives-skip": [
+    "done",
+    7162
+   ],
+   "ck-S08-bundesregierung-show": [
+    "done",
+    9213
+   ],
+   "ck-S08-bundesregierung-skip": [
+    "done",
+    9799
+   ],
+   "ck-S09-rijksmuseum-show": [
+    "done",
+    23167
+   ],
+   "ck-S09-rijksmuseum-skip": [
+    "done",
+    23407
+   ],
+   "ck-S10-nature-show": [
+    "done",
+    8878
+   ],
+   "ck-S10-nature-skip": [
+    "done",
+    12217
+   ],
+   "m5-button": [
+    "done",
+    6016
+   ],
+   "m5-paste": [
+    "done",
+    6391
+   ],
+   "opt-390-auto": [
+    "done",
+    6381
+   ],
+   "opt-a2-halfinch": [
+    "done",
+    5856
+   ],
+   "opt-de-stamp-auto1280": [
+    "done",
+    6733
+   ],
+   "opt-ptbr-headers": [
+    "done",
+    7474
+   ]
+  },
+  "outputs": {
+   "ck-L01-rockwool-show.pdf": {
+    "sha256": "f2ad3e7bceb3ebfee98bdf9ffe883735289a57238212e12533ad8ddf82b6733d",
+    "bytes": 7382214,
+    "pages": 3
+   },
+   "ck-L01-rockwool-skip.pdf": {
+    "sha256": "7960c17f688e0839df09ff85029290521a13789042334bc86579397d8cbb1da1",
+    "bytes": 7359198,
+    "pages": 3
+   },
+   "ck-L02-atlassian-show.pdf": {
+    "sha256": "26864c0524f3c5703adfe41cb32ef842d43c1fe4a24c13a0fcab30fc2bb42fae",
+    "bytes": 2791635,
+    "pages": 3
+   },
+   "ck-L02-atlassian-skip.pdf": {
+    "sha256": "f38b04613aa4d2ba03840057b3316f4f1cf5414d2afca973b7298fa83ecef13a",
+    "bytes": 2595918,
+    "pages": 3
+   },
+   "ck-L03-hugoboss-show.pdf": {
+    "sha256": "a39dd2a8c4c23a7dd4ec67975890f696a39e87fff586ea2ac9440145ff6704cf",
+    "bytes": 7625505,
+    "pages": 2
+   },
+   "ck-L03-hugoboss-skip.pdf": {
+    "sha256": "32311356796526824677b5c20c8c1cb51c75cc0b36ac8d65caf36d7c16bb2d5c",
+    "bytes": 7422396,
+    "pages": 2
+   },
+   "ck-L04-visitdenmark-show.pdf": {
+    "sha256": "ebba842369facbd9bbcf0b57f03e172a5bf41d9e1c73c9e50fb20a990c50e8c5",
+    "bytes": 6197085,
+    "pages": 1
+   },
+   "ck-L04-visitdenmark-skip.pdf": {
+    "sha256": "8e0b220bad1d3cd9ceb92ed3d62fa5604816047fdf88e3ef2c29c504426c69fb",
+    "bytes": 16116757,
+    "pages": 4
+   },
+   "ck-L05-ico-show.pdf": {
+    "sha256": "c1c9afa397f05636a6e27e19e76b1b3a2aeb0dbb4715d07951a6d4e4d711292a",
+    "bytes": 267023,
+    "pages": 1
+   },
+   "ck-L05-ico-skip.pdf": {
+    "sha256": "4a358b088fdda31e107dad552524ae9eff03d0c412e1207ab6b70fddc4f5e097",
+    "bytes": 235202,
+    "pages": 1
+   },
+   "ck-L06-20minutes-show.pdf": {
+    "sha256": "2e047f8868c4cbbb1e8ae4b3cae7311bfe4309e75f89d644b44fda2e92fbf4be",
+    "bytes": 11484674,
+    "pages": 7
+   },
+   "ck-L06-20minutes-skip.pdf": {
+    "sha256": "88d3588eb0dfa5e0461618117213c94370d9232390eeb63a874950a4191bafb6",
+    "bytes": 11423746,
+    "pages": 7
+   },
+   "ck-L07-ilpost-show.pdf": {
+    "sha256": "20c615d17c34e7e5c4636d038d7566acd97887e5b4a2b426424eb430ed3090b1",
+    "bytes": 28411374,
+    "pages": 5
+   },
+   "ck-L09-arla-show.pdf": {
+    "sha256": "44661b8cd1d156c37902d8bfc4811c8cecea35737bf4154fc6148fea60417f7e",
+    "bytes": 2406520,
+    "pages": 3
+   },
+   "ck-L09-arla-skip.pdf": {
+    "sha256": "2aac2ec7575305f31d1e3d10a37f1dc15a4f836c525fb935865955c569e9e638",
+    "bytes": 2233754,
+    "pages": 3
+   },
+   "ck-L10-termly-show.pdf": {
+    "sha256": "d5f10127eeb5ecd3767bdce8c028c25925e043e397058cfd34e0cc54370454e0",
+    "bytes": 2114918,
+    "pages": 6
+   },
+   "ck-L10-termly-skip.pdf": {
+    "sha256": "0d44de7486568a2a41e99be0ce6509c9a16c75bb86047abe98c0b5890a213d2e",
+    "bytes": 2010823,
+    "pages": 6
+   },
+   "ck-S01-govuk-show.pdf": {
+    "sha256": "e806cb955b14eb8ff358f437069dc6840127b3e92e74d674ab697b1c116200bf",
+    "bytes": 151604,
+    "pages": 3
+   },
+   "ck-S01-govuk-skip.pdf": {
+    "sha256": "292efa861fa0cf8f279d73037716c83b161dece5350ac568bb86acc2ea132b0b",
+    "bytes": 151604,
+    "pages": 3
+   },
+   "ck-S02-eucommission-show.pdf": {
+    "sha256": "00be86349bad70facdb4455fb7c98b22ebe8e019ae037fe89e7b1426f0386e1b",
+    "bytes": 3199597,
+    "pages": 3
+   },
+   "ck-S02-eucommission-skip.pdf": {
+    "sha256": "ff0821d29ba7581f94e87e6a3616d2f18dcef57ed934c9f9f5849b661425b253",
+    "bytes": 3199596,
+    "pages": 3
+   },
+   "ck-S03-nhs-show.pdf": {
+    "sha256": "af52f0e927c7a7bf669f83f6758c1f83055f8bcf7896222baa42c38ad8ce3f28",
+    "bytes": 882360,
+    "pages": 3
+   },
+   "ck-S03-nhs-skip.pdf": {
+    "sha256": "5051e03e013388747d016587ca53ee166c04992aee0bf21cfb49825ee710315c",
+    "bytes": 882360,
+    "pages": 3
+   },
+   "ck-S04-ecb-show.pdf": {
+    "sha256": "c75c9d0809140b0151bbabe4c3cd001a82930300ca20e51c168f2577c5c2ae2d",
+    "bytes": 8407752,
+    "pages": 2
+   },
+   "ck-S04-ecb-skip.pdf": {
+    "sha256": "2039d85321493935c061d42df6e9eca34c2d8f7d13399fa928620ed04abac837",
+    "bytes": 8407752,
+    "pages": 2
+   },
+   "ck-S05-servicepublic-show.pdf": {
+    "sha256": "238cdcd9bcf30727827fa53162e81ef6abbd469979eb2d7b808e6e193c3422d2",
+    "bytes": 847366,
+    "pages": 3
+   },
+   "ck-S05-servicepublic-skip.pdf": {
+    "sha256": "f90094534a4baef06ed310bb4a13be33789b5668894eb28c9325584223a6eef0",
+    "bytes": 847366,
+    "pages": 3
+   },
+   "ck-S06-govscot-show.pdf": {
+    "sha256": "b103d1100f13e3478e848404cc655532e4dbb5c8bdb7817859d7228eeefc91b2",
+    "bytes": 298398,
+    "pages": 3
+   },
+   "ck-S06-govscot-skip.pdf": {
+    "sha256": "c979c760e3b14d31307fac3905c3c3fd2757f79542119b81d563c79829c9f1d7",
+    "bytes": 298398,
+    "pages": 3
+   },
+   "ck-S07-nationalarchives-show.pdf": {
+    "sha256": "a91e4b58a4dc726d6a25e743d575f0f1a9b73eec099d4428803cefa4f947b994",
+    "bytes": 2579629,
+    "pages": 3
+   },
+   "ck-S07-nationalarchives-skip.pdf": {
+    "sha256": "2aa371899372cb7377c66640c6d78d499a1798fc0998070ef0a4c354d888dcbe",
+    "bytes": 2579633,
+    "pages": 3
+   },
+   "ck-S08-bundesregierung-show.pdf": {
+    "sha256": "f40aaf20dce713124e85104517ea18cdaeee83896559b7f65537bf6774a36b8f",
+    "bytes": 5849929,
+    "pages": 5
+   },
+   "ck-S08-bundesregierung-skip.pdf": {
+    "sha256": "da49fe11860814fe6ce8ce6caf2eeade00902c9ac0e16e0b16bd0a46e8054328",
+    "bytes": 5849929,
+    "pages": 5
+   },
+   "ck-S09-rijksmuseum-show.pdf": {
+    "sha256": "bf3a595f64cc235d67e64186ae8300900e2a13a273cb6d2012d231bd21ff2d9c",
+    "bytes": 9779102,
+    "pages": 5
+   },
+   "ck-S09-rijksmuseum-skip.pdf": {
+    "sha256": "ee5389872a146bec1a8bd594033e81606e7a4047eecb7bde7aa73189a440d9fb",
+    "bytes": 9779102,
+    "pages": 5
+   },
+   "ck-S10-nature-show.pdf": {
+    "sha256": "1deb9cdd572bd53853b468685163a7157ef49c525810f616b64d2951b69a0bd6",
+    "bytes": 2148299,
+    "pages": 4
+   },
+   "ck-S10-nature-skip.pdf": {
+    "sha256": "f7fac8e7c8092c3b24018dea26dbf5747f79e19053e4c1cd79524c97dac6f1c0",
+    "bytes": 2201692,
+    "pages": 4
+   },
+   "m5-button.pdf": {
+    "sha256": "10809c3c5d6bf79e05b7bbdc5a3b33d3cdfd5bbc4e2e2f2c4140b5138cdaf5af",
+    "bytes": 94456,
+    "pages": 1
+   },
+   "m5-paste.pdf": {
+    "sha256": "6cdd8346226fffbbaa51f8f2319696fe349ab7571ccfd3f9a9cbdd5095b287ab",
+    "bytes": 16975,
+    "pages": 1
+   },
+   "opt-390-auto.pdf": {
+    "sha256": "6cb41824232dccf83d6dfcfe23b2ab2745fd37cba64dac61d0ed01a9489d18f3",
+    "bytes": 95013,
+    "pages": 2
+   },
+   "opt-a2-halfinch.pdf": {
+    "sha256": "b847119c0c12290e907a7c9313577ed2c20774b8ce838c60452d881bab32dc6c",
+    "bytes": 121197,
+    "pages": 1
+   },
+   "opt-de-stamp-auto1280.pdf": {
+    "sha256": "48569de5f6589df6e71540cde2f9d8aa976c7171aa7cc28dea0f7d37d353e419",
+    "bytes": 937057,
+    "pages": 10
+   },
+   "opt-ptbr-headers.pdf": {
+    "sha256": "c273232ed91da3208dba05c78b2d18dcf4e4b3dd4d50063fd04919605213216c",
+    "bytes": 25020,
+    "pages": 1
+   }
   }
+ },
+ "owner_waiver_region": {
+  "date": "2026-12-08T17:19Z",
+  "covers": "the region option in M6 (load the page from another country)",
+  "recorded_in": "docs/evals/f14-html-to-pdf.md, waivers at the top",
+  "source": "relayed by the lead from the project chat; not read by the evaluator in the chat itself"
+ },
+ "ours_2026-12-08_run5": {
+  "run": "17:21-17:28 UTC",
+  "staging_version": "3d19c4f0d8c5b76d484d67482d62f77c7261138a",
+  "reference_requests": 0,
+  "scope": "narrow re-check of run 4 blocking points: region waiver (M6) and paste on the page (AC-1896, AC-1903)",
+  "paste_on_page": {
+   "method": "new context per try; clipboard written, Control+V with focus in no field; field read 1.5 s later",
+   "after_a_dialog_once": "22 of 22",
+   "after_a_dialog_1280": "10 of 10",
+   "after_a_dialog_390": "12 of 12",
+   "into_web_address": 15,
+   "into_paste_html": 7,
+   "fresh_page_once": "6 of 6",
+   "void_tries": 1,
+   "void_note": "tap landed on the All tools button; case repeated twice with a tap on the heading",
+   "paste_inside_field_once": "4 of 4",
+   "plain_text_opens_nothing": "4 of 4",
+   "calls_before_convert": [
+    "POST /api/jobs/wake"
+   ]
+  },
+  "jobs_started": 3,
+  "jobs_converted": 2,
+  "limit_refusals": 1,
+  "limit_refusal_note": "pasted HTML at 17:27 refused by the day ceiling of the network (58 jobs in run 4 plus 2 here); words: Your network has used today's free server jobs. They come back tomorrow.",
+  "three_presses": [
+   {
+    "label": "fresh page, 1280, keyboard",
+    "presses": [
+     "paste on the page",
+     "Enter",
+     "Enter"
+    ],
+    "job_posts": 1,
+    "convert_to_ready_ms": 5622,
+    "file": "example.com.pdf",
+    "bytes": 94456,
+    "sha256": "7d9a6b933118324def364f37fb5ac911320b48d75914ca12eae8c9c619fbf157",
+    "pages": 1
+   },
+   {
+    "label": "after Web address and Escape, 390, taps",
+    "presses": [
+     "paste on the page",
+     "Convert to PDF",
+     "Download"
+    ],
+    "job_posts": 1,
+    "convert_to_ready_ms": 5876,
+    "file": "iana.org-example-domains.pdf",
+    "bytes": 121491,
+    "sha256": "0cfdc23e6ee3d22f2ce9d6cbed8499e54f233d1f3bd8b72a3c3b4c4364a8d571",
+    "pages": 1
+   },
+   {
+    "label": "after Paste HTML and Escape, 1280, pasted HTML",
+    "field_chars": 47,
+    "requested_file": "pasted.html",
+    "requested_bytes": 47,
+    "result": "refused by the day ceiling; no conversion"
+   }
+  ],
+  "micro_checks": {
+   "M5": "tie",
+   "M6": "tie (region waived by the owner)",
+   "others": "carried from run 4"
+  },
+  "acs": {
+   "AC-1896": "pass as far as staging shows (pasted-code conversion not seen on this build)",
+   "AC-1903": "pass",
+   "tally": "16 of 18 pass, 0 fail, 2 not visible from outside (AC-1889 pytest, AC-1902 CI)"
+  },
+  "lighthouse_axe": "not run on 3d19c4f (command stopped by the session permission check); run 4 numbers on 22ba730 carried",
+  "not_checked": [
+   "everything outside the two points",
+   "Lighthouse and axe on this build",
+   "a pasted-code or file conversion on this build",
+   "a paste by a person in an ordinary browser"
+  ]
+ }
 }
