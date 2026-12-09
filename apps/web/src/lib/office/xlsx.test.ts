@@ -10,16 +10,16 @@ import { typeColumn, noEvidence } from "./cell-values";
 import { checkCsv, checkXlsx } from "./check";
 import { writeCsv } from "./csv";
 import { findAll, OfficePackage, parseXml, readPackage, type XmlNode } from "./package";
-import { MAX_COLUMNS, MAX_ROWS, planWorkbook, withinLimits, type Sheet, type SheetCell, type Workbook } from "./sheets";
+import { MAX_COLUMNS, MAX_FORMATS, MAX_ROWS, planWorkbook, withinLimits, type Sheet, type SheetCell, type Workbook } from "./sheets";
 import type { TextLine } from "./page-model";
 import { child, h, line, model, orderErrors, page, v } from "./test-model";
 import { writeWorkbook } from "./workbook";
-import { columnName, writeXlsx, XLSX_PARTS } from "./xlsx";
+import { columnName, dimensionOf, writeXlsx, XLSX_PARTS } from "./xlsx";
 
 const cell = (text: string, x: number, y: number, side: "l" | "r" = "l", o: { bold?: boolean; italic?: boolean } = {}): TextLine => line(text, side === "r" ? x - 5 * text.length : x, y, { advance: 0.5, ...o });
 const text = (col: number, value: string, more: Partial<SheetCell> = {}): SheetCell => ({ col, colSpan: 1, rowSpan: 1, value: { kind: "text", text: value }, bold: false, italic: false, wrap: false, border: false, ...more });
 const typed = (col: number, shown: string, more: Partial<SheetCell> = {}): SheetCell => ({ ...text(col, shown, more), value: typeColumn([shown], [noEvidence()])[0] });
-const book = (sheets: Sheet[]): Workbook => ({ sheets, tables: sheets.length, rows: sheets.reduce((n, s) => n + s.rows.length, 0), pages: 1, emptyPages: [], scanPages: [], clipped: { cells: 0, sheets: 0, columns: 0 } });
+const book = (sheets: Sheet[]): Workbook => ({ sheets, tables: sheets.length, rows: sheets.reduce((n, s) => n + s.rows.length, 0), pages: 1, emptyPages: [], scanPages: [], clipped: { cells: 0, sheets: 0, columns: 0, formats: 0 }, unsure: { cells: 0, mark: "" } });
 const sheet = (rows: SheetCell[][], more: Partial<Sheet> = {}): Sheet => ({ name: "Table 1", rows, widths: [12, 12, 12], frozen: 0, ...more });
 
 function open(bytes: Uint8Array) {
@@ -134,7 +134,8 @@ describe("the .xlsx package (spec f14-pdf-to-office.md §6 \"A valid minimal wor
   });
 
   it("writes a number as a number under the format the PDF showed, and a date as a date", () => {
-    const shown = ["1,234.50", "(1,187.20)", "12.5%", "₹ 1,25,000.00", "$93.50", "1.234,50 €", "15-", "42"];
+    // ("15-" stood where "15.00-" stands: a trailing minus after a bare whole number is no longer an amount, AC-1989.)
+    const shown = ["1,234.50", "(1,187.20)", "12.5%", "₹ 1,25,000.00", "$93.50", "1.234,50 €", "15.00-", "42"];
     const d = open(writeXlsx(book([sheet([shown.map((s, c) => typed(c, s)), [typed(0, "12 Mar 2024"), typed(1, "2024-03-12")]])])).bytes);
     const cells = d.cells();
     const got = shown.map((_, c) => cells.get(`${columnName(c)}1`)!);
@@ -146,9 +147,12 @@ describe("the .xlsx package (spec f14-pdf-to-office.md §6 \"A valid minimal wor
     expect(got[3].format).toContain('"₹ "');
     expect(got[4].format).toBe('"$"0.00');
     expect(got[5].format).toBe('#,##0.00" €"');
-    expect(got[6].format).toBe("0;0-");
+    expect(got[6].format).toBe("0.00;0.00-");
     // A whole number with nothing about it is in the general format: no style of its own.
     expect(got[7].format).toBe("0");
+    // A bank's Cr and Dr: the amount as written, positive, with its side after it in the format. No sign is made up (AC-1986).
+    const sides = open(writeXlsx(book([sheet([[typed(0, "1,234.50 Cr"), typed(1, "500.00 Dr")]])])).bytes).cells();
+    expect([sides.get("A1"), sides.get("B1")].map((c) => [c!.type, c!.value, c!.format])).toEqual([["n", "1234.5", '#,##0.00" Cr"'], ["n", "500", '0.00" Dr"']]);
     // 12 March 2024 is day 45363 of Excel's calendar.
     expect([cells.get("A2")!.value, cells.get("A2")!.format]).toEqual(["45363", "dd mmm yyyy"]);
     expect([cells.get("B2")!.value, cells.get("B2")!.format]).toEqual(["45363", "yyyy-mm-dd"]);
@@ -220,10 +224,14 @@ describe("the schema's order in SpreadsheetML (spec §6; AC-1962)", () => {
     // What the lists were checked against: the elements are all there to be looked at.
     const d = open(out);
     const names = (node: XmlNode) => node.children.filter((c): c is XmlNode => typeof c !== "string").map((c) => c.name);
-    expect(names(d.xml(XLSX_PARTS.sheet(1)))).toEqual(["sheetViews", "sheetFormatPr", "cols", "sheetData", "mergeCells"]);
+    expect(names(d.xml(XLSX_PARTS.sheet(1)))).toEqual(["dimension", "sheetViews", "sheetFormatPr", "cols", "sheetData", "mergeCells"]);
     expect(names(d.xml(XLSX_PARTS.styles))).toEqual(["numFmts", "fonts", "fills", "borders", "cellStyleXfs", "cellXfs", "cellStyles"]);
     expect(names(d.xml(XLSX_PARTS.workbook))).toEqual(["bookViews", "sheets"]);
-    expect(names(d.xml(XLSX_PARTS.sheet(2)))).toEqual(["sheetViews", "sheetFormatPr", "sheetData"]);
+    expect(names(d.xml(XLSX_PARTS.sheet(2)))).toEqual(["dimension", "sheetViews", "sheetFormatPr", "sheetData"]);
+    // The used range, from A1 to the last row and column a cell or a merged cell reaches; "A1" for a sheet with nothing on it.
+    expect([child(d.xml(XLSX_PARTS.sheet(1)), "dimension")!.attrs.ref, child(d.xml(XLSX_PARTS.sheet(2)), "dimension")!.attrs.ref]).toEqual(["A1:C2", "A1"]);
+    expect(dimensionOf(sheet([[text(0, "a")], [], [text(3, "b", { rowSpan: 2, colSpan: 2 })]]))).toBe("A1:E4");
+    expect(dimensionOf(sheet([[text(0, "only")]]))).toBe("A1");
   });
 });
 
@@ -233,10 +241,10 @@ describe("what a sheet takes (spec §6; AC-1960)", () => {
     rows[0] = [text(0, "Name"), text(MAX_COLUMNS - 1, "last column"), text(MAX_COLUMNS, "one too many")];
     rows[MAX_ROWS - 1] = [text(0, "tall", { rowSpan: 3 })];
     rows[MAX_ROWS] = [text(1, "first row of the next sheet")];
-    const clipped = { cells: 0, sheets: 0, columns: 0 };
+    const clipped = { cells: 0, sheets: 0, columns: 0, formats: 0 };
     const out = withinLimits([sheet(rows, { frozen: 1 })], clipped);
     expect(out.map((s) => [s.name, s.rows.length, s.frozen])).toEqual([["Table 1", MAX_ROWS, 1], ["Table 1 (2)", 3, 0]]);
-    expect(clipped).toEqual({ cells: 0, sheets: 1, columns: 1 });
+    expect(clipped).toEqual({ cells: 0, sheets: 1, columns: 1, formats: 0 });
     expect(out[0].rows[0].map((c) => c.value.text)).toEqual(["Name", "last column"]);
     expect(out[1].rows[0][0].value.text).toBe("first row of the next sheet");
     // A merged cell ends at the cut.
@@ -244,6 +252,34 @@ describe("what a sheet takes (spec §6; AC-1960)", () => {
     // A sheet within the limits is as it was.
     const small = sheet([[text(0, "a")]]);
     expect(withinLimits([small], clipped)).toEqual([small]);
+  });
+
+  it("keeps a number or a date as text once the workbook has no number format left for it, and counts it (AC-1990)", () => {
+    // 200 amounts, each with a unit of its own after it: 200 formats, and a workbook takes fewer.
+    const amount = (col: number, n: number): SheetCell => ({ ...text(col, `${n}.50 u${n}`), value: { kind: "number", text: `${n}.50 u${n}`, value: n + 0.5, plain: `${n}.50`, style: { decimals: 2, grouping: "none", negative: "minus", percent: false, prefix: "", suffix: ` u${n}` } } });
+    const rows = Array.from({ length: 200 }, (_, n) => [amount(0, n), typed(1, "12.5%")]);
+    // After them: a date in a format of its own, a date and a number in formats already in use, a number that needs none.
+    rows.push([typed(0, "12 Mar 2024"), typed(1, "12.5%"), typed(2, "42")], [amount(0, 7), amount(1, 199)]);
+    const clipped = { cells: 0, sheets: 0, columns: 0, formats: 0 };
+    const [held] = withinLimits([sheet(rows)], clipped);
+    const kinds = (r: number) => held.rows[r].map((c) => c.value.kind);
+    expect(MAX_FORMATS).toBe(180);
+    // The first 180 formats are kept: 179 of the units and the percentage (the second format met).
+    expect(held.rows.slice(0, 200).filter((r) => r[0].value.kind === "number")).toHaveLength(179);
+    expect([kinds(178), kinds(179), kinds(199)]).toEqual([["number", "number"], ["text", "number"], ["text", "number"]]);
+    // What has no format left is the text the PDF wrote, never a date's serial number or a bare value.
+    expect(held.rows[179][0].value).toEqual({ kind: "text", text: "179.50 u179" });
+    expect(held.rows[200].map((c) => c.value)).toMatchObject([{ kind: "text", text: "12 Mar 2024" }, { kind: "number", value: 0.125 }, { kind: "number", value: 42 }]);
+    expect(kinds(201)).toEqual(["number", "text"]);
+    expect(clipped.formats).toBe(21 + 1 + 1);
+    // It is written and read back as planned, with no more formats than the workbook takes.
+    const planned = { ...book([held]), clipped };
+    const out = writeXlsx(planned);
+    expect(checkXlsx(out.bytes, planned)).toEqual({ ok: true });
+    const d = open(out.bytes);
+    expect(findAll(d.xml(XLSX_PARTS.styles), "numFmt")).toHaveLength(180);
+    expect(d.cells().get("A201")).toMatchObject({ type: "s", value: "12 Mar 2024" });
+    expect(d.cells().get("A180")).toMatchObject({ type: "s", value: "179.50 u179" });
   });
 });
 

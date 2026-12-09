@@ -39,6 +39,9 @@ function warningsOf(o: Converted, options: ExcelOptions): string[] {
   if (s.clipped.cells) out.push(`${o.source}: ${count(s.clipped.cells, "cell")} held more text than a cell takes (32,767 characters) and ${s.clipped.cells === 1 ? "was" : "were"} cut short.`);
   if (s.clipped.sheets) out.push(`${o.source}: a sheet takes 1,048,576 rows, so the rows go on in ${count(s.clipped.sheets, "more sheet")}.`);
   if (s.clipped.columns) out.push(`${o.source}: ${count(s.clipped.columns, "cell")} beyond the last column a sheet takes (16,384) ${s.clipped.columns === 1 ? "was" : "were"} left out.`);
+  if (s.clipped.formats) out.push(`${o.source}: ${count(s.clipped.formats, "number")} beyond the number formats a workbook takes ${s.clipped.formats === 1 ? "was" : "were"} kept as text.`);
+  // One note a file, however many cells: which reading is meant is the reader's to say.
+  if (s.unsure.cells) out.push(`${o.source}: some numbers were kept as text because ${s.unsure.mark === "." ? "1.234" : "1,234"} can be read two ways.`);
   return out;
 }
 

@@ -22,7 +22,8 @@ export type NumberStyle = {
 };
 
 export type CellValue =
-  | { kind: "text"; text: string }
+  /** `unsure`: the text reads as a number two ways ("1,234": 1234 or 1.234) and nothing said which, so it was kept as text; the separator in doubt. */
+  | { kind: "text"; text: string; unsure?: "," | "." }
   /** `plain`: the number as a CSV holds it ("-1234.50", "12.5%"). A percentage's `value` is its fraction. */
   | { kind: "number"; text: string; value: number; plain: string; style: NumberStyle }
   /** `serial`: days since 30 December 1899 (Excel's 1900 date system). `format`: the Excel date format that shows it as written. */
@@ -64,22 +65,86 @@ type NumberReading = {
   evidence: "dot" | "comma" | null;
   /** Digits only, with nothing that marks it as an amount. */
   bare: boolean;
+  /** Raised digits set against the number ("5,658.9²"): a footnote's mark, or an exponent. Which, the document says (`footnoteMarks`). */
+  mark: string;
 };
 type DateReading =
   | { kind: "date"; year: number; month: number; day: number; seconds: number; format: string }
   /** a/b/year: which of a and b is the day is not known. `format(dayFirst)` gives the format for a reading. */
-  | { kind: "date2"; a: number; b: number; year: number; format: (dayFirst: boolean) => string; evidence: "dmy" | "mdy" | null };
+  | {
+      kind: "date2";
+      a: number;
+      b: number;
+      year: number;
+      format: (dayFirst: boolean) => string;
+      evidence: "dmy" | "mdy" | null;
+      /** Written with dots, which is the day-first way only ("12.03.2024"). */
+      dayFirst: boolean;
+      /** Could as well be a section or version number ("2.5.13"), a part number or a range ("12-25-99"): a date only when its column is a column of dates (`decideColumn`). */
+      doubt: boolean;
+      /** The year has two digits. */
+      short: boolean;
+    };
 export type Reading = { text: string } & ({ kind: "text"; /** A digit string with leading zeros: its column holds ids. */ id?: boolean } | NumberReading | DateReading);
 
-const CURRENCY = "₹|\\$|€|£|¥|US\\$|Rs\\.?|INR|USD|EUR|GBP|JPY";
-/** These currencies write 1,234.50: their sign is evidence for the dot. (The euro is written both ways.) */
-const DOT_CURRENCY = /^(₹|\$|£|US\$|Rs\.?|INR|USD|GBP)$/i;
-const PREFIX_RE = new RegExp(`^(${CURRENCY})(\\s*)`, "i");
-const SUFFIX_RE = new RegExp(`(\\s*)(${CURRENCY})$`, "i");
+/**
+ * The one list of currencies (sheets.ts folds a column of them into its amounts by the same list).
+ * A sign may touch the digits ("$5", "5€"). A word or a code is taken in its own spelling only, and
+ * a blank parts it from the digits ("Rs 500", "100 USD"; "Rs." may touch): "RS232", "USD5" and
+ * "rs5" are names of things, not amounts.
+ */
+const CURRENCY_SIGNS = ["US$", "₹", "$", "€", "£", "¥"];
+const CURRENCY_WORDS = ["Rs.", "Rs", "INR", "USD", "EUR", "GBP", "JPY"];
+const oneOf = (list: readonly string[]) => list.map((c) => c.replace(/[$.]/g, "\\$&")).join("|");
+const PREFIX_RE = new RegExp(`^(?:(${oneOf([...CURRENCY_SIGNS, "Rs."])})(\\s*)|(${oneOf(CURRENCY_WORDS)})(\\s+))`);
+const SUFFIX_RE = new RegExp(`(?:(\\s*)(${oneOf(CURRENCY_SIGNS)})|(\\s+)(${oneOf(CURRENCY_WORDS)}))$`);
+const CURRENCY_ALONE = new RegExp(`^(?:${oneOf([...CURRENCY_SIGNS, ...CURRENCY_WORDS])})$`);
+/** A cell that holds a currency's sign or code and nothing else. */
+export const isCurrency = (text: string) => CURRENCY_ALONE.test(text);
+/** The currency a number's format carries before or after it ("$ " and " USD" are "$" and "USD"), "" for none. */
+export const currencyOf = (style: NumberStyle) => [style.prefix.trim(), style.suffix.trim().split(" ")[0]].find(isCurrency) ?? "";
 const CORE_RE = /^(\d[\d.,']*\d|\d|\.\d+)$/;
 /** Dashes written for a minus sign. */
 const MINUS = /^[-−–]/;
-const SUPERSCRIPT = /[⁰¹²³⁴-⁹⁺⁻⁽⁾ⁿ*†‡§]+$/;
+
+/**
+ * The one set of raised characters (sheets.ts writes a raised run with them). Raised digits after a
+ * number are a footnote's mark or an exponent; a raised sign, bracket or n is never a mark ("10⁻³",
+ * "2ⁿ"), so a number that ends in one stays text.
+ */
+export const RAISED_DIGITS: Readonly<Record<string, string>> = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
+export const RAISED_SIGNS: Readonly<Record<string, string>> = { "+": "⁺", "-": "⁻", "(": "⁽", ")": "⁾", n: "ⁿ" };
+/** A footnote's mark that is no digit. */
+export const MARK_SIGNS = "*†‡§";
+const DIGITS_UP = Object.values(RAISED_DIGITS).join("");
+const SIGNS_UP = Object.values(RAISED_SIGNS).join("");
+const RAISED_END = new RegExp(`[${DIGITS_UP}${SIGNS_UP}${MARK_SIGNS}]+$`);
+const RAISED_SIGN = new RegExp(`[${SIGNS_UP}]`);
+const RAISED_DIGIT_RUN = new RegExp(`[${DIGITS_UP}]+`, "g");
+/** A mark after a word ("credit²", "Total¹)"), and a note that starts with its mark ("¹ Revised"). */
+const MARK_AFTER_WORD = new RegExp(`\\p{L}{3,}[)\\]]?\\s?([${DIGITS_UP}]+)$`, "u");
+const MARK_BEFORE_NOTE = new RegExp(`^([${DIGITS_UP}]+)\\s*\\p{L}`, "u");
+/** In a cell that is a name, a mark may follow any letter ("Credit line c⁶"). */
+const MARK_AFTER_LETTER = new RegExp(`[\\p{L})\\]]\\s?([${DIGITS_UP}]+)$`, "u");
+const A_WORD = /\p{L}{3,}/u;
+/** A unit's square or cube is no mark: "km²", "m³", "ft²". */
+const UNIT_POWER = /(?:^|[^\p{L}])(?:[cdkmµn]?m|ft|in|yd|mi|s)[²³]$/u;
+
+/**
+ * The raised digits a document uses as footnote marks: those it sets after a word and those a note
+ * begins with. A number that ends in raised digits is a number with its mark only if the mark is
+ * one of these; else the digits may be an exponent ("10⁶") and the cell stays text. `names`: the
+ * texts are table cells that are not numbers, where a mark may follow a single letter too.
+ */
+export function footnoteMarks(texts: Iterable<string>, into = new Set<string>(), names = false): Set<string> {
+  for (const t of texts) {
+    const text = t.trim();
+    if (UNIT_POWER.test(text)) continue;
+    const mark = MARK_AFTER_WORD.exec(text)?.[1] ?? MARK_BEFORE_NOTE.exec(text)?.[1] ?? (names && A_WORD.test(text) ? MARK_AFTER_LETTER.exec(text)?.[1] : undefined);
+    if (mark) into.add(mark);
+  }
+  return into;
+}
 
 /** The digit groups of a number's whole part, when they are groups of three ("thousands") or the Indian 3-2-2 ("indian"). */
 function groupingOf(groups: readonly string[]): "thousands" | "indian" | null {
@@ -95,11 +160,12 @@ function readNumber(raw: string): NumberReading | null {
   let negative = false;
   let marked = false; // something says this is an amount: a sign, a currency, a percent sign
   let evidence: NumberReading["evidence"] = null;
-  // A footnote mark set against the number stays with it, in the format.
+  // A footnote mark set against the number stays with it, in the format. A raised sign, bracket or n is no mark: an exponent, and the cell is text.
   let mark = "";
-  const sup = SUPERSCRIPT.exec(s);
+  const sup = RAISED_END.exec(s);
   if (sup && sup.index > 0) {
     mark = sup[0];
+    if (RAISED_SIGN.test(mark)) return null;
     s = s.slice(0, sup.index).trimEnd();
   }
   const brackets = /^\((.+)\)$/.exec(s);
@@ -119,10 +185,10 @@ function readNumber(raw: string): NumberReading | null {
     s = s.slice(1).trimStart();
   };
   sign();
+  // (A currency never says how the separators read: "$ 12.500" is twelve and a half thousand pesos as often as dollars. The column says.)
   const pre = PREFIX_RE.exec(s);
   if (pre) {
-    style.prefix = pre[1] + (pre[2] ? " " : "");
-    if (DOT_CURRENCY.test(pre[1])) evidence = "dot";
+    style.prefix = (pre[1] ?? pre[3]) + ((pre[2] ?? pre[4]) ? " " : "");
     s = s.slice(pre[0].length);
     marked = true;
     sign();
@@ -138,8 +204,7 @@ function readNumber(raw: string): NumberReading | null {
   const post = SUFFIX_RE.exec(s);
   if (post && post.index > 0) {
     if (style.prefix) return null;
-    after = `${post[1] ? " " : ""}${post[2]}${after}`;
-    if (DOT_CURRENCY.test(post[2])) evidence = "dot";
+    after = `${(post[1] ?? post[3]) ? " " : ""}${post[2] ?? post[4]}${after}`;
     s = s.slice(0, post.index);
     marked = true;
   }
@@ -158,6 +223,10 @@ function readNumber(raw: string): NumberReading | null {
   }
   style.suffix = after + mark;
   if (twice || !CORE_RE.test(s)) return null;
+  // "2019-" is a year with a dash after it, "+919876543210" a phone number: a trailing minus needs an
+  // amount's separators before it, and a plus before seven or more bare digits is no gain.
+  if (style.negative === "trailing" && /^\d+$/.test(s)) return null;
+  if (style.plus && /^\d{7,}$/.test(s) && !style.prefix && !style.suffix && !style.percent) return null;
 
   const core = s;
   const dots = core.split(".").length - 1;
@@ -196,6 +265,8 @@ function readNumber(raw: string): NumberReading | null {
     const group = dots ? "." : ",";
     const made = fixed("", group);
     if (!made) return null;
+    // Four groups of dots, none over 255: an address on a network as likely as an amount ("192.168.100.200").
+    if (group === "." && dots === 3 && core.split(".").every((g) => Number(g) <= 255)) return null;
     sep = made;
     evidence = group === "," ? "dot" : "comma";
   } else if (dots + commas === 1) {
@@ -218,7 +289,7 @@ function readNumber(raw: string): NumberReading | null {
   if (digits.length > MAX_DIGITS) return null;
   const bare = !marked && /^\d+$/.test(core);
   if (bare && core.length >= ID_DIGITS) return null;
-  return { kind: "number", negative, style, core, sep, evidence, bare };
+  return { kind: "number", negative, style, core, sep, evidence, bare, mark: mark.match(RAISED_DIGIT_RUN)?.join("") ?? "" };
 }
 
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
@@ -269,8 +340,12 @@ function readDate(raw: string): DateReading | null {
     const na = Number(a);
     const nb = Number(b);
     if (na < 1 || nb < 1 || na > 31 || nb > 31 || (na > 12 && nb > 12)) return null;
+    // With dots a date is written day first; "4.15.2024" is not one.
+    const dotted = sep === ".";
+    if (dotted && nb > 12) return null;
+    const short = y.length === 2;
     const format = (dayFirst: boolean) => (dayFirst ? `${dayCode(a)}${lit(sep)}${monthCode(b)}` : `${monthCode(a)}${lit(sep)}${dayCode(b)}`) + `${lit(sep)}${yearCode(y)}`;
-    return { kind: "date2", a: na, b: nb, year: fullYear(y), format, evidence: na > 12 ? "dmy" : nb > 12 ? "mdy" : null };
+    return { kind: "date2", a: na, b: nb, year: fullYear(y), format, evidence: na > 12 ? "dmy" : nb > 12 ? "mdy" : null, dayFirst: dotted, doubt: dotted || (sep === "-" && short), short };
   }
   return null;
 }
@@ -329,33 +404,44 @@ function shiftDown(plain: string, places: number): string {
   return `${digits.slice(0, -places)}.${digits.slice(-places)}${fraction}`;
 }
 
+/** What a cell's column and document say beside the evidence of their separators. */
+export type Deciding = {
+  /** The column holds digit strings with leading zeros, so its bare whole numbers are ids too and stay text. */
+  ids?: boolean;
+  /** The raised digits the document uses as footnote marks (`footnoteMarks`). */
+  marks?: ReadonlySet<string>;
+  /** The column is a column of dates, so its dates that could be something else are dates (`decideColumn`). */
+  dates?: boolean;
+};
+
 /**
  * A reading as a value, given the evidence of its column, then its table, then its document
- * (`levels`, nearest first). `ids`: the column holds digit strings with leading zeros, so its bare
- * whole numbers are ids too and stay text.
+ * (`levels`, nearest first). Whatever is in doubt stays text: a separator nothing decides, raised
+ * digits that are not known to be a footnote's mark, a date that could be a section number.
  */
-export function decide(reading: Reading, levels: readonly Evidence[], ids = false): CellValue {
+export function decide(reading: Reading, levels: readonly Evidence[], given: Deciding = {}): CellValue {
   const text = reading.text;
   if (reading.kind === "text") return { kind: "text", text };
   if (reading.kind === "date") return dateValue(text, reading.year, reading.month, reading.day, reading.seconds, reading.format);
   if (reading.kind === "date2") {
+    if (reading.doubt && !given.dates) return { kind: "text", text };
     // (A date that reads one way only, 25/03/2024, is that date whatever its neighbours say.)
-    const order = reading.evidence ?? ruling(levels, "dmy", "mdy");
+    const order = reading.dayFirst ? "dmy" : (reading.evidence ?? ruling(levels, "dmy", "mdy"));
     if (!order) return { kind: "text", text };
     const dayFirst = order === "dmy";
     return dateValue(text, reading.year, dayFirst ? reading.b : reading.a, dayFirst ? reading.a : reading.b, 0, reading.format(dayFirst));
   }
-  if (ids && reading.bare) return { kind: "text", text };
+  if (given.ids && reading.bare) return { kind: "text", text };
+  // Raised digits after a number: its footnote's mark where the document uses that mark, else perhaps an exponent ("10⁶").
+  if (reading.mark && !given.marks?.has(reading.mark)) return { kind: "text", text };
   const style = { ...reading.style };
   let sep = reading.sep;
   if ("ambiguous" in sep) {
     const mark = sep.ambiguous;
-    // (Its own currency may say it: ₹1,234 and $1,234 are 1234.)
-    const way = reading.evidence ?? ruling(levels, "dot", "comma");
-    // Both ways are in evidence: it stays text. Nothing is: "1,234" is read the common way, as 1234;
-    // "1.234" is as often 1.234 as 1234, and stays text.
-    if (way === null || (way === undefined && mark === ".")) return { kind: "text", text };
-    const groups = (way ?? "dot") === "dot" ? mark === "," : mark === ".";
+    // Both ways are in evidence, or neither: "1,234" stays text (spec §6: 1234 here, 1.234 in half of Europe).
+    const way = ruling(levels, "dot", "comma");
+    if (!way) return { kind: "text", text, unsure: mark };
+    const groups = way === "dot" ? mark === "," : mark === ".";
     if (groups) {
       style.grouping = "thousands";
       sep = { decimal: "", group: mark };
@@ -375,22 +461,66 @@ export function decide(reading: Reading, levels: readonly Evidence[], ids = fals
   return { kind: "number", text, value, plain: style.percent ? `${plain}%` : plain, style };
 }
 
-/** The values of a column's cells, decided together. `outer`: the evidence of the table, then of the document. */
-export function typeColumn(texts: readonly string[], outer: readonly Evidence[] = []): CellValue[] {
-  return decideColumn(texts.map(readCell), outer);
+/** The values of a column's cells, decided together. `outer`: the evidence of the table, then of the document. `marks`: the document's footnote marks. */
+export function typeColumn(texts: readonly string[], outer: readonly Evidence[] = [], marks?: ReadonlySet<string>): CellValue[] {
+  return decideColumn(texts.map(readCell), outer, marks);
+}
+
+/** What stands for "nothing" in a cell: it says nothing about its column. */
+const NOTHING = /^(?:[-–—.…\s]*|n\.?\s?a\.?|n\/a|nil|none)$/i;
+
+/**
+ * Whether the column is a column of dates, for its dates that are in doubt ("12.03.2024", "2.5.13",
+ * "12-25-99"): every cell that holds anything reads as a date, in one order of day and month. For
+ * a date with a two-digit year that is not enough ("2.5.13" under "2.5.12" are section numbers):
+ * the column must have two cells or more and one that is a date beyond doubt (a year of four
+ * digits, a month in words, a day over 12).
+ */
+function dateColumn(readings: readonly Reading[]): { long: boolean; short: boolean } {
+  const body = readings.filter((r) => !NOTHING.test(r.text.trim()));
+  const orders = new Set<string>();
+  for (const r of body) {
+    if (r.kind !== "date" && r.kind !== "date2") return { long: false, short: false };
+    if (r.kind === "date2" && (r.dayFirst || r.evidence)) orders.add(r.dayFirst ? "dmy" : r.evidence!);
+  }
+  if (orders.size > 1) return { long: false, short: false };
+  const sure = body.some((r) => r.kind === "date" || (r.kind === "date2" && (!r.short || r.a > 12 || r.b > 12)));
+  return { long: true, short: body.length >= 2 && sure };
 }
 
 /** `typeColumn` for cells already read. */
-export function decideColumn(readings: readonly Reading[], outer: readonly Evidence[] = []): CellValue[] {
+export function decideColumn(readings: readonly Reading[], outer: readonly Evidence[] = [], marks?: ReadonlySet<string>): CellValue[] {
   const levels = [evidenceOf(readings), ...outer];
   const ids = readings.some((r) => r.kind === "text" && r.id);
+  const dates = readings.some((r) => r.kind === "date2" && r.doubt) ? dateColumn(readings) : { long: false, short: false };
   const numbers = readings.filter((r) => r.kind === "number");
   // "(1)", "(2)", "(3)" and nothing else: the labels of notes or of a list, not amounts owed.
   const labels = numbers.length > 0 && numbers.every((r) => r.style.negative === "brackets" && r.bare === false && /^\d{1,2}$/.test(r.core) && !r.style.prefix && !r.style.suffix && !r.style.percent);
-  const values = readings.map((r) => (labels && r.kind === "number" ? ({ kind: "text", text: r.text } as const) : decide(r, levels, ids)));
+  const values = readings.map((r) => (labels && r.kind === "number" ? ({ kind: "text", text: r.text } as const) : decide(r, levels, { ids, marks, dates: r.kind === "date2" && (r.short ? dates.short : dates.long) })));
   // A column with one amount grouped the Indian way shows all its amounts that way.
   if (values.some((v) => v.kind === "number" && v.style.grouping === "indian")) for (const v of values) if (v.kind === "number" && v.style.grouping === "thousands") v.style.grouping = "indian";
   return values;
+}
+
+/** A number of two or more digits, with the separators it is written with, as it stands in running text. */
+const NUMBER_IN_TEXT = /(?<![\p{L}\d.,])\d[\d.,]*\d(?![\p{L}\d]|[.,]\d)/gu;
+
+/**
+ * The evidence running text holds (a paragraph, a note under a table): only numbers that read one
+ * way whatever stands around them, with both separators ("1,234.56", "1.234,56") or with one
+ * separator twice or more ("1,234,567", "12,34,567"). A lone "2.5" in a sentence may be a section's
+ * number, and says nothing.
+ */
+export function evidenceInText(text: string, into: Evidence = noEvidence()): Evidence {
+  for (const m of text.matchAll(NUMBER_IN_TEXT)) {
+    const core = m[0];
+    const dots = core.split(".").length - 1;
+    const commas = core.split(",").length - 1;
+    if (dots + commas < 2) continue;
+    const r = readNumber(core);
+    if (r?.evidence && !("ambiguous" in r.sep) && r.sep.group) into[r.evidence]++;
+  }
+  return into;
 }
 
 const quoted = (s: string) => (s ? `"${s.replace(/"/g, '""')}"` : "");

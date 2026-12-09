@@ -131,6 +131,26 @@ describe("statistics tables as they are printed (spec §6 \"Tables found well\";
     expect(rowsOf(sheet)).toEqual(["0:Account | 1:Q1 | 2:Q2ʳ", "0:Credit 0 | 1:#1.5 | 2:#2.7", "0:Credit 1² | 1:#2.5 | 2:#3.7", "0:Credit 2 | 1:#3.5 | 2:#4.7", "0:Credit 3 | 1:#4.5 | 2:#5.7"]);
   });
 
+  it("keeps a number with raised digits a number only where the document uses them as a footnote's mark; an exponent stays text (AC-1988)", () => {
+    const rows = (marked: string) => [0, 1, 2, 3].flatMap((i) => [cell(`Credit line ${"abcd"[i]}`, 72, 114 + 14 * i), cell(`${i + 1}.5`, 300, 114 + 14 * i, "r"), cell(i === 1 ? marked : `${i + 2}.7`, 370, 114 + 14 * i, "r")]);
+    const head = [cell("Account", 72, 100), cell("Q1", 300, 100, "r"), cell("Q2", 370, 100, "r")];
+    /** A raised piece set against the right edge of the number in the last column of the second row. */
+    const raised = (text: string) => cell(text, 370.2, 128 - 4, "l", { size: 6 });
+    const second = (lines: TextLine[]) => rowsOf(plan([page(lines)]).sheets[0])[2];
+    // "10" with a raised 6 and nothing that makes 6 a footnote's mark: 10⁶, as written, not the number 10.
+    expect(second([...head, ...rows("10"), raised("6")])).toBe("0:Credit line b | 1:#2.5 | 2:10⁶");
+    // A raised minus, plus or n is never a mark, whatever the notes say.
+    expect(second([...head, ...rows("10"), raised("-3"), cell("3", 72, 196, "l", { size: 6 }), cell("Revised figures.", 76, 200)])).toBe("0:Credit line b | 1:#2.5 | 2:10⁻³");
+    // The same 6 where a note under the table begins with it: the number 10, shown with its mark.
+    const note = [cell("6", 72, 196, "l", { size: 6 }), cell("Includes loans made in the quarter before.", 76, 200)];
+    const marked = plan([page([...head, ...rows("10"), raised("6"), ...note])]).sheets[0];
+    expect(rowsOf(marked)[2]).toBe("0:Credit line b | 1:#2.5 | 2:#10");
+    expect(marked.rows[2][2].value).toMatchObject({ kind: "number", value: 10, text: "10⁶", style: { suffix: "⁶" } });
+    // And where a name of the table carries it ("Credit line c" with a raised 6).
+    const named = [...head, ...rows("10"), raised("6"), cell("6", 72 + 5 * "Credit line c".length + 0.2, 142 - 4, "l", { size: 6 })];
+    expect(rowsOf(plan([page(named)]).sheets[0]).slice(2, 4)).toEqual(["0:Credit line b | 1:#2.5 | 2:#10", "0:Credit line c⁶ | 1:#3.5 | 2:#4.7"]);
+  });
+
   it("parts the names from a column of numbers set to one right edge, where a long name reaches under the widest number", () => {
     const lines = [
       cell("Total percent change at an annual rate", 72, 100), cell("5.7", 300, 100, "r"), cell("7.7", 370, 100, "r"),
@@ -226,13 +246,36 @@ describe("statistics tables as they are printed (spec §6 \"Tables found well\";
 
   it("puts a column of currency signs into the amounts beside it", () => {
     const row = (label: string, y: number, a: string, b: string, sign = false) => [cell(label, 72, y), ...(sign ? [cell("$", 250, y), cell("$", 350, y)] : []), cell(a, 320, y, "r"), cell(b, 420, y, "r")];
-    const lines = [...row("Products", 100, "69,958", "67,184", true), ...row("Services", 114, "24,972", "22,314"), ...row("Leases", 128, "1,204", "1,311"), ...row("Total net sales", 142, "96,134", "90,809", true)];
+    // (The totals have two groups each: they say how their columns' commas read. Without them the amounts are text, below.)
+    const lines = [...row("Products", 100, "969,958", "967,184", true), ...row("Services", 114, "24,972", "22,314"), ...row("Leases", 128, "1,204", "1,311"), ...row("Total net sales", 142, "1,096,134", "1,090,809", true)];
     const sheet = plan([page(lines)]).sheets[0];
-    expect(rowsOf(sheet)).toEqual(["0:Products | 1:#69958 | 2:#67184", "0:Services | 1:#24972 | 2:#22314", "0:Leases | 1:#1204 | 2:#1311", "0:Total net sales | 1:#96134 | 2:#90809"]);
+    expect(rowsOf(sheet)).toEqual(["0:Products | 1:#969958 | 2:#967184", "0:Services | 1:#24972 | 2:#22314", "0:Leases | 1:#1204 | 2:#1311", "0:Total net sales | 1:#1096134 | 2:#1090809"]);
     expect(sheet.widths).toHaveLength(3);
     // The sign is shown with its amount.
     const first = sheet.rows[0][1].value;
     expect(first.kind === "number" && first.style.prefix).toBe("$ ");
+  });
+
+  it("keeps amounts as text when nothing in the document says how 69,958 reads, folds their signs all the same, and counts them (AC-1984)", () => {
+    const row = (label: string, y: number, a: string, b: string, sign = false) => [cell(label, 72, y), ...(sign ? [cell("$", 250, y), cell("$", 350, y)] : []), cell(a, 320, y, "r"), cell(b, 420, y, "r")];
+    const table = [...row("Products", 100, "69,958", "67,184", true), ...row("Services", 114, "24,972", "22,314"), ...row("Leases", 128, "1,204", "1,311"), ...row("Units", 142, "950", "875")];
+    const book = plan([page(table)]);
+    // The dollar sign says nothing about the comma: text, as written, with the sign. A number that reads one way is a number.
+    expect(rowsOf(book.sheets[0])).toEqual(["0:Products | 1:$ 69,958 | 2:$ 67,184", "0:Services | 1:24,972 | 2:22,314", "0:Leases | 1:1,204 | 2:1,311", "0:Units | 1:#950 | 2:#875"]);
+    expect(book.unsure).toEqual({ cells: 6, mark: "," });
+    // The document's text outside the table may say it: a sentence with a number that reads one way only.
+    const note = cell("Net sales for the year were 1,234,567.25 in all, as the statement above shows.", 72, 260);
+    const told = plan([page([...table, note])]);
+    expect(rowsOf(told.sheets[0])).toEqual(["0:Products | 1:#69958 | 2:#67184", "0:Services | 1:#24972 | 2:#22314", "0:Leases | 1:#1204 | 2:#1311", "0:Units | 1:#950 | 2:#875"]);
+    expect(told.unsure).toEqual({ cells: 0, mark: "" });
+    // A sentence on another page says it as well; one with a lone "2.5" in it does not.
+    expect(plan([page(table), page([cell("Totals of 12,34,567 and more are given in rupees.", 72, 100)])]).unsure.cells).toBe(0);
+    expect(plan([page([...table, cell("See section 2.5 of the annual report for the method used.", 72, 260)])]).unsure.cells).toBe(6);
+    // Another table of the document says it before the text does (the table, then the document).
+    const other = [0, 1, 2, 3].flatMap((i) => [cell(`Rate ${i}`, 72, 400 + 14 * i), cell(`${i + 1}.25`, 320, 400 + 14 * i, "r"), cell(`${i + 2}.75`, 420, 400 + 14 * i, "r")]);
+    expect(plan([page(table), page(other)]).unsure.cells).toBe(0);
+    // Evidence both ways in the document: text.
+    expect(plan([page(table), page([cell("Der Umsatz lag bei 1.234,56 Euro, in dollars 1,234.56 at the time.", 72, 100)])]).unsure.cells).toBe(6);
   });
 
   it("has no header of amounts in a table set all in bold", () => {
@@ -247,6 +290,8 @@ describe("statistics tables as they are printed (spec §6 \"Tables found well\";
     const lines = [
       cell("Assets", 72, 100), joined(["December", "4,", "2026"], [300, 348, 362], 100), cell("2025", 470, 100, "r"),
       ...[0, 1, 2, 3].flatMap((i) => [cell(`Holding ${i}`, 72, 114 + 14 * i), cell(`${i + 1},204`, 320, 114 + 14 * i, "r"), cell(`${i + 2},311`, 390, 114 + 14 * i, "r"), cell(`${i + 3},118`, 470, 114 + 14 * i, "r")]),
+      // (What says how the commas read, AC-1984: a sentence of the document with a number that reads one way.)
+      cell("Total holdings of 1,234,567 are held in trust for the members of the fund.", 72, 300),
     ];
     const sheet = plan([page(lines)]).sheets[0];
     // One cell over columns 1 and 2, read as the date it is; nothing of it in column 2.
@@ -470,3 +515,51 @@ describe("what Excel takes (spec §6 \"A valid minimal workbook\"; AC-1960)", ()
     expect(book.sheets[0].rows[1][1].value.text).toHaveLength(MAX_CELL_CHARS);
   });
 });
+
+describe("a merged cell on a whole page (spec §6 \"Whole page\"; AC-1993)", () => {
+  /** What is wrong with a sheet's merged cells: two that overlap, text standing under one, one that reaches past the last row. */
+  const faults = (sheet: Sheet) => {
+    const under = new Map<string, { row: number; col: number }>();
+    let overlap = 0;
+    let past = 0;
+    for (const m of mergesOf(sheet)) {
+      if (m.row + m.rowSpan > sheet.rows.length) past++;
+      for (let r = m.row; r < m.row + m.rowSpan; r++) {
+        for (let c = m.col; c < m.col + m.colSpan; c++) {
+          if (under.has(`${r}:${c}`)) overlap++;
+          under.set(`${r}:${c}`, m);
+        }
+      }
+    }
+    let covered = 0;
+    sheet.rows.forEach((row, r) => row.forEach((c) => {
+      const m = under.get(`${r}:${c.col}`);
+      if (m && !(m.row === r && m.col === c.col) && c.value.text) covered++;
+    }));
+    return { overlap, covered, past };
+  };
+  // A drawn table: "Orchard" reaches over the two header rows, "Crop" over two columns. To its right, notes whose lines stand between the table's rows.
+  const rules = [h(100, 100, 400), h(130, 200, 400), h(160, 100, 400), h(190, 100, 400), h(220, 100, 400), v(100, 100, 220), v(200, 100, 190), v(300, 130, 220), v(400, 100, 220)];
+  const table = [cell("Orchard", 104, 135), cell("Crop", 290, 120), cell("Trees", 296, 150, "r"), cell("Tonnes", 396, 150, "r"), cell("Brook", 104, 180), cell("1,240.5", 296, 180, "r"), cell("38.5", 396, 180, "r"), cell("All orchards", 104, 210), cell("99.9", 396, 210, "r")];
+  const notes = [cell("Note A", 450, 125), cell("Note B", 450, 140), cell("Note C", 450, 147), cell("Note D", 450, 168)];
+
+  it("reaches from the sheet row of its first table row to that of its last, whatever stands between them", () => {
+    // Tables only: the table's rows are the sheet's rows, and "Orchard" is two rows tall.
+    const alone = plan([page([...table, ...notes], { rules })]).sheets[0];
+    const orchard = (sheet: Sheet) => mergesOf(sheet).find((m) => sheet.rows[m.row].find((c) => c.col === m.col)?.value.text === "Orchard")!;
+    expect(orchard(alone)).toMatchObject({ row: 0, rowSpan: 2 });
+    expect(faults(alone)).toEqual({ overlap: 0, covered: 0, past: 0 });
+    // Whole page: a note's line of its own stands between the table's two header rows. The cell reaches over it too.
+    const whole = plan([page([...table, ...notes], { rules })], "page").sheets[0];
+    const at = (text: string) => whole.rows.findIndex((r) => r.some((c) => c.value.text === text));
+    expect(at("Trees")).toBeGreaterThan(at("Crop") + 1);
+    const m = orchard(whole);
+    expect([m.row, m.row + m.rowSpan - 1]).toEqual([at("Crop"), at("Trees")]);
+    expect(faults(whole)).toEqual({ overlap: 0, covered: 0, past: 0 });
+    // And the cells it covers are there as empty bordered cells, on every row it reaches.
+    for (let r = m.row + 1; r < m.row + m.rowSpan; r++) expect(whole.rows[r].find((c) => c.col === m.col)).toMatchObject({ border: true, value: { text: "" } });
+    // Without the notes the page's rows are the table's, and nothing changes.
+    expect(orchard(plan([page(table, { rules })], "page").sheets[0])).toMatchObject({ rowSpan: 2 });
+  });
+});
+

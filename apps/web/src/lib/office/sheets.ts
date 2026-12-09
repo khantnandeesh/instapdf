@@ -4,7 +4,7 @@
  * on over pages joined into one, and the whole laid out as the chosen option asks. The xlsx and
  * csv writers both write what this plans, and the read-back check compares against it. Pure.
  */
-import { addEvidence, decide, decideColumn, evidenceOf, noEvidence, readCell, type CellValue, type Evidence, type Reading } from "./cell-values";
+import { addEvidence, decide, decideColumn, evidenceInText, evidenceOf, footnoteMarks, isCurrency, MARK_SIGNS, noEvidence, numberFormat, RAISED_DIGITS, RAISED_SIGNS, readCell, type CellValue, type Evidence, type Reading } from "./cell-values";
 import { maxOf, minOf } from "./extent";
 import { attachScripts, cleanText, isScanPage, shownContent, type DocModel, type PageModel, type TextLine } from "./page-model";
 import { continuation, gridTables, rowsOf, type Table } from "./tables";
@@ -44,8 +44,10 @@ export type Workbook = {
   emptyPages: number[];
   /** Pages (from 1) that are scans: no text, so no tables. */
   scanPages: number[];
-  /** Cells whose text was longer than a cell takes, and rows and columns beyond a sheet's size. */
-  clipped: { cells: number; sheets: number; columns: number };
+  /** Cells whose text was longer than a cell takes, rows and columns beyond a sheet's size, and numbers and dates kept as text because the workbook had no number format left for them. */
+  clipped: { cells: number; sheets: number; columns: number; formats: number };
+  /** Cells kept as text because their separator reads two ways and nothing said which ("1,234"); the separator of the first, "" when there is none. */
+  unsure: { cells: number; mark: "" | "," | "." };
 };
 
 /** Excel's limits (support.microsoft.com "Excel specifications and limits"). */
@@ -53,9 +55,17 @@ export const MAX_ROWS = 1_048_576;
 export const MAX_COLUMNS = 16_384;
 export const MAX_CELL_CHARS = 32_767;
 export const MAX_SHEET_NAME = 31;
+/**
+ * Number formats of its own a workbook takes. Excel's limit is "between 200 and 250, depending on
+ * the language version" (support.microsoft.com "Excel specifications and limits"); this stays
+ * under the lower figure. A number or a date past it is kept as text, as the PDF wrote it: with no
+ * format a date would show as its serial number and a percentage as its fraction.
+ */
+export const MAX_FORMATS = 180;
 
-const SUPER: Record<string, string> = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", "+": "⁺", "-": "⁻", "(": "⁽", ")": "⁾", n: "ⁿ" };
-const KEEPS = "*†‡§, ";
+/** The raised characters a raised run is written with (cell-values.ts has the one set); a footnote's signs and what parts two marks stay as they are. */
+const SUPER: Readonly<Record<string, string>> = { ...RAISED_DIGITS, ...RAISED_SIGNS };
+const KEEPS = `${MARK_SIGNS}, `;
 const SUPER_LETTER: Record<string, string> = { a: "ᵃ", b: "ᵇ", c: "ᶜ", d: "ᵈ", e: "ᵉ", f: "ᶠ", g: "ᵍ", h: "ʰ", i: "ⁱ", j: "ʲ", k: "ᵏ", l: "ˡ", m: "ᵐ", n: "ⁿ", o: "ᵒ", p: "ᵖ", r: "ʳ", s: "ˢ", t: "ᵗ", u: "ᵘ", v: "ᵛ", w: "ʷ", x: "ˣ", y: "ʸ", z: "ᶻ" };
 
 /** A line's text. A raised mark (a footnote's number) is written with the raised digits Unicode has, so "credit2" reads "credit²" and "5.02" stays 5.0 with its mark. */
@@ -129,8 +139,6 @@ function alignIn(lines: readonly TextLine[], x0: number, x1: number): GCell["ali
   return right < left - 3 && right <= 8 ? "right" : undefined;
 }
 
-const CURRENCY_SIGN = /^(?:[$₹€£¥]|Rs\.?|INR|USD|EUR|GBP)$/;
-
 /**
  * A statement of accounts sets the currency sign at the left of a column and the amount at its right:
  * without rules that reads as two columns, "$" and "69,958". A column that holds nothing but
@@ -143,7 +151,7 @@ function foldSigns(table: Table): Table {
   for (let c = out.cols.length - 3; c >= 0; c--) {
     const own = out.cells.filter((x) => x.col === c && x.colSpan === 1 && x.lines.length);
     if (!own.length) continue;
-    if (!own.every((x) => CURRENCY_SIGN.test(x.lines.map((l) => l.text.trim()).join("")))) continue;
+    if (!own.every((x) => isCurrency(x.lines.map((l) => l.text.trim()).join("")))) continue;
     const beside = (x: Table["cells"][number]) => out.cells.find((y) => y.row === x.row && y.col === c + 1 && y.colSpan === 1);
     if (!own.every((x) => beside(x)?.lines.length)) continue;
     const signs = new Map(own.map((x) => [beside(x)!, x.lines]));
@@ -417,7 +425,7 @@ function markHeaders(chain: Chain, rulesOf: (grid: Grid) => PageModel["rules"]):
 }
 
 /** Decides the values of a chain's cells, column by column over all its parts. */
-function typeChain(chain: Chain, doc: Evidence): void {
+function typeChain(chain: Chain, doc: Evidence, marks: ReadonlySet<string>): void {
   const columns = chain.master.cols.length - 1;
   const body: GCell[][] = Array.from({ length: columns }, () => []);
   const alone: GCell[] = [];
@@ -435,10 +443,10 @@ function typeChain(chain: Chain, doc: Evidence): void {
   }
   const table = evidenceOf(all.map((c) => c.reading));
   for (const cells of body) {
-    const values = decideColumn(cells.map((c) => c.reading), [table, doc]);
+    const values = decideColumn(cells.map((c) => c.reading), [table, doc], marks);
     cells.forEach((c, i) => (c.value = values[i]));
   }
-  for (const c of alone) c.value = decideColumn([c.reading], [table, doc])[0];
+  for (const c of alone) c.value = decideColumn([c.reading], [table, doc], marks)[0];
 }
 
 /** Points to Excel's column width: the default font's digit is some 5.25 pt wide, and table type is smaller than it. */
@@ -516,7 +524,7 @@ function fitValues(rows: readonly SheetRow[], widths: number[]): void {
  * text outside the tables stands in the column it starts in, in the row of its baseline, so a
  * heading is above its table and a total below its column.
  */
-function pageBlock(page: PageModel, grids: readonly Grid[], rest: readonly TextLine[], doc: Evidence): Block {
+function pageBlock(page: PageModel, grids: readonly Grid[], rest: readonly TextLine[], doc: Evidence, marks: ReadonlySet<string>): Block {
   const loose = rest.filter((l) => !l.turn);
   // Column edges: the tables', and where there is no table the left edges the lines keep to.
   const raw = grids.length ? grids.flatMap((g) => g.cols) : loose.map((l) => l.box.x0);
@@ -536,6 +544,9 @@ function pageBlock(page: PageModel, grids: readonly Grid[], rest: readonly TextL
   for (const r of rowsOf(loose)) items.push({ y0: minOf(r.cells, (l) => l.box.y0), y1: maxOf(r.cells, (l) => l.box.y1), lines: r.cells });
   items.sort((a, b) => (a.y0 + a.y1) / 2 - (b.y0 + b.y1) / 2);
   const rows: SheetRow[] = [];
+  // Where each row of a table came to stand on the sheet, and the cells that reach over rows of their table.
+  const placed = new Map<GRow, number>();
+  const tall: { cell: SheetCell; grid: Grid; from: number; span: number }[] = [];
   let band: { y0: number; y1: number; grids: Set<Grid>; row: SheetRow } | null = null;
   let lineHeight = median(loose.map((l) => l.size)) || 10;
   if (grids.length) lineHeight = Math.max(lineHeight, median(grids.flatMap((g) => g.rows.map((r) => r.size))));
@@ -556,24 +567,37 @@ function pageBlock(page: PageModel, grids: readonly Grid[], rest: readonly TextL
     };
     if (item.grid && item.row) {
       band!.grids.add(item.grid);
-      const header = item.grid.rows.indexOf(item.row) < item.grid.header;
+      const at = item.grid.rows.indexOf(item.row);
+      const header = at < item.grid.header;
+      placed.set(item.row, rows.length - 1);
       for (const c of item.row.cells) {
         const from = columnAt(item.grid.cols[c.col] + 2);
         const to = Math.max(from, columnAt(item.grid.cols[c.col + c.colSpan] - 2));
         // Another table's edges may part this cell's column: a merged cell keeps its reach, any other
         // stands in the part its text keeps to, so that amounts set to one right edge share a column.
-        if (c.colSpan > 1 || c.rowSpan > 1) put(sheetCell(c, from, to - from + 1, item.grid.ruled, header));
+        if (c.colSpan > 1 || c.rowSpan > 1) {
+          const cell = sheetCell(c, from, to - from + 1, item.grid.ruled, header);
+          if (c.rowSpan > 1) tall.push({ cell, grid: item.grid, from: at, span: c.rowSpan });
+          put(cell);
+        }
         else put(sheetCell(c, (c.align === "right" || isValue(c)) && c.lines.length ? Math.min(to, Math.max(from, columnAt(maxOf(c.lines, (l) => l.box.x1) - 3))) : from, 1, item.grid.ruled, header));
       }
     } else {
       for (const l of item.lines!) {
         const cell = makeCell(0, 1, 1, [l], right);
-        cell.value = decide(cell.reading, [doc]);
+        cell.value = decide(cell.reading, [doc], { marks });
         // A value keeps to its right edge (a total under its column), text to where it starts.
         const col = cell.value.kind === "text" ? columnAt(l.box.x0) : columnAt(Math.max(l.box.x0, l.box.x1 - 3));
         put(sheetCell(cell, col, 1, false, false));
       }
     }
+  }
+  // A merged cell reaches over rows of its table; on the sheet other rows may stand between them (a
+  // gap's empty row, the rows of a table beside it): it reaches from its first row's place to its last row's.
+  for (const t of tall) {
+    const first = placed.get(t.grid.rows[t.from]);
+    const last = placed.get(t.grid.rows[Math.min(t.grid.rows.length - 1, t.from + t.span - 1)]);
+    t.cell.rowSpan = first === undefined || last === undefined ? 1 : Math.max(1, last - first + 1);
   }
   // A column no cell stands in (the strip between two tables' edges) is left out; its width goes to the column before it.
   const points = edges.map((e, c) => (edges[c + 1] ?? right) - e);
@@ -630,8 +654,22 @@ function stack(name: string, blocks: readonly Block[]): Sheet {
 /** Holds the sheets to what Excel takes: its rows, columns and characters a cell. What is over goes to a further sheet (rows), or is left out and counted. */
 export function withinLimits(sheets: readonly Sheet[], clipped: Workbook["clipped"]): Sheet[] {
   const out: Sheet[] = [];
+  // The number formats in use, in the order the writer meets them: the first `MAX_FORMATS` are kept.
+  const formats = new Set<string>();
+  const formatted = (v: CellValue) => {
+    const code = v.kind === "number" ? numberFormat(v.style) : v.kind === "date" ? v.format : "General";
+    if (code === "General" || formats.has(code)) return true;
+    if (formats.size >= MAX_FORMATS) return false;
+    formats.add(code);
+    return true;
+  };
   for (const sheet of sheets) {
     for (const row of sheet.rows) {
+      for (const c of row) {
+        if (c.col >= MAX_COLUMNS || formatted(c.value)) continue;
+        c.value = { kind: "text", text: c.value.text };
+        clipped.formats++;
+      }
       for (let i = row.length - 1; i >= 0; i--) {
         const c = row[i];
         if (c.col >= MAX_COLUMNS) {
@@ -680,13 +718,25 @@ export function planWorkbook(doc: DocModel, options: Pick<ExcelOptions, "content
   for (const p of pages) for (const g of p.grids) rulesOf.set(g, p.page.rules);
   const all = chains(pages);
   for (const chain of all) markHeaders(chain, (g) => rulesOf.get(g) ?? []);
-  // The document's evidence: every cell of every table, and in "Whole page" the other lines too.
+  // The document's evidence: every cell of every table, and of the text outside the tables every
+  // number that reads one way only ("1,234.56" in a sentence). In "Whole page" that text's lines are
+  // cells too. The document's footnote marks are gathered the same way: from the cells and from the
+  // lines around the tables, where the notes stand.
   const evidence = noEvidence();
+  const marks = new Set<string>();
   for (const p of pages) {
-    for (const g of p.grids) for (const r of g.rows) addEvidence(evidence, evidenceOf(r.cells.map((c) => c.reading)));
-    if (options.content === "page") addEvidence(evidence, evidenceOf(p.rest.map((l) => readCell(l.text))));
+    for (const g of p.grids) {
+      for (const r of g.rows) {
+        addEvidence(evidence, evidenceOf(r.cells.map((c) => c.reading)));
+        footnoteMarks(r.cells.filter((c) => c.reading.kind === "text").flatMap((c) => c.text.split("\n")), marks, true);
+      }
+    }
+    const loose = p.rest.map(lineText);
+    for (const text of loose) evidenceInText(text, evidence);
+    footnoteMarks(loose, marks);
+    if (options.content === "page") addEvidence(evidence, evidenceOf(loose.map(readCell)));
   }
-  for (const chain of all) typeChain(chain, evidence);
+  for (const chain of all) typeChain(chain, evidence, marks);
 
   const whole = options.content === "page";
   const scanPages = pages.filter((p) => isScanPage(p.page)).map((p) => p.page.index + 1);
@@ -697,7 +747,7 @@ export function planWorkbook(doc: DocModel, options: Pick<ExcelOptions, "content
   let sheets: Sheet[] = [];
   let rows = 0;
   if (whole) {
-    const blocks = pages.map((p) => ({ page: p.page.index + 1, block: pageBlock(p.page, p.grids, p.rest, evidence) })).filter((b) => b.block.rows.length);
+    const blocks = pages.map((p) => ({ page: p.page.index + 1, block: pageBlock(p.page, p.grids, p.rest, evidence, marks) })).filter((b) => b.block.rows.length);
     rows = blocks.reduce((n, b) => n + b.block.rows.length, 0);
     sheets = options.sheets === "one" ? (blocks.length ? [stack("All pages", blocks.map((b) => b.block))] : []) : blocks.map((b) => stack(`Page ${b.page}`, [b.block]));
   } else if (options.sheets === "per-page") {
@@ -725,8 +775,19 @@ export function planWorkbook(doc: DocModel, options: Pick<ExcelOptions, "content
       });
     }
   }
-  const clipped = { cells: 0, sheets: 0, columns: 0 };
-  return { sheets: withinLimits(sheets, clipped), tables: all.length, rows, pages: doc.pages.length, emptyPages, scanPages, clipped };
+  const clipped = { cells: 0, sheets: 0, columns: 0, formats: 0 };
+  const within = withinLimits(sheets, clipped);
+  const unsure: Workbook["unsure"] = { cells: 0, mark: "" };
+  for (const sheet of within) {
+    for (const row of sheet.rows) {
+      for (const c of row) {
+        if (c.value.kind !== "text" || !c.value.unsure) continue;
+        unsure.cells++;
+        unsure.mark ||= c.value.unsure;
+      }
+    }
+  }
+  return { sheets: within, tables: all.length, rows, pages: doc.pages.length, emptyPages, scanPages, clipped, unsure };
 }
 
 /** The top-left cell of a merged area and its size, for every merged cell of a sheet. */

@@ -10,7 +10,7 @@
  */
 import { numberFormat } from "./cell-values";
 import { esc, OfficePackage, REL } from "./package";
-import { mergesOf, type Sheet, type SheetCell, type Workbook } from "./sheets";
+import { MAX_FORMATS, mergesOf, type Sheet, type SheetCell, type Workbook } from "./sheets";
 
 export const XLSX_PARTS = {
   workbook: "xl/workbook.xml",
@@ -30,8 +30,6 @@ const TYPE = {
 const REL_SHEET = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet";
 const REL_STRINGS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings";
 
-/** Excel keeps some two hundred number formats of a workbook's own; past this many a number is shown in the general format (its value is the same). */
-const MAX_FORMATS = 180;
 /** The first id a workbook's own number formats may take. */
 const FIRST_FORMAT = 164;
 /** Rows written to the deflater at a time. */
@@ -54,7 +52,8 @@ class Styles {
     if (code === "General") return 0;
     const had = this.formats.get(code);
     if (had !== undefined) return had;
-    if (this.formats.size >= MAX_FORMATS) return 0;
+    // (The plan holds no more formats than this: `withinLimits` keeps a number or a date past it as text.)
+    if (this.formats.size >= MAX_FORMATS) throw new Error("More number formats than a workbook takes");
     const id = FIRST_FORMAT + this.formats.size;
     this.formats.set(code, id);
     return id;
@@ -141,11 +140,24 @@ export function writeXlsx(book: Workbook): XlsxResult {
   return { bytes: pkg.toBytes(), documentBytes };
 }
 
+/** The used range of a sheet ("A1:F71"; "A1" for an empty one): from the first cell to the last row and column a cell or a merged cell reaches. */
+export function dimensionOf(sheet: Sheet): string {
+  let lastRow = 0;
+  let lastCol = 0;
+  sheet.rows.forEach((cells, r) => {
+    for (const c of cells) {
+      lastRow = Math.max(lastRow, r + c.rowSpan);
+      lastCol = Math.max(lastCol, c.col + c.colSpan);
+    }
+  });
+  return lastRow && (lastRow > 1 || lastCol > 1) ? `A1:${columnName(lastCol - 1)}${lastRow}` : "A1";
+}
+
 function writeSheet(sheet: Sheet, write: (xml: string) => void, styles: Styles, stringId: (text: string) => number): void {
   const frozen = Math.min(sheet.frozen, Math.max(0, sheet.rows.length - 1));
   const view = frozen > 0 ? `<sheetView workbookViewId="0"><pane ySplit="${frozen}" topLeftCell="A${frozen + 1}" activePane="bottomLeft" state="frozen"/></sheetView>` : `<sheetView workbookViewId="0"/>`;
   const cols = sheet.widths.map((w, c) => `<col min="${c + 1}" max="${c + 1}" width="${w}" customWidth="1"/>`).join("");
-  write(`<worksheet xmlns="${MAIN}" xmlns:r="${R}"><sheetViews>${view}</sheetViews><sheetFormatPr defaultRowHeight="15"/>${cols ? `<cols>${cols}</cols>` : ""}<sheetData>`);
+  write(`<worksheet xmlns="${MAIN}" xmlns:r="${R}"><dimension ref="${dimensionOf(sheet)}"/><sheetViews>${view}</sheetViews><sheetFormatPr defaultRowHeight="15"/>${cols ? `<cols>${cols}</cols>` : ""}<sheetData>`);
   let piece = "";
   sheet.rows.forEach((cells, r) => {
     if (cells.length) {

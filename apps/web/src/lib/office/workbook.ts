@@ -10,7 +10,7 @@ import { planWorkbook, type ExcelOptions, type Workbook } from "./sheets";
 import { writeXlsx } from "./xlsx";
 
 /** What was found and written, for the result's words. */
-export type SheetsResult = Pick<Workbook, "tables" | "rows" | "emptyPages" | "scanPages" | "clipped"> & {
+export type SheetsResult = Pick<Workbook, "tables" | "rows" | "emptyPages" | "scanPages" | "clipped" | "unsure"> & {
   /** Sheets written; none when the document has no table (or, for "Whole page", no text). */
   sheets: number;
   /** CSV: a file for each sheet, named by its sheet. */
@@ -21,7 +21,7 @@ export const DEFAULT_EXCEL: ExcelOptions = { content: "tables", sheets: "per-tab
 
 export function writeWorkbook(doc: DocModel, options: ExcelOptions = DEFAULT_EXCEL): { bytes: Uint8Array; check: CheckResult; documentBytes: number; sheets: SheetsResult } {
   const book = planWorkbook(doc, options);
-  const found: SheetsResult = { tables: book.tables, rows: book.rows, emptyPages: book.emptyPages, scanPages: book.scanPages, clipped: book.clipped, sheets: book.sheets.length };
+  const found: SheetsResult = { tables: book.tables, rows: book.rows, emptyPages: book.emptyPages, scanPages: book.scanPages, clipped: book.clipped, unsure: book.unsure, sheets: book.sheets.length };
   // Nothing to write: the caller says so in the user's words. No file is made.
   if (!book.sheets.length) return { bytes: new Uint8Array(0), check: { ok: true }, documentBytes: 0, sheets: found };
   if (options.format === "csv") {

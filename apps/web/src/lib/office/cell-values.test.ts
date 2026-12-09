@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { decide, evidenceOf, noEvidence, numberFormat, readCell, typeColumn, type CellValue, type Evidence } from "./cell-values";
+import { currencyOf, decide, evidenceInText, evidenceOf, footnoteMarks, isCurrency, noEvidence, numberFormat, readCell, typeColumn, type CellValue, type Evidence } from "./cell-values";
 
 /** A column's values in short: a number as its value and format, a date as its ISO day and format, text in quotes. */
 const short = (v: CellValue) => (v.kind === "number" ? `${v.value} [${numberFormat(v.style)}]` : v.kind === "date" ? `${v.iso} [${v.format}]` : JSON.stringify(v.text));
-const column = (texts: string[], outer: Evidence[] = []) => typeColumn(texts, outer).map(short);
+const column = (texts: string[], outer: Evidence[] = [], marks?: ReadonlySet<string>) => typeColumn(texts, outer, marks).map(short);
 const one = (text: string) => column([text])[0];
 const text = (s: string) => JSON.stringify(s);
 
@@ -38,8 +38,9 @@ describe("typed values (spec f14-pdf-to-office.md §6)", () => {
     const european = evidenceOf([readCell("3,5")]);
     expect(column(["1.234", "2.500"], [european])).toEqual(["1234 [#,##0]", "2500 [#,##0]"]);
     expect(column(["1.234"], [noEvidence(), european])).toEqual(["1234 [#,##0]"]);
-    // A comma before three digits with nothing against it is thousands, the reading it nearly always has.
-    expect(column(["1,234", "56,789", "950"])).toEqual(["1234 [#,##0]", "56789 [#,##0]", "950 [General]"]);
+    // A comma before three digits with nothing to go by reads two ways as well (1,234 is 1.234 in half
+    // of Europe): text, as the spec has always said. (This line asserted 1234 before, against AC-1951.)
+    expect(column(["1,234", "56,789", "950"])).toEqual([text("1,234"), text("56,789"), "950 [General]"]);
     // A grouping that is neither threes nor the Indian one is no number.
     expect(column(["1,23,4", "12,3456,789", "1.2.3"])).toEqual([text("1,23,4"), text("12,3456,789"), text("1.2.3")]);
   });
@@ -51,8 +52,8 @@ describe("typed values (spec f14-pdf-to-office.md §6)", () => {
     expect(one("–7")).toBe("-7 [General]");
     // A gain written with its plus is shown with it; a loss beside it keeps its minus, nought has no sign.
     expect(one("+3.20")).toBe("3.2 [+0.00;-0.00;0.00]");
-    expect(one("+   14,035")).toBe("14035 [+#,##0;-#,##0;#,##0]");
-    expect(one("96 ,169")).toBe("96169 [#,##0]");
+    expect(column(["+   14,035", "1,250.5"])[0]).toBe("14035 [+#,##0;-#,##0;#,##0]");
+    expect(column(["96 ,169", "1,250.5"])[0]).toBe("96169 [#,##0]");
     // Two signs are not a number.
     expect(one("(-5)")).toBe(text("(-5)"));
     expect(one("-5-")).toBe(text("-5-"));
@@ -66,14 +67,14 @@ describe("typed values (spec f14-pdf-to-office.md §6)", () => {
 
   it("reads currency signs and codes as numbers with the sign in the format (AC-1952)", () => {
     expect(one("₹ 485.00")).toBe('485 ["₹ "0.00]');
-    expect(["₹1,15,500.00", "$1,234.50", "€12.90", "£5", "Rs. 450.00", "Rs 75", "INR 1,000", "1,000.00 USD", "12,90 €", "US$ 40"].map(one)).toEqual([
+    expect(["₹1,15,500.00", "$1,234.50", "€12.90", "£5", "Rs. 450.00", "Rs 75", "INR 1,000.00", "1,000.00 USD", "12,90 €", "US$ 40"].map(one)).toEqual([
       '115500 [[>=10000000]"₹"##\\,##\\,##\\,##0.00;[>=100000]"₹"##\\,##\\,##0.00;"₹"##,##0.00]',
       '1234.5 ["$"#,##0.00]',
       '12.9 ["€"0.00]',
       '5 ["£"0]',
       '450 ["Rs. "0.00]',
       '75 ["Rs "0]',
-      '1000 ["INR "#,##0]',
+      '1000 ["INR "#,##0.00]',
       '1000 [#,##0.00" USD"]',
       '12.9 [0.00" €"]',
       '40 ["US$ "0]',
@@ -82,8 +83,8 @@ describe("typed values (spec f14-pdf-to-office.md §6)", () => {
     expect(column(["12,345.00 Cr", "500.00 Dr"])).toEqual(['12345 [#,##0.00" Cr"]', '500 [0.00" Dr"]']);
     // A sign with the currency, either side of it.
     expect(column(["-$5.00", "$-5.00", "($5.00)"])).toEqual(['-5 ["$"0.00]', '-5 ["$"0.00]', '-5 ["$"0.00;("$"0.00)]']);
-    // A footnote mark set against a number stays with it and the number is still a number.
-    expect(one("5,658.9²")).toBe('5658.9 [#,##0.0"²"]');
+    // A footnote mark set against a number stays with it and the number is still a number, where the document uses that mark (AC-1988).
+    expect(column(["5,658.9²"], [], new Set(["²"]))).toEqual(['5658.9 [#,##0.0"²"]']);
   });
 
   it("never turns an id into a number: leading zeros, long digit strings, more than 15 digits (AC-1953)", () => {
@@ -139,6 +140,114 @@ describe("typed values (spec f14-pdf-to-office.md §6)", () => {
     for (const s of ["2024-02-30", "31 Apr 2024", "2023-02-29", "12 Foo 2024", "1899-12-31", "1900-02-28", "32/13/2024", "Mar 2024", "2024-03", "12:30"]) expect(one(s), s).toBe(text(s));
     // 29 February in a leap year is a date.
     expect(one("2024-02-29")).toBe("2024-02-29 [yyyy-mm-dd]");
+  });
+
+  it("never lets a currency decide how the separators read: the column does, and with nothing to go by the cell stays text (AC-1983)", () => {
+    // Pesos, written with a dollar sign and a dot for thousands. The amount with two groups says how its column reads.
+    expect(column(["$ 12.500", "$ 1.234.567"])).toEqual(['12500 ["$ "#,##0]', '1234567 ["$ "#,##0]']);
+    expect(column(["$1.234", "$2.500,00"])).toEqual(['1234 ["$"#,##0]', '2500 ["$"#,##0.00]']);
+    // Nothing says: none of them is made 12.5.
+    expect(column(["$ 12.500", "$ 8.900", "$ 150"])).toEqual([text("$ 12.500"), text("$ 8.900"), '150 ["$ "0]']);
+    // The same for the signs that were taken for "the dot is the decimal sign": rupees, pounds, dollars, their codes.
+    for (const s of ["₹1,234", "£1,234", "$1,234", "US$ 1,234", "Rs. 1,234", "INR 1,234", "1,234 USD", "1,234 GBP", "€1.234"]) expect(one(s), s).toBe(text(s));
+    // And a currency is no evidence for its neighbours either.
+    expect(evidenceOf(["$5", "₹ 20", "£3", "12 USD"].map(readCell))).toEqual(noEvidence());
+    expect(column(["$5", "1,234"])).toEqual(['5 ["$"0]', text("1,234")]);
+  });
+
+  it("keeps 1,234 as text until its column, its table or its document says how it reads, and marks it as kept (AC-1984)", () => {
+    const kept = typeColumn(["1,234", "2.500", "12"]);
+    expect(kept.map((v) => [v.kind, v.kind === "text" ? v.unsure : undefined])).toEqual([["text", ","], ["text", "."], ["number", undefined]]);
+    // The column first.
+    expect(column(["1,234", "1,234.56"])[0]).toBe("1234 [#,##0]");
+    expect(typeColumn(["1,234", "12,34,567"])[0]).toMatchObject({ kind: "number", value: 1234 });
+    expect(column(["1,234", "1,234,567"])[0]).toBe("1234 [#,##0]");
+    expect(column(["1.234", "1.234,56"])[0]).toBe("1234 [#,##0]");
+    // Then the table, then the document: the nearest that says anything, and a level that says both says "text".
+    const dot = evidenceOf([readCell("1,234.56")]);
+    const comma = evidenceOf([readCell("1.234,56")]);
+    expect(column(["1,234"], [dot])).toEqual(["1234 [#,##0]"]);
+    expect(column(["1,234"], [noEvidence(), comma])).toEqual(["1.234 [0.000]"]);
+    expect(column(["1,234"], [noEvidence(), { ...noEvidence(), dot: 1, comma: 1 }])).toEqual([text("1,234")]);
+    // Text that is not unsure is not marked: only a number in doubt is.
+    expect(typeColumn(["Total", "007", "12 kg"]).some((v) => v.kind === "text" && v.unsure)).toBe(false);
+  });
+
+  it("takes from running text only numbers that read one way whatever stands around them (AC-1984)", () => {
+    const of = (s: string) => evidenceInText(s);
+    expect(of("Revenue rose to 1,234.56 thousand, from 12,34,567 a year before.")).toMatchObject({ dot: 2, comma: 0 });
+    expect(of("Der Umsatz stieg auf 1.234,56 Euro, das sind 1.234.567 Cent.")).toMatchObject({ dot: 0, comma: 2 });
+    expect(of("In all 1,234,567 units were sold.")).toMatchObject({ dot: 1 });
+    // A lone separator says nothing in a sentence: a section's number, a version, a list, a year at a full stop.
+    for (const s of ["See section 2.5 and table 3.14.", "Version 1.234 of the form", "about 1,234 of them", "pages 12,5 and 7", "in 2024. Then", "v2.13.10 and 3.14.15", "call 555.123.4567", "A1,234.56B"]) expect(of(s), s).toEqual(noEvidence());
+  });
+
+  it("takes a currency's word or code in its own spelling only, parted from the digits by a blank (AC-1985)", () => {
+    // Names of things that begin or end like a currency.
+    for (const s of ["RS232", "RS485", "USD5", "rs5", "Rs5", "usd 5", "eur 5", "inr 5", "5USD", "12.50EUR", "5 usd", "RS. 5", "Eur 5", "GBP5", "JPY100"]) expect(one(s), s).toBe(text(s));
+    expect(column(["RS485", "RS232"])).toEqual([text("RS485"), text("RS232")]);
+    // The real spellings, with their blank; "Rs." and the signs may touch.
+    expect(["Rs. 5", "Rs.5", "Rs 5", "INR 5", "USD 5", "5 USD", "5 EUR", "GBP 5.50", "$5", "5€", "5 €", "₹5", "US$5", "¥ 5"].map(one)).toEqual(['5 ["Rs. "0]', '5 ["Rs."0]', '5 ["Rs "0]', '5 ["INR "0]', '5 ["USD "0]', '5 [0" USD"]', '5 [0" EUR"]', '5.5 ["GBP "0.00]', '5 ["$"0]', '5 [0"€"]', '5 [0" €"]', '5 ["₹"0]', '5 ["US$"0]', '5 ["¥ "0]']);
+    // One list: what a cell of its own must hold to be a currency's sign (sheets.ts folds such a column), and the currency a format carries.
+    expect(["$", "₹", "US$", "Rs.", "Rs", "EUR", "JPY"].every(isCurrency)).toBe(true);
+    expect(["rs", "usd", "RS", "$$", "", "E"].some(isCurrency)).toBe(false);
+    const currencies = typeColumn(["$ 5", "5 EUR", "Rs. 5", "5.00 Cr", "5"]).map((v) => v.kind === "number" && currencyOf(v.style));
+    expect(currencies).toEqual(["$", "EUR", "Rs.", "", ""]);
+  });
+
+  it("keeps Cr and Dr in view and the amount as written: no sign is made up (AC-1986)", () => {
+    const [cr, dr] = typeColumn(["1,234.50 Cr", "500.00 Dr"]);
+    // Whether Dr is the minus depends on whose book it is: the number stays positive, the side stays in the format.
+    expect([cr, dr].map((v) => v.kind === "number" && [v.value, v.style.negative, numberFormat(v.style)])).toEqual([[1234.5, "minus", '#,##0.00" Cr"'], [500, "minus", '0.00" Dr"']]);
+    // A plus before seven or more bare digits is a phone number, in both formats.
+    for (const s of ["+919876543210", "+15550100", "+1234567"]) expect(one(s), s).toBe(text(s));
+    expect(one("+123456")).toBe("123456 [+0;-0;0]");
+    expect(one("+1,234,567")).toBe("1234567 [+#,##0;-#,##0;#,##0]");
+  });
+
+  it("does not take a section or version number for a date (AC-1987)", () => {
+    for (const s of ["3.14.15", "2.13.10", "2.14.1", "2.5.13", "12.3.24", "1.1.24", "4.15.2024", "12-25-99", "1-13-24", "1-2-24"]) expect(one(s), s).toBe(text(s));
+    expect(column(["2.13.10", "2.13.11", "2.14.1"])).toEqual([text("2.13.10"), text("2.13.11"), text("2.14.1")]);
+    // Two that both read as dates are still section numbers: nothing in the column is a date beyond doubt.
+    expect(column(["2.5.13", "2.5.14"])).toEqual([text("2.5.13"), text("2.5.14")]);
+    expect(column(["1.1.24", "1.2.24", "1.13.24"])).toEqual([text("1.1.24"), text("1.2.24"), text("1.13.24")]);
+    // With dots a date is day first, and with a year of four digits it is a date by itself.
+    expect(one("12.03.2024")).toBe("2024-03-12 [dd\\.mm\\.yyyy]");
+    expect(one("3.4.2024")).toBe("2024-04-03 [d\\.m\\.yyyy]");
+    // A two-digit year needs its column: every cell a date in one order, and one of them beyond doubt.
+    expect(column(["10.11.12", "25.11.12"])).toEqual(["2012-11-10 [dd\\.mm\\.yy]", "2012-11-25 [dd\\.mm\\.yy]"]);
+    expect(column(["01.02.24", "15.03.2024", "-"])).toEqual(["2024-02-01 [dd\\.mm\\.yy]", "2024-03-15 [dd\\.mm\\.yyyy]", text("-")]);
+    expect(column(["1-13-24", "2-5-24"])).toEqual(["2024-01-13 [m-dd-yy]", "2024-02-05 [m-d-yy]"]);
+    // One cell that is no date, and the column's doubtful dates all stay text; a date in words beside them is still one.
+    expect(column(["10.11.12", "25.11.12", "see 4.2"])).toEqual([text("10.11.12"), text("25.11.12"), text("see 4.2")]);
+    expect(column(["12.03.2024", "Total"])).toEqual([text("12.03.2024"), text("Total")]);
+    expect(column(["12.03.2024", "4.15.2024"])).toEqual([text("12.03.2024"), text("4.15.2024")]);
+    expect(column(["12 Mar 2024", "3.14.15"])).toEqual(["2024-03-12 [dd mmm yyyy]", text("3.14.15")]);
+    // Day first with dots and month first with strokes in one column: two orders, so the dotted ones stay text.
+    expect(column(["12.03.24", "03/25/2024"])).toEqual([text("12.03.24"), "2024-03-25 [mm\\/dd\\/yyyy]"]);
+  });
+
+  it("does not take a raised exponent for a footnote's mark (AC-1988)", () => {
+    // A raised sign, bracket or n is never a mark.
+    for (const s of ["10⁻³", "10⁺²", "2ⁿ", "10⁽²⁾", "6.02×10²³", "10⁻³*"]) expect(column([s], [], new Set(["³", "²", "²³"]))[0], s).toBe(text(s));
+    // Raised digits after a number: text, unless the document uses them as a mark.
+    expect(column(["10⁶", "10³", "5.2¹"])).toEqual([text("10⁶"), text("10³"), text("5.2¹")]);
+    expect(column(["10⁶", "5.2¹"], [], new Set(["¹"]))).toEqual([text("10⁶"), '5.2 [0.0"¹"]']);
+    // The marks a document uses: after a word, and at the start of a note. Not after a number, and not a unit's square.
+    expect(footnoteMarks(["Consumer credit²", "Total¹", "Revolving (net)³", "¹ Revised.", "⁴Includes loans.", "10⁶", "Area in km²", "5.2⁷", "m²", "x²", "rises to about 10⁸"])).toEqual(new Set(["¹", "²", "³", "⁴"]));
+    // In a table's cell that is a name, the mark may follow a single letter; a unit's square, and digits, still are none.
+    expect(footnoteMarks(["Credit line c⁵", "Loans (b)⁶", "Area km²", "Volume in m³", "Approx 10⁸", "x²"], new Set(), true)).toEqual(new Set(["⁵", "⁶"]));
+    // A sign that is no digit was always a mark.
+    expect(one("1,234.5*")).toBe('1234.5 [#,##0.0"*"]');
+    expect(one("12†")).toBe('12 [0"†"]');
+  });
+
+  it("refuses a trailing minus after a bare whole number, and four dotted groups that are an address (AC-1989)", () => {
+    for (const s of ["2019-", "5-", "15 -", "$5-", "2019−"]) expect(one(s), s).toBe(text(s));
+    expect(["1,234.50-", "1.5-", "12,34,567-", "0.50 -"].map(one)).toEqual(["-1234.5 [#,##0.00;#,##0.00-]", "-1.5 [0.0;0.0-]", "-1234567 [[>=10000000]##\\,##\\,##\\,##0;[>=100000]##\\,##\\,##0;##,##0]", "-0.5 [0.00;0.00-]"]);
+    expect(column(["192.168.100.200", "10.0.0.1", "100.200.100.200"])).toEqual([text("192.168.100.200"), text("10.0.0.1"), text("100.200.100.200")]);
+    // Four groups that cannot be an address are an amount, and say how their column reads.
+    expect(column(["1.234.567.890", "2.500"])).toEqual(["1234567890 [#,##0]", "2500 [#,##0]"]);
   });
 
   it("decides a reading by the nearest level that says anything", () => {

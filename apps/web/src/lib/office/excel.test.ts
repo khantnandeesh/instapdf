@@ -8,7 +8,7 @@ import type { SheetsResult } from "./workbook";
  * `pdfsToExcel` hands the tool page for one file, for several, as CSV, for scans and for a PDF with
  * no table; and that this text-only conversion asks the shared runner for no pictures and no backdrops.
  */
-type File = { pages: number; tables?: number; rows?: number; emptyPages?: number[]; scanPages?: number[]; clipped?: Partial<SheetsResult["clipped"]>; csv?: { sheet: string; rows: number; text: string }[]; check?: { ok: boolean; reason?: string } };
+type File = { pages: number; tables?: number; rows?: number; emptyPages?: number[]; scanPages?: number[]; clipped?: Partial<SheetsResult["clipped"]>; unsure?: SheetsResult["unsure"]; csv?: { sheet: string; rows: number; text: string }[]; check?: { ok: boolean; reason?: string } };
 const state = vi.hoisted(() => ({
   calls: [] as { op: string; options?: unknown; kind?: string }[],
   files: [] as unknown[],
@@ -35,7 +35,7 @@ vi.mock("./office-client", () => {
       if (call.op === "excel") {
         const tables = file.tables ?? 0;
         const files = file.csv?.map((f) => ({ sheet: f.sheet, rows: f.rows, bytes: new TextEncoder().encode(f.text) }));
-        const sheets: SheetsResult = { tables, rows: file.rows ?? 0, emptyPages: file.emptyPages ?? [], scanPages: file.scanPages ?? [], clipped: { cells: 0, sheets: 0, columns: 0, ...file.clipped }, sheets: files?.length ?? (tables ? tables : 0), files };
+        const sheets: SheetsResult = { tables, rows: file.rows ?? 0, emptyPages: file.emptyPages ?? [], scanPages: file.scanPages ?? [], clipped: { cells: 0, sheets: 0, columns: 0, formats: 0, ...file.clipped }, unsure: file.unsure ?? { cells: 0, mark: "" }, sheets: files?.length ?? (tables ? tables : 0), files };
         return { op: "excel", bytes: files?.[0]?.bytes ?? (tables ? new Uint8Array([80, 75, 3, 4, state.at]) : new Uint8Array(0)), pageCount: file.pages, scanPages: sheets.scanPages.length, check: file.check ?? { ok: true }, sheets };
       }
       return { op: call.op };
@@ -130,13 +130,32 @@ describe("pdfsToExcel (spec f14-pdf-to-office.md §6; AC-1966)", () => {
   });
 
   it("says what a sheet could not take", async () => {
-    state.files = [{ pages: 1, tables: 1, rows: 3, clipped: { cells: 2, sheets: 1, columns: 1 } }];
+    state.files = [{ pages: 1, tables: 1, rows: 3, clipped: { cells: 2, sheets: 1, columns: 1, formats: 3 } }];
     const out = await run(["Big.pdf"]);
     expect(out.warnings).toEqual([
       "Big.pdf: 2 cells held more text than a cell takes (32,767 characters) and were cut short.",
       "Big.pdf: a sheet takes 1,048,576 rows, so the rows go on in 1 more sheet.",
       "Big.pdf: 1 cell beyond the last column a sheet takes (16,384) was left out.",
+      "Big.pdf: 3 numbers beyond the number formats a workbook takes were kept as text.",
     ]);
+  });
+
+  it("says once a file that some numbers were kept as text because they read two ways (AC-1984)", async () => {
+    // However many cells: one note for the file, through the result's warnings like every other.
+    state.files = [{ pages: 2, tables: 1, rows: 40, unsure: { cells: 37, mark: "," } }];
+    expect((await run(["Sales.pdf"])).warnings).toEqual(["Sales.pdf: some numbers were kept as text because 1,234 can be read two ways."]);
+    // The example is written the way the file's own numbers are.
+    state.files = [{ pages: 1, tables: 1, rows: 4, unsure: { cells: 1, mark: "." } }];
+    state.at = -1;
+    expect((await run(["Ventas.pdf"])).warnings).toEqual(["Ventas.pdf: some numbers were kept as text because 1.234 can be read two ways."]);
+    // Each file of several says it for itself, once; a file with none says nothing.
+    state.files = [{ pages: 1, tables: 1, rows: 4, unsure: { cells: 9, mark: "," } }, { pages: 1, tables: 1, rows: 4 }, { pages: 1, tables: 2, rows: 8, unsure: { cells: 2, mark: "," } }];
+    state.at = -1;
+    expect((await run(["a.pdf", "b.pdf", "c.pdf"])).warnings).toEqual(["a.pdf: some numbers were kept as text because 1,234 can be read two ways.", "c.pdf: some numbers were kept as text because 1,234 can be read two ways."]);
+    // CSV says the same.
+    state.files = [{ pages: 1, tables: 1, rows: 2, unsure: { cells: 2, mark: "," }, csv: [{ sheet: "Table 1", rows: 2, text: "a,b\r\n" }] }];
+    state.at = -1;
+    expect((await run(["a.pdf"], { format: "csv" })).warnings).toEqual(["a.pdf: some numbers were kept as text because 1,234 can be read two ways."]);
   });
 
   it("makes no file where there is no table, and says so as a note, not a failure", async () => {
