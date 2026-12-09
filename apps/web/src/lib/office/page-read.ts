@@ -5,7 +5,7 @@
  */
 import { resolveImage, type Objs } from "@/lib/pdf/pdfjs-images";
 import type { PageInput, RawImage } from "./convert";
-import { readGraphics, readLinks, type OperatorList, type OpsTable } from "./page-graphics";
+import { readGraphics, readLinks, type FontFacts, type FontLookup, type OperatorList, type OpsTable } from "./page-graphics";
 
 /** The parts of a pdf.js page this reads. */
 export type ReadablePage = {
@@ -26,7 +26,17 @@ type Decoded = { width: number; height: number; kind?: number; data?: Uint8Array
 export async function readPage(page: ReadablePage, OPS: OpsTable, index: number, signal: AbortSignal, known?: ReadonlySet<string>, pictures = true): Promise<PageInput> {
   const viewport = page.getViewport({ scale: 1 });
   const [list, annotations] = await Promise.all([page.getOperatorList(), page.getAnnotations().catch(() => [])]);
-  const graphics = readGraphics(list, OPS, viewport.transform, viewport);
+  // A font the operator list names is resolved by the time the list is: pdf.js throws for one that is not, and its text is then not followed.
+  const fonts = page.commonObjs as unknown as { get(id: string): unknown };
+  const fontOf: FontLookup = (name) => {
+    try {
+      const font = fonts.get(name);
+      return font && typeof font === "object" ? (font as FontFacts) : null;
+    } catch {
+      return null;
+    }
+  };
+  const graphics = readGraphics(list, OPS, viewport.transform, viewport, fontOf);
   const images: RawImage[] = [];
   const refOf = (img: Decoded | null) => (img && typeof img.ref === "string" ? img.ref : null);
   const seen = new Set<string>();
@@ -49,7 +59,7 @@ export async function readPage(page: ReadablePage, OPS: OpsTable, index: number,
     index,
     width: viewport.width,
     height: viewport.height,
-    graphics: { placements: graphics.placements.map((p) => ({ box: p.box, id: p.id })), rules: graphics.rules, drawn: graphics.drawn, shapes: graphics.shapes },
+    graphics: { placements: graphics.placements.map((p) => ({ box: p.box, id: p.id })), rules: graphics.rules, drawn: graphics.drawn, shapes: graphics.shapes, overdrawn: graphics.overdrawn },
     links: readLinks(annotations, viewport.transform),
     images,
     keptRefs,

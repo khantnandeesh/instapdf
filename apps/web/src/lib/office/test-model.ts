@@ -206,3 +206,26 @@ export function orderErrors(root: XmlNode, path = "", orders: Record<string, rea
   for (const c of children) out.push(...orderErrors(c, here, orders, repeated));
   return out;
 }
+
+/**
+ * A one-page PDF (A4, Helvetica as /F1, not embedded) that draws `content`, a content stream written
+ * out in the test: what the page draws is there to be read ("BT /F1 12 Tf 70 Tz 72 760 Td (1100) Tj ET").
+ */
+export function tinyPdf(content: string): Uint8Array {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+  ];
+  let out = "%PDF-1.4\n";
+  const offsets = objects.map((body, i) => {
+    const at = out.length;
+    out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return at;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Uint8Array.from(out, (ch) => ch.charCodeAt(0));
+}

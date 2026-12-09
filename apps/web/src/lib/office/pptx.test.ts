@@ -740,9 +740,16 @@ describe("what the page model puts right for every writer (spec §5 Shared fixes
     return { ...once, text: folded, runs: once.runs.map((r) => ({ ...r, start: at(r.start), end: at(r.end), text: folded })), words: once.words.map((w) => ({ ...w, start: at(w.start), end: at(w.end), text: folded.slice(at(w.start), at(w.end)) })) };
   };
 
+  /** What the page's drawing shows for such a line (page-graphics.ts `overdrawn`): each inked character drawn again k - 1 times where it stands. */
+  const redraws = (l: TextLine, k: number): number[] => {
+    const inked = [...l.text].flatMap((ch, i) => (i % k === 0 && ch.trim() ? [l.box.x0 + ((i / k) * (l.box.x1 - l.box.x0)) / (l.text.length / k)] : []));
+    return Array.from({ length: k - 1 }, () => inked.flatMap((x) => [x, l.baseline])).flat();
+  };
+
   it("shows text a page draws k times at one place once (AC-1948)", () => {
     for (const k of [2, 3]) {
-      const [merged] = mergeRepeats([drawnTimes("save a link", k, 72, 100)]);
+      const drawn = drawnTimes("save a link", k, 72, 100);
+      const [merged] = mergeRepeats([drawn], redraws(drawn, k));
       expect(merged.text).toBe("save a link");
       expect(merged.words.map((w) => w.text)).toEqual(["save", "a", "link"]);
       expect(merged.words[2]).toMatchObject({ start: 7, end: 11 });
@@ -765,7 +772,7 @@ describe("what the page model puts right for every writer (spec §5 Shared fixes
     expect(mergeRepeats(lines)).toEqual(lines);
     // Turned text is not folded.
     const turned = { ...drawnTimes("save", 2, 72, 100), turn: 90 };
-    expect(mergeRepeats([turned])[0].text).toBe("ssaavvee");
+    expect(mergeRepeats([turned], redraws(turned, 2))[0].text).toBe("ssaavvee");
   });
 
   it("names a list's bullets that their font maps to no character, and leaves a lone unmapped glyph alone (AC-1948)", () => {

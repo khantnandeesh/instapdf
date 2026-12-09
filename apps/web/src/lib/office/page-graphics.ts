@@ -14,7 +14,12 @@ type Matrix = [number, number, number, number, number, number];
 /** A picture painted upright on the page: `id` is pdf.js's object id, or null for an inline picture (`inline` holds it). */
 export type Placement = { box: Box; id: string | null; inline?: unknown };
 
-export type GraphicsRead = { placements: Placement[]; rules: Rule[]; /** Painted things that are neither text nor an upright picture. */ drawn: boolean; /** How many of them are shapes: paths that are neither ruled lines nor plain boxes (curves, slanted strokes, filled outlines: what figures and charts are made of), shadings and masks. */ shapes: number; /** Pictures also painted turned, mirrored or cut by a clip: they stay in the backdrop everywhere. */ unplaced: Set<string> };
+/** What the text tracker needs to know of a font (pdf.js's font object has both). */
+export type FontFacts = { vertical?: boolean; fontMatrix?: ArrayLike<number> };
+/** A font by the name the operator list gives it; null when it is not known (its text is then not tracked). */
+export type FontLookup = (name: string) => FontFacts | null;
+
+export type GraphicsRead = { placements: Placement[]; rules: Rule[]; /** Where a glyph was drawn again on the same glyph (see `overdrawn` in page-model.ts): x and y of each such drawing, in turn. */ overdrawn: number[]; /** Painted things that are neither text nor an upright picture. */ drawn: boolean; /** How many of them are shapes: paths that are neither ruled lines nor plain boxes (curves, slanted strokes, filled outlines: what figures and charts are made of), shadings and masks. */ shapes: number; /** Pictures also painted turned, mirrored or cut by a clip: they stay in the backdrop everywhere. */ unplaced: Set<string> };
 
 const mul = (m: Matrix, n: Matrix): Matrix => [n[0] * m[0] + n[1] * m[2], n[0] * m[1] + n[1] * m[3], n[2] * m[0] + n[3] * m[2], n[2] * m[1] + n[3] * m[3], n[4] * m[0] + n[5] * m[2] + m[4], n[4] * m[1] + n[5] * m[3] + m[5]];
 const at = (m: Matrix, x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
@@ -28,11 +33,26 @@ const MIN_PICTURE = 4;
 const isWhite = (c: unknown) => typeof c === "string" && /^#f{6}$/i.test(c);
 
 /**
+ * A glyph drawn within this share of its size of the same glyph drawn before is drawn on it (a build
+ * step's redraw, a bold or a shadow made by drawing again a hair off), but never further off than
+ * this share of its own advance: the next letter of "ll" or of a row of dots stands a whole advance
+ * on, however narrow the type is set.
+ */
+const SAME_PLACE = 0.2;
+const SAME_PLACE_ADVANCE = 0.4;
+/** No more glyphs than this are followed on a page, and no more redraws kept: past it the page gives no more evidence, and text is then left as it reads. */
+const MAX_TRACKED = 400_000;
+const MAX_OVERDRAWN = 100_000;
+const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
+type Glyph = { unicode?: unknown; width?: unknown; isSpace?: unknown };
+
+/**
  * Walks the list. `base` is the page's viewport transform at scale 1 (user space to display space).
  */
-export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly number[], page: { width: number; height: number }): GraphicsRead {
+export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly number[], page: { width: number; height: number }, fontOf?: FontLookup): GraphicsRead {
   const placements: Placement[] = [];
   const rules: Rule[] = [];
+  const overdrawn: number[] = [];
   let drawn = false;
   let shapes = 0;
   let ctm = [...base] as Matrix;
@@ -42,11 +62,83 @@ export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly n
   let clip: Box | null = null;
   let clipNext = false;
   const unplaced = new Set<string>();
-  const stack: { ctm: Matrix; fill: unknown; width: number; clip: Box | null }[] = [];
-  const save = () => stack.push({ ctm, fill, width, clip });
+  // The text state, as pdf.js's canvas keeps it (display/canvas.js `showText`): where the next glyph is drawn.
+  let text = { font: null as FontFacts | null, size: 0, dir: 1, charSpace: 0, wordSpace: 0, hScale: 1, leading: 0, rise: 0, tm: IDENTITY, x: 0, y: 0, lineX: 0, lineY: 0, lost: false };
+  const stack: { ctm: Matrix; fill: unknown; width: number; clip: Box | null; text: typeof text }[] = [];
+  const save = () => stack.push({ ctm, fill, width, clip, text: { ...text } });
   const restore = () => {
     const s = stack.pop();
-    if (s) ({ ctm, fill, width, clip } = s);
+    if (s) ({ ctm, fill, width, clip, text } = s);
+  };
+  const moveText = (x: number, y: number) => {
+    text.x = text.lineX += x;
+    text.y = text.lineY += y;
+    text.lost = false;
+  };
+  // Every inked glyph's place, by cells of its own tolerance: a glyph that lands on the same glyph is a redraw.
+  const places = new Map<string, number[]>();
+  let tracked = 0;
+  const glyphAt = (ch: string, x: number, y: number, near: number) => {
+    if (tracked >= MAX_TRACKED || !(near > 0) || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    tracked++;
+    // Cells by size class, so that two drawings of one glyph (whose sizes agree) are looked up in the same grid.
+    const cls = Math.round(Math.log2(near) * 8);
+    const cell = 2 ** (cls / 8) * 1.5;
+    const cx = Math.round(x / cell);
+    const cy = Math.round(y / cell);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const had = places.get(`${ch}:${cls}:${cx + dx}:${cy + dy}`);
+        if (!had) continue;
+        for (let i = 0; i < had.length; i += 2) {
+          if (Math.abs(had[i] - x) <= near && Math.abs(had[i + 1] - y) <= near) {
+            if (overdrawn.length < 2 * MAX_OVERDRAWN) overdrawn.push(x, y);
+            return;
+          }
+        }
+      }
+    }
+    const key = `${ch}:${cls}:${cx}:${cy}`;
+    const list = places.get(key);
+    if (list) list.push(x, y);
+    else places.set(key, [x, y]);
+  };
+  const showText = (glyphs: unknown) => {
+    if (!Array.isArray(glyphs)) return;
+    const font = text.font;
+    // (A font with no matrix of its own has the usual one, a thousand units to the em: pdf.js's own default.)
+    const scale = font?.fontMatrix ? font.fontMatrix[0] : 0.001;
+    // A font that is not known, a vertical one, a size of nothing: where its glyphs go is not known, so
+    // nothing is said about them, and nothing about what follows until the text is placed anew.
+    if (!font || font.vertical || !scale || !Number.isFinite(scale) || !(text.size > 0) || text.lost) {
+      text.lost = true;
+      return;
+    }
+    const m = mul(ctm, text.tm);
+    const hScale = text.hScale * text.dir;
+    const advanceScale = text.size * scale;
+    const unit = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
+    let x = 0;
+    for (const g of glyphs) {
+      if (typeof g === "number") {
+        x -= (g * text.size) / 1000;
+        continue;
+      }
+      const glyph = g as Glyph | null;
+      const w = glyph && typeof glyph.width === "number" ? glyph.width : NaN;
+      if (!glyph || !Number.isFinite(w)) {
+        text.lost = true;
+        return;
+      }
+      const ch = typeof glyph.unicode === "string" ? glyph.unicode : "";
+      // (A glyph with no width stands where its neighbour does, an accent on its letter: it says nothing.)
+      if (w > 0 && ch.trim() && !glyph.isSpace) {
+        const [px, py] = at(m, text.x + x * hScale, text.y + text.rise);
+        glyphAt(ch, px, py, unit * Math.min(SAME_PLACE * text.size, SAME_PLACE_ADVANCE * w * advanceScale * Math.abs(text.hScale)));
+      }
+      x += w * advanceScale + ((glyph.isSpace ? text.wordSpace : 0) + text.charSpace) * text.dir;
+    }
+    text.x += x * hScale;
   };
   const scaleOf = () => Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2]));
 
@@ -205,10 +297,68 @@ export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly n
       case OPS.paintInlineImageXObject:
         if (args[0] && typeof args[0] === "object") picture(null, args[0]);
         break;
+      case OPS.beginText:
+        text.tm = IDENTITY;
+        text.x = text.lineX = text.y = text.lineY = 0;
+        text.lost = false;
+        break;
+      case OPS.setFont: {
+        const size = Number(args[1]);
+        text.font = typeof args[0] === "string" && fontOf ? fontOf(args[0]) : null;
+        text.size = Math.abs(size) || 0;
+        text.dir = size < 0 ? -1 : 1;
+        break;
+      }
+      case OPS.setCharSpacing:
+        text.charSpace = Number(args[0]) || 0;
+        break;
+      case OPS.setWordSpacing:
+        text.wordSpace = Number(args[0]) || 0;
+        break;
+      case OPS.setHScale:
+        text.hScale = Number(args[0]) / 100;
+        break;
+      case OPS.setLeading:
+        text.leading = -Number(args[0]) || 0;
+        break;
+      case OPS.setTextRise:
+        text.rise = Number(args[0]) || 0;
+        break;
+      case OPS.moveText:
+        moveText(Number(args[0]), Number(args[1]));
+        break;
+      case OPS.setLeadingMoveText:
+        text.leading = Number(args[1]) || 0;
+        moveText(Number(args[0]), Number(args[1]));
+        break;
+      case OPS.setTextMatrix: {
+        const tm = (args.length >= 6 ? args : args[0]) as ArrayLike<number> | undefined;
+        text.tm = tm && tm.length >= 6 ? (Array.from(tm).slice(0, 6) as Matrix) : IDENTITY;
+        text.x = text.lineX = text.y = text.lineY = 0;
+        text.lost = !(tm && tm.length >= 6);
+        break;
+      }
+      case OPS.nextLine:
+        moveText(0, text.leading);
+        break;
+      case OPS.showText:
+      case OPS.showSpacedText:
+        showText(args[0]);
+        break;
+      case OPS.nextLineShowText:
+        moveText(0, text.leading);
+        showText(args[0]);
+        break;
+      case OPS.nextLineSetSpacingShowText:
+        text.wordSpace = Number(args[0]) || 0;
+        text.charSpace = Number(args[1]) || 0;
+        moveText(0, text.leading);
+        showText(args[2]);
+        break;
       default:
     }
   }
-  return { placements: placements.filter((p) => !p.id || !unplaced.has(p.id)), rules: mergeRules(rules), drawn, shapes, unplaced };
+  return { placements: placements.filter((p) => !p.id || !unplaced.has(p.id)), rules: mergeRules(rules), overdrawn, drawn, shapes, unplaced };
 }
 
 /** Joins rules that lie on one line and touch or overlap (a border drawn cell by cell is one rule). */

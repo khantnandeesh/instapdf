@@ -5,8 +5,7 @@
  * lines and links from pdf.js (page-graphics.ts). Everything here is pure.
  */
 import type { PageText, Rect } from "@/lib/editor/berry-engine";
-import { advanceOf } from "./font-widths";
-import { metricClass, officeFont } from "./fonts";
+import { officeFont } from "./fonts";
 import { maxOf, minOf, pushAll } from "./extent";
 
 export { officeFamily } from "./fonts";
@@ -272,66 +271,159 @@ function spliceLine(line: TextLine, pos: number, drop: number, insert: { text: s
 }
 
 const LETTER = /[\p{L}\p{N}]/u;
-/** Text drawn again stands this near to its first drawing, as a share of its size; and k characters drawn on one another are together at most this share of their size wide each. */
+/** A line drawn again stands this near to its first drawing, as a share of its size. */
 const REPEAT_NEAR = 0.2;
-const REPEAT_ADVANCE = 0.3;
+/** Of the redraws a k-fold line needs to be folded, this share must have been seen (a glyph pdf.js and the engine name differently may be missed): all of them up to three, seven of eight. */
+const REPEAT_SEEN = 0.85;
 
-/** The width of every `step`th character of a line in its runs' families, points; null where a family's or a character's width is not known. */
-function naturalWidth(text: string, runs: readonly TextRun[], step: number): number | null {
-  let width = 0;
-  for (const r of runs) {
-    const cls = metricClass(r.family);
-    if (!cls) return null;
-    for (let i = r.start; i < r.end; i++) {
-      if (i % step) continue;
-      const advance = advanceOf(text[i], cls, r.bold, r.italic);
-      if (advance === null) return null;
-      width += (advance * r.size) / 1000;
+/** Redrawn glyphs (x, y in turn) by the whole point their baseline is on, each row sorted by x. */
+function redrawRows(overdrawn: ArrayLike<number>): Map<number, number[]> {
+  const rows = new Map<number, number[]>();
+  for (let i = 0; i + 1 < overdrawn.length; i += 2) {
+    const y = Math.round(overdrawn[i + 1]);
+    const row = rows.get(y);
+    if (row) row.push(overdrawn[i]);
+    else rows.set(y, [overdrawn[i]]);
+  }
+  for (const row of rows.values()) row.sort((a, b) => a - b);
+  return rows;
+}
+
+/** How many glyphs were drawn again on the line: on its baseline, from its left edge to its right. */
+function redrawsOn(line: TextLine, rows: Map<number, number[]>): number {
+  const slack = 0.25 * line.size;
+  let count = 0;
+  for (let y = Math.floor(line.baseline - slack); y <= Math.ceil(line.baseline + slack); y++) {
+    const row = rows.get(y);
+    if (!row) continue;
+    // (The first x at or after the left edge, by halving.)
+    let lo = 0;
+    let hi = row.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (row[mid] < line.box.x0 - slack) lo = mid + 1;
+      else hi = mid;
+    }
+    for (; lo < row.length && row[lo] <= line.box.x1 + slack; lo++) count++;
+  }
+  return count;
+}
+
+/**
+ * The lines kept so far, to ask whether a line is one of them drawn again: by their text, and
+ * where many lines share a text ("Total" down a long page) by a grid of cells as large as the
+ * distance that counts as "the same place". So a line is compared with the few lines like it and
+ * near it, never with every line of the page.
+ */
+class DrawnLines {
+  private byText = new Map<string, { lines: TextLine[]; grid: Map<string, TextLine[]> | null }>();
+  /** A text's lines are looked through one by one up to this many. */
+  private static readonly FEW = 12;
+  /** Sizes within a twentieth share a class; a class's cell is a quarter of its size, more than `REPEAT_NEAR` of any size in it or next to it. */
+  private static cls = (size: number) => Math.round(Math.log(Math.max(size, 1e-3)) / Math.log(1.05));
+  private static cell = (cls: number) => 0.25 * 1.05 ** cls;
+  private static same = (o: TextLine, line: TextLine, near: number) => Math.abs(o.size - line.size) <= 0.02 * line.size && Math.abs(o.box.x0 - line.box.x0) <= near && Math.abs(o.box.x1 - line.box.x1) <= near && Math.abs(o.baseline - line.baseline) <= near;
+  private static key = (l: TextLine) => `${l.hidden ? 1 : 0}:${l.turn}:${l.text}`;
+
+  has(line: TextLine): boolean {
+    const had = this.byText.get(DrawnLines.key(line));
+    if (!had) return false;
+    const near = REPEAT_NEAR * line.size;
+    if (!had.grid) return had.lines.some((o) => DrawnLines.same(o, line, near));
+    const own = DrawnLines.cls(line.size);
+    for (let cls = own - 1; cls <= own + 1; cls++) {
+      const cell = DrawnLines.cell(cls);
+      const cx = Math.round(line.box.x0 / cell);
+      const cy = Math.round(line.baseline / cell);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (had.grid.get(`${cls}:${cx + dx}:${cy + dy}`)?.some((o) => DrawnLines.same(o, line, near))) return true;
+    }
+    return false;
+  }
+
+  add(line: TextLine): void {
+    const key = DrawnLines.key(line);
+    let had = this.byText.get(key);
+    if (!had) this.byText.set(key, (had = { lines: [], grid: null }));
+    had.lines.push(line);
+    if (had.grid) DrawnLines.place(had.grid, line);
+    else if (had.lines.length > DrawnLines.FEW) {
+      had.grid = new Map();
+      for (const l of had.lines) DrawnLines.place(had.grid, l);
     }
   }
-  return width;
+
+  private static place(grid: Map<string, TextLine[]>, line: TextLine): void {
+    const cls = DrawnLines.cls(line.size);
+    const cell = DrawnLines.cell(cls);
+    const key = `${cls}:${Math.round(line.box.x0 / cell)}:${Math.round(line.baseline / cell)}`;
+    const at = grid.get(key);
+    if (at) at.push(line);
+    else grid.set(key, [line]);
+  }
 }
 
 /**
  * Text a page draws more than once at one place shows once (slides exported with their build
  * steps draw a line again for every step). The engine reads such text either as one line with
  * each character k times over ("ssaavvee  aa  lliinnkk"), or as lines of their own that lie on
- * one another. Both are put right here, for every writer and for the read-back check alike:
+ * one another. Both are put right here, for every writer and for the read-back check alike, and
+ * only on evidence that the page did draw the same thing twice at one place:
  *
- * - a line in which every character, blanks too, stands k times in a row, and which is too narrow
- *   to hold that many characters side by side, keeps one of each;
+ * - a line in which every character, blanks too, stands k times in a row keeps one of each when
+ *   the page's drawing shows its glyphs drawn again on themselves (`overdrawn`: where pdf.js saw a
+ *   glyph drawn on the same glyph, page-graphics.ts): k - 1 redraws for each inked character. The
+ *   engine gives a word's box, not its characters' places, and a box cannot tell "1100" set
+ *   narrow from "10" drawn twice, so a line's width is never the evidence: with no redraw seen,
+ *   the line stays as it reads, however narrow it is.
  * - a line with the text, size and place of a line before it is left out.
  */
-export function mergeRepeats(lines: readonly TextLine[]): TextLine[] {
+export function mergeRepeats(lines: readonly TextLine[], overdrawn: ArrayLike<number> = []): TextLine[] {
   const out: TextLine[] = [];
+  const kept = new DrawnLines();
+  const rows = overdrawn.length ? redrawRows(overdrawn) : null;
+  let changed = false;
   for (const source of lines) {
     let line = source;
     const text = line.text;
-    let k = 1;
-    while (k < text.length && text[k] === text[0]) k++;
-    let fold = k >= 2 && text.length % k === 0 && !line.turn;
-    for (let i = 0; fold && i < text.length; i += k) for (let j = 1; j < k; j++) if (text[i + j] !== text[i]) fold = false;
+    // The largest k for which the text is k-fold and the redraws are there: "11110000" with four
+    // redraws is "1100" drawn twice, not "10" drawn four times.
+    let k = 0;
     let once = "";
-    for (let i = 0; fold && i < text.length; i += k) once += text[i];
-    if (fold) {
-      // The line is as wide as its characters once, not as all of them side by side: by the widths of its
-      // family where they are known, else by being too narrow for that many characters of any face.
-      const width = line.box.x1 - line.box.x0;
-      const all = naturalWidth(text, line.runs, 1);
-      const one = all === null ? null : naturalWidth(text, line.runs, k);
-      fold = all !== null && one !== null ? Math.abs(width - one) < Math.abs(width - all) : text.length >= 2 * k && width / text.length <= REPEAT_ADVANCE * line.size;
+    if (rows && !line.turn && text.length >= 2 && text[1] === text[0]) {
+      let run = 1;
+      while (run < text.length && text[run] === text[0]) run++;
+      const redraws = redrawsOn(line, rows);
+      for (let n = run; n >= 2 && redraws > 0 && !k; n--) {
+        if (run % n || text.length % n) continue;
+        let folded = "";
+        let uniform = true;
+        for (let i = 0; uniform && i < text.length; i += n) {
+          for (let j = 1; j < n; j++) if (text[i + j] !== text[i]) uniform = false;
+          folded += text[i];
+        }
+        const inked = folded.replace(/\s/g, "").length;
+        if (uniform && inked > 0 && redraws >= Math.max(1, Math.round(REPEAT_SEEN * (n - 1) * inked))) {
+          k = n;
+          once = folded;
+        }
+      }
     }
+    const fold = k >= 2;
     if (fold) {
       // (Of the drawings of a character the last one is on top: its look is the one kept.)
       const at = (i: number) => Math.floor(i / k);
       const cut = <T extends { start: number; end: number }>(piece: T): T => ({ ...piece, start: at(piece.start), end: at(piece.end), text: once.slice(at(piece.start), at(piece.end)) });
       line = { ...line, text: once, runs: line.runs.map(cut).filter((r) => r.end > r.start), words: line.words.map(cut).filter((w) => w.end > w.start) };
+      changed = true;
     }
-    const near = REPEAT_NEAR * line.size;
-    const drawn = out.some((o) => o.text === line.text && o.hidden === line.hidden && o.turn === line.turn && Math.abs(o.size - line.size) <= 0.02 * line.size && Math.abs(o.box.x0 - line.box.x0) <= near && Math.abs(o.box.x1 - line.box.x1) <= near && Math.abs(o.baseline - line.baseline) <= near);
-    if (!drawn) out.push(line);
+    if (kept.has(line)) {
+      changed = true;
+      continue;
+    }
+    kept.add(line);
+    out.push(line);
   }
-  return out.length === lines.length && out.every((l, i) => l === lines[i]) ? [...lines] : out;
+  return changed ? out : [...lines];
 }
 
 /** What the engine gives for a glyph its font maps to no character. */
@@ -348,7 +440,9 @@ export function nameBullets(lines: readonly TextLine[]): TextLine[] {
   for (const l of lines) {
     if (l.text !== UNMAPPED || l.turn) continue;
     const key = `${Math.round(l.box.x0)}:${Math.round(10 * l.size)}:${l.hidden}`;
-    marks.set(key, [...(marks.get(key) ?? []), l]);
+    const group = marks.get(key);
+    if (group) group.push(l);
+    else marks.set(key, [l]);
   }
   const bullets = new Set([...marks.values()].filter((g) => g.length >= 2).flat());
   if (!bullets.size) return [...lines];
@@ -381,48 +475,58 @@ export function attachScripts(lines: readonly TextLine[], marks = false): TextLi
   const gone = new Set<TextLine>();
   const plain = (l: TextLine) => !l.turn && !l.rtl;
   // A piece and its line stand within a line's height of each other: the lines are looked up by
-  // baseline, not each against every other. (A baseline never changes here; the order within a
-  // band is the page's own, so the same line wins a tie.)
+  // baseline, not each against every other. How far a line reaches goes by its own size, so the
+  // lines are kept by size (classes of a factor of two, each sorted by baseline): a heading of 60 pt
+  // on the page does not make every 8 pt line a candidate for every other. (A baseline never
+  // changes here. Of two lines that fit as well, the one earlier on the page wins.)
   const order = new Map(work.map((l, i) => [l, i] as const));
-  const byBaseline = work.filter(plain).sort((a, b) => a.baseline - b.baseline);
-  const baselines = byBaseline.map((l) => l.baseline);
-  const reach = SCRIPT_RISE * maxOf(byBaseline, (l) => l.size);
-  const firstFrom = (y: number) => {
-    let lo = 0;
-    let hi = baselines.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (baselines[mid] < y) lo = mid + 1;
-      else hi = mid;
+  const bySize = new Map<number, TextLine[]>();
+  for (const l of work) {
+    if (!plain(l)) continue;
+    const cls = Math.floor(Math.log2(Math.max(l.size, 2 ** -10)));
+    const list = bySize.get(cls);
+    if (list) list.push(l);
+    else bySize.set(cls, [l]);
+  }
+  const classes = [...bySize].map(([cls, list]) => {
+    list.sort((a, b) => a.baseline - b.baseline);
+    return { lines: list, baselines: list.map((l) => l.baseline), reach: SCRIPT_RISE * 2 ** (cls + 1) };
+  });
+  /** Calls `visit` for every line whose baseline is within `span` of `y` (left out: within the reach of a line of its size). */
+  const around = (y: number, span: number | null, visit: (l: TextLine) => void) => {
+    for (const c of classes) {
+      const d = span ?? c.reach;
+      let lo = 0;
+      let hi = c.baselines.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (c.baselines[mid] < y - d) lo = mid + 1;
+        else hi = mid;
+      }
+      for (let k = lo; k < c.lines.length && c.baselines[k] <= y + d; k++) visit(c.lines[k]);
     }
-    return lo;
-  };
-  const near = (y: number, span: number): TextLine[] => {
-    const out: TextLine[] = [];
-    for (let k = firstFrom(y - span); k < byBaseline.length && baselines[k] <= y + span; k++) out.push(byBaseline[k]);
-    return out.sort((a, b) => order.get(a)! - order.get(b)!);
   };
   for (const s of [...work].sort((a, b) => a.box.x0 - b.box.x0)) {
     if (gone.has(s) || !plain(s) || s.text.length > SCRIPT_CHARS) continue;
     let best: { base: TextLine; pos: number; drop: number; rise: number; cost: number; end: boolean } | null = null;
-    for (const b of near(s.baseline, reach)) {
+    around(s.baseline, null, (b) => {
       // (A line of nothing but a bullet or a rule has no text to raise anything from: the smaller text beside a large bullet is that item's text.)
       const mark = s.size > SCRIPT_SIZE * b.size;
-      if (b === s || gone.has(b) || !plain(b) || b.hidden !== s.hidden || (mark && !(marks && MARK.test(s.text) && s.size <= 1.05 * b.size)) || !LETTER.test(b.text)) continue;
+      if (b === s || gone.has(b) || !plain(b) || b.hidden !== s.hidden || (mark && !(marks && MARK.test(s.text) && s.size <= 1.05 * b.size)) || !LETTER.test(b.text)) return;
       const rise = b.baseline - s.baseline;
       const raised = rise >= 0.15 * b.size && rise <= SCRIPT_RISE * b.size;
       const lowered = rise <= -0.08 * b.size && rise >= -0.5 * b.size;
-      if (!raised && !lowered) continue;
-      if (mark && !raised) continue;
+      if (!raised && !lowered) return;
+      if (mark && !raised) return;
       const tol = 0.12 * b.size;
       const reach = 0.35 * b.size;
       const take = (pos: number, drop: number, cost: number, end = false) => {
-        if (!best || cost < best.cost) best = { base: b, pos, drop, rise, cost, end };
+        if (!best || cost < best.cost || (cost === best.cost && order.get(b)! < order.get(best.base)!)) best = { base: b, pos, drop, rise, cost, end };
       };
       const after = s.box.x0 - b.box.x1;
       const before = b.box.x0 - s.box.x1;
       if (after >= -tol && after <= reach) take(b.text.length, 0, Math.abs(after), true);
-      else if (mark) continue;
+      else if (mark) return;
       else if (before >= -tol && before <= reach) take(0, 0, Math.abs(before));
       else if (s.box.x0 > b.box.x0 && s.box.x1 < b.box.x1) {
         for (let i = 0; i + 1 < b.words.length; i++) {
@@ -436,7 +540,7 @@ export function attachScripts(lines: readonly TextLine[], marks = false): TextLi
           break;
         }
       }
-    }
+    });
     if (!best) continue;
     const { base, pos, drop, rise, end } = best as { base: TextLine; pos: number; drop: number; rise: number; cost: number; end: boolean };
     const vert = rise > 0 ? ("super" as const) : ("sub" as const);
@@ -445,8 +549,13 @@ export function attachScripts(lines: readonly TextLine[], marks = false): TextLi
     if (!end) continue;
     // What follows on the base's own baseline is the rest of the line.
     for (;;) {
-      const next = near(base.baseline, 0.6).find((c) => c !== base && !gone.has(c) && plain(c) && c.hidden === base.hidden && Math.abs(c.baseline - base.baseline) <= 0.6 && Math.abs(c.size - base.size) <= 0.12 * base.size && c.box.x0 - base.box.x1 >= -0.12 * base.size && c.box.x0 - base.box.x1 <= base.size);
-      if (!next) break;
+      let found: TextLine | null = null;
+      around(base.baseline, 0.6, (c) => {
+        if (c === base || gone.has(c) || c.hidden !== base.hidden || Math.abs(c.baseline - base.baseline) > 0.6 || Math.abs(c.size - base.size) > 0.12 * base.size || c.box.x0 - base.box.x1 < -0.12 * base.size || c.box.x0 - base.box.x1 > base.size) return;
+        if (!found || order.get(c)! < order.get(found)!) found = c;
+      });
+      if (!found) break;
+      const next: TextLine = found;
       const sep = next.box.x0 - base.box.x1 > 0.18 * base.size ? " " : "";
       const at = base.text.length;
       spliceLine(base, at, 0, {
@@ -520,8 +629,8 @@ export function fitPage(page: PageModel, maxSide: number = MAX_PAGE_SIDE): PageM
 }
 
 /** One page's model from the engine's text and pdf.js's graphics, within the page size the file allows (`maxSide`: Word's unless given). */
-export function pageModel(index: number, text: PageText, graphics: PageGraphics, maxSide?: number): PageModel {
-  const lines = attachScripts(splitAtRules(nameBullets(mergeRepeats(textLines(text))), graphics.rules));
+export function pageModel(index: number, text: PageText, graphics: PageGraphics, maxSide?: number, /** Where the page drew a glyph again on the same glyph (page-graphics.ts), x and y in turn. */ overdrawn?: ArrayLike<number>): PageModel {
+  const lines = attachScripts(splitAtRules(nameBullets(mergeRepeats(textLines(text), overdrawn)), graphics.rules));
   applyLinks(lines, graphics.links);
   return fitPage({ ...graphics, index, lines }, maxSide);
 }
