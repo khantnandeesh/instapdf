@@ -17,53 +17,29 @@ const state = vi.hoisted(() => ({
   drawn: 0,
 }));
 
-vi.mock("./office-client", () => {
-  class OfficeError extends Error {
-    constructor(readonly failure: { kind: string; message: string }) {
-      super(failure.kind);
-    }
-  }
-  return {
-    OfficeError,
-    warmOffice: () => {},
-    disposeOffice: () => {},
-    callOffice: async (call: { op: string; options?: unknown; kind?: string }) => {
-      state.calls.push({ op: call.op, options: call.options, kind: call.kind });
-      const file = state.files[state.at] as File;
-      if (call.op === "open") return { op: "open", pageCount: file.pages };
-      if (call.op === "page") return { op: "page", held: [] };
-      if (call.op === "excel") {
-        const tables = file.tables ?? 0;
-        const files = file.csv?.map((f) => ({ sheet: f.sheet, rows: f.rows, bytes: new TextEncoder().encode(f.text) }));
-        const sheets: SheetsResult = { tables, rows: file.rows ?? 0, emptyPages: file.emptyPages ?? [], scanPages: file.scanPages ?? [], clipped: { cells: 0, sheets: 0, columns: 0, formats: 0, ...file.clipped }, unsure: file.unsure ?? { cells: 0, mark: "" }, sheets: files?.length ?? (tables ? tables : 0), files };
-        return { op: "excel", bytes: files?.[0]?.bytes ?? (tables ? new Uint8Array([80, 75, 3, 4, state.at]) : new Uint8Array(0)), pageCount: file.pages, scanPages: sheets.scanPages.length, check: file.check ?? { ok: true }, sheets };
-      }
-      return { op: call.op };
-    },
-  };
-});
-vi.mock("@/lib/pdf/pdfjs", () => ({
-  warmPlainImages: () => {},
-  loadPdfjs: async () => ({ OPS: {} }),
-  openPdf: async () => {
-    state.at++;
+vi.mock("./office-client", async () =>
+  (await import("./test-mocks")).officeClient((call) => {
+    state.calls.push({ op: call.op, options: call.options, kind: call.kind });
     const file = state.files[state.at] as File;
-    return { ok: true, pdf: { task: { destroy: async () => {} }, doc: { numPages: file.pages, getPage: async () => ({ cleanup: () => {} }) } } };
-  },
-}));
-vi.mock("@/lib/pdf/page-images", () => ({
-  canvasBlob: async () => new Blob([new Uint8Array(4)], { type: "image/png" }),
-  drawPage: async () => {
-    state.drawn++;
-    return { canvas: { width: 2, height: 2 }, blob: new Blob([new Uint8Array(4)], { type: "image/png" }) };
-  },
-}));
-vi.mock("./page-read", () => ({
-  readPage: async (_page: unknown, _ops: unknown, index: number, _signal: unknown, _known: unknown, pictures?: boolean) => {
-    state.pictures.push(pictures !== false);
-    return { index, width: 595, height: 842, graphics: { placements: [], rules: [], drawn: false }, links: [], images: [] };
-  },
-}));
+    if (call.op === "open") return { op: "open", pageCount: file.pages };
+    if (call.op === "excel") {
+      const tables = file.tables ?? 0;
+      const files = file.csv?.map((f) => ({ sheet: f.sheet, rows: f.rows, bytes: new TextEncoder().encode(f.text) }));
+      const sheets: SheetsResult = { tables, rows: file.rows ?? 0, emptyPages: file.emptyPages ?? [], scanPages: file.scanPages ?? [], clipped: { cells: 0, sheets: 0, columns: 0, formats: 0, ...file.clipped }, unsure: file.unsure ?? { cells: 0, mark: "" }, sheets: files?.length ?? (tables ? tables : 0), files };
+      return { op: "excel", bytes: files?.[0]?.bytes ?? (tables ? new Uint8Array([80, 75, 3, 4, state.at]) : new Uint8Array(0)), pageCount: file.pages, scanPages: sheets.scanPages.length, check: file.check ?? { ok: true }, sheets };
+    }
+    return undefined;
+  }),
+);
+vi.mock("@/lib/pdf/pdfjs", async () => {
+  const { pdfjs, openedPdf } = await import("./test-mocks");
+  return pdfjs(() => {
+    state.at++;
+    return openedPdf((state.files[state.at] as File).pages);
+  });
+});
+vi.mock("@/lib/pdf/page-images", async () => (await import("./test-mocks")).pageImages(() => void state.drawn++));
+vi.mock("./page-read", async () => (await import("./test-mocks")).pageRead(595, 842, (pictures) => void state.pictures.push(pictures)));
 
 import { CSV_MIME, pdfsToExcel, XLSX_MIME, type ExcelOptions } from "./excel";
 
@@ -210,12 +186,16 @@ describe("pdfsToExcel (spec f14-pdf-to-office.md §6; AC-1966)", () => {
   });
 });
 
-describe("the MIME types (spec §6; AC-1966)", () => {
-  it("live in a module that imports nothing, so the tool page can name them without the converter", async () => {
-    const { readFileSync } = await import("node:fs");
-    const text = readFileSync(new URL("./xlsx-mime.ts", import.meta.url), "utf8");
+describe("the MIME types (spec §6; AC-1966, AC-1997)", () => {
+  it("live in one module that imports nothing, so the tool page can name them without a converter", async () => {
+    const { readFileSync, readdirSync } = await import("node:fs");
+    const text = readFileSync(new URL("./mime.ts", import.meta.url), "utf8");
     expect(text).not.toMatch(/\bimport\b/);
     expect(text).toContain("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    expect(text).toContain("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    expect(text).toContain("application/vnd.openxmlformats-officedocument.presentationml.presentation");
     expect(text).toContain("text/csv");
+    // One module, not one per format (AC-1997).
+    expect(readdirSync(new URL(".", import.meta.url)).filter((f) => /mime\.ts$/.test(f))).toEqual(["mime.ts"]);
   });
 });

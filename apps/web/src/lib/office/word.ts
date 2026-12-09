@@ -5,7 +5,7 @@
  */
 import type { ToolOutput } from "@/components/tool-flow/types";
 import type { WordLayout } from "./docx";
-import { DOCX_MIME } from "./docx-mime";
+import { DOCX_MIME } from "./mime";
 import { convertPdfs, warmConverter, type OfficeSource } from "./office-run";
 
 export type { OfficeSource, WordLayout };

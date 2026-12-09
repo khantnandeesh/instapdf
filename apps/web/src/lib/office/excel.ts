@@ -10,7 +10,7 @@ import { derivedName, uniqueNames } from "@/lib/pdf/naming";
 import { NOTHING_TO_DO, USER_ERROR } from "@/lib/pdf/user-error";
 import { convertPdfs, warmConverter, type Converted, type OfficeSource } from "./office-run";
 import type { ExcelContent, ExcelFormat, ExcelOptions, ExcelSheets } from "./sheets";
-import { CSV_MIME, XLSX_MIME } from "./xlsx-mime";
+import { CSV_MIME, XLSX_MIME } from "./mime";
 
 export type { ExcelContent, ExcelFormat, ExcelOptions, ExcelSheets, OfficeSource };
 export { CSV_MIME, XLSX_MIME };

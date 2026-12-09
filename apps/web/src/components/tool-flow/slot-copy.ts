@@ -1,7 +1,5 @@
 import { formatCount, plural } from "@/lib/format-count";
-import { DOCX_MIME } from "@/lib/office/docx-mime";
-import { PPTX_MIME } from "@/lib/office/pptx-mime";
-import { CSV_MIME, XLSX_MIME } from "@/lib/office/xlsx-mime";
+import { CSV_MIME, DOCX_MIME, PPTX_MIME, XLSX_MIME } from "@/lib/office/mime";
 /**
  * The action slot's and the progress pill's words (F25 §6, §7). Their own module so they ship with the
  * loaded chrome (loaded-chrome.ts), the result and the editor, never in a tool's first load.

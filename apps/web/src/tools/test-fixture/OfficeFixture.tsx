@@ -5,9 +5,7 @@
  * the result card, the scan notice and its hand-over) is tested apart from the converters in `lib/office`.
  * The routes answer 404 unless the server runs with IP_TEST_FIXTURES=1 (middleware.ts).
  */
-import { DOCX_MIME } from "@/lib/office/docx-mime";
-import { PPTX_MIME } from "@/lib/office/pptx-mime";
-import { CSV_MIME, XLSX_MIME } from "@/lib/office/xlsx-mime";
+import { CSV_MIME, DOCX_MIME, PPTX_MIME, XLSX_MIME } from "@/lib/office/mime";
 import { baseName } from "@/lib/pdf/naming";
 import type { ToolOutput } from "@/components/tool-flow/types";
 import type { OfficeKind } from "@/tools/office/kind";

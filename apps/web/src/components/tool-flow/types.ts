@@ -1,6 +1,4 @@
-import type { DOCX_MIME } from "@/lib/office/docx-mime";
-import type { PPTX_MIME } from "@/lib/office/pptx-mime";
-import type { CSV_MIME, XLSX_MIME } from "@/lib/office/xlsx-mime";
+import type { CSV_MIME, DOCX_MIME, PPTX_MIME, XLSX_MIME } from "@/lib/office/mime";
 import type { Permission } from "@/tools/registry";
 import type { PageSize } from "@/lib/pdf/pdfjs";
 import type { ReactNode } from "react";

@@ -15,31 +15,29 @@ const state = vi.hoisted(() => ({
   warmed: [] as string[],
 }));
 
-vi.mock("./office-client", () => ({
-  OfficeError: class OfficeError extends Error {},
-  warmOffice: () => void state.warmed.push("office"),
-  disposeOffice: () => {},
-  callOffice: async (call: { op: string; layout?: string; kind?: string }) => {
-    state.calls.push({ op: call.op, layout: call.layout, kind: call.kind });
-    const file = state.files[state.at];
-    if (call.op === "open") return { op: "open", pageCount: file.pages };
-    if (call.op === "page") return { op: "page", held: [] };
-    if (call.op === "backdropPdf") return { op: "backdropPdf", bytes: null, pages: [] };
-    if (call.op === "powerpoint") return { op: "powerpoint", bytes: new Uint8Array([80, 75, 3, 4, state.at]), pageCount: file.pages, scanPages: file.scanPages ?? 0, lostBackdrops: file.lostBackdrops ?? 0, scaledPages: file.scaledPages ?? 0, fittedPages: file.fittedPages ?? 0, check: file.check ?? { ok: true } };
-    return { op: call.op };
-  },
-}));
-vi.mock("@/lib/pdf/pdfjs", () => ({
-  warmPlainImages: () => void state.warmed.push("images"),
-  loadPdfjs: async () => ({ OPS: {} }),
-  openPdf: async () => {
-    state.at++;
-    return { ok: true, pdf: { task: { destroy: async () => {} }, doc: { numPages: state.files[state.at].pages, getPage: async () => ({ cleanup: () => {} }) } } };
-  },
-}));
-vi.mock("./page-read", () => ({
-  readPage: async (_page: unknown, _ops: unknown, index: number) => ({ index, width: 720, height: 405, graphics: { placements: [], rules: [], drawn: false }, links: [], images: [] }),
-}));
+vi.mock("./office-client", async () =>
+  (await import("./test-mocks")).officeClient(
+    (call) => {
+      state.calls.push({ op: call.op, layout: call.layout, kind: call.kind });
+      const file = state.files[state.at];
+      if (call.op === "open") return { op: "open", pageCount: file.pages };
+      if (call.op === "powerpoint") return { op: "powerpoint", bytes: new Uint8Array([80, 75, 3, 4, state.at]), pageCount: file.pages, scanPages: file.scanPages ?? 0, lostBackdrops: file.lostBackdrops ?? 0, scaledPages: file.scaledPages ?? 0, fittedPages: file.fittedPages ?? 0, check: file.check ?? { ok: true } };
+      return undefined;
+    },
+    { warm: () => void state.warmed.push("office") },
+  ),
+);
+vi.mock("@/lib/pdf/pdfjs", async () => {
+  const { pdfjs, openedPdf } = await import("./test-mocks");
+  return pdfjs(
+    () => {
+      state.at++;
+      return openedPdf(state.files[state.at].pages);
+    },
+    { warm: () => void state.warmed.push("images") },
+  );
+});
+vi.mock("./page-read", async () => (await import("./test-mocks")).pageRead(720, 405));
 
 import { pdfsToPowerPoint, PPTX_MIME, warmPowerPoint } from "./powerpoint";
 

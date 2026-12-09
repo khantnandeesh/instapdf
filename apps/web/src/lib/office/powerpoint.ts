@@ -5,7 +5,7 @@
  */
 import type { ToolOutput } from "@/components/tool-flow/types";
 import { convertPdfs, warmConverter, type OfficeSource } from "./office-run";
-import { PPTX_MIME } from "./pptx-mime";
+import { PPTX_MIME } from "./mime";
 
 export type { OfficeSource };
 export { PPTX_MIME };

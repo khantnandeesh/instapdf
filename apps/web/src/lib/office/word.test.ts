@@ -20,59 +20,40 @@ const state = vi.hoisted(() => ({
   log: [] as string[],
 }));
 
-vi.mock("./office-client", () => {
-  class OfficeError extends Error {
-    constructor(readonly failure: { kind: string; message: string }) {
-      super(failure.kind);
-    }
-  }
-  return {
-    OfficeError,
-    warmOffice: () => {},
-    disposeOffice: () => void state.disposed++,
-    callOffice: async (call: { op: string; layout?: string; password?: string }) => {
+vi.mock("./office-client", async () =>
+  (await import("./test-mocks")).officeClient(
+    (call) => {
       state.calls.push({ op: call.op, layout: call.layout, password: call.password });
       const file = state.files[state.at];
       if (call.op === "open") {
         if (file.openFails) throw new OfficeError({ kind: file.openFails, message: file.openFails });
         return { op: "open", pageCount: file.pages };
       }
-      if (call.op === "page") return { op: "page", held: [] };
-      if (call.op === "backdropPdf") return state.backdropPages.length ? { op: "backdropPdf", bytes: new Uint8Array([37, 80, 68, 70]), pages: state.backdropPages } : { op: "backdropPdf", bytes: null, pages: [] };
-      if (call.op === "backdrop") state.log.push(`sent ${(call as unknown as { index: number }).index}`);
+      if (call.op === "backdropPdf" && state.backdropPages.length) return { op: "backdropPdf", bytes: new Uint8Array([37, 80, 68, 70]), pages: state.backdropPages };
+      if (call.op === "backdrop") state.log.push(`sent ${call.index}`);
       if (call.op === "word") return { op: "word", bytes: new Uint8Array([80, 75, 3, 4, state.at]), pageCount: file.pages, scanPages: file.scanPages ?? 0, lostBackdrops: file.lostBackdrops ?? 0, scaledPages: file.scaledPages ?? 0, check: file.check ?? { ok: true } };
-      return { op: call.op };
+      return undefined;
     },
-  };
-});
-vi.mock("@/lib/pdf/pdfjs", () => ({
-  warmPlainImages: () => {},
-  loadPdfjs: async () => ({ OPS: {} }),
-  openPdf: async (_bytes: Uint8Array, _password?: string, options?: object) => {
+    { dispose: () => void state.disposed++ },
+  ),
+);
+vi.mock("@/lib/pdf/pdfjs", async () => {
+  const { pdfjs, openedPdf } = await import("./test-mocks");
+  return pdfjs((_bytes, _password, options) => {
     // The second opening of a file is the PDF its backdrops are drawn from.
     if (!options && state.strippedFails) return { ok: false, reason: "corrupt" };
-    if (!options) return { ok: true, pdf: { task: { destroy: async () => {} }, doc: { numPages: 9, getPage: async () => ({ cleanup: () => {} }) } } };
+    if (!options) return openedPdf(9);
     state.at++;
     const file = state.files[state.at];
     if (file.unopenable) return { ok: false, reason: "corrupt" };
     if (file.locked) return { ok: false, reason: file.locked };
-    return { ok: true, pdf: { task: { destroy: async () => {} }, doc: { numPages: file.pages, getPage: async () => ({ cleanup: () => {} }) } } };
-  },
-}));
-vi.mock("@/lib/pdf/page-images", () => ({
-  canvasBlob: async () => new Blob([new Uint8Array(4)], { type: "image/png" }),
-  drawPage: async () => {
-    state.log.push("draw");
-    return { canvas: { width: 2, height: 2 }, blob: new Blob([new Uint8Array(4)], { type: "image/png" }) };
-  },
-}));
-vi.mock("./page-read", () => ({
-  readPage: async (_page: unknown, _ops: unknown, index: number) => {
-    state.onPage?.();
-    return { index, width: 595, height: 842, graphics: { placements: [], rules: [], drawn: false }, links: [], images: [] };
-  },
-}));
+    return openedPdf(file.pages);
+  });
+});
+vi.mock("@/lib/pdf/page-images", async () => (await import("./test-mocks")).pageImages(() => void state.log.push("draw")));
+vi.mock("./page-read", async () => (await import("./test-mocks")).pageRead(595, 842, () => state.onPage?.()));
 
+import { OfficeError } from "./test-mocks";
 import { DOCX_MIME, pdfsToWord } from "./word";
 
 const source = (name: string, password?: string) => ({ name, source: new Blob([new Uint8Array([37, 80, 68, 70])]), password });
