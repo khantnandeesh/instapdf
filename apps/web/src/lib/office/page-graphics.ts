@@ -19,7 +19,26 @@ export type FontFacts = { vertical?: boolean; fontMatrix?: ArrayLike<number> };
 /** A font by the name the operator list gives it; null when it is not known (its text is then not tracked). */
 export type FontLookup = (name: string) => FontFacts | null;
 
-export type GraphicsRead = { placements: Placement[]; rules: Rule[]; /** Where a glyph was drawn again on the same glyph (see `overdrawn` in page-model.ts): x and y of each such drawing, in turn. */ overdrawn: number[]; /** Painted things that are neither text nor an upright picture. */ drawn: boolean; /** How many of them are shapes: paths that are neither ruled lines nor plain boxes (curves, slanted strokes, filled outlines: what figures and charts are made of), shadings and masks. */ shapes: number; /** Pictures also painted turned, mirrored or cut by a clip: they stay in the backdrop everywhere. */ unplaced: Set<string> };
+/**
+ * Every inked glyph a page draws, in the order it draws them, and which of them were drawn on a
+ * glyph before them: what `mergeRepeats` (page-model.ts) folds text on.
+ */
+export type GlyphTrack = {
+  /** x and y of each drawing in display space, in turn. */
+  at: number[];
+  /** Each drawing's character, as pdf.js names it. */
+  ch: string[];
+  /** Each drawing's place: the index of the first drawing of this character here (its own index for a first drawing). Drawings that share a place lie on one another. */
+  place: number[];
+  /** Each drawing's kind, the way the engine parts its lines (`GLYPH_SHOWN` and the others): a glyph is only ever drawn "on" one of its own kind. */
+  kind: number[];
+};
+/** Upright text the page shows; upright text it does not show (text rendering mode 3: an OCR layer); text turned a quarter of a degree or more, which no line asks for. */
+export const GLYPH_SHOWN = 0;
+export const GLYPH_HIDDEN = 1;
+export const GLYPH_TURNED = 2;
+
+export type GraphicsRead = { placements: Placement[]; rules: Rule[]; /** The page's glyphs, when it drew one again on the same glyph and every glyph could be followed; null otherwise: there is then no evidence that text was drawn twice, and none is folded. */ glyphs: GlyphTrack | null; /** Painted things that are neither text nor an upright picture. */ drawn: boolean; /** How many of them are shapes: paths that are neither ruled lines nor plain boxes (curves, slanted strokes, filled outlines: what figures and charts are made of), shadings and masks. */ shapes: number; /** Pictures also painted turned, mirrored or cut by a clip: they stay in the backdrop everywhere. */ unplaced: Set<string> };
 
 const mul = (m: Matrix, n: Matrix): Matrix => [n[0] * m[0] + n[1] * m[2], n[0] * m[1] + n[1] * m[3], n[2] * m[0] + n[3] * m[2], n[2] * m[1] + n[3] * m[3], n[4] * m[0] + n[5] * m[2] + m[4], n[4] * m[1] + n[5] * m[3] + m[5]];
 const at = (m: Matrix, x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
@@ -40,9 +59,8 @@ const isWhite = (c: unknown) => typeof c === "string" && /^#f{6}$/i.test(c);
  */
 const SAME_PLACE = 0.2;
 const SAME_PLACE_ADVANCE = 0.4;
-/** No more glyphs than this are followed on a page, and no more redraws kept: past it the page gives no more evidence, and text is then left as it reads. */
+/** No more glyphs than this are followed on a page: past it the page gives no evidence, and its text is left as it reads. */
 const MAX_TRACKED = 400_000;
-const MAX_OVERDRAWN = 100_000;
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 type Glyph = { unicode?: unknown; width?: unknown; isSpace?: unknown };
 
@@ -52,7 +70,10 @@ type Glyph = { unicode?: unknown; width?: unknown; isSpace?: unknown };
 export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly number[], page: { width: number; height: number }, fontOf?: FontLookup): GraphicsRead {
   const placements: Placement[] = [];
   const rules: Rule[] = [];
-  const overdrawn: number[] = [];
+  const track: GlyphTrack = { at: [], ch: [], place: [], kind: [] };
+  // Text was shown that could not be placed (an unknown or vertical font, a glyph with no width) or the page has more glyphs than are followed: the track is not the whole page, and says nothing.
+  let untracked = false;
+  let redraws = 0;
   let drawn = false;
   let shapes = 0;
   let ctm = [...base] as Matrix;
@@ -63,7 +84,7 @@ export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly n
   let clipNext = false;
   const unplaced = new Set<string>();
   // The text state, as pdf.js's canvas keeps it (display/canvas.js `showText`): where the next glyph is drawn.
-  let text = { font: null as FontFacts | null, size: 0, dir: 1, charSpace: 0, wordSpace: 0, hScale: 1, leading: 0, rise: 0, tm: IDENTITY, x: 0, y: 0, lineX: 0, lineY: 0, lost: false };
+  let text = { font: null as FontFacts | null, size: 0, dir: 1, charSpace: 0, wordSpace: 0, hScale: 1, leading: 0, rise: 0, mode: 0, tm: IDENTITY, x: 0, y: 0, lineX: 0, lineY: 0, lost: false };
   const stack: { ctm: Matrix; fill: unknown; width: number; clip: Box | null; text: typeof text }[] = [];
   const save = () => stack.push({ ctm, fill, width, clip, text: { ...text } });
   const restore = () => {
@@ -75,33 +96,84 @@ export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly n
     text.y = text.lineY += y;
     text.lost = false;
   };
-  // Every inked glyph's place, by cells of its own tolerance: a glyph that lands on the same glyph is a redraw.
-  const places = new Map<string, number[]>();
-  let tracked = 0;
-  const glyphAt = (ch: string, x: number, y: number, near: number) => {
-    if (tracked >= MAX_TRACKED || !(near > 0) || !Number.isFinite(x) || !Number.isFinite(y)) return;
-    tracked++;
-    // Cells by size class, so that two drawings of one glyph (whose sizes agree) are looked up in the same grid.
+  /** The cell a point is in, for a tolerance: cells by size class, so that two drawings whose sizes agree are looked up in the same grid. */
+  const cellOf = (x: number, y: number, near: number) => {
     const cls = Math.round(Math.log2(near) * 8);
     const cell = 2 ** (cls / 8) * 1.5;
-    const cx = Math.round(x / cell);
-    const cy = Math.round(y / cell);
+    return { cls, cx: Math.round(x / cell), cy: Math.round(y / cell) };
+  };
+  /** The entry (x, y, value in turn) of the grid within `near` of a point; -1 when there is none. */
+  const findNear = (grid: Map<string, number[]>, tag: string, x: number, y: number, near: number, fits: (value: number) => boolean = () => true): number => {
+    const { cls, cx, cy } = cellOf(x, y, near);
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
-        const had = places.get(`${ch}:${cls}:${cx + dx}:${cy + dy}`);
+        const had = grid.get(`${cls}:${cx + dx}:${cy + dy}:${tag}`);
         if (!had) continue;
-        for (let i = 0; i < had.length; i += 2) {
-          if (Math.abs(had[i] - x) <= near && Math.abs(had[i + 1] - y) <= near) {
-            if (overdrawn.length < 2 * MAX_OVERDRAWN) overdrawn.push(x, y);
-            return;
-          }
-        }
+        for (let i = 0; i < had.length; i += 3) if (Math.abs(had[i] - x) <= near && Math.abs(had[i + 1] - y) <= near && fits(had[i + 2])) return had[i + 2];
       }
     }
-    const key = `${ch}:${cls}:${cx}:${cy}`;
-    const list = places.get(key);
-    if (list) list.push(x, y);
-    else places.set(key, [x, y]);
+    return -1;
+  };
+  const putAt = (grid: Map<string, number[]>, tag: string, x: number, y: number, near: number, value: number) => {
+    const { cls, cx, cy } = cellOf(x, y, near);
+    const key = `${cls}:${cx}:${cy}:${tag}`;
+    const list = grid.get(key);
+    if (list) list.push(x, y, value);
+    else grid.set(key, [x, y, value]);
+  };
+  // The first drawing of each glyph at a place: the same glyph that lands on it is a redraw.
+  const places = new Map<string, number[]>();
+  // The first glyph of each string shown (two inked glyphs or more), with the string's number: a string shown again on it is a redraw glyph for glyph.
+  const starts = new Map<string, number[]>();
+  const strings: { first: number; count: number; size: number }[] = [];
+  type Inked = { ch: string; x: number; y: number; /** How far off the same glyph is still "the same place"; 0 for a glyph that is never matched alone (one with no advance). */ near: number };
+  /**
+   * One shown string's inked glyphs join the track. Each gets its place in one of two ways:
+   *
+   * - the whole string was shown before, glyph for glyph at the same distances, and now stands
+   *   within `SAME_PLACE` of its size and `SAME_PLACE_ADVANCE` of its length (`width`) of that
+   *   showing: every glyph lies on its twin. (A string that follows itself in a line, "ab" after
+   *   "ab", stands its whole length on.) This is what puts the "i" of a shadow two points off on
+   *   the "i" it shadows, although an "i" is hardly wider than that.
+   * - else glyph by glyph: the same glyph within `near` of its first drawing.
+   */
+  const stringAt = (glyphs: Inked[], width: number, size: number, kind: number) => {
+    if (untracked || !glyphs.length) return;
+    if (track.ch.length + glyphs.length > MAX_TRACKED || glyphs.some((g) => !Number.isFinite(g.x) || !Number.isFinite(g.y) || !Number.isFinite(g.near))) {
+      untracked = true;
+      return;
+    }
+    const first = track.ch.length;
+    const head = glyphs[0];
+    const near = Math.min(SAME_PLACE * size, SAME_PLACE_ADVANCE * width);
+    const whole = glyphs.length >= 2 && near > 0;
+    // (Two showings are the same string when no glyph is further from its twin's place, moved as the first glyph was, than a thousandth of the size.)
+    const twin = !whole
+      ? -1
+      : findNear(starts, `${kind}:${head.ch}`, head.x, head.y, near, (id) => {
+          const had = strings[id];
+          if (had.count !== glyphs.length || Math.abs(had.size - size) > 0.02 * size) return false;
+          const dx = head.x - track.at[2 * had.first];
+          const dy = head.y - track.at[2 * had.first + 1];
+          return glyphs.every((g, i) => track.ch[had.first + i] === g.ch && track.kind[had.first + i] === kind && Math.abs(g.x - track.at[2 * (had.first + i)] - dx) <= 0.001 * size && Math.abs(g.y - track.at[2 * (had.first + i) + 1] - dy) <= 0.001 * size);
+        });
+    glyphs.forEach((g, i) => {
+      const index = first + i;
+      let place = twin >= 0 ? track.place[strings[twin].first + i] : g.near > 0 ? findNear(places, `${kind}:${g.ch}`, g.x, g.y, g.near) : -1;
+      if (place >= 0) redraws++;
+      else {
+        place = index;
+        if (g.near > 0) putAt(places, `${kind}:${g.ch}`, g.x, g.y, g.near, index);
+      }
+      track.at.push(g.x, g.y);
+      track.ch.push(g.ch);
+      track.place.push(place);
+      track.kind.push(kind);
+    });
+    if (whole && twin < 0) {
+      putAt(starts, `${kind}:${head.ch}`, head.x, head.y, near, strings.length);
+      strings.push({ first, count: glyphs.length, size });
+    }
   };
   const showText = (glyphs: unknown) => {
     if (!Array.isArray(glyphs)) return;
@@ -112,12 +184,17 @@ export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly n
     // nothing is said about them, and nothing about what follows until the text is placed anew.
     if (!font || font.vertical || !scale || !Number.isFinite(scale) || !(text.size > 0) || text.lost) {
       text.lost = true;
+      if (glyphs.some((g) => typeof g !== "number")) untracked = true;
       return;
     }
     const m = mul(ctm, text.tm);
+    // (The engine parts its lines the same way: by the half degree of their baseline, and text in rendering mode 3, which a page does not show, apart from the rest.)
+    const kind = Math.round((Math.atan2(m[1], m[0]) * 360) / Math.PI) !== 0 ? GLYPH_TURNED : text.mode === 3 ? GLYPH_HIDDEN : GLYPH_SHOWN;
     const hScale = text.hScale * text.dir;
     const advanceScale = text.size * scale;
     const unit = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
+    const inked: Inked[] = [];
+    let width = 0;
     let x = 0;
     for (const g of glyphs) {
       if (typeof g === "number") {
@@ -128,17 +205,22 @@ export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly n
       const w = glyph && typeof glyph.width === "number" ? glyph.width : NaN;
       if (!glyph || !Number.isFinite(w)) {
         text.lost = true;
+        untracked = true;
         return;
       }
       const ch = typeof glyph.unicode === "string" ? glyph.unicode : "";
-      // (A glyph with no width stands where its neighbour does, an accent on its letter: it says nothing.)
-      if (w > 0 && ch.trim() && !glyph.isSpace) {
+      // A blank is not ink. (A glyph with no advance stands where its neighbour does, an accent on its
+      // letter: it is counted, and never taken for a redraw.)
+      if (ch.trim() && !glyph.isSpace) {
         const [px, py] = at(m, text.x + x * hScale, text.y + text.rise);
-        glyphAt(ch, px, py, unit * Math.min(SAME_PLACE * text.size, SAME_PLACE_ADVANCE * w * advanceScale * Math.abs(text.hScale)));
+        const advance = w > 0 ? unit * w * advanceScale * Math.abs(text.hScale) : 0;
+        inked.push({ ch, x: px, y: py, near: Math.min(unit * SAME_PLACE * text.size, SAME_PLACE_ADVANCE * advance) });
+        width += advance;
       }
       x += w * advanceScale + ((glyph.isSpace ? text.wordSpace : 0) + text.charSpace) * text.dir;
     }
     text.x += x * hScale;
+    stringAt(inked, width, unit * text.size, kind);
   };
   const scaleOf = () => Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2]));
 
@@ -324,6 +406,9 @@ export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly n
       case OPS.setTextRise:
         text.rise = Number(args[0]) || 0;
         break;
+      case OPS.setTextRenderingMode:
+        text.mode = Number(args[0]) || 0;
+        break;
       case OPS.moveText:
         moveText(Number(args[0]), Number(args[1]));
         break;
@@ -358,7 +443,7 @@ export function readGraphics(list: OperatorList, OPS: OpsTable, base: readonly n
       default:
     }
   }
-  return { placements: placements.filter((p) => !p.id || !unplaced.has(p.id)), rules: mergeRules(rules), overdrawn, drawn, shapes, unplaced };
+  return { placements: placements.filter((p) => !p.id || !unplaced.has(p.id)), rules: mergeRules(rules), glyphs: redraws && !untracked ? track : null, drawn, shapes, unplaced };
 }
 
 /** Joins rules that lie on one line and touch or overlap (a border drawn cell by cell is one rule). */

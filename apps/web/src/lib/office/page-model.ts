@@ -7,6 +7,7 @@
 import type { PageText, Rect } from "@/lib/editor/berry-engine";
 import { officeFont } from "./fonts";
 import { maxOf, minOf, pushAll } from "./extent";
+import { GLYPH_HIDDEN, GLYPH_SHOWN, type GlyphTrack } from "./page-graphics";
 
 export { officeFamily } from "./fonts";
 /** One function drops what XML cannot carry: the package writer's (package.ts). */
@@ -271,159 +272,231 @@ function spliceLine(line: TextLine, pos: number, drop: number, insert: { text: s
 }
 
 const LETTER = /[\p{L}\p{N}]/u;
-/** A line drawn again stands this near to its first drawing, as a share of its size. */
-const REPEAT_NEAR = 0.2;
-/** Of the redraws a k-fold line needs to be folded, this share must have been seen (a glyph pdf.js and the engine name differently may be missed): all of them up to three, seven of eight. */
-const REPEAT_SEEN = 0.85;
+const BLANK = /\s/;
 
-/** Redrawn glyphs (x, y in turn) by the whole point their baseline is on, each row sorted by x. */
-function redrawRows(overdrawn: ArrayLike<number>): Map<number, number[]> {
-  const rows = new Map<number, number[]>();
-  for (let i = 0; i + 1 < overdrawn.length; i += 2) {
-    const y = Math.round(overdrawn[i + 1]);
-    const row = rows.get(y);
-    if (row) row.push(overdrawn[i]);
-    else rows.set(y, [overdrawn[i]]);
+/**
+ * The engine puts glyphs on one line whose baselines are within this share of their size, or this
+ * many points (crates/berry-engine/src/layout.rs `group`): a line's glyphs are looked for no
+ * further from its baseline.
+ */
+const LINE_BAND = 0.12;
+const LINE_BAND_MIN = 0.3;
+/** A glyph of a line starts within its box, give or take this share of its size. */
+const LINE_EDGE = 0.05;
+
+/** A line's region is looked through when it holds at most this many drawings for each the line reads, and they stand on at most this many baselines: past it there is no evidence. */
+const REGION_MOST = 16;
+const REGION_BASELINES = 64;
+
+/**
+ * The page's glyphs (page-graphics.ts `GlyphTrack`) laid out to be asked for by line: by kind
+ * (shown or not) and by the whole point their baseline is on, each row sorted by x.
+ */
+class GlyphRows {
+  private rows = new Map<string, { x: Float64Array; at: Int32Array }>();
+
+  constructor(readonly track: GlyphTrack) {
+    const lists = new Map<string, number[]>();
+    for (let i = 0; i < track.ch.length; i++) {
+      const key = `${track.kind[i]}:${Math.round(track.at[2 * i + 1])}`;
+      const list = lists.get(key);
+      if (list) list.push(i);
+      else lists.set(key, [i]);
+    }
+    for (const [key, list] of lists) {
+      list.sort((a, b) => track.at[2 * a] - track.at[2 * b] || a - b);
+      this.rows.set(key, { x: Float64Array.from(list, (i) => track.at[2 * i]), at: Int32Array.from(list) });
+    }
   }
-  for (const row of rows.values()) row.sort((a, b) => a - b);
-  return rows;
+
+  /**
+   * The line's own drawings: exactly `want` of them, or null when the page does not say which
+   * they are.
+   *
+   * The engine makes a line of the glyphs of one kind whose baselines lie in one band (at most
+   * `LINE_BAND` of their size deep) and which follow each other from left to right. So among the
+   * drawings between the line's left and right edge, the line's own are those on a run of
+   * baselines next to each other, the line's own baseline among them, and no other. Which run is
+   * not told (a second line may lie half a point off: a copy the engine cut from the others), so
+   * every run within the band is tried, and the line has evidence only when exactly one of them
+   * holds `want` drawings: that one is then the line's glyphs and nothing else.
+   *
+   * Found by halving in each row, and counted before anything is looked through: a line costs its
+   * own length and not the row's.
+   */
+  on(line: TextLine, want: number): number[] | null {
+    const size = line.runs.reduce((most, r) => Math.max(most, r.size), line.size);
+    const band = Math.max(LINE_BAND * size, LINE_BAND_MIN) + 0.01;
+    const from = line.box.x0 - LINE_EDGE * size;
+    const to = line.box.x1 + LINE_EDGE * size;
+    if (!Number.isFinite(band) || !Number.isFinite(from) || !Number.isFinite(to) || !Number.isFinite(line.baseline)) return null;
+    const kind = line.hidden ? GLYPH_HIDDEN : GLYPH_SHOWN;
+    const spans: [row: { x: Float64Array; at: Int32Array }, lo: number, hi: number][] = [];
+    let held = 0;
+    for (let y = Math.round(line.baseline - band); y <= Math.round(line.baseline + band); y++) {
+      const row = this.rows.get(`${kind}:${y}`);
+      if (!row) continue;
+      const lo = firstAt(row.x, from, false);
+      const hi = firstAt(row.x, to, true);
+      if (hi > lo) spans.push([row, lo, hi]);
+      held += hi - lo;
+    }
+    if (held < want || held > REGION_MOST * want + 64) return null;
+    const y = (d: number) => this.track.at[2 * d + 1];
+    const near: number[] = [];
+    for (const [row, lo, hi] of spans) for (let k = lo; k < hi; k++) if (Math.abs(y(row.at[k]) - line.baseline) <= band) near.push(row.at[k]);
+    if (near.length < want) return null;
+    near.sort((a, b) => y(a) - y(b));
+    // The baselines the drawings stand on, top to bottom: where each one's drawings start in `near`. (Two drawings share a baseline when a thousandth of the size or less parts them.)
+    const same = 0.001 * size + 0.001;
+    const starts: number[] = [];
+    let own = -1;
+    for (let k = 0; k < near.length; k++) {
+      if (k === 0 || y(near[k]) - y(near[k - 1]) > same) starts.push(k);
+      if (Math.abs(y(near[k]) - line.baseline) <= same) own = starts.length - 1;
+    }
+    if (starts.length > REGION_BASELINES) return null;
+    starts.push(near.length);
+    // (A line whose baseline no drawing stands on starts with a blank from elsewhere: any run may then be its own.)
+    let found: [number, number] | null = null;
+    for (let a = 0; a + 1 < starts.length; a++) {
+      if (own >= 0 && a > own) break;
+      for (let b = Math.max(a, own); b + 1 < starts.length; b++) {
+        const n = starts[b + 1] - starts[a];
+        if (n > want) break;
+        if (n < want) continue;
+        if (found) return null;
+        found = [starts[a], starts[b + 1]];
+      }
+    }
+    return found ? near.slice(found[0], found[1]) : null;
+  }
 }
 
-/** How many glyphs were drawn again on the line: on its baseline, from its left edge to its right. */
-function redrawsOn(line: TextLine, rows: Map<number, number[]>): number {
-  const slack = 0.25 * line.size;
-  let count = 0;
-  for (let y = Math.floor(line.baseline - slack); y <= Math.ceil(line.baseline + slack); y++) {
-    const row = rows.get(y);
-    if (!row) continue;
-    // (The first x at or after the left edge, by halving.)
-    let lo = 0;
-    let hi = row.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (row[mid] < line.box.x0 - slack) lo = mid + 1;
-      else hi = mid;
-    }
-    for (; lo < row.length && row[lo] <= line.box.x1 + slack; lo++) count++;
+/** The first index in sorted `xs` whose value is at least `x` (`past`: more than `x`). */
+function firstAt(xs: Float64Array, x: number, past: boolean): number {
+  let lo = 0;
+  let hi = xs.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (past ? xs[mid] <= x : xs[mid] < x) lo = mid + 1;
+    else hi = mid;
   }
-  return count;
+  return lo;
 }
 
 /**
- * The lines kept so far, to ask whether a line is one of them drawn again: by their text, and
- * where many lines share a text ("Total" down a long page) by a grid of cells as large as the
- * distance that counts as "the same place". So a line is compared with the few lines like it and
- * near it, never with every line of the page.
+ * What the page's drawing says of a line: its glyph places from left to right, and how many times
+ * the page drew each (`times`). Null unless all of this holds:
+ *
+ * - the page says which drawings are the line's own (`GlyphRows.on`): as many as the line has
+ *   inked characters, and no other set that could be;
+ * - every place among them was drawn the same number of times, each time in this region;
+ * - the line's text is those places in order, each character `times` times in a row.
+ *
+ * So a line with evidence reads, character for character, as the page drew it, and `times` - 1 of
+ * each character lie on an identical one.
  */
-class DrawnLines {
-  private byText = new Map<string, { lines: TextLine[]; grid: Map<string, TextLine[]> | null }>();
-  /** A text's lines are looked through one by one up to this many. */
-  private static readonly FEW = 12;
-  /** Sizes within a twentieth share a class; a class's cell is a quarter of its size, more than `REPEAT_NEAR` of any size in it or next to it. */
-  private static cls = (size: number) => Math.round(Math.log(Math.max(size, 1e-3)) / Math.log(1.05));
-  private static cell = (cls: number) => 0.25 * 1.05 ** cls;
-  private static same = (o: TextLine, line: TextLine, near: number) => Math.abs(o.size - line.size) <= 0.02 * line.size && Math.abs(o.box.x0 - line.box.x0) <= near && Math.abs(o.box.x1 - line.box.x1) <= near && Math.abs(o.baseline - line.baseline) <= near;
-  private static key = (l: TextLine) => `${l.hidden ? 1 : 0}:${l.turn}:${l.text}`;
-
-  has(line: TextLine): boolean {
-    const had = this.byText.get(DrawnLines.key(line));
-    if (!had) return false;
-    const near = REPEAT_NEAR * line.size;
-    if (!had.grid) return had.lines.some((o) => DrawnLines.same(o, line, near));
-    const own = DrawnLines.cls(line.size);
-    for (let cls = own - 1; cls <= own + 1; cls++) {
-      const cell = DrawnLines.cell(cls);
-      const cx = Math.round(line.box.x0 / cell);
-      const cy = Math.round(line.baseline / cell);
-      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (had.grid.get(`${cls}:${cx + dx}:${cy + dy}`)?.some((o) => DrawnLines.same(o, line, near))) return true;
+function drawnPlaces(line: TextLine, rows: GlyphRows): { times: number; places: number[]; /** The last of the line's drawings: the higher, the later the page drew the line. */ last: number } | null {
+  if (line.turn || line.rtl) return null;
+  const text = line.text;
+  let inked = 0;
+  for (let i = 0; i < text.length; i++) if (!BLANK.test(text[i])) inked++;
+  if (!inked) return null;
+  const drawings = rows.on(line, inked);
+  if (!drawings) return null;
+  const { at, ch, place } = rows.track;
+  const count = new Map<number, number>();
+  const left = new Map<number, number>();
+  for (const d of drawings) {
+    const p = place[d];
+    count.set(p, (count.get(p) ?? 0) + 1);
+    left.set(p, Math.min(left.get(p) ?? Infinity, at[2 * d]));
+  }
+  const times = inked / count.size;
+  if (!Number.isInteger(times)) return null;
+  for (const n of count.values()) if (n !== times) return null;
+  const places = [...count.keys()].sort((a, b) => left.get(a)! - left.get(b)! || a - b);
+  let next = 0;
+  for (let i = 0; i < text.length; ) {
+    if (BLANK.test(text[i])) {
+      i++;
+      continue;
     }
-    return false;
+    if (ch[places[next]] !== text[i]) return null;
+    for (let j = 1; j < times; j++) if (text[i + j] !== text[i]) return null;
+    next++;
+    i += times;
   }
+  return { times, places, last: drawings.reduce((a, b) => Math.max(a, b), 0) };
+}
 
-  add(line: TextLine): void {
-    const key = DrawnLines.key(line);
-    let had = this.byText.get(key);
-    if (!had) this.byText.set(key, (had = { lines: [], grid: null }));
-    had.lines.push(line);
-    if (had.grid) DrawnLines.place(had.grid, line);
-    else if (had.lines.length > DrawnLines.FEW) {
-      had.grid = new Map();
-      for (const l of had.lines) DrawnLines.place(had.grid, l);
-    }
+/** The line with one of every `times` characters in a row, and one of every `times` blanks. */
+function foldLine(line: TextLine, times: number): TextLine {
+  const text = line.text;
+  // How many characters are kept before each one. (Of the drawings of a character the last is on top: its look is the one kept.)
+  const before = new Int32Array(text.length + 1);
+  let once = "";
+  for (let i = 0; i < text.length; ) {
+    let run = 1;
+    if (BLANK.test(text[i])) while (i + run < text.length && BLANK.test(text[i + run])) run++;
+    else run = times;
+    const keep = Math.ceil(run / times);
+    for (let j = 0; j < run; j++) before[i + j + 1] = once.length + Math.max(0, j + 1 - (run - keep));
+    once += text.slice(i + run - keep, i + run);
+    i += run;
   }
-
-  private static place(grid: Map<string, TextLine[]>, line: TextLine): void {
-    const cls = DrawnLines.cls(line.size);
-    const cell = DrawnLines.cell(cls);
-    const key = `${cls}:${Math.round(line.box.x0 / cell)}:${Math.round(line.baseline / cell)}`;
-    const at = grid.get(key);
-    if (at) at.push(line);
-    else grid.set(key, [line]);
-  }
+  const cut = <T extends { start: number; end: number }>(piece: T): T => ({ ...piece, start: before[piece.start], end: before[piece.end], text: once.slice(before[piece.start], before[piece.end]) });
+  return { ...line, text: once, runs: line.runs.map(cut).filter((r) => r.end > r.start), words: line.words.map(cut).filter((w) => w.end > w.start) };
 }
 
 /**
  * Text a page draws more than once at one place shows once (slides exported with their build
- * steps draw a line again for every step). The engine reads such text either as one line with
- * each character k times over ("ssaavvee  aa  lliinnkk"), or as lines of their own that lie on
- * one another. Both are put right here, for every writer and for the read-back check alike, and
- * only on evidence that the page did draw the same thing twice at one place:
+ * steps draw a line again for every step; a bold or a shadow is made by drawing a line again a
+ * hair off). The engine reads such text either as one line with each character k times over
+ * ("ssaavvee  aa  lliinnkk"), or as lines of their own that lie on one another. Both are put
+ * right here, for every writer and for the read-back check alike, and on one kind of evidence
+ * only: the page's own drawing (`glyphs`: every inked glyph pdf.js drew, and which of them it drew
+ * on the same glyph, page-graphics.ts).
  *
- * - a line in which every character, blanks too, stands k times in a row keeps one of each when
- *   the page's drawing shows its glyphs drawn again on themselves (`overdrawn`: where pdf.js saw a
- *   glyph drawn on the same glyph, page-graphics.ts): k - 1 redraws for each inked character. The
- *   engine gives a word's box, not its characters' places, and a box cannot tell "1100" set
- *   narrow from "10" drawn twice, so a line's width is never the evidence: with no redraw seen,
- *   the line stays as it reads, however narrow it is.
- * - a line with the text, size and place of a line before it is left out.
+ * The rule (`drawnPlaces`): what is taken out is a glyph the page drew on an identical glyph, and
+ * what is left is exactly the line's distinct glyph places, each once.
+ *
+ * - A line whose every character stands k times in a row keeps one of each when its region holds
+ *   as many places as the folded text has inked characters, each drawn exactly k times, with the
+ *   folded text's characters. k is not chosen: it is the number of drawings to a place. "111111"
+ *   over three places is "111" drawn twice, over two "11" drawn three times.
+ * - A line whose places are those of a line before it with the same text is that line drawn
+ *   again, and is left out.
+ *
+ * A line with no such evidence stays as it reads, doubled or not: a width cannot tell "1100" set
+ * narrow from "10" drawn twice, and a lost digit is worse than a doubled word. That is every line
+ * of a page whose glyphs pdf.js could not all place (`glyphs` is then null), turned and
+ * right-to-left lines, and any line whose region holds one drawing more or less than it reads.
  */
-export function mergeRepeats(lines: readonly TextLine[], overdrawn: ArrayLike<number> = []): TextLine[] {
+export function mergeRepeats(lines: readonly TextLine[], glyphs?: GlyphTrack | null): TextLine[] {
+  if (!glyphs?.ch.length) return [...lines];
+  const rows = new GlyphRows(glyphs);
   const out: TextLine[] = [];
-  const kept = new DrawnLines();
-  const rows = overdrawn.length ? redrawRows(overdrawn) : null;
-  let changed = false;
+  /** The lines kept, by their places and text: where each stands in `out`, and the last of its drawings. */
+  const kept = new Map<string, { at: number; last: number }>();
   for (const source of lines) {
-    let line = source;
-    const text = line.text;
-    // The largest k for which the text is k-fold and the redraws are there: "11110000" with four
-    // redraws is "1100" drawn twice, not "10" drawn four times.
-    let k = 0;
-    let once = "";
-    if (rows && !line.turn && text.length >= 2 && text[1] === text[0]) {
-      let run = 1;
-      while (run < text.length && text[run] === text[0]) run++;
-      const redraws = redrawsOn(line, rows);
-      for (let n = run; n >= 2 && redraws > 0 && !k; n--) {
-        if (run % n || text.length % n) continue;
-        let folded = "";
-        let uniform = true;
-        for (let i = 0; uniform && i < text.length; i += n) {
-          for (let j = 1; j < n; j++) if (text[i + j] !== text[i]) uniform = false;
-          folded += text[i];
-        }
-        const inked = folded.replace(/\s/g, "").length;
-        if (uniform && inked > 0 && redraws >= Math.max(1, Math.round(REPEAT_SEEN * (n - 1) * inked))) {
-          k = n;
-          once = folded;
-        }
-      }
-    }
-    const fold = k >= 2;
-    if (fold) {
-      // (Of the drawings of a character the last one is on top: its look is the one kept.)
-      const at = (i: number) => Math.floor(i / k);
-      const cut = <T extends { start: number; end: number }>(piece: T): T => ({ ...piece, start: at(piece.start), end: at(piece.end), text: once.slice(at(piece.start), at(piece.end)) });
-      line = { ...line, text: once, runs: line.runs.map(cut).filter((r) => r.end > r.start), words: line.words.map(cut).filter((w) => w.end > w.start) };
-      changed = true;
-    }
-    if (kept.has(line)) {
-      changed = true;
+    const drawn = drawnPlaces(source, rows);
+    if (!drawn) {
+      out.push(source);
       continue;
     }
-    kept.add(line);
-    out.push(line);
+    const line = drawn.times > 1 ? foldLine(source, drawn.times) : source;
+    const key = `${line.hidden ? 1 : 0}:${[...drawn.places].sort((a, b) => a - b).join(",")}:${line.text}`;
+    const had = kept.get(key);
+    if (!had) kept.set(key, { at: out.push(line) - 1, last: drawn.last });
+    else if (drawn.last > had.last) {
+      // (Of two drawings of a line the later is on top: its look is the one kept, where the first stood.)
+      out[had.at] = line;
+      had.last = drawn.last;
+    }
   }
-  return changed ? out : [...lines];
+  return out;
 }
 
 /** What the engine gives for a glyph its font maps to no character. */
@@ -629,8 +702,8 @@ export function fitPage(page: PageModel, maxSide: number = MAX_PAGE_SIDE): PageM
 }
 
 /** One page's model from the engine's text and pdf.js's graphics, within the page size the file allows (`maxSide`: Word's unless given). */
-export function pageModel(index: number, text: PageText, graphics: PageGraphics, maxSide?: number, /** Where the page drew a glyph again on the same glyph (page-graphics.ts), x and y in turn. */ overdrawn?: ArrayLike<number>): PageModel {
-  const lines = attachScripts(splitAtRules(nameBullets(mergeRepeats(textLines(text), overdrawn)), graphics.rules));
+export function pageModel(index: number, text: PageText, graphics: PageGraphics, maxSide?: number, /** The page's glyphs as drawn, where it drew one on another (page-graphics.ts). */ glyphs?: GlyphTrack | null): PageModel {
+  const lines = attachScripts(splitAtRules(nameBullets(mergeRepeats(textLines(text), glyphs)), graphics.rules));
   applyLinks(lines, graphics.links);
   return fitPage({ ...graphics, index, lines }, maxSide);
 }

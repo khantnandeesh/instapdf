@@ -11,6 +11,7 @@ import { Conversion } from "./convert";
 import { pinLine, trackLine } from "./fit";
 import { pdfToPptx, readPdf } from "./node-read";
 import { findAll, parseXml, readPackage, type XmlNode } from "./package";
+import { GLYPH_SHOWN, type GlyphTrack } from "./page-graphics";
 import { attachScripts, cleanText, mergeRepeats, nameBullets, type Media, type TextLine } from "./page-model";
 import { encodePng } from "./png";
 import { MAX_SLIDE_SIDE, MIN_SLIDE_SIDE, placeOnSlide, slideLines, slideSize, slideTitle, writePptx } from "./pptx";
@@ -735,45 +736,62 @@ describe("scans (spec §5 Scans; AC-1946)", () => {
 describe("what the page model puts right for every writer (spec §5 Shared fixes; AC-1948)", () => {
   /** A line whose every character is drawn `k` times at one place: the text k-fold, in the width of the text once. */
   const drawnTimes = (text: string, k: number, x: number, y: number): TextLine => {
-    const once = line(text, x, y, { size: 20 });
+    const once = line(text, x, y, { size: 20, advance: 0.5 });
     const folded = [...text].map((ch) => ch.repeat(k)).join("");
     const at = (i: number) => i * k;
     return { ...once, text: folded, runs: once.runs.map((r) => ({ ...r, start: at(r.start), end: at(r.end), text: folded })), words: once.words.map((w) => ({ ...w, start: at(w.start), end: at(w.end), text: folded.slice(at(w.start), at(w.end)) })) };
   };
 
-  /** What the page's drawing shows for such a line (page-graphics.ts `overdrawn`): each inked character drawn again k - 1 times where it stands. */
-  const redraws = (l: TextLine, k: number): number[] => {
-    const inked = [...l.text].flatMap((ch, i) => (i % k === 0 && ch.trim() ? [l.box.x0 + ((i / k) * (l.box.x1 - l.box.x0)) / (l.text.length / k)] : []));
-    return Array.from({ length: k - 1 }, () => inked.flatMap((x) => [x, l.baseline])).flat();
+  /** What the page's drawing shows (page-graphics.ts `GlyphTrack`) when it draws each text `k` times where the line stands: every glyph, and the first drawing at its place. */
+  const drawn = (k: number, ...texts: [text: string, x: number, y: number][]): GlyphTrack => {
+    const track: GlyphTrack = { at: [], ch: [], place: [], kind: [] };
+    for (const [text, x, y] of texts) {
+      const first = track.ch.length;
+      const inked = [...text].flatMap((ch, i) => (ch.trim() ? [{ ch, x: x + i * 10 }] : []));
+      for (let n = 0; n < k; n++) {
+        inked.forEach((g, i) => {
+          track.at.push(g.x, y);
+          track.ch.push(g.ch);
+          track.place.push(first + i);
+          track.kind.push(GLYPH_SHOWN);
+        });
+      }
+    }
+    return track;
   };
 
   it("shows text a page draws k times at one place once (AC-1948)", () => {
     for (const k of [2, 3]) {
-      const drawn = drawnTimes("save a link", k, 72, 100);
-      const [merged] = mergeRepeats([drawn], redraws(drawn, k));
+      const [merged] = mergeRepeats([drawnTimes("save a link", k, 72, 100)], drawn(k, ["save a link", 72, 100]));
       expect(merged.text).toBe("save a link");
       expect(merged.words.map((w) => w.text)).toEqual(["save", "a", "link"]);
       expect(merged.words[2]).toMatchObject({ start: 7, end: 11 });
       expect(merged.runs).toHaveLength(1);
       expect(merged.runs[0]).toMatchObject({ start: 0, end: 11, text: "save a link" });
     }
-    // A line drawn again as a line of its own is left out; the same words elsewhere are kept.
-    const a = line("Agenda", 72, 100, { size: 20 });
-    const again = line("Agenda", 72.5, 100.2, { size: 20 });
-    const below = line("Agenda", 72, 300, { size: 20 });
-    expect(mergeRepeats([a, again, below])).toEqual([a, below]);
+    // A line the page drew again on itself, which the engine reads as a line of its own, is left out; the same words elsewhere are kept.
+    const a = line("Agenda", 72, 100, { size: 20, advance: 0.5 });
+    const again = line("Agenda", 72.5, 103, { size: 20, advance: 0.5 });
+    const below = line("Agenda", 72, 300, { size: 20, advance: 0.5 });
+    const track = drawn(1, ["Agenda", 72, 100], ["Agenda", 72.5, 103], ["Agenda", 72, 300]);
+    // (The second drawing lies on the first.)
+    for (let i = 6; i < 12; i++) track.place[i] = i - 6;
+    expect(mergeRepeats([a, again, below], track)).toEqual([again, below]);
+    // With nothing from the page to say so, the two are two lines.
+    expect(mergeRepeats([a, again, below])).toEqual([a, again, below]);
   });
 
   it("leaves text alone that only reads doubled: it is as wide as all its characters side by side (AC-1948)", () => {
     for (const text of ["aabb", "1100", "oooo", "  "]) {
       const real = line(text, 72, 100, { size: 20 });
       expect(mergeRepeats([real])[0].text).toBe(text);
+      expect(mergeRepeats([real], drawn(2, ["other text", 72, 400]))[0].text).toBe(text);
     }
     const lines = [line("Plain text", 72, 100), line("More plain text", 72, 114)];
     expect(mergeRepeats(lines)).toEqual(lines);
     // Turned text is not folded.
     const turned = { ...drawnTimes("save", 2, 72, 100), turn: 90 };
-    expect(mergeRepeats([turned], redraws(turned, 2))[0].text).toBe("ssaavvee");
+    expect(mergeRepeats([turned], drawn(2, ["save", 72, 100]))[0].text).toBe("ssaavvee");
   });
 
   it("names a list's bullets that their font maps to no character, and leaves a lone unmapped glyph alone (AC-1948)", () => {

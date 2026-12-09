@@ -211,13 +211,14 @@ export function orderErrors(root: XmlNode, path = "", orders: Record<string, rea
  * A one-page PDF (A4, Helvetica as /F1, not embedded) that draws `content`, a content stream written
  * out in the test: what the page draws is there to be read ("BT /F1 12 Tf 70 Tz 72 760 Td (1100) Tj ET").
  */
-export function tinyPdf(content: string): Uint8Array {
+export function tinyPdf(content: string, /** A form the page can draw with `/X1 Do`; the page then also has Helvetica-Bold as /F2. */ form?: string): Uint8Array {
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R${form === undefined ? "" : " /F2 6 0 R"} >>${form === undefined ? "" : " /XObject << /X1 7 0 R >>"} >> /Contents 4 0 R >>`,
     `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    ...(form === undefined ? [] : ["<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>", `<< /Type /XObject /Subtype /Form /BBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Length ${form.length} >>\nstream\n${form}\nendstream`]),
   ];
   let out = "%PDF-1.4\n";
   const offsets = objects.map((body, i) => {

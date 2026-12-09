@@ -27,7 +27,7 @@ export type PageInput = {
   index: number;
   width: number;
   height: number;
-  graphics: Pick<GraphicsRead, "placements" | "rules" | "drawn"> & Partial<Pick<GraphicsRead, "shapes" | "overdrawn">>;
+  graphics: Pick<GraphicsRead, "placements" | "rules" | "drawn"> & Partial<Pick<GraphicsRead, "shapes" | "glyphs">>;
   links: PageLink[];
   images: RawImage[];
   /** Pictures (PDF object keys) this page also paints turned or clipped: no backdrop may lose them. */
@@ -140,7 +140,7 @@ export class Conversion {
       pictures.push({ box: place.box, media: key });
     }
     const text = this.engine.pageText(input.index);
-    const page = pageModel(input.index, text, { width: input.width, height: input.height, pictures, rules: input.graphics.rules, links: input.links, drawn, shapes: input.graphics.shapes ?? 0 }, WRITERS[this.kind]?.maxSide, input.graphics.overdrawn);
+    const page = pageModel(input.index, text, { width: input.width, height: input.height, pictures, rules: input.graphics.rules, links: input.links, drawn, shapes: input.graphics.shapes ?? 0 }, WRITERS[this.kind]?.maxSide, input.graphics.glyphs);
     this.model.pages[input.index] = page;
     this.structured = null;
     if (drawn) this.backdropPages.add(input.index);

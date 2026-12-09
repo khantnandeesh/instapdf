@@ -94,7 +94,9 @@ turns turned; Word draws every angle).
 1. **Read** each page into the page model: lines and runs from the engine, picture placements and
    path segments from pdf.js, links from the annotations (only the address pdf.js has validated,
    which must parse and be `http`, `https`, `mailto` or `tel`; any other link is dropped and its
-   text stays). Rotated pages are turned upright first. A page with a side over 22 inches, the
+   text stays), and from pdf.js too every glyph the page draws and which of them it drew on the
+   same glyph: text a page draws twice at one place is shown once, on that evidence only (§5
+   "What the page model now puts right for every writer"). Rotated pages are turned upright first. A page with a side over 22 inches, the
    largest Word takes, is made smaller to fit, and the result says so.
 2. **Structure** (pure functions, unit-tested on recorded page models): small raised or lowered lines
    that touch a line (an exponent, an index, a footnote mark) are put back into it as raised or
@@ -323,7 +325,7 @@ the print's lines otherwise than the source's).
   refused; the same words on two lines of a footer pass; a line that repeats on pages showing
   nothing else flows as those pages' text. (`check.test.ts`, `structure.test.ts`)
 - AC-1981 (unit) The page model's passes stay quick on a page of very many lines: `mergeRepeats`
-  on 50,000 lines under 4 s, `nameBullets` on 50,000 under 2 s, `attachScripts` on 20,000 under
+  on 50,000 lines (20,000 of them with a shadow the engine read as a line) under 4 s, `nameBullets` on 50,000 under 2 s, `attachScripts` on 20,000 under
   4 s. (`overdrawn.test.ts`)
 
 ## 5. PDF to PowerPoint
@@ -455,28 +457,55 @@ the check.)
 
 Found on real slide decks, fixed in `page-model.ts`, so Word, Excel and the read-back have them too:
 
-- **Text drawn more than once at one place** (decks exported with their build steps): the engine
-  reads it as one line with each character k times over, or as lines lying on one another.
-  `mergeRepeats` keeps one of each, and only on evidence that the page drew it so. The engine
-  gives no place for a single character, so the evidence comes from pdf.js: `readGraphics`
-  follows the text state of the page's operator list (font, size, matrix, leading, character and
-  word spacing, horizontal scale, rise) and notes every glyph whose origin falls on the origin of
-  the same glyph drawn before (within a fifth of the size and two fifths of its advance;
-  `GraphicsRead.overdrawn`). A line whose every character stands k times in a row folds only when
-  the page redrew, on that line, 85% of the glyphs a k-fold drawing redraws; of several k the
-  largest with that support. Never from the line's width (text condensed to 70% with `Tz` is as
-  narrow as text drawn twice: "1100" must stay "1100"), and never without the evidence, however
-  long the line. A font pdf.js cannot place (no widths, vertical writing) gives no evidence, so
-  its text is left as the engine read it.
+- **Text drawn more than once at one place** (decks exported with their build steps, a bold or a
+  shadow made by drawing a line again a hair off): the engine reads it as one line with each
+  character k times over, or as lines lying on one another. `mergeRepeats` shows it once, on one
+  kind of evidence only, the page's own drawing, and by one rule: **what is taken out is a glyph
+  the page drew on an identical glyph, and what is left is exactly the line's distinct glyph
+  places, each once.** A line without that evidence stays as it reads: doubled text in the output
+  is a flaw you can see, a lost digit is not.
+  - *The evidence* (`readGraphics`, `GraphicsRead.glyphs`). pdf.js's operator list is followed
+    through its text state (font, size, matrix, leading, character and word spacing, horizontal
+    scale, rise, rendering mode) and every inked glyph is noted in the order drawn: its
+    character, its place, and the first drawing it lies on. A glyph lies on the same glyph drawn
+    before within a fifth of its size and two fifths of its advance (the next "l" of "ll" stands a
+    whole advance on). A string shown again whole, glyph for glyph at the same distances, lies on
+    its first showing within a fifth of its size and two fifths of its length (a string that
+    follows itself stands its whole length on): this puts the "i" of a shadow 2 pt off on the "i"
+    it shadows. Text the page does not show (`3 Tr`, an OCR layer) and turned text are kinds of
+    their own, as the engine parts its lines: a hidden copy over shown text is not that text drawn
+    twice. A page with text pdf.js cannot place (an unknown or vertical font, a glyph with no
+    width, more than 400,000 glyphs) gives no evidence at all, and a page that drew nothing again
+    gives none.
+  - *A line's own glyphs* (`GlyphRows.on`). The engine makes a line of the glyphs whose baselines
+    lie within 0.12 of their size of each other and which follow from left to right. So of the
+    drawings between a line's edges, its own are those on a run of neighbouring baselines. Every
+    run within that reach is tried; the line has evidence only when exactly one holds as many
+    drawings as the line has inked characters. A shadow 1.5 pt off, which the engine reads as a
+    line of its own, never lends its drawings to the line beside it; where two runs could be the
+    line, nothing is folded.
+  - *The fold* (`drawnPlaces`). With its own drawings known, a line folds by k only when every
+    place among them was drawn exactly k times, the line reads each character k times in a row,
+    and the characters are those of the places from left to right. k is counted, not chosen, and
+    there is no slack: "111111" over three places is "111" drawn twice, over two "11" drawn three
+    times; seven of eight redraws fold nothing. A blank the engine set once between two doubled
+    words stays one blank.
+  - *A line drawn again as a line of its own* is left out on the same evidence: its places are
+    those of a line before it with the same text. The look kept is that of the drawing on top.
+    Two lines that read the same at nearly one place with no such evidence are two lines.
+  - Never from a line's width (text condensed to 70% with `Tz` is as narrow as text drawn twice:
+    "1100" must stay "1100"). Turned and right-to-left lines are not folded.
 - **List bullets whose font names no character** arrive as U+FFFD: two or more of one size that
   start at one place down the page become "•" (`nameBullets`); a lone one is left as it is.
 - **A large bullet is no base for raised text**: `attachScripts` only attaches a raised or lowered
   piece to a line that has a letter or a digit.
 
 Not put right (the engine gives no clip or paint order): text a later drawing covers or a clip
-hides is still written; text drawn twice with the two drawings interleaved irregularly
-("nn  nn   uuuullllllll") stays as the engine reads it; text drawn twice in a font pdf.js cannot
-place stays doubled (it was folded by width before, which also folded real doubled characters).
+hides is still written. Left doubled, as the engine reads it, because the page's drawing does not
+account for every glyph: a line whose places were drawn an unequal number of times ("1100" with
+"11" drawn again on its first two digits reads "111100"; "nn  nn   uuuullllllll"); regular and
+bold drawn at one place where the two fonts' letters do not stand at the same places; turned and
+right-to-left text drawn twice; any text on a page where pdf.js cannot place some font.
 
 ### Acceptance criteria (PDF to PowerPoint)
 
@@ -523,8 +552,8 @@ place stays doubled (it was folded by width before, which also folded real doubl
   another size; a failed read-back hands out nothing and says the fault is ours.
   (`powerpoint.test.ts`)
 - AC-1948 (unit) `mergeRepeats` folds k-fold text (k = 2, 3) the page drew k times to its words
-  and runs, drops a line drawn again at its place, and leaves "aabb", "1100", plain lines and
-  turned text alone;
+  and runs, leaves out a line the page drew again on a line before it, and leaves "aabb", "1100",
+  plain lines and turned text alone;
   `nameBullets` names a list's unmapped bullets and leaves a lone one; a large bullet takes no
   text for raised text, and a real exponent still attaches.
 - AC-1980 (unit) Text is folded on evidence only: a line of doubled characters as narrow as
@@ -535,6 +564,34 @@ place stays doubled (it was folded by width before, which also folded real doubl
   `Td`, `TD`, `T*`, `Tm`, `'` and `TJ` adjustments, with character and word spacing, scale and
   rise, is placed where the PDF places it; doubled letters side by side are not redrawn; `q`/`Q`
   keep the text state; a font with no widths gives no evidence.
+- AC-1999 (unit) A fold only takes out glyphs the page drew on an identical glyph and leaves the
+  line's distinct places. Whole PDFs through the engine and pdf.js, the same in Word, PowerPoint
+  and Excel: "111", "000", "555" and "..." drawn twice (at one place, 0.3 pt apart, glyph by glyph
+  in turn) read "111", "000", "555", "..."; "11" three times reads "11"; a form used twice at one
+  place, regular and bold, 12 pt and 12.1 pt, a clipped copy read once, and a form used at two
+  places twice; "ll", dot leaders and type at 30% never fold; "1100" with "11" on it stays
+  "111100". Random digit strings of 1 to 12 characters (runs of one digit among them) drawn 1, 2
+  and 3 times, each 0, 0.3, 1.5 or 2 pt from the one before, along the line or right and down:
+  the text read is the string once where every drawing lies within a fifth of the size of the
+  first, and otherwise the string with every glyph drawn, or the string on two lines; never a
+  shorter text. In the model: places drawn an unequal number of times, one drawing more or less
+  than the line reads, other characters or another order, glyphs of another kind, and two runs of
+  baselines that could both be the line all leave the line as it reads. (`overdrawn.test.ts`)
+- AC-2000 (unit) The glyph tracker tells every inked glyph with its character, its kind and the
+  first drawing at its place: "ill" shown again 1.5 pt off lies on its first showing glyph for
+  glyph, a lone "i" that far off does not, nor "ll" after "ll"; text in rendering mode 3 is never
+  drawn "on" shown text (a visible "1100" under an invisible copy reads "1100", and the copy
+  "1100"), and `Q` restores the mode; turned text is a kind of its own; one string in a font that
+  cannot be placed and the whole page gives no evidence. (`overdrawn.test.ts`)
+- AC-2001 (unit) A shadow or an outline the engine reads as lines of its own: "1100", "2200",
+  "3355", "111", the slide number "11" with a grey copy 1.5 pt off, a 2 pt shadow, five drawings
+  half a point apart, "ill will 11" with a shadow all read once and whole, in black; a table of
+  shadowed cells and one of cells made bold by a second drawing give the same sheet with every
+  digit; a copy that the engine cut off from four others on one baseline is left out; with no
+  evidence two like lines at nearly one place both stay. (`overdrawn.test.ts`)
+- AC-2002 (unit) A line's drawings are counted by halving in each row before any is looked at:
+  20,000 lines over a row of 100,000 redraws in under 1 s (2.6 s when each line walked its row).
+  (`overdrawn.test.ts`)
 - AC-1994 (unit) `presentation.xml.rels` relates the one theme part and `presProps.xml` (typed in
   the content types, root `p:presentationPr`); the master still relates the theme; no view
   properties or table styles; the read-back refuses a theme relationship that points nowhere.
