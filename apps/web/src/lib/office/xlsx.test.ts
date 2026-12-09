@@ -164,6 +164,14 @@ describe("the .xlsx package (spec f14-pdf-to-office.md §6 \"A valid minimal wor
     expect(child(styles, "cellXfs")!.attrs.count).toBe(String(findAll(child(styles, "cellXfs")!, "xf").length));
   });
 
+  it("writes no width that is not a number: a column of a box with no size has Excel's own width, and the workbook passes its check (AC-2005)", () => {
+    const planned = book([sheet([[text(0, "a"), text(1, "b"), text(2, "c"), text(3, "d"), text(4, "e"), text(5, "f")]], { widths: [12, NaN, Infinity, -Infinity, 0, 900] })]);
+    const out = writeXlsx(planned);
+    expect(checkXlsx(out.bytes, planned)).toEqual({ ok: true });
+    const cols = findAll(open(out.bytes).xml(XLSX_PARTS.sheet(1)), "col");
+    expect(cols.map((c) => [c.attrs.min, c.attrs.width])).toEqual([["1", "12"], ["6", "255"]]);
+  });
+
   it("keeps what the table looked like: header in view, merged cells, column widths, sides, bold and italic, borders", () => {
     const planned = drawn();
     const d = open(writeXlsx(planned).bytes);

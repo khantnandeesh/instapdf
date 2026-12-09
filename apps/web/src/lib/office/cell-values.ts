@@ -85,7 +85,17 @@ type DateReading =
       /** The year has two digits. */
       short: boolean;
     };
-export type Reading = { text: string } & ({ kind: "text"; /** A digit string with leading zeros: its column holds ids. */ id?: boolean } | NumberReading | DateReading);
+export type Reading = { text: string } & (
+  | {
+      kind: "text";
+      /** A digit string with leading zeros: its column holds ids. */
+      id?: boolean;
+      /** Bare digits with a minus after them ("15-", "2019-"): the negative amount they are where their column writes its amounts so (`decideColumn`), and text anywhere else (a year with a dash). */
+      trailing?: NumberReading;
+    }
+  | NumberReading
+  | DateReading
+);
 
 /**
  * The one list of currencies (sheets.ts folds a column of them into its amounts by the same list).
@@ -121,9 +131,11 @@ const SIGNS_UP = Object.values(RAISED_SIGNS).join("");
 const RAISED_END = new RegExp(`[${DIGITS_UP}${SIGNS_UP}${MARK_SIGNS}]+$`);
 const RAISED_SIGN = new RegExp(`[${SIGNS_UP}]`);
 const RAISED_DIGIT_RUN = new RegExp(`[${DIGITS_UP}]+`, "g");
-/** A mark after a word ("credit²", "Total¹)"), and a note that starts with its mark ("¹ Revised"). */
+/** A mark after a word ("credit²", "Revolving (net)³"), and a note that starts with its mark ("¹ Revised", "¹) Revised"). */
 const MARK_AFTER_WORD = new RegExp(`\\p{L}{3,}[)\\]]?\\s?([${DIGITS_UP}]+)$`, "u");
-const MARK_BEFORE_NOTE = new RegExp(`^([${DIGITS_UP}]+)\\s*\\p{L}`, "u");
+const MARK_BEFORE_NOTE = new RegExp(`^([${DIGITS_UP}]+)\\)?\\s*\\p{L}`, "u");
+/** A note in a list of notes numbered on the line: "1) Revised", "(1) Revised". */
+const NOTE_LISTED = /^\(?(\d{1,2})\)\s*\p{L}/u;
 /** In a cell that is a name, a mark may follow any letter ("Credit line c⁶"). */
 const MARK_AFTER_LETTER = new RegExp(`[\\p{L})\\]]\\s?([${DIGITS_UP}]+)$`, "u");
 const A_WORD = /\p{L}{3,}/u;
@@ -131,19 +143,50 @@ const A_WORD = /\p{L}{3,}/u;
 const UNIT_POWER = /(?:^|[^\p{L}])(?:[cdkmµn]?m|ft|in|yd|mi|s)[²³]$/u;
 
 /**
- * The raised digits a document uses as footnote marks: those it sets after a word and those a note
- * begins with. A number that ends in raised digits is a number with its mark only if the mark is
- * one of these; else the digits may be an exponent ("10⁶") and the cell stays text. `names`: the
- * texts are table cells that are not numbers, where a mark may follow a single letter too.
+ * What a document's lines say of raised digits. `notes`: those a line begins with, the way a
+ * note under a table does ("¹ Revised"). `listed`: the numbers of a list of notes written on the
+ * line ("1) Revised", "(2) Estimated"), as raised digits. `after`: those set after a word
+ * ("credit²"), which may be a mark and may be a power ("speed²").
  */
-export function footnoteMarks(texts: Iterable<string>, into = new Set<string>(), names = false): Set<string> {
+export type MarkUse = { notes: Set<string>; listed: Set<string>; after: Set<string> };
+export const noMarkUse = (): MarkUse => ({ notes: new Set(), listed: new Set(), after: new Set() });
+const raised = (digits: string) => [...digits].map((d) => RAISED_DIGITS[d] ?? d).join("");
+/** The raised digits a name ends in, when they can be a mark: after a word, or (`cell`: the text is a table's cell that is a name) after any letter. */
+const markAfter = (text: string, cell: boolean): string | undefined => (UNIT_POWER.test(text) ? undefined : (MARK_AFTER_WORD.exec(text)?.[1] ?? (cell && A_WORD.test(text) ? MARK_AFTER_LETTER.exec(text)?.[1] : undefined)));
+
+/** Gathers what lines (a paragraph's, a note's, a text cell's) say of raised digits. */
+export function markUse(texts: Iterable<string>, into: MarkUse = noMarkUse()): MarkUse {
   for (const t of texts) {
     const text = t.trim();
-    if (UNIT_POWER.test(text)) continue;
-    const mark = MARK_AFTER_WORD.exec(text)?.[1] ?? MARK_BEFORE_NOTE.exec(text)?.[1] ?? (names && A_WORD.test(text) ? MARK_AFTER_LETTER.exec(text)?.[1] : undefined);
-    if (mark) into.add(mark);
+    const note = MARK_BEFORE_NOTE.exec(text)?.[1];
+    if (note) into.notes.add(note);
+    const listed = NOTE_LISTED.exec(text)?.[1];
+    if (listed) into.listed.add(raised(listed));
+    const after = markAfter(text, false);
+    if (after) into.after.add(after);
   }
   return into;
+}
+
+/**
+ * The raised digits that are footnote marks for a table: a number that ends in raised digits is
+ * a number with its mark only if the mark is one of these; else the digits may be an exponent
+ * ("10⁶") and the cell stays text. Raised digits after a word are not enough ("speed²" does not
+ * make "10²" the number 10). A mark is one
+ *
+ * - that a note begins with, anywhere in the document ("¹ Revised": a legend);
+ * - that stands in a list of notes ("1) Revised") and is set after a word somewhere;
+ * - that follows a name in a text cell of the same table (`names`: "Consumer credit²" beside
+ *   "5,658.9²"), after a single letter too ("Credit line c⁶").
+ */
+export function footnoteMarks(use: MarkUse, names: Iterable<string> = []): Set<string> {
+  const marks = new Set(use.notes);
+  for (const m of use.listed) if (use.after.has(m)) marks.add(m);
+  for (const name of names) {
+    const mark = markAfter(name.trim(), true);
+    if (mark) marks.add(mark);
+  }
+  return marks;
 }
 
 /** The digit groups of a number's whole part, when they are groups of three ("thousands") or the Indian 3-2-2 ("indian"). */
@@ -154,7 +197,7 @@ function groupingOf(groups: readonly string[]): "thousands" | "indian" | null {
   return null;
 }
 
-function readNumber(raw: string): NumberReading | null {
+function readNumber(raw: string, /** A trailing minus after bare digits is taken ("15-"): see `Reading.trailing`. */ bareTrailing = false): NumberReading | null {
   let s = raw.trim().replace(/[   ]/g, " ");
   const style: NumberStyle = { decimals: 0, grouping: "none", negative: "minus", percent: false, prefix: "", suffix: "" };
   let negative = false;
@@ -225,7 +268,7 @@ function readNumber(raw: string): NumberReading | null {
   if (twice || !CORE_RE.test(s)) return null;
   // "2019-" is a year with a dash after it, "+919876543210" a phone number: a trailing minus needs an
   // amount's separators before it, and a plus before seven or more bare digits is no gain.
-  if (style.negative === "trailing" && /^\d+$/.test(s)) return null;
+  if (style.negative === "trailing" && /^\d+$/.test(s) && !bareTrailing) return null;
   if (style.plus && /^\d{7,}$/.test(s) && !style.prefix && !style.suffix && !style.percent) return null;
 
   const core = s;
@@ -360,15 +403,17 @@ export function readCell(text: string): Reading {
     if (number) return { text, ...number };
     const date = readDate(t);
     if (date) return { text, ...date };
+    const trailing = /\d\s*[-−]$/.test(t) ? readNumber(t, true) : null;
+    if (trailing) return { kind: "text", text, trailing };
   }
   return { kind: "text", text, id: /^0\d+$/.test(t) };
 }
 
-/** The evidence a set of readings holds. */
-export function evidenceOf(readings: readonly Reading[]): Evidence {
+/** The evidence a set of readings holds. `loose`: they are lines of text outside any table, which say how numbers read with both separators only (`evidenceInText`). */
+export function evidenceOf(readings: readonly Reading[], loose = false): Evidence {
   const e = noEvidence();
   for (const r of readings) {
-    if (r.kind === "number" && r.evidence) e[r.evidence]++;
+    if (r.kind === "number" && r.evidence && (!loose || bothSeparators(r.core))) e[r.evidence]++;
     else if (r.kind === "date2" && r.evidence) e[r.evidence]++;
   }
   return e;
@@ -496,7 +541,13 @@ export function decideColumn(readings: readonly Reading[], outer: readonly Evide
   const numbers = readings.filter((r) => r.kind === "number");
   // "(1)", "(2)", "(3)" and nothing else: the labels of notes or of a list, not amounts owed.
   const labels = numbers.length > 0 && numbers.every((r) => r.style.negative === "brackets" && r.bare === false && /^\d{1,2}$/.test(r.core) && !r.style.prefix && !r.style.suffix && !r.style.percent);
-  const values = readings.map((r) => (labels && r.kind === "number" ? ({ kind: "text", text: r.text } as const) : decide(r, levels, { ids, marks, dates: r.kind === "date2" && (r.short ? dates.short : dates.long) })));
+  // A column that writes its amounts with the minus after them ("1,234.50-", "0.5-": decimals or groups, so no year with a dash) says what "15-" is.
+  const trailing = numbers.some((r) => r.style.negative === "trailing");
+  const values = readings.map((r) => {
+    if (labels && r.kind === "number") return { kind: "text", text: r.text } as const;
+    if (trailing && r.kind === "text" && r.trailing) return decide({ text: r.text, ...r.trailing }, levels, { ids, marks });
+    return decide(r, levels, { ids, marks, dates: r.kind === "date2" && (r.short ? dates.short : dates.long) });
+  });
   // A column with one amount grouped the Indian way shows all its amounts that way.
   if (values.some((v) => v.kind === "number" && v.style.grouping === "indian")) for (const v of values) if (v.kind === "number" && v.style.grouping === "thousands") v.style.grouping = "indian";
   return values;
@@ -504,20 +555,21 @@ export function decideColumn(readings: readonly Reading[], outer: readonly Evide
 
 /** A number of two or more digits, with the separators it is written with, as it stands in running text. */
 const NUMBER_IN_TEXT = /(?<![\p{L}\d.,])\d[\d.,]*\d(?![\p{L}\d]|[.,]\d)/gu;
+/** Written with both separators: "1,234.56", "1.234,56", "12,34,567.00". */
+const bothSeparators = (core: string) => core.includes(".") && core.includes(",");
 
 /**
- * The evidence running text holds (a paragraph, a note under a table): only numbers that read one
- * way whatever stands around them, with both separators ("1,234.56", "1.234,56") or with one
- * separator twice or more ("1,234,567", "12,34,567"). A lone "2.5" in a sentence may be a section's
- * number, and says nothing.
+ * The evidence running text holds (a paragraph, a note under a table): only numbers written with
+ * both separators ("1,234.56", "1.234,56", "12,34,567.00"), which read one way whatever stands
+ * around them. One separator, however often, says nothing in a sentence: "2.5" may be a section's
+ * number, "2.100.300" a firmware's version, "12.345.678-9" a reference, and one of those must not
+ * turn every "1,234" of a document's tables into 1.234. Such a number is evidence in a table's
+ * cell only (`evidenceOf`).
  */
 export function evidenceInText(text: string, into: Evidence = noEvidence()): Evidence {
   for (const m of text.matchAll(NUMBER_IN_TEXT)) {
-    const core = m[0];
-    const dots = core.split(".").length - 1;
-    const commas = core.split(",").length - 1;
-    if (dots + commas < 2) continue;
-    const r = readNumber(core);
+    if (!bothSeparators(m[0])) continue;
+    const r = readNumber(m[0]);
     if (r?.evidence && !("ambiguous" in r.sep) && r.sep.group) into[r.evidence]++;
   }
   return into;

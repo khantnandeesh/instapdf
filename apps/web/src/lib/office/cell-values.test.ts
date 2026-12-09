@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currencyOf, decide, evidenceInText, evidenceOf, footnoteMarks, isCurrency, noEvidence, numberFormat, readCell, typeColumn, type CellValue, type Evidence } from "./cell-values";
+import { currencyOf, decide, evidenceInText, evidenceOf, footnoteMarks, isCurrency, markUse, noEvidence, numberFormat, readCell, typeColumn, type CellValue, type Evidence } from "./cell-values";
 
 /** A column's values in short: a number as its value and format, a date as its ISO day and format, text in quotes. */
 const short = (v: CellValue) => (v.kind === "number" ? `${v.value} [${numberFormat(v.style)}]` : v.kind === "date" ? `${v.iso} [${v.format}]` : JSON.stringify(v.text));
@@ -173,13 +173,22 @@ describe("typed values (spec f14-pdf-to-office.md §6)", () => {
     expect(typeColumn(["Total", "007", "12 kg"]).some((v) => v.kind === "text" && v.unsure)).toBe(false);
   });
 
-  it("takes from running text only numbers that read one way whatever stands around them (AC-1984)", () => {
+  it("takes from running text only numbers written with both separators (AC-1984, AC-2003)", () => {
     const of = (s: string) => evidenceInText(s);
-    expect(of("Revenue rose to 1,234.56 thousand, from 12,34,567 a year before.")).toMatchObject({ dot: 2, comma: 0 });
-    expect(of("Der Umsatz stieg auf 1.234,56 Euro, das sind 1.234.567 Cent.")).toMatchObject({ dot: 0, comma: 2 });
-    expect(of("In all 1,234,567 units were sold.")).toMatchObject({ dot: 1 });
-    // A lone separator says nothing in a sentence: a section's number, a version, a list, a year at a full stop.
-    for (const s of ["See section 2.5 and table 3.14.", "Version 1.234 of the form", "about 1,234 of them", "pages 12,5 and 7", "in 2024. Then", "v2.13.10 and 3.14.15", "call 555.123.4567", "A1,234.56B"]) expect(of(s), s).toEqual(noEvidence());
+    expect(of("Revenue rose to 1,234.56 thousand, from 12,34,567.00 a year before.")).toEqual({ ...noEvidence(), dot: 2 });
+    expect(of("Der Umsatz stieg auf 1.234,56 Euro, das sind 1.234.567,00 Cent.")).toEqual({ ...noEvidence(), comma: 2 });
+    // One separator says nothing in a sentence, however often it stands: a section's number, a version, a list, a year at
+    // a full stop, a firmware's version, a reference, a count. (One such token turned every "1,234" of a document into 1.234.)
+    for (const s of ["See section 2.5 and table 3.14.", "Version 1.234 of the form", "about 1,234 of them", "pages 12,5 and 7", "in 2024. Then", "v2.13.10 and 3.14.15", "call 555.123.4567", "A1,234.56B", "Firmware 2.100.300 required", "ref 12.345.678-9", "Period 01.01.2024 to 31.12.2024, ref 12.345.678-9", "In all 1,234,567 units were sold.", "12,34,567 rupees", "part no. 1.234.567"]) expect(of(s), s).toEqual(noEvidence());
+    // In a table's cell such a number is evidence still; in a line of a whole page that is no table's, it is not.
+    expect(evidenceOf(["1.234.567", "1,234,567", "1.234,56"].map(readCell))).toEqual({ ...noEvidence(), comma: 2, dot: 1 });
+    expect(evidenceOf(["1.234.567", "2.100.300", "1,234,567", "1.234,56"].map(readCell), true)).toEqual({ ...noEvidence(), comma: 1 });
+    // The document level: a stray dotted token decides nothing, so "1,234" stays text and is marked as kept.
+    const stray = evidenceInText("Firmware 2.100.300 required");
+    expect(column(["1,234", "5,678"], [noEvidence(), stray])).toEqual([text("1,234"), text("5,678")]);
+    expect(typeColumn(["1,234"], [noEvidence(), stray])[0]).toMatchObject({ kind: "text", unsure: "," });
+    // Evidence both ways stays text.
+    expect(column(["1,234"], [noEvidence(), evidenceInText("Total 1,234,567.00 in all, or 1.234.567,00")])).toEqual([text("1,234")]);
   });
 
   it("takes a currency's word or code in its own spelling only, parted from the digits by a blank (AC-1985)", () => {
@@ -233,13 +242,45 @@ describe("typed values (spec f14-pdf-to-office.md §6)", () => {
     // Raised digits after a number: text, unless the document uses them as a mark.
     expect(column(["10⁶", "10³", "5.2¹"])).toEqual([text("10⁶"), text("10³"), text("5.2¹")]);
     expect(column(["10⁶", "5.2¹"], [], new Set(["¹"]))).toEqual([text("10⁶"), '5.2 [0.0"¹"]']);
-    // The marks a document uses: after a word, and at the start of a note. Not after a number, and not a unit's square.
-    expect(footnoteMarks(["Consumer credit²", "Total¹", "Revolving (net)³", "¹ Revised.", "⁴Includes loans.", "10⁶", "Area in km²", "5.2⁷", "m²", "x²", "rises to about 10⁸"])).toEqual(new Set(["¹", "²", "³", "⁴"]));
-    // In a table's cell that is a name, the mark may follow a single letter; a unit's square, and digits, still are none.
-    expect(footnoteMarks(["Credit line c⁵", "Loans (b)⁶", "Area km²", "Volume in m³", "Approx 10⁸", "x²"], new Set(), true)).toEqual(new Set(["⁵", "⁶"]));
+    // The marks of a table: those after a name in one of its own text cells (after a single letter too), not after a number, not a unit's square.
+    expect(footnoteMarks(markUse([]), ["Consumer credit²", "Total¹", "Revolving (net)³", "Credit line c⁵", "Loans (b)⁶", "10⁶", "Area in km²", "Area km²", "Volume in m³", "5.2⁷", "m²", "x²", "Approx 10⁸"])).toEqual(new Set(["¹", "²", "³", "⁵", "⁶"]));
+    // And those a note begins with, anywhere in the document.
+    expect(footnoteMarks(markUse(["¹ Revised.", "⁴Includes loans.", "²) Estimated", "rises to about 10⁸"]))).toEqual(new Set(["¹", "⁴", "²"]));
     // A sign that is no digit was always a mark.
     expect(one("1,234.5*")).toBe('1234.5 [#,##0.0"*"]');
     expect(one("12†")).toBe('12 [0"†"]');
+  });
+
+  it("takes raised digits after a word for a mark only with a note or in the same table: \"speed²\" does not make \"10²\" a number (AC-2004)", () => {
+    const column10 = (marks: ReadonlySet<string>) => column(["5,658.9²", "10²", "3²"], [], marks);
+    const kept = [text("5,658.9²"), text("10²"), text("3²")];
+    const read = ['5658.9 [#,##0.0"²"]', '10 [0"²"]', '3 [0"²"]'];
+    // A word in running text that ends in raised digits, a power as likely as a mark: the cells keep their text.
+    for (const line of ["speed²", "at twice the speed² of sound", "per square mile²", "E = mc²", "growth³ and credit²"]) expect(column10(footnoteMarks(markUse([line]))), line).toEqual(kept);
+    // With the note it marks ("² Estimated", "²) Estimated"), the digits are a mark.
+    expect(column10(footnoteMarks(markUse(["credit²", "² Estimated."])))).toEqual(read);
+    expect(column10(footnoteMarks(markUse(["²) Estimated."])))).toEqual(read);
+    // A list of notes numbered on the line names a mark the document sets after a word; a numbered list alone names none.
+    expect(column10(footnoteMarks(markUse(["Consumer credit²", "1) Revised", "(2) Estimated"])))).toEqual(read);
+    expect(column10(footnoteMarks(markUse(["1) Scope", "2) Method", "(3) Results"])))).toEqual(kept);
+    expect(footnoteMarks(markUse(["Consumer credit²", "1) Revised", "2. Estimated", "12) Later"]))).toEqual(new Set());
+    // After a name in a text cell of the same table; another table's name says nothing here.
+    expect(column10(footnoteMarks(markUse(["Consumer credit²"]), ["Consumer credit²", "Total"]))).toEqual(read);
+    expect(column10(footnoteMarks(markUse(["Consumer credit²"]), ["Loans", "Total"]))).toEqual(kept);
+  });
+
+  it("reads a minus after bare digits as its column writes its amounts: \"15-\" under \"1,234.50-\" is -15, alone or among years it is text (AC-1989, AC-2006)", () => {
+    expect(column(["1,234.50-", "15-", "0.5-", "20"])).toEqual(["-1234.5 [#,##0.00;#,##0.00-]", "-15 [0;0-]", "-0.5 [0.0;0.0-]", "20 [General]"]);
+    expect(column(["1,234-", "15-", "2,000-"], [{ ...noEvidence(), dot: 1 }])).toEqual(["-1234 [#,##0;#,##0-]", "-15 [0;0-]", "-2000 [#,##0;#,##0-]"]);
+    expect(column(["12,34,567-", "$5-", "15 -"])).toEqual(["-1234567 [[>=10000000]##\\,##\\,##\\,##0;[>=100000]##\\,##\\,##0;##,##0]", '-5 ["$"0;"$"0-]', "-15 [0;0-]"]);
+    // Alone, among years, among whole numbers, among amounts with the minus in front: text.
+    expect(column(["15-"])).toEqual([text("15-")]);
+    expect(column(["2019-", "2020-", "15-"])).toEqual([text("2019-"), text("2020-"), text("15-")]);
+    expect(column(["2019", "2020", "15-"])).toEqual(["2019 [General]", "2020 [General]", text("15-")]);
+    expect(column(["-1,234.50", "15-"])).toEqual(["-1234.5 [#,##0.00]", text("15-")]);
+    // A year with a dash is not an id, nor a date, nor evidence of anything.
+    expect(readCell("2019-")).toMatchObject({ kind: "text", trailing: { kind: "number", negative: true } });
+    expect(evidenceOf([readCell("2019-")])).toEqual(noEvidence());
   });
 
   it("refuses a trailing minus after a bare whole number, and four dotted groups that are an address (AC-1989)", () => {

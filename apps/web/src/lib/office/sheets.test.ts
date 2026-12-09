@@ -151,6 +151,28 @@ describe("statistics tables as they are printed (spec §6 \"Tables found well\";
     expect(rowsOf(plan([page(named)]).sheets[0]).slice(2, 4)).toEqual(["0:Credit line b | 1:#2.5 | 2:#10", "0:Credit line c⁶ | 1:#3.5 | 2:#4.7"]);
   });
 
+  it("gives a table whose box has no size a width Excel takes (AC-2005)", () => {
+    const lines = [cell("Item", 72, 100), cell("Amount", 300, 100, "r"), ...[0, 1, 2, 3].flatMap((i) => [cell(`Receipts ${i}`, 72, 114 + 14 * i), cell(`${i + 1}6249`, 300, 114 + 14 * i, "r")])];
+    const endless = lines.map((l) => (l.text === "Amount" ? { ...l, box: { ...l.box, x1: Infinity }, words: l.words.map((w) => ({ ...w, x1: Infinity })) } : l));
+    for (const content of ["tables", "page"] as const) for (const sheet of plan([page(endless, { width: Infinity })], content).sheets) for (const w of sheet.widths) expect(w >= 3 && w <= 80, `${content}: ${w}`).toBe(true);
+  });
+
+  it("does not take a power in the document's text for a footnote's mark: \"speed²\" leaves \"10²\" as written (AC-2004)", () => {
+    const head = [cell("Account", 72, 100), cell("Q1", 300, 100, "r"), cell("Q2", 370, 100, "r")];
+    const rows = [0, 1, 2, 3].flatMap((i) => [cell(`Credit line ${"abcd"[i]}`, 72, 114 + 14 * i), cell(`${i + 1}.5`, 300, 114 + 14 * i, "r"), cell(i === 1 ? "10" : `${i + 2}.7`, 370, 114 + 14 * i, "r")]);
+    const raised = (text: string, x: number, y: number) => cell(text, x, y - 4, "l", { size: 6 });
+    const second = (extra: TextLine[], content: "tables" | "page" = "tables") => rowsOf(plan([page([...head, ...rows, raised("2", 370.2, 128), ...extra])], content).sheets[0])[2];
+    // A sentence under the table with a word that ends in a raised 2.
+    const speed = [cell("Measured at the square of the speed", 72, 260), raised("2", 72 + 5 * "Measured at the square of the speed".length + 0.2, 260)];
+    for (const content of ["tables", "page"] as const) expect(second(speed, content), content).toBe("0:Credit line b | 1:#2.5 | 2:10²");
+    // The same with the note the 2 marks: a number with its mark.
+    const note = [raised("2", 72, 280), cell("Estimated.", 76, 280)];
+    for (const content of ["tables", "page"] as const) expect(second([...speed, ...note], content), content).toBe("0:Credit line b | 1:#2.5 | 2:#10");
+    // A name in another table of the document carries the 2: it says nothing of this table.
+    const other = [0, 1, 2, 3].flatMap((i) => [cell(`Rate ${i}`, 72, 400 + 14 * i), cell(`${i + 1}.25`, 320, 400 + 14 * i, "r"), cell(`${i + 2}.75`, 420, 400 + 14 * i, "r")]);
+    expect(second([...other, raised("2", 72 + 5 * "Rate 1".length + 0.2, 414)])).toBe("0:Credit line b | 1:#2.5 | 2:10²");
+  });
+
   it("parts the names from a column of numbers set to one right edge, where a long name reaches under the widest number", () => {
     const lines = [
       cell("Total percent change at an annual rate", 72, 100), cell("5.7", 300, 100, "r"), cell("7.7", 370, 100, "r"),
@@ -269,8 +291,17 @@ describe("statistics tables as they are printed (spec §6 \"Tables found well\";
     expect(rowsOf(told.sheets[0])).toEqual(["0:Products | 1:#69958 | 2:#67184", "0:Services | 1:#24972 | 2:#22314", "0:Leases | 1:#1204 | 2:#1311", "0:Units | 1:#950 | 2:#875"]);
     expect(told.unsure).toEqual({ cells: 0, mark: "" });
     // A sentence on another page says it as well; one with a lone "2.5" in it does not.
-    expect(plan([page(table), page([cell("Totals of 12,34,567 and more are given in rupees.", 72, 100)])]).unsure.cells).toBe(0);
+    expect(plan([page(table), page([cell("Totals of 12,34,567.00 and more are given in rupees.", 72, 100)])]).unsure.cells).toBe(0);
     expect(plan([page([...table, cell("See section 2.5 of the annual report for the method used.", 72, 260)])]).unsure.cells).toBe(6);
+    // Nor does a number with one separator, however often: a firmware's version or a reference in a sentence must not
+    // make 69.958 of 69,958 (AC-2003). In either layout of the sheet, and as a line of its own on the page.
+    for (const stray of ["Firmware 2.100.300 required", "Period 01.01.2024 to 31.12.2024, ref 12.345.678-9", "In all 1,234,567 units were sold.", "2.100.300"]) {
+      for (const content of ["tables", "page"] as const) {
+        const strayed = plan([page([...table, cell(stray, 72, 260)])], content);
+        expect(strayed.unsure, `${stray} (${content})`).toEqual({ cells: 6, mark: "," });
+        expect(rowsOf(strayed.sheets[0])[1], `${stray} (${content})`).toBe("0:Services | 1:24,972 | 2:22,314");
+      }
+    }
     // Another table of the document says it before the text does (the table, then the document).
     const other = [0, 1, 2, 3].flatMap((i) => [cell(`Rate ${i}`, 72, 400 + 14 * i), cell(`${i + 1}.25`, 320, 400 + 14 * i, "r"), cell(`${i + 2}.75`, 420, 400 + 14 * i, "r")]);
     expect(plan([page(table), page(other)]).unsure.cells).toBe(0);
@@ -291,7 +322,7 @@ describe("statistics tables as they are printed (spec §6 \"Tables found well\";
       cell("Assets", 72, 100), joined(["December", "4,", "2026"], [300, 348, 362], 100), cell("2025", 470, 100, "r"),
       ...[0, 1, 2, 3].flatMap((i) => [cell(`Holding ${i}`, 72, 114 + 14 * i), cell(`${i + 1},204`, 320, 114 + 14 * i, "r"), cell(`${i + 2},311`, 390, 114 + 14 * i, "r"), cell(`${i + 3},118`, 470, 114 + 14 * i, "r")]),
       // (What says how the commas read, AC-1984: a sentence of the document with a number that reads one way.)
-      cell("Total holdings of 1,234,567 are held in trust for the members of the fund.", 72, 300),
+      cell("Total holdings of 1,234,567.00 are held in trust for the members of the fund.", 72, 300),
     ];
     const sheet = plan([page(lines)]).sheets[0];
     // One cell over columns 1 and 2, read as the date it is; nothing of it in column 2.

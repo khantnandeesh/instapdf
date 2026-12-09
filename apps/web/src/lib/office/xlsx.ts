@@ -11,6 +11,7 @@
 import { numberFormat } from "./cell-values";
 import { esc, OfficePackage, REL } from "./package";
 import { MAX_FORMATS, mergesOf, type Sheet, type SheetCell, type Workbook } from "./sheets";
+import { finite } from "./units";
 
 export const XLSX_PARTS = {
   workbook: "xl/workbook.xml",
@@ -156,7 +157,8 @@ export function dimensionOf(sheet: Sheet): string {
 function writeSheet(sheet: Sheet, write: (xml: string) => void, styles: Styles, stringId: (text: string) => number): void {
   const frozen = Math.min(sheet.frozen, Math.max(0, sheet.rows.length - 1));
   const view = frozen > 0 ? `<sheetView workbookViewId="0"><pane ySplit="${frozen}" topLeftCell="A${frozen + 1}" activePane="bottomLeft" state="frozen"/></sheetView>` : `<sheetView workbookViewId="0"/>`;
-  const cols = sheet.widths.map((w, c) => `<col min="${c + 1}" max="${c + 1}" width="${w}" customWidth="1"/>`).join("");
+  // (A width that is no number, from a box with no size, is left out: the column has Excel's own width. 255 is the widest Excel takes.)
+  const cols = sheet.widths.map((w, c) => (finite(w) > 0 ? `<col min="${c + 1}" max="${c + 1}" width="${Math.min(255, w)}" customWidth="1"/>` : "")).join("");
   write(`<worksheet xmlns="${MAIN}" xmlns:r="${R}"><dimension ref="${dimensionOf(sheet)}"/><sheetViews>${view}</sheetViews><sheetFormatPr defaultRowHeight="15"/>${cols ? `<cols>${cols}</cols>` : ""}<sheetData>`);
   let piece = "";
   sheet.rows.forEach((cells, r) => {

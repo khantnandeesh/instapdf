@@ -665,9 +665,11 @@ text can be read one way; the number format then shows it as the PDF did, so the
 the page and still sums. Every cell is first read on its own (`readCell`), then decided with its
 column (`decideColumn`): where a text can be read two ways the evidence of its column decides,
 then its table's, then the document's (every table, and the text outside the tables:
-`evidenceInText` takes from running text only numbers that read one way whatever stands around
-them, `1,234.56`, `12,34,567`, `1.234,56`, `1,234,567`), and when none of them says anything, or
-they disagree, the cell stays text. **The converter never silently changes what a value says;
+`evidenceInText` takes from running text only numbers written with both separators, `1,234.56`,
+`1.234,56`, `12,34,567.00`; one separator, however often, says nothing there: `2.100.300` in
+"Firmware 2.100.300 required" is a version and `12.345.678-9` a reference, and `1,234,567` is
+evidence in a table's cell only), and when none of them says anything, or they disagree, the cell
+stays text. **The converter never silently changes what a value says;
 when unsure, a cell stays text.**
 
 | Written | Becomes | Shown as |
@@ -675,7 +677,7 @@ when unsure, a cell stays text.**
 | `1,234.50`, `1234.5`, `.5` | 1234.5, 0.5 | as written (`#,##0.00`, `0.0`) |
 | `12,34,567.00` (Indian lakh and crore groups) | 1234567 | `[>=10000000]##\,##\,##\,##0.00;[>=100000]##\,##\,##0.00;##,##0.00` |
 | `1.234,50`, `1 234,50` is refused (below), `1'234.50` | 1234.5 | grouped, two decimals (the reader's own separators) |
-| `(1,234.50)`, `1,234.50-`, `−12`, `–12` | negative | brackets, a trailing minus or a leading one, as written (a trailing minus only after a separator or decimals: `2019-` is text) |
+| `(1,234.50)`, `1,234.50-`, `−12`, `–12` | negative | brackets, a trailing minus or a leading one, as written (a trailing minus after bare digits only where the column writes its amounts so: `2019-` is text) |
 | `+3.2` | 3.2 | `+0.0;-0.0;0.0` |
 | `12.5%` | 0.125 (moved on the digits, not by division) | `0.0%` |
 | `$1,234.50`, `₹ 1,234.00`, `1,234.50 EUR`, `Rs. 500` | the number | the sign or word kept before or after as quoted text in the format |
@@ -692,7 +694,9 @@ Refusals, each with a test:
   reference numbers) are text; so is anything over Excel's 15 significant digits.
 - **One separator before exactly three digits** (`1,234`, `1.234`) reads both ways. A column whose
   other cells read one way only (`1,234.50`; three or more groups) decides; then the table; then
-  the document, its text outside the tables included. No evidence, or evidence both ways: text.
+  the document, its text outside the tables included (there, numbers with both separators only: a
+  line of a whole page that is no table's cell says no more). No evidence, or evidence both ways:
+  text.
   **A currency sign is no evidence**: `$1,234` is as open as `1,234` (a euro price list writes
   `€ 1.234` for 1234 and a dollar sign is used with both conventions). The cells kept as text for
   this are counted (`Workbook.unsure`), and the file's warnings say so once: "statement.pdf: some
@@ -706,13 +710,20 @@ Refusals, each with a test:
 - **A plus before seven or more bare digits** (`+919876543210`) is a phone number: text, in both
   formats.
 - **A trailing minus after a bare whole number** (`2019-`, `5-`, `15 -`) is a range or a dash, not
-  an amount: text. After decimals or a grouped amount (`1,234.50-`, `1.5-`) it is the minus.
+  an amount: text. After decimals or a grouped amount (`1,234.50-`, `1.5-`) it is the minus. The
+  column decides the bare one: `15-` in a column with such an amount is -15 (`Reading.trailing`);
+  alone, among years, among whole numbers or under amounts with the minus in front it stays text.
 - **Four dotted groups of at most 255** (`192.168.100.200`) are an address: text.
 - **Raised characters after a number.** `⁺ ⁻ ⁿ ⁽ ⁾` are never a footnote's mark: `10⁻³`, `2ⁿ` are
-  text. A raised digit after a number (`10⁶`, `5.2¹`) is text unless the document shows that it
-  uses that digit as a mark: after a word (`Total¹`), at the start of a note (`¹ Revised.`), or in
-  a table's cell after a name (`footnoteMarks`, gathered over the whole document; a unit's power,
-  `km²`, `m³`, is none). `*`, `†`, `‡`, `§` are marks as before. One set of these characters
+  text. A raised digit after a number (`10⁶`, `5.2¹`) is text unless it is shown to be a mark
+  (`markUse` gathers what the document's lines say, `footnoteMarks` decides table by table): a
+  note begins with it anywhere in the document (`¹ Revised.`, `¹) Revised.`: a legend); or it
+  stands in a list of notes numbered on the line (`1) Revised`, `(1) Revised`) and is set after a
+  word somewhere; or it follows a name in a text cell of the same table (`Consumer credit²` beside
+  `5,658.9²`, after a single letter too; a unit's power, `km²`, `m³`, is none). Raised digits
+  after a word are not enough by themselves: `speed²` or `mile²` in a sentence does not make `10²`
+  the number 10, and a name in another table says nothing of this one. `*`, `†`, `‡`, `§` are
+  marks as before. One set of these characters
   (`RAISED_DIGITS`, `RAISED_SIGNS`, `MARK_SIGNS`) serves the reader and the table finder.
 - **`03/04/2025`** is day-first or month-first by the column's unambiguous dates (`13/04/2025`),
   then the table's, then the document's; with none, text. Two-digit years follow Excel's own rule
@@ -881,7 +892,7 @@ sheets a few megabytes.
   and `£1,234` alone are text; the column's evidence decides them, and they add none themselves.
 - AC-1984 (unit) `1,234` with no evidence is text and marked as kept (`unsure`); evidence is taken
   in order from the column, the table, then the document with its text outside the tables, from
-  which only numbers that read one way are taken; evidence both ways keeps text; a file with such
+  which only numbers with both separators are taken (AC-2003); evidence both ways keeps text; a file with such
   cells warns once, "… some numbers were kept as text because 1,234 can be read two ways.", and
   its currency signs are folded all the same. (`cell-values.test.ts`, `sheets.test.ts`,
   `excel.test.ts`)
@@ -896,11 +907,31 @@ sheets a few megabytes.
   two-digit year needs every body cell a date in one order and one beyond doubt; one cell that is
   no date keeps the doubtful ones text; a dash does not count against the column.
 - AC-1988 (unit) `10⁻³`, `10⁺²`, `2ⁿ`, `10⁽²⁾`, `6.02×10²³` are text whatever the marks; `10⁶` and
-  `5.2¹` are text unless the document uses that digit as a mark; `footnoteMarks` finds marks after
-  a word and before a note, and none in `km²`, `m³`, `10⁸`. (`cell-values.test.ts`,
+  `5.2¹` are text unless the digit is a mark for their table (AC-2004); `footnoteMarks` finds marks
+  after a name of the table and before a note, and none in `km²`, `m³`, `10⁸`.
+  (`cell-values.test.ts`, `sheets.test.ts`)
+- AC-1989 (unit) `2019-`, `5-`, `15 -`, `$5-` alone are text and `1,234.50-`, `1.5-` negative
+  (what their column makes of the bare ones: AC-2006); four dotted groups of at most 255 are text,
+  `1.234.567.890` is a number.
+- AC-2003 (unit) Running text gives evidence only with both separators: `1,234.56`, `1.234,56`,
+  `12,34,567.00` count; "Firmware 2.100.300 required", "ref 12.345.678-9", "Period 01.01.2024 to
+  31.12.2024", "In all 1,234,567 units", "12,34,567 rupees" count for nothing, in a sentence under
+  the table and as a line of a whole page, and a table's `24,972` beside any of them stays text
+  and is counted as kept; the same numbers in a table's cells are evidence; evidence both ways
+  stays text. (`cell-values.test.ts`, `sheets.test.ts`)
+- AC-2004 (unit) Raised digits after a word do not make a mark: with "speed²", "per square mile²",
+  "E = mc²" in the document's text, `5,658.9²`, `10²` and `3²` stay text, in a table and on a whole
+  page; with a note that begins with the mark (`² Estimated`, `²) Estimated`) they are numbers
+  with their mark; a list `1) Revised`, `(2) Estimated` names a mark the document sets after a
+  word, and a numbered list alone (`1) Scope`) names none; a name in the same table (`Consumer
+  credit²`) makes the mark, a name in another table does not. (`cell-values.test.ts`,
   `sheets.test.ts`)
-- AC-1989 (unit) `2019-`, `5-`, `15 -`, `$5-` are text and `1,234.50-`, `1.5-` negative; four
-  dotted groups of at most 255 are text, `1.234.567.890` is a number.
+- AC-2005 (unit) A column width that is `NaN`, infinite, zero or negative is not written (the
+  column has Excel's own width) and one over 255 is 255; a table whose box has no size plans
+  widths of 3 to 80, and the workbook passes its check. (`xlsx.test.ts`, `sheets.test.ts`)
+- AC-2006 (unit) `15-` under `1,234.50-` or `0.5-` is -15 with the trailing-minus format, `$5-`
+  and `15 -` likewise; alone, among `2019-` and `2020-`, among whole numbers and under `-1,234.50`
+  it is text; `2019-` is no evidence of anything. (`cell-values.test.ts`)
 - AC-1990 (unit) Past 180 number formats a number or a date is the text the PDF wrote, counted
   and warned about; formats already in use still type their cells; the writer throws past the
   cap; each sheet's `dimension` is its used range. (`xlsx.test.ts`)

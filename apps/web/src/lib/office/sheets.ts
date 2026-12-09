@@ -4,8 +4,9 @@
  * on over pages joined into one, and the whole laid out as the chosen option asks. The xlsx and
  * csv writers both write what this plans, and the read-back check compares against it. Pure.
  */
-import { addEvidence, decide, decideColumn, evidenceInText, evidenceOf, footnoteMarks, isCurrency, MARK_SIGNS, noEvidence, numberFormat, RAISED_DIGITS, RAISED_SIGNS, readCell, type CellValue, type Evidence, type Reading } from "./cell-values";
+import { addEvidence, decide, decideColumn, evidenceInText, evidenceOf, footnoteMarks, isCurrency, MARK_SIGNS, markUse, noEvidence, noMarkUse, numberFormat, RAISED_DIGITS, RAISED_SIGNS, readCell, type CellValue, type Evidence, type Reading } from "./cell-values";
 import { maxOf, minOf } from "./extent";
+import { clamp } from "./units";
 import { attachScripts, cleanText, isScanPage, shownContent, type DocModel, type PageModel, type TextLine } from "./page-model";
 import { continuation, gridTables, rowsOf, type Table } from "./tables";
 
@@ -450,7 +451,7 @@ function typeChain(chain: Chain, doc: Evidence, marks: ReadonlySet<string>): voi
 }
 
 /** Points to Excel's column width: the default font's digit is some 5.25 pt wide, and table type is smaller than it. */
-const widthOf = (points: number, size: number) => Math.round(10 * Math.max(3, Math.min(80, (points / 5.25) * Math.max(1, Math.min(1.4, 11 / size))))) / 10;
+const widthOf = (points: number, size: number) => Math.round(10 * clamp((points / 5.25) * clamp(11 / size, 1, 1.4), 3, 80)) / 10;
 const shown = (v: CellValue) => v.text.length;
 
 const sheetCell = (c: GCell, col: number, colSpan: number, border: boolean, header: boolean): SheetCell => ({
@@ -719,24 +720,26 @@ export function planWorkbook(doc: DocModel, options: Pick<ExcelOptions, "content
   const all = chains(pages);
   for (const chain of all) markHeaders(chain, (g) => rulesOf.get(g) ?? []);
   // The document's evidence: every cell of every table, and of the text outside the tables every
-  // number that reads one way only ("1,234.56" in a sentence). In "Whole page" that text's lines are
-  // cells too. The document's footnote marks are gathered the same way: from the cells and from the
-  // lines around the tables, where the notes stand.
+  // number written with both separators ("1,234.56" in a sentence). In "Whole page" that text's
+  // lines are cells too, and say no more than that. What the document says of raised digits is
+  // gathered the same way: from the cells and from the lines around the tables, where the notes
+  // stand. Which of them are marks is then asked table by table (`footnoteMarks`).
   const evidence = noEvidence();
-  const marks = new Set<string>();
+  const raised = noMarkUse();
+  const names = (g: Grid) => g.rows.flatMap((r) => r.cells.filter((c) => c.reading.kind === "text").flatMap((c) => c.text.split("\n")));
   for (const p of pages) {
     for (const g of p.grids) {
-      for (const r of g.rows) {
-        addEvidence(evidence, evidenceOf(r.cells.map((c) => c.reading)));
-        footnoteMarks(r.cells.filter((c) => c.reading.kind === "text").flatMap((c) => c.text.split("\n")), marks, true);
-      }
+      for (const r of g.rows) addEvidence(evidence, evidenceOf(r.cells.map((c) => c.reading)));
+      markUse(names(g), raised);
     }
     const loose = p.rest.map(lineText);
     for (const text of loose) evidenceInText(text, evidence);
-    footnoteMarks(loose, marks);
-    if (options.content === "page") addEvidence(evidence, evidenceOf(loose.map(readCell)));
+    markUse(loose, raised);
+    if (options.content === "page") addEvidence(evidence, evidenceOf(loose.map(readCell), true));
   }
-  for (const chain of all) typeChain(chain, evidence, marks);
+  for (const chain of all) typeChain(chain, evidence, footnoteMarks(raised, chain.parts.flatMap((part) => names(part.grid))));
+  // (A line outside the tables has no table to name its mark: a note's mark only.)
+  const marks = footnoteMarks(raised);
 
   const whole = options.content === "page";
   const scanPages = pages.filter((p) => isScanPage(p.page)).map((p) => p.page.index + 1);
