@@ -111,7 +111,14 @@ turns turned; Word draws every angle).
    line up. A running header or footer is a line in the top or bottom band that 90% or more of the
    pages from its first one repeat; a line only some pages repeat stays in their text. So does a
    repeated line that no flowing page with other content shows from its first page on ("Page 3" on
-   pages with nothing else): a header stands in a section, and such pages start none.
+   pages with nothing else): a header stands in a section, and such pages start none. A running line
+   may differ from page to page in one number only, and only where that number follows the pages
+   (n, n + 1, ... page by page, every number it shows): it is then a `PAGE` field, wherever the line
+   stands in its row ("Lecture 2 -" and the field, beside a name and a date), and the first section
+   says which number the first page has (`w:pgNumType w:start`) when that is not 1. A line whose
+   number skips, that changes in two numbers, that would need a start below 0, or that counts from
+   another start than the document's other page numbers stays each page's own text: a field there
+   would show a number the page never had.
    **Pages kept as they are** (Flowing text): the structure pass measures each page (`PageStats`:
    its characters; the share of them that is turned, side by side, in stray short lines, or in a
    table found only by alignment; ruled lines outside tables; shapes drawn). A page with 300 or more
@@ -324,6 +331,12 @@ the print's lines otherwise than the source's).
   footer that lost or doubled a line, a spare footer part, or a running line in no part is still
   refused; the same words on two lines of a footer pass; a line that repeats on pages showing
   nothing else flows as those pages' text. (`check.test.ts`, `structure.test.ts`)
+- AC-2007 (unit) A running line's page number is a field wherever the line stands in its row, and
+  only where it follows the pages: "Lecture 2 - 5", "Lecture 2 - 6", ... beside a name and a date
+  on one baseline runs once with a `PAGE` field for its last number alone, and the document starts
+  its count at 5 (`w:pgNumType w:start="5"`; 0 for a cover numbered 0, nothing written for 1); a
+  line whose number skips a page, or a second line counting from another start, stays in each
+  page's text with the number the page shows. (`structure.test.ts`, `docx.test.ts`)
 - AC-1981 (unit) The page model's passes stay quick on a page of very many lines: `mergeRepeats`
   on 50,000 lines (20,000 of them with a shadow the engine read as a line) under 4 s, `nameBullets` on 50,000 under 2 s, `attachScripts` on 20,000 under
   4 s. (`overdrawn.test.ts`)

@@ -535,9 +535,11 @@ function flowBody(s: DocStructure, w: Writer, n: Numbering, out: (xml: string) =
   const sections = s.sections.length ? s.sections : [{ kind: "flow", blocks: [], columns: 1, gap: 0, newPage: true, header: [], footer: [] } satisfies FlowSection];
   sections.forEach((section, i) => {
     const last = i === sections.length - 1;
+    // (Where the PDF's page numbers do not count from 1, Word's start where they do: the first section says so, the rest go on.)
+    const numbering = i === 0 && s.pageStart !== undefined ? `<w:pgNumType w:start="${Math.max(0, Math.round(finite(s.pageStart)))}"/>` : "";
     if (section.kind === "exact") {
       const page = section.page;
-      const props = sectPr(page.width, page.height, ZERO, reference("header", []) + reference("footer", []) + '<w:type w:val="nextPage"/>');
+      const props = sectPr(page.width, page.height, ZERO, reference("header", []) + reference("footer", []) + '<w:type w:val="nextPage"/>', numbering);
       out(exactPage(page, w.asExact(), last ? "" : props));
       if (last) out(props);
       return;
@@ -546,7 +548,7 @@ function flowBody(s: DocStructure, w: Writer, n: Numbering, out: (xml: string) =
     if (section.header.length) margins.header = Math.max(12, minOf(section.header, (p) => p.box.y0) - 2);
     if (section.footer.length) margins.footer = Math.max(12, s.page.height - maxOf(section.footer, (p) => p.box.y1) - 2);
     const columns = Math.max(1, section.columns);
-    const cols = columns > 1 ? `<w:cols w:num="${columns}" w:space="${tw(section.gap)}"/>` : "";
+    const cols = numbering + (columns > 1 ? `<w:cols w:num="${columns}" w:space="${tw(section.gap)}"/>` : "");
     const props = sectPr(s.page.width, s.page.height, margins, reference("header", section.header) + reference("footer", section.footer) + `<w:type w:val="${section.newPage ? "nextPage" : "continuous"}"/>`, cols);
     const content = flowBlocks(section.blocks, s, w, n, (contentWidth - (columns - 1) * section.gap) / columns);
     out(last ? (content || "<w:p/>") + props : content + sectionEnd(props));

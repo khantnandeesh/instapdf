@@ -7,7 +7,7 @@ import { findAll, type XmlNode } from "./package";
 import { officeFamily, officeFont } from "./fonts";
 import { cleanText, type Media } from "./page-model";
 import { descentOf } from "./structure";
-import { child, fixture, h, line, model, openDocx, page, v } from "./test-model";
+import { child, fixture, h, line, model, openDocx, orderErrors, page, v } from "./test-model";
 import { encodePng } from "./png";
 
 const EMU = 12700;
@@ -226,6 +226,35 @@ describe('"Flowing text" layout (spec §3 step 2; AC-1906, AC-1907, AC-1910)', (
     expect(d.textOf(d.document)).not.toContain(header);
     expect(d.raw("word/footer1.xml")).toMatch(/<w:instrText[^>]*> ?PAGE ?<\/w:instrText>|w:instr=" ?PAGE ?"/);
     expect(findAll(footer, "w:p").length).toBeGreaterThan(0);
+  });
+
+  it("writes a slide number that stands between two other footer lines as a page field, and the first page's number where it is not 1 (AC-2007)", () => {
+    const slide = (n: number, number: string) => page([line(`Slide ${n} says something of its own.`, 72, 200, { paragraph: 1 }), line("Fei-Fei Li & Justin Johnson", 72, 800, { size: 9, paragraph: 2 }), line(number, 270, 800, { size: 9, paragraph: 3 }), line("April 6, 2017", 460, 800, { size: 9, paragraph: 4 })]);
+    const write = (number: (n: number) => string) => {
+      const doc = model([1, 2, 3, 4].map((n) => slide(n, number(n))));
+      const out = writeDocx(doc, "flow");
+      expect(checkDocx(out.bytes, doc, "flow", out.structure)).toEqual({ ok: true });
+      return openDocx(out.bytes);
+    };
+    const d = write((n) => `Lecture 2 - ${n}`);
+    // One footer for every page: the name, "Lecture 2 - " and the field, the date. Before, "Lecture 2 - 1" stood on every page as text.
+    expect(Object.keys(d.parts).filter((name) => /^word\/footer\d+\.xml$/.test(name))).toEqual(["word/footer1.xml"]);
+    const footer = d.xml("word/footer1.xml");
+    const field = findAll(footer, "w:fldSimple");
+    expect(field.map((f) => [f.attrs["w:instr"].trim(), d.textOf(f)])).toEqual([["PAGE", "1"]]);
+    expect(d.textOf(footer)).toBe("Fei-Fei Li & Justin JohnsonLecture 2 - 1April 6, 2017");
+    expect(d.textOf(d.document)).not.toContain("Lecture");
+    expect(d.raw("word/document.xml")).not.toContain("w:pgNumType");
+    // Numbers that skip are no page numbers: each page keeps its own in its text, and the footer has no field.
+    const skips = write((n) => `Lecture 2 - ${2 * n}`);
+    expect(findAll(skips.xml("word/footer1.xml"), "w:fldSimple")).toEqual([]);
+    expect(skips.textOf(skips.xml("word/footer1.xml"))).toBe("Fei-Fei Li & Justin JohnsonApril 6, 2017");
+    for (const n of [2, 4, 6, 8]) expect(skips.textOf(skips.document)).toContain(`Lecture 2 - ${n}`);
+    // Pages numbered from 5: Word counts from 5, said once, in the first section, where the schema has it.
+    const from5 = write((n) => `Page ${n + 4}`);
+    const sections = findAll(from5.document, "w:sectPr");
+    expect(sections.map((x) => child(x, "w:pgNumType")?.attrs["w:start"])).toEqual(["5", ...sections.slice(1).map(() => undefined)]);
+    expect(orderErrors(from5.document)).toEqual([]);
   });
 
   it("writes the ruled table of report.pdf as a table with its merged cell (AC-1907)", async () => {

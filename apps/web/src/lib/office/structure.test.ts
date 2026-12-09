@@ -109,6 +109,54 @@ describe("flowing text structure (spec f14-pdf-to-office.md §3 step 2; AC-1906)
     expect(p.tabs).toEqual([128]);
   });
 
+  describe("a running line with the page's number in it (AC-2007)", () => {
+    /** A deck's slide: its own text, and a footer of three lines on one baseline, the slide's number in the middle one. */
+    const slide = (n: number, number: string) => page([line(`Slide ${n} says something of its own.`, 72, 200, { paragraph: 1 }), line("Fei-Fei Li & Justin Johnson", 72, 800, { size: 9, paragraph: 2 }), line(number, 270, 800, { size: 9, paragraph: 3 }), line("April 6, 2017", 460, 800, { size: 9, paragraph: 4 })]);
+    const flowed = (s: ReturnType<typeof structureDocument>) => paras(s.blocks).map(textOf);
+
+    it("is a page field wherever it stands in its row, not the first page's number on every page", () => {
+      const s = structureDocument(model([1, 2, 3, 4].map((n) => slide(n, `Lecture 2 - ${n}`))));
+      expect(s.footer).toHaveLength(1);
+      expect(paraPieces(s.footer[0]).map((x) => [x.text, !!x.field, !!x.tab])).toEqual([["Fei-Fei Li & Justin Johnson", false, false], ["Lecture 2 - ", false, true], ["1", true, false], ["April 6, 2017", false, true]]);
+      // The "2" of "Lecture 2" is the same on every page: it is not the field.
+      expect([...s.footer[0].pageFields!.values()]).toEqual([{ start: 12, end: 13 }]);
+      expect(flowed(s)).toEqual([1, 2, 3, 4].map((n) => `Slide ${n} says something of its own.`));
+      // Two numbered lines in one row (the number left and right) are two fields.
+      const both = structureDocument(model([1, 2, 3].map((n) => page([line(`Body ${n} of the page.`, 72, 200, { paragraph: 1 }), line(`Page ${n}`, 72, 800, { size: 9, paragraph: 2 }), line(`${n}`, 500, 800, { size: 9, paragraph: 3 })]))));
+      expect(paraPieces(both.footer[0]).map((x) => [x.text, !!x.field])).toEqual([["Page ", false], ["1", true], ["1", true]]);
+    });
+
+    it("stays each page's own text when its number does not go with the pages: no page shows another page's number", () => {
+      // The number skips (2, 4, 6, 8), or two numbers change, or it is the same but for one page.
+      for (const number of [(n: number) => `Lecture 2 - ${2 * n}`, (n: number) => `Lecture ${n} - ${n}`, (n: number) => `Lecture 2 - ${n === 3 ? 7 : n}`]) {
+        const s = structureDocument(model([1, 2, 3, 4].map((n) => slide(n, number(n)))));
+        expect(s.footer.map(textOf)).toEqual(["Fei-Fei Li & Justin Johnson\tApril 6, 2017"]);
+        expect(s.footer[0].pageFields).toBeUndefined();
+        expect(flowed(s)).toEqual([1, 2, 3, 4].flatMap((n) => [`Slide ${n} says something of its own.`, number(n)]));
+        expect([...s.furniture].some((l) => l.text.startsWith("Lecture"))).toBe(false);
+      }
+      // A line with a number that never changes runs as it is.
+      const same = structureDocument(model([1, 2, 3, 4].map((n) => slide(n, "Lecture 2"))));
+      expect(same.footer.map(textOf)).toEqual(["Fei-Fei Li & Justin Johnson\tLecture 2\tApril 6, 2017"]);
+    });
+
+    it("counts from the number the PDF's first page has, where that is not 1", () => {
+      const from = (first: number) => structureDocument(model([0, 1, 2, 3].map((i) => slide(i + 1, `Page ${first + i}`))));
+      expect(from(1).pageStart).toBeUndefined();
+      expect(from(5).pageStart).toBe(5);
+      expect(paraPieces(from(5).footer[0]).filter((x) => x.field).map((x) => x.text)).toEqual(["5"]);
+      // A cover that is page 0. Word cannot start below that: a number that first shows on the third page as 1 stays in the pages' text.
+      expect(from(0).pageStart).toBe(0);
+      const late = structureDocument(model([0, 1, 2, 3, 4, 5].map((i) => slide(i + 1, i < 2 ? "" : `Page ${i - 1}`).lines.filter((l) => l.text)).map((lines) => page(lines))));
+      expect(late.footer.map(textOf)).toEqual(["Fei-Fei Li & Justin Johnson\tApril 6, 2017"]);
+      expect(flowed(late).filter((t) => t.startsWith("Page"))).toEqual(["Page 1", "Page 2", "Page 3", "Page 4"]);
+      // Two page numbers that count from different numbers: the first runs, the other stays text.
+      const two = structureDocument(model([1, 2, 3].map((n) => page([line(`Body ${n} of the page.`, 72, 200, { paragraph: 1 }), line(`Page ${n}`, 72, 800, { size: 9, paragraph: 2 }), line(`Sheet ${n + 10}`, 400, 800, { size: 9, paragraph: 3 })]))));
+      expect(two.footer.map(textOf)).toEqual(["Page 1"]);
+      expect(flowed(two).filter((t) => t.startsWith("Sheet"))).toEqual(["Sheet 11", "Sheet 12", "Sheet 13"]);
+    });
+  });
+
   it("moves headers, footers and page numbers repeated on three pages out of the flow, once (AC-1910)", () => {
     const pages = [1, 2, 3].map((n) =>
       page([line("Riverside Gazette", 72, 40, { size: 9, paragraph: 0 }), line(`Body of page ${n} with its own words.`, 72, 200, { paragraph: 1 }), line(`Page ${n} of 3`, 270, 800, { size: 9, paragraph: 2 })]),
@@ -116,7 +164,8 @@ describe("flowing text structure (spec f14-pdf-to-office.md §3 step 2; AC-1906)
     const s = structureDocument(model(pages));
     expect(s.header.map(textOf)).toEqual(["Riverside Gazette"]);
     expect(s.footer).toHaveLength(1);
-    expect(s.footer[0].pageField).toEqual({ start: 5, end: 6 });
+    expect([...s.footer[0].pageFields!.values()]).toEqual([{ start: 5, end: 6 }]);
+    expect(s.pageStart).toBeUndefined();
     expect(paraPieces(s.footer[0]).map((x) => [x.text, !!x.field])).toEqual([["Page ", false], ["1", true], [" of 3", false]]);
     expect(paras(s.blocks).map(textOf)).toEqual([1, 2, 3].map((n) => `Body of page ${n} with its own words.`));
     expect(s.furniture.size).toBe(6);

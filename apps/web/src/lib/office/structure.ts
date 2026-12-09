@@ -217,8 +217,8 @@ export type Para = Placed & {
   list?: ListInfo;
   /** Starts on a new page. */
   pageBreak?: boolean;
-  /** A page number in a header or footer: characters [start, end) of the first line are the number. */
-  pageField?: { start: number; end: number };
+  /** Page numbers in a header or footer: characters [start, end) of a line of the paragraph that are the page's number. */
+  pageFields?: ReadonlyMap<TextLine, { start: number; end: number }>;
   /** x of the tab stops (from the column's edge) for lines that sit side by side on one baseline. */
   tabs: number[];
   /** The width a line of this paragraph can fill (its column, less its indent), points. */
@@ -271,6 +271,8 @@ export type DocStructure = {
   furniture: Set<TextLine>;
   /** List markers taken out of the text because Word draws them: line → characters dropped from its start. */
   markers: Map<TextLine, number>;
+  /** The number the document's first page has, when its running page numbers do not count from 1 (a cover that is page 0, a report that starts at 5). */
+  pageStart?: number;
   page: { width: number; height: number };
   margins: { top: number; right: number; bottom: number; left: number };
   bodySize: number;
@@ -543,15 +545,26 @@ function findFurniture(pages: readonly PageModel[]): FurnitureGroup[] {
   return groups.filter((g) => g.hits.length >= 3);
 }
 
-/** The number in a running line that counts up with the pages: characters [start, end) of `rep`. */
-function pageNumberIn(rep: TextLine, hits: FurnitureGroup["hits"]): { start: number; end: number } | undefined {
-  const re = /\d+/g;
-  for (let m = re.exec(rep.text), k = 0; m; m = re.exec(rep.text), k++) {
-    const values = hits.map((h) => Number(h.line.text.match(/\d+/g)?.[k]));
-    const counts = values.every((v, i) => i === 0 || v - values[0] === hits[i].page - hits[0].page);
-    if (counts && values.some((v) => v !== values[0])) return { start: m.index, end: m.index + m[0].length };
-  }
-  return undefined;
+/**
+ * What the numbers in a running line do from page to page. "same": none of them changes. A page
+ * number: exactly one changes, and on every page it is that page's number in the document plus
+ * `offset` (n, n + 1, ... with the pages; `index` says which of the line's numbers it is). "other":
+ * anything else changes (a slide number that skips, a date, two numbers): the line is not the same
+ * on every page and cannot run as one.
+ */
+function numbersOf(hits: FurnitureGroup["hits"]): "same" | "other" | { index: number; offset: number } {
+  const numbers = hits.map((h) => (h.line.text.match(/\d+/g) ?? []).map(Number));
+  const changing = numbers[0].flatMap((v, k) => (numbers.some((n) => n[k] !== v) ? [k] : []));
+  if (!changing.length) return "same";
+  const index = changing[0];
+  const offset = numbers[0][index] - (hits[0].page + 1);
+  return changing.length === 1 && hits.every((h, i) => numbers[i][index] === h.page + 1 + offset) ? { index, offset } : "other";
+}
+
+/** Characters [start, end) of the line's number `index`. */
+function numberAt(line: TextLine, index: number): { start: number; end: number } | undefined {
+  const m = [...line.text.matchAll(/\d+/g)][index];
+  return m ? { start: m.index, end: m.index + m[0].length } : undefined;
 }
 
 const SENTENCE_END = /[.!?:;…"”)\]]$/;
@@ -702,9 +715,22 @@ export function structureDocument(doc: DocModel, own: ReadonlySet<TextLine> = ne
   // A running line runs: from the page it first stands on, nearly every page has it. A line that only
   // some pages repeat ("continued on the next page", the head of every other page) is those pages' own
   // text and stays in the flow, where it stands: a header would print it on pages that never had it.
+  // And it is the same line on every page, but for the page's number: "Lecture 2 - 7" runs as "Lecture 2 -"
+  // and a page field, wherever it stands in its row. Word counts the pages itself, from the number the
+  // first page has (`pageStart`): a line whose number does not go with the pages (it skips, or two numbers
+  // change, or it is offset otherwise than the document's other page numbers, or by more than Word can
+  // start at) would show a wrong number on some page, and stays each page's own text instead.
+  const counted = new Map<FurnitureGroup, number>();
+  let pageStart: number | undefined;
   const groups = findFurniture(pages).filter((g) => {
     const on = new Set(g.hits.map((h) => h.page));
-    return on.size >= RUNNING_SHARE * (pages.length - minOf([...on])) && !g.hits.some((h) => own.has(h.line));
+    if (on.size < RUNNING_SHARE * (pages.length - minOf([...on])) || g.hits.some((h) => own.has(h.line))) return false;
+    const numbers = numbersOf(g.hits);
+    if (numbers === "same") return true;
+    if (numbers === "other" || numbers.offset < -1 || (pageStart !== undefined && pageStart !== numbers.offset + 1)) return false;
+    pageStart = numbers.offset + 1;
+    counted.set(g, numbers.index);
+    return true;
   });
   const furniture = new Set<TextLine>(groups.flatMap((g) => g.hits.map((h) => h.line)));
   const markers = new Map<TextLine, number>();
@@ -739,7 +765,8 @@ export function structureDocument(doc: DocModel, own: ReadonlySet<TextLine> = ne
     for (const h of g.hits) if (isKept(h.page)) furniture.delete(h.line);
     const rep = g.hits.find((h) => !isKept(h.page));
     if (!rep) continue;
-    const field = pageNumberIn(rep.line, g.hits);
+    const index = counted.get(g);
+    const field = index === undefined ? undefined : numberAt(rep.line, index);
     if (field) numbered.set(rep.line, field);
     (g.zone === "top" ? headers : footers).push({ line: rep.line, from: rep.page });
   }
@@ -752,8 +779,8 @@ export function structureDocument(doc: DocModel, own: ReadonlySet<TextLine> = ne
     const lines = list.filter((f) => f.from <= p).map((f) => f.line).sort(order);
     return rowsOf(lines).map((row) => {
       const para = makePara([row.cells], frame, undefined);
-      const field = row.cells.length === 1 ? numbered.get(row.cells[0]) : undefined;
-      return field ? { ...para, pageField: field } : para;
+      const fields = new Map(row.cells.flatMap((l) => (numbered.has(l) ? [[l, numbered.get(l)!] as const] : [])));
+      return fields.size ? { ...para, pageFields: fields } : para;
     });
   };
   const activeKey = (p: number) => [...headers, ...footers].map((f) => (f.from <= p ? "1" : "0")).join("");
@@ -817,7 +844,7 @@ export function structureDocument(doc: DocModel, own: ReadonlySet<TextLine> = ne
   markLists(blocks, markers);
 
   const last = pages.length - 1;
-  return { blocks, sections, kept, header: furnish(headers, last), footer: furnish(footers, last), furniture, markers, page: { width: first.width, height: first.height }, margins, bodySize, bodyFamily };
+  return { blocks, sections, kept, header: furnish(headers, last), footer: furnish(footers, last), furniture, markers, ...(numbered.size && pageStart !== undefined && pageStart !== 1 ? { pageStart } : {}), page: { width: first.width, height: first.height }, margins, bodySize, bodyFamily };
 }
 
 function cellParas(cell: Cell, table: Table): Para[] {
@@ -952,7 +979,7 @@ export function paraPieces(para: Para, markers?: ReadonlyMap<TextLine, number>):
     }
     const skip = (i === 0 && markers?.get(line)) || 0;
     const stops = tabStops(line).map((t) => t.before);
-    const f = i === 0 ? para.pageField : undefined;
+    const f = para.pageFields?.get(line);
     let started = false;
     for (const r of line.runs) {
       // Cut the run at the marker's end, at each tab position and around the page number.
