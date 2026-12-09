@@ -486,6 +486,26 @@ function flowBlocks(blocks: readonly Block[], s: DocStructure, w: Writer, n: Num
 /** The paragraph a section that is not the document's last ends in: next to no height, and the section's properties. */
 const sectionEnd = (section: string) => anchorPara("", section);
 
+/** What tells one running header or footer from another: its kind and its lines' text. */
+const runningKey = (kind: "header" | "footer", paras: readonly Para[]) => `${kind}:${paras.map((p) => p.lines.map((l) => l.text).join("\n")).join("\n\n")}`;
+
+/**
+ * The running lines "Flowing text" writes, part by part: every different header and footer of its
+ * sections once. A line that two of them share (a deck's first slide has the name and the date, the
+ * later ones a slide number between them) is written in each, so the read-back counts it in each.
+ */
+export function runningLines(s: DocStructure): TextLine[][] {
+  const parts = new Map<string, TextLine[]>();
+  for (const section of s.sections) {
+    if (section.kind !== "flow") continue;
+    for (const kind of ["header", "footer"] as const) {
+      const lines = section[kind].flatMap((p) => p.lines);
+      if (lines.length) parts.set(runningKey(kind, section[kind]), lines);
+    }
+  }
+  return [...parts.values()];
+}
+
 /**
  * "Flowing text": the document's sections in order. A flowing section has the body's margins, its
  * running header and footer (from the page they first appear on) and its columns; a page kept as it
@@ -500,7 +520,7 @@ function flowBody(s: DocStructure, w: Writer, n: Numbering, out: (xml: string) =
   const parts = new Map<string, string>();
   const reference = (kind: "header" | "footer", paras: readonly Para[]): string => {
     if (!furnished) return "";
-    const key = `${kind}:${paras.map((p) => p.lines.map((l) => l.text).join("\n")).join("\n\n")}`;
+    const key = runningKey(kind, paras);
     let rel = parts.get(key);
     if (!rel) {
       const name = `${kind}${[...parts.keys()].filter((k) => k.startsWith(kind)).length + 1}.xml`;

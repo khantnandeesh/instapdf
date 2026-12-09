@@ -107,7 +107,9 @@ turns turned; Word draws every angle).
    first line set in or out); lists by their markers; tables from crossing rules (a line belongs to
    the innermost grid around it, and to one table only), or from three or more rows whose cell edges
    line up. A running header or footer is a line in the top or bottom band that 90% or more of the
-   pages from its first one repeat; a line only some pages repeat stays in their text.
+   pages from its first one repeat; a line only some pages repeat stays in their text. So does a
+   repeated line that no flowing page with other content shows from its first page on ("Page 3" on
+   pages with nothing else): a header stands in a section, and such pages start none.
    **Pages kept as they are** (Flowing text): the structure pass measures each page (`PageStats`:
    its characters; the share of them that is turned, side by side, in stray short lines, or in a
    table found only by alignment; ruled lines outside tables; shapes drawn). A page with 300 or more
@@ -136,7 +138,9 @@ turns turned; Word draws every angle).
    `Infinity` as an attribute's value (`bad-number`; a font, a picture, a link or a sheet the PDF
    itself names so is let through), every relationship points at a part that is there, the text of
    the document equals the text read from the PDF (order aside in exact layout), and the picture
-   count and the backdrop count match. The check reads the package part by part as a stream; a
+   count and the backdrop count match. In Flowing text a running line is counted once in every
+   different header or footer the sections have (the writer and the check share `runningLines`),
+   and every running line the structure names must stand in one. The check reads the package part by part as a stream; a
    picture is stored, not deflated, so its checksum is taken where it lies and it is never decoded. A failed check is our fault and says so; no broken file
    is handed out. A page whose backdrop could not be drawn is not a failed check: the file is
    offered with the shared warning "the lines, shapes and shading on n pages could not be kept.
@@ -312,6 +316,12 @@ the print's lines otherwise than the source's).
   a stored picture with a changed byte (`damaged-part`, in a `.docx` and a `.pptx`), an XML part
   whose checksum or size in both headers is not its bytes' (`damaged-part`), an entry whose own
   header and the directory disagree (`not-a-package`), a changed bit in deflated data.
+- AC-1998 (unit) Flowing text passes its read-back where running lines are shared or have no home:
+  a footer line that two different footers hold on one baseline (a deck whose first slide has the
+  name and the date, the later ones a slide number between them) is counted in each part, and a
+  footer that lost or doubled a line, a spare footer part, or a running line in no part is still
+  refused; the same words on two lines of a footer pass; a line that repeats on pages showing
+  nothing else flows as those pages' text. (`check.test.ts`, `structure.test.ts`)
 - AC-1981 (unit) The page model's passes stay quick on a page of very many lines: `mergeRepeats`
   on 50,000 lines under 4 s, `nameBullets` on 50,000 under 2 s, `attachScripts` on 20,000 under
   4 s. (`overdrawn.test.ts`)

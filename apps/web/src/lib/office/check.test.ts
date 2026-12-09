@@ -50,6 +50,59 @@ describe("read-back check (spec f14-pdf-to-office.md §3 step 4; AC-1911)", () =
     expect(checkDocx(bad, d, "flow", out.structure)).toMatchObject({ ok: false, reason: "text-differs" });
   });
 
+  // A deck's first slide has no slide number: its footer is the later one less a line on the same baseline.
+  const deck = (pages: number, extra: (n: number) => ReturnType<typeof line>[] = () => []) =>
+    model(
+      Array.from({ length: pages }, (_, i) => i + 1).map((n) =>
+        page([
+          line(`Slide ${n} says something of its own.`, 72, 200, { paragraph: 0 }),
+          line("Finch & Faraday", 72, 800, { size: 9, paragraph: 1 }),
+          ...(n > 1 ? [line(`Lecture 2 - ${n}`, 250, 800, { size: 9, paragraph: 2 })] : []),
+          line("6 April", 430, 800, { size: 9, paragraph: 3 }),
+          ...extra(n),
+        ]),
+      ),
+    );
+
+  it("passes a running line that two different footers share on one baseline, and still counts each footer's text (AC-1998)", () => {
+    const d = deck(4);
+    const out = writeDocx(d, "flow");
+    // The first page's footer and the later pages' are two parts; both hold the name and the date.
+    const parts = unzipSync(out.bytes);
+    expect(strFromU8(parts["word/footer1.xml"])).toContain("Finch &amp; Faraday");
+    expect(strFromU8(parts["word/footer1.xml"])).not.toContain("Lecture");
+    expect(strFromU8(parts["word/footer2.xml"])).toMatch(/Finch &amp; Faraday.*Lecture 2 - .*6 April/);
+    expect(checkDocx(out.bytes, d, "flow", out.structure)).toEqual({ ok: true });
+    // A footer that lost a line, or holds one twice, is refused, whichever of the two it is.
+    for (const part of ["word/footer1.xml", "word/footer2.xml"]) {
+      expect(checkDocx(altered(out.bytes, part, (xml) => xml.replace("6 April", "")), d, "flow", out.structure)).toMatchObject({ ok: false, reason: "text-differs" });
+      expect(checkDocx(altered(out.bytes, part, (xml) => xml.replace(">6 April<", ">6 April6 April<")), d, "flow", out.structure)).toMatchObject({ ok: false, reason: "text-differs" });
+    }
+    // A footer part that no section of the structure asks for is text the PDF never had.
+    expect(checkDocx(zipSync({ ...parts, "word/footer3.xml": parts["word/footer2.xml"] }), d, "flow", out.structure)).toMatchObject({ ok: false, reason: "text-differs" });
+  });
+
+  it("passes a footer that holds the same words on two lines (AC-1998)", () => {
+    const d = deck(4, () => [line("Internal", 72, 815, { size: 9, paragraph: 4 }), line("Internal", 72, 828, { size: 9, paragraph: 5 })]);
+    const out = writeDocx(d, "flow");
+    expect(checkDocx(out.bytes, d, "flow", out.structure)).toEqual({ ok: true });
+  });
+
+  it("passes pages that show a repeated line and nothing else: the line is written, in the flow (AC-1998)", () => {
+    const d = model([1, 2, 3].map((n) => page([line(`Page ${n}`, 72, 82)])));
+    const out = writeDocx(d, "flow");
+    expect(strFromU8(unzipSync(out.bytes)["word/document.xml"])).toMatch(/Page 1.*Page 2.*Page 3/);
+    expect(checkDocx(out.bytes, d, "flow", out.structure)).toEqual({ ok: true });
+  });
+
+  it("refuses a structure whose running line stands in no header or footer (AC-1998)", () => {
+    const d = deck(4);
+    const out = writeDocx(d, "flow");
+    const s = out.structure!;
+    const stray = { ...s, footer: [...s.footer, { ...s.footer[0], lines: [line("Not in any section", 72, 820)] }] };
+    expect(checkDocx(out.bytes, d, "flow", stray)).toMatchObject({ ok: false, reason: "text-differs" });
+  });
+
   it("refuses a part that is not well-formed XML (AC-1911)", () => {
     const d = doc();
     const out = writeDocx(d, "exact");

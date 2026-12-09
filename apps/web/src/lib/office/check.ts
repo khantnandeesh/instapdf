@@ -10,7 +10,7 @@
  * pictures are not unpacked at all (a relationship only asks that its part is there).
  */
 import { csvRows, parseCsv } from "./csv";
-import { expectedBackdrops, expectedPictures, type WordLayout } from "./docx";
+import { expectedBackdrops, expectedPictures, runningLines, type WordLayout } from "./docx";
 import { packageEntries, readPart, XmlScanner, type PartEntry, type XmlEvents } from "./package";
 import { cleanText, shownContent, type DocModel, type TextLine } from "./page-model";
 import { slideLines } from "./pptx";
@@ -226,26 +226,29 @@ export function checkDocx(bytes: Uint8Array, doc: DocModel, layout: WordLayout, 
   if (!read.ok) return read;
   const { texts } = read;
 
-  const textParts = [...texts.keys()];
-  // A running line that two sections share stands in the header (or footer) part of each: it counts once.
-  const running = (kind: string) => [...new Set(textParts.filter((p) => p.startsWith(`word/${kind}`)).flatMap((p) => texts.get(p)!.paragraphs))];
-  const written = [...texts.get("word/document.xml")!.paragraphs, ...running("header"), ...running("footer")];
+  // Every part with text is read whole: a header or footer part is written once for the sections that share it.
+  const written = [...texts.keys()].sort((a, b) => Number(b === "word/document.xml") - Number(a === "word/document.xml")).flatMap((p) => texts.get(p)!.paragraphs);
   const pictures = samePictures(texts, expectedPictures(doc, layout, structure), expectedBackdrops(doc, layout, structure));
   if (!pictures.ok) return pictures;
   if (layout === "exact") return sameLines(doc, written);
 
-  // Flowing text: every character of the PDF's text once (running headers and footers once for the
-  // whole document, list markers drawn by Word aside), and each line of the PDF unbroken.
+  // Flowing text: every character of the PDF's text once (list markers drawn by Word aside), and
+  // each line of the PDF unbroken. A running header or footer is not in the flow: each of its lines
+  // stands once in every different header or footer the sections have (docx.ts `runningLines`), and
+  // every running line the structure names is in at least one of them.
   const s = structure;
   if (!s) return { ok: false, reason: "text-differs", detail: "no structure to compare with" };
-  const kept = new Set<TextLine>([...s.header, ...s.footer].flatMap((p) => p.lines));
   const flowLines: string[] = [];
   for (const page of doc.pages) {
     for (const l of shownContent(page).lines) {
-      if (s.furniture.has(l) && !kept.has(l)) continue;
+      if (s.furniture.has(l)) continue;
       flowLines.push(squash(l.text.slice(s.markers.get(l) ?? 0)));
     }
   }
+  const running = runningLines(s).flat();
+  const placed = new Set<TextLine>(running);
+  if ([...s.header, ...s.footer].some((p) => p.lines.some((l) => !placed.has(l)))) return { ok: false, reason: "text-differs", detail: "a running line of the PDF is in no header or footer" };
+  for (const l of running) flowLines.push(squash(l.text));
   const got = squash(written.join("\n"));
   const diff = sameCounts(histogram(flowLines.join("")), histogram(got));
   if (diff) return { ok: false, reason: "text-differs", detail: diff };
