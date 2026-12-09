@@ -98,7 +98,9 @@ turns turned; Word draws every angle).
    largest Word takes, is made smaller to fit, and the result says so.
 2. **Structure** (pure functions, unit-tested on recorded page models): small raised or lowered lines
    that touch a line (an exponent, an index, a footnote mark) are put back into it as raised or
-   lowered runs; a line starts at its first inked character; columns by the whitespace between text
+   lowered runs (`attachScripts`: a candidate looks only at the lines within reach of its own
+   size, found through an index by height, and nothing is sorted per candidate; of two bases as
+   near, the earlier on the page wins); a line starts at its first inked character; columns by the whitespace between text
    blocks (two to four side by side, each six or more lines long and of like width, are the page's
    columns); paragraphs from the engine, merged across a line wrap and split on a style or indent
    change; alignment from the lines' edges against the column (a justified paragraph may have its
@@ -128,10 +130,14 @@ turns turned; Word draws every angle).
    turned text in a turned text box hung on its page's first paragraph, and each kept page as a
    section in exact layout with its backdrop. Backdrops are drawn by pdf.js on the page's thread,
    which is given back to the browser between two pages.
-4. **Check** before the download is offered: the package is read back, every part parses as XML,
-   the text of the document equals the text read from the PDF (order aside in exact layout), and
-   the picture count and the backdrop count match. The check reads the package part by part as a
-   stream and never unpacks the pictures. A failed check is our fault and says so; no broken file
+4. **Check** before the download is offered: the package is read back, every part's own header
+   agrees with the archive's directory, every part unpacks to the size and the CRC-32 the
+   directory gives it (`damaged-part` otherwise), every XML part parses and holds no `NaN` or
+   `Infinity` as an attribute's value (`bad-number`; a font, a picture, a link or a sheet the PDF
+   itself names so is let through), every relationship points at a part that is there, the text of
+   the document equals the text read from the PDF (order aside in exact layout), and the picture
+   count and the backdrop count match. The check reads the package part by part as a stream; a
+   picture is stored, not deflated, so its checksum is taken where it lies and it is never decoded. A failed check is our fault and says so; no broken file
    is handed out. A page whose backdrop could not be drawn is not a failed check: the file is
    offered with the shared warning "the lines, shapes and shading on n pages could not be kept.
    The text is all there."
@@ -144,8 +150,13 @@ Now:
 
 - **Character styles.** Each distinct look (family, size, bold, italic, colour) is one character
   style (`cN`, "PDF text N", hidden from the style gallery); a run names it with `w:rStyle` and
-  carries only what is its own (spacing, scale, position, direction). Flowing text keeps direct
-  properties: a person edits that file.
+  carries only what is its own (spacing, scale, position, direction). At most 4,000 of them
+  (`MAX_CHARACTER_STYLES`): Word holds 4,079 styles in a document (Microsoft, "Operating parameter
+  limitations and specifications in Word", "(Style Definition) maximum number of styles: 4,079",
+  https://learn.microsoft.com/office/troubleshoot/word/operating-parameter-limitation), and the
+  paragraph styles need some. A look past the cap is written on its runs as direct properties: it
+  looks the same and costs a few more bytes. Flowing text keeps direct properties throughout: a
+  person edits that file.
 - **Merged runs.** Neighbouring pieces of a line with the same look, rise, spacing and scale are one
   run.
 - **A small fallback, kept.** The fallback is what a reader without `wps` shows in place of the box:
@@ -189,6 +200,19 @@ are written in the schema's order (`w:pPr`: its `w:rPr` before `w:sectPr`); a te
 fixture's output in both layouts to the order of `w:pPr`, `w:rPr`, `w:sectPr`, `w:tblPr` and
 `w:tcPr`. Sizes that come from the file (points of a path, lines of a page) never go through
 `Math.min(...list)`: `extent.ts` has the loops.
+
+**Numbers that are not numbers.** A size, a place or a spacing that is `NaN` or infinite (a font
+with no size, a matrix that divides by zero) never reaches a part. `units.ts` is the one guard,
+used by `docx.ts`, `pptx.ts` and `structure.ts`: `clamp` gives a value past either end that end
+and `NaN` the value in range nearest zero; `emu` and `twips` write 0 for what is not finite. The
+read-back is the second line (step 4, `bad-number`).
+
+**The archive.** `package.ts` writes the ZIP itself and does not use fflate's `Zip`/`ZipDeflate`
+(which `lib/pdf/zip.ts` uses for a ZIP of PDFs): `[Content_Types].xml` must be the first entry
+and is known last; `Zip` gives every entry a data descriptor, where ours carry their sizes and
+checksum in their own headers, which the read-back holds against the directory; and nothing is
+gained (1,000 parts, 68.5 MB of XML: 2.5 s and 7,131,006 bytes against 2.4 to 2.9 s and 7,144,160).
+The deflater is fflate's either way.
 
 Test oracle (dev and CI where LibreOffice is present, never shipped): `scripts/office-roundtrip.mjs`
 converts fixtures, prints them back to PDF with LibreOffice and compares text and line positions
@@ -275,6 +299,22 @@ the print's lines otherwise than the source's).
   a page is added.
 - AC-1936 (unit) A link is written only for an address pdf.js validated that parses and is `http`,
   `https`, `mailto` or `tel`.
+- AC-1992 (unit) One guard (`units.ts`) for every writer: `NaN` is the value in range nearest zero,
+  an infinite value the end it passed; `docx.ts`, `pptx.ts` and `structure.ts` hold no copy of it;
+  a page whose sizes and places are `NaN`, `Infinity` or `-Infinity` gives a Word document (both
+  layouts) and a presentation with none of them in any part; the read-back refuses `NaN`,
+  `Infinity` and `-Infinity` as an attribute's value in any part (`bad-number`) and passes a font
+  or a text called so. (`package-guards.test.ts`)
+- AC-1995 (unit) A document of 4,050 looks has 4,000 character styles and 50 runs with direct
+  properties that say the same (font, colour, size); `styles.xml` holds fewer than Word's 4,079
+  styles; the document passes its check.
+- AC-1996 (unit) The read-back gives every entry's CRC-32 and sizes from the directory, and refuses:
+  a stored picture with a changed byte (`damaged-part`, in a `.docx` and a `.pptx`), an XML part
+  whose checksum or size in both headers is not its bytes' (`damaged-part`), an entry whose own
+  header and the directory disagree (`not-a-package`), a changed bit in deflated data.
+- AC-1981 (unit) The page model's passes stay quick on a page of very many lines: `mergeRepeats`
+  on 50,000 lines under 4 s, `nameBullets` on 50,000 under 2 s, `attachScripts` on 20,000 under
+  4 s. (`overdrawn.test.ts`)
 
 ## 5. PDF to PowerPoint
 
@@ -368,8 +408,17 @@ where the reader's font ends them (their starts are right).
 
 ### The package
 
-The least a presentation needs and nothing else: `ppt/presentation.xml`, one slide master, two
-layouts (blank, title only), one theme, a slide part per page with its relationships, the media. No
+The least a presentation needs and nothing else: `ppt/presentation.xml`, its properties part
+`ppt/presProps.xml` (empty), one slide master, two layouts (blank, title only), one theme, a slide
+part per page with its relationships, the media. The theme is related from the presentation as
+well as from the master, and the properties part from the presentation: ISO/IEC 29500-1 §13.3.7
+says "A package shall contain exactly one Presentation Properties part, and that part shall be the
+target of an implicit relationship from the Presentation part", and the least file Microsoft's
+Open XML SDK guide gives ("Structure of a PresentationML document",
+https://learn.microsoft.com/office/open-xml/presentation/structure-of-a-presentationml-document)
+has presentation, properties, master, layout and theme, with the theme in
+`presentation.xml.rels`. View properties and table styles are in neither list and are not
+written. No
 `docProps` (no author, no title, no clock: the same model gives the same bytes). Slide ids from
 256, the master's 2,147,483,648 and the layouts' after it, shape ids unique within a slide. Sizes
 are held to the schema's ranges (`sz` 1 to 4,000 pt, `spcPts` to 1,584 pt, `spc` ±4,000 pt). The
@@ -398,9 +447,17 @@ Found on real slide decks, fixed in `page-model.ts`, so Word, Excel and the read
 
 - **Text drawn more than once at one place** (decks exported with their build steps): the engine
   reads it as one line with each character k times over, or as lines lying on one another.
-  `mergeRepeats` keeps one of each: a line folds only if every character, blanks too, stands k
-  times in a row *and* the line is as wide as its characters once (by the family's widths where
-  known, else narrower than 0.3 em a character), so "aabb" set side by side is never touched.
+  `mergeRepeats` keeps one of each, and only on evidence that the page drew it so. The engine
+  gives no place for a single character, so the evidence comes from pdf.js: `readGraphics`
+  follows the text state of the page's operator list (font, size, matrix, leading, character and
+  word spacing, horizontal scale, rise) and notes every glyph whose origin falls on the origin of
+  the same glyph drawn before (within a fifth of the size and two fifths of its advance;
+  `GraphicsRead.overdrawn`). A line whose every character stands k times in a row folds only when
+  the page redrew, on that line, 85% of the glyphs a k-fold drawing redraws; of several k the
+  largest with that support. Never from the line's width (text condensed to 70% with `Tz` is as
+  narrow as text drawn twice: "1100" must stay "1100"), and never without the evidence, however
+  long the line. A font pdf.js cannot place (no widths, vertical writing) gives no evidence, so
+  its text is left as the engine read it.
 - **List bullets whose font names no character** arrive as U+FFFD: two or more of one size that
   start at one place down the page become "•" (`nameBullets`); a lone one is left as it is.
 - **A large bullet is no base for raised text**: `attachScripts` only attaches a raised or lowered
@@ -408,7 +465,8 @@ Found on real slide decks, fixed in `page-model.ts`, so Word, Excel and the read
 
 Not put right (the engine gives no clip or paint order): text a later drawing covers or a clip
 hides is still written; text drawn twice with the two drawings interleaved irregularly
-("nn  nn   uuuullllllll") stays as the engine reads it.
+("nn  nn   uuuullllllll") stays as the engine reads it; text drawn twice in a font pdf.js cannot
+place stays doubled (it was folded by width before, which also folded real doubled characters).
 
 ### Acceptance criteria (PDF to PowerPoint)
 
@@ -454,10 +512,22 @@ hides is still written; text drawn twice with the two drawings interleaved irreg
   `powerpoint`, `close`; the warnings for scans, lost backdrops, pages over 56 inches and pages of
   another size; a failed read-back hands out nothing and says the fault is ours.
   (`powerpoint.test.ts`)
-- AC-1948 (unit) `mergeRepeats` folds k-fold text (k = 2, 3) to its words and runs, drops a line
-  drawn again at its place, and leaves "aabb", "1100", plain lines and turned text alone;
+- AC-1948 (unit) `mergeRepeats` folds k-fold text (k = 2, 3) the page drew k times to its words
+  and runs, drops a line drawn again at its place, and leaves "aabb", "1100", plain lines and
+  turned text alone;
   `nameBullets` names a list's unmapped bullets and leaves a lone one; a large bullet takes no
   text for raised text, and a real exponent still attaches.
+- AC-1980 (unit) Text is folded on evidence only: a line of doubled characters as narrow as
+  condensed text is not folded without redrawn glyphs, at any length; with them it is; a one-page
+  PDF of "1100" at 70% horizontal scale gives "1100" as a Word document, a presentation and a
+  sheet, and the same text drawn twice at one place gives it once. (`overdrawn.test.ts`)
+- AC-1982 (unit) The glyph tracker: a string shown twice at one place is all redrawn; text moved by
+  `Td`, `TD`, `T*`, `Tm`, `'` and `TJ` adjustments, with character and word spacing, scale and
+  rise, is placed where the PDF places it; doubled letters side by side are not redrawn; `q`/`Q`
+  keep the text state; a font with no widths gives no evidence.
+- AC-1994 (unit) `presentation.xml.rels` relates the one theme part and `presProps.xml` (typed in
+  the content types, root `p:presentationPr`); the master still relates the theme; no view
+  properties or table styles; the read-back refuses a theme relationship that points nowhere.
 - AC-1949 (unit + oracle) Every box of report.pdf is within 0.05 pt of its place by the baseline
   rule, and its JPEG is kept byte for byte (unit). `node apps/web/scripts/office-roundtrip.mjs
   --kind powerpoint` prints each fixture's `.pptx` back to PDF with LibreOffice and must find the
@@ -507,7 +577,7 @@ that stays text. Runs in the browser on the same page model, table finder, packa
 and read-back check as Word and PowerPoint (`convert.ts` kind `"excel"`); nothing is uploaded.
 Library: `lib/office/excel.ts` (entry), `sheets.ts` (what goes on which sheet), `cell-values.ts`
 (what a cell's text is), `xlsx.ts` and `csv.ts` (the writers), `workbook.ts` (model to bytes),
-`xlsx-mime.ts` (the MIME constants, import-free). The page is `tools/office/PdfToExcelTool.tsx` ("The page" below).
+`mime.ts` (the MIME types of all four outputs, `.docx`, `.pptx`, `.xlsx` and `.csv`, in one import-free module). The page is `tools/office/PdfToExcelTool.tsx` ("The page" below).
 
 ### Options
 
@@ -527,20 +597,25 @@ The first rule: never change what a value means. A cell becomes a number or a da
 text can be read one way; the number format then shows it as the PDF did, so the sheet looks like
 the page and still sums. Every cell is first read on its own (`readCell`), then decided with its
 column (`decideColumn`): where a text can be read two ways the evidence of its column decides,
-then its table's, then the document's, and when none of them says anything, or they disagree, the
-cell stays text.
+then its table's, then the document's (every table, and the text outside the tables:
+`evidenceInText` takes from running text only numbers that read one way whatever stands around
+them, `1,234.56`, `12,34,567`, `1.234,56`, `1,234,567`), and when none of them says anything, or
+they disagree, the cell stays text. **The converter never silently changes what a value says;
+when unsure, a cell stays text.**
 
 | Written | Becomes | Shown as |
 |---|---|---|
 | `1,234.50`, `1234.5`, `.5` | 1234.5, 0.5 | as written (`#,##0.00`, `0.0`) |
 | `12,34,567.00` (Indian lakh and crore groups) | 1234567 | `[>=10000000]##\,##\,##\,##0.00;[>=100000]##\,##\,##0.00;##,##0.00` |
 | `1.234,50`, `1 234,50` is refused (below), `1'234.50` | 1234.5 | grouped, two decimals (the reader's own separators) |
-| `(1,234.50)`, `1,234.50-`, `−12`, `–12` | negative | brackets, a trailing minus or a leading one, as written |
+| `(1,234.50)`, `1,234.50-`, `−12`, `–12` | negative | brackets, a trailing minus or a leading one, as written (a trailing minus only after a separator or decimals: `2019-` is text) |
 | `+3.2` | 3.2 | `+0.0;-0.0;0.0` |
 | `12.5%` | 0.125 (moved on the digits, not by division) | `0.0%` |
-| `$1,234.50`, `₹ 1,234`, `1,234.50 EUR`, `Rs. 500`, `1,234.50 Cr` / `Dr` | the number | the sign or word kept before or after as quoted text in the format |
+| `$1,234.50`, `₹ 1,234.00`, `1,234.50 EUR`, `Rs. 500` | the number | the sign or word kept before or after as quoted text in the format |
+| `1,234.50 Cr`, `500.00 Dr` | the number, **positive** | `#,##0.00" Cr"`: the side stays in view. Whether `Dr` is the minus depends on whose book it is, so no sign is made up; a sum over the column adds both sides, and the suffix says so |
+| `5.2¹`, `1,234.5*`, `12†` (a footnote's mark) | the number | the mark kept after it in the format; raised digits only where the document uses them as marks (below) |
 | `$` in a column of its own beside the amounts (`foldSigns`) | folded into the amount | as above |
-| `12/03/2024`, `12-Mar-2024`, `12 March 2024`, `March 12, 2024`, `2024-03-12`, with a time | a date (serial number) | its own order, separators and month form (`dd/mm/yyyy`, `dd mmm yyyy`, …) |
+| `13/03/2024`, `12-Mar-2024`, `12 March 2024`, `March 12, 2024`, `2024-03-12`, `12.03.2024`, with a time | a date (serial number) | its own order, separators and month form (`dd/mm/yyyy`, `dd mmm yyyy`, …) |
 
 Refusals, each with a test:
 
@@ -549,11 +624,40 @@ Refusals, each with a test:
 - **Long digit runs**: 10 or more digits with no separator, sign or decimals (account, phone,
   reference numbers) are text; so is anything over Excel's 15 significant digits.
 - **One separator before exactly three digits** (`1,234`, `1.234`) reads both ways. A column whose
-  other cells read one way only (`1,234.50`; three or more groups; a dollar, rupee or pound sign)
-  decides; then the table; then the document. No evidence, or evidence both ways: text.
+  other cells read one way only (`1,234.50`; three or more groups) decides; then the table; then
+  the document, its text outside the tables included. No evidence, or evidence both ways: text.
+  **A currency sign is no evidence**: `$1,234` is as open as `1,234` (a euro price list writes
+  `€ 1.234` for 1234 and a dollar sign is used with both conventions). The cells kept as text for
+  this are counted (`Workbook.unsure`), and the file's warnings say so once: "statement.pdf: some
+  numbers were kept as text because 1,234 can be read two ways." (`1.234` where the dot is the
+  mark in doubt).
+- **Currencies** come from one list (`CURRENCY_SIGNS`, `CURRENCY_WORDS`; `sheets.ts` folds a sign
+  column by the same list). A sign (`$`, `US$`, `₹`, `€`, `£`, `¥`) may touch the digits. A word
+  or code is taken in its own spelling only (`Rs`, `Rs.`, `INR`, `USD`, `EUR`, `GBP`, `JPY`; not
+  `rs`, `Eur`, `usd`) and parted from the digits by a blank (`INR 1,000.00`, `1,000.00 USD`;
+  `Rs.500` may touch). `USD5`, `5USD`, `usd 5` and `RS232` are text.
+- **A plus before seven or more bare digits** (`+919876543210`) is a phone number: text, in both
+  formats.
+- **A trailing minus after a bare whole number** (`2019-`, `5-`, `15 -`) is a range or a dash, not
+  an amount: text. After decimals or a grouped amount (`1,234.50-`, `1.5-`) it is the minus.
+- **Four dotted groups of at most 255** (`192.168.100.200`) are an address: text.
+- **Raised characters after a number.** `⁺ ⁻ ⁿ ⁽ ⁾` are never a footnote's mark: `10⁻³`, `2ⁿ` are
+  text. A raised digit after a number (`10⁶`, `5.2¹`) is text unless the document shows that it
+  uses that digit as a mark: after a word (`Total¹`), at the start of a note (`¹ Revised.`), or in
+  a table's cell after a name (`footnoteMarks`, gathered over the whole document; a unit's power,
+  `km²`, `m³`, is none). `*`, `†`, `‡`, `§` are marks as before. One set of these characters
+  (`RAISED_DIGITS`, `RAISED_SIGNS`, `MARK_SIGNS`) serves the reader and the table finder.
 - **`03/04/2025`** is day-first or month-first by the column's unambiguous dates (`13/04/2025`),
   then the table's, then the document's; with none, text. Two-digit years follow Excel's own rule
   (00 to 29 are 2000 to 2029).
+- **Dotted and dashed numbers are section and version numbers before they are dates.** With dots a
+  date is day first, and a date by itself only with a year of four digits (`12.03.2024`,
+  `3.4.2024`). With a year of two digits (`10.11.12`, `2.5.13`, `1.1.24`), and for `12-25-99`,
+  `1-13-24` and `1-2-24`, a cell is a date only by its column: every cell of the body that is not
+  empty or a dash reads as a date in one order, and one of them is a date beyond doubt (a day over
+  12, or a year of four digits). `3.14.15`, `2.13.10`, a column `2.5.13`, `2.5.14`, and a column
+  of such dates with one cell that is none (`see 4.2`) stay text. A column that mixes two orders
+  keeps its doubtful dates as text.
 - **Dates Excel cannot hold** (before 1 March 1900, because of its 29 February 1900; not a real
   day such as 31/02) are text.
 - **Mixed text** (`12 kg`, `Q3 2024`, `A-102`, `1,234.50 (b)`, `1 234,50` with a blank as the
@@ -583,7 +687,9 @@ finder (`gridTables`) builds each table up from the aligned pieces `findTables` 
 - no row is in two tables.
 
 Structure on the sheet: the header rows (bold, or the rows over the first row of values) are bold
-and frozen (`pane ySplit`); merged cells are merged (`mergeCells`); column widths follow the PDF's
+and frozen (`pane ySplit`); merged cells are merged (`mergeCells`; on a whole page, where the
+page's other lines stand between a table's rows and empty rows are dropped, a merged cell's rows
+are counted in the rows that were placed, so it covers its own rows and no others); column widths follow the PDF's
 columns; numbers are right-aligned as written, text keeps left, centre or right; bold and italic
 cells keep them. A wrapped cell is one cell with a line break. **A table that goes on over pages**
 (`continuation`) is one table: the next page's rows are added and its repeated header rows
@@ -618,6 +724,13 @@ macro, no formula, no external link. The same model gives the same bytes.
 - **Excel's limits** (`withinLimits`): 1,048,576 rows (a longer table goes on on a further sheet,
   "Table 1 (2)"), 16,384 columns (cells beyond are dropped) and 32,767
   characters a cell (cut). Each is counted and said in a warning; none is silent.
+- **Number formats**: a workbook is given at most 180 of its own (`MAX_FORMATS`; Excel holds
+  between 200 and 250). A number or a date that would need one more is written as the text the PDF
+  wrote, never as a bare value or a date's serial number, and counted: "statement.pdf: 23 numbers
+  beyond the number formats a workbook takes were kept as text." The writer throws rather than
+  write a format past the cap.
+- **`dimension`**: each sheet says the range it uses (`<dimension ref="A1:F72"/>`, `A1` for an
+  empty sheet; `dimensionOf`), from the plan, before `sheetViews`.
 - Each sheet goes through the deflater as its rows are written (`OfficePackage.openXml`).
 - Children of every element stand in the schema's order (ECMA-376 Part 1, §18): in a worksheet
   `sheetPr`, `dimension`, `sheetViews`, `sheetFormatPr`, `cols`, `sheetData`, `mergeCells`, ….
@@ -625,18 +738,27 @@ macro, no formula, no external link. The same model gives the same bytes.
 ### CSV (`csv.ts`)
 
 One file per sheet, as RFC 4180: a field with a comma, a quote, a line break or a leading
-apostrophe is quoted and its quotes doubled; lines end with CR LF; every line has the same number
+apostrophe is quoted and its quotes doubled, and so is a field with a semicolon or a tab (the
+list separators of other locales: unquoted, an Excel that splits on `;` would cut the field and
+run its second half); lines end with CR LF; every line has the same number
 of fields; UTF-8 with a byte order mark, so Excel reads the characters right. A CSV holds values:
-a number is written plain (`1234.50` for `1,234.50` and for `1.234,50`; `-12` for `(12)`; `12.5%`
-as it is), a date as `2024-03-12`. One sheet gives `name.csv`; several give `name-csv.zip` holding
+a number is written plain (`1234.50` for `1,234.50` and for `1.234,50`; `-12` for `(12)`; `3.2`
+for `+3.2`; `12.5%` as it is), a date as `2024-03-12`. **Where the plain value would lose what the
+cell says, the cell is written as the PDF wrote it**: an amount with `Cr` or `Dr` (`1,234.50 Cr`),
+and every amount of a column whose cells name more than one currency (`100 USD`, `100 EUR`). One
+currency down a column, or a sign on the first and the total row only, is still dropped. One sheet gives `name.csv`; several give `name-csv.zip` holding
 `name-Table 1.csv`, ….
 
 **Formula injection.** A text cell a spreadsheet would run as a formula is made harmless as the
 OWASP page "CSV Injection" (https://owasp.org/www-community/attacks/CSV_Injection) says: a single
 quote is put before a cell that starts with `=`, `+`, `-`, `@`, a tab, a carriage return or a line
 feed (we add the full-width forms of the four signs), and the field is quoted with its quotes
-doubled. Our own plain numbers (`-12`, `+3.2`) and a lone dash are left as they are. In `.xlsx`
-the same text is a string cell, which no spreadsheet runs.
+doubled. Not every such text gets the single quote, because the quote changes what the cell
+says: a `+` or `-` followed by nothing but digits, blanks, separators and brackets
+(`+44 20 7946 0000`, `-1.234`, `-(12)`) holds no function, no reference and no second operator,
+so it is written as it is, in quotes. A second sign (`+1-555-0100`, `-1+1`), a letter or any
+other character keeps the single quote. Our own plain numbers (`-12`) and a lone dash are left as
+they are. In `.xlsx` the same text is a string cell, which no spreadsheet runs.
 
 ### Read-back check (`check.ts`: `checkXlsx`, `checkCsv`)
 
@@ -658,7 +780,13 @@ sheets a few megabytes.
   locale: an Excel format cannot hold another locale's separators.
 - Indian-grouped negatives are shown with a leading minus (the conditional format has no place for
   brackets); numbers grouped by a blank stay text; the CSV drops the currency sign of a typed
-  amount; a lone `(12)` with no other evidence of an amount column stays text.
+  amount where its column has one currency only; a lone `(12)` with no other evidence of an
+  amount column stays text.
+- A PDF that writes `1,234` and never a number that reads one way (no `1,234.56`, no `1,234,567`)
+  gets those cells as text, with the warning. This is by design: a guess would be wrong for half
+  the world.
+- `Cr` and `Dr` amounts are both positive: a sum over a mixed column is not a balance.
+- A phone number with a second sign (`+1-555-0100`) has a single quote before it in the CSV.
 - A value with a footnote mark of its own size on the line (`1,234 (b)`) stays text.
 - Hand-filled forms come out as grids of labels, not as data; charts' labels can be taken for a
   small table; a table whose every row the engine reads as one line with single blanks cannot be
@@ -670,16 +798,52 @@ sheets a few megabytes.
   kept as written, a leading decimal point; the format shows each as the PDF did; 15 significant
   digits at most. (`cell-values.test.ts`)
 - AC-1951 (unit) `1.234,50` is 1234.5; `1,234` and `1.234` are decided by the column, then the
-  table, then the document, and stay text with no evidence or with evidence both ways.
-- AC-1952 (unit) Negatives in brackets, with a trailing minus, with a typographic minus; a plus
-  sign kept; percent moved on the digits (12.3% is 0.123 exactly); currency signs and words before
-  and after, `Cr` and `Dr`; a blank astray before a separator is tolerated.
+  table, then the document, and stay text with no evidence or with evidence both ways (a currency
+  sign is no evidence: AC-1983).
+- AC-1952 (unit) Negatives in brackets, with a trailing minus (after decimals or groups: AC-1989),
+  with a typographic minus; a plus sign kept; percent moved on the digits (12.3% is 0.123
+  exactly); currency signs and words before and after (AC-1985), `Cr` and `Dr` (AC-1986); a blank
+  astray before a separator is tolerated.
 - AC-1953 (unit) Refusals: leading zeros and their column's bare numbers, digit runs of 10 or more,
   more than 15 digits, mixed text, blank-grouped numbers, dates Excel cannot hold, a formula's
   text.
-- AC-1954 (unit) Dates: numeric with `/`, `-`, `.`; month names short and long, either order;
+- AC-1954 (unit) Dates: numeric with `/`, `-`, `.` (dotted and two-digit-year forms: AC-1987); month names short and long, either order;
   ISO; with a time; two-digit years; day-first against month-first by the column's evidence, text
   without; the format repeats the PDF's order and separators.
+- AC-1983 (unit) A currency never decides how the separators read: `$1,234`, `€1.234`, `₹ 1,234`
+  and `£1,234` alone are text; the column's evidence decides them, and they add none themselves.
+- AC-1984 (unit) `1,234` with no evidence is text and marked as kept (`unsure`); evidence is taken
+  in order from the column, the table, then the document with its text outside the tables, from
+  which only numbers that read one way are taken; evidence both ways keeps text; a file with such
+  cells warns once, "… some numbers were kept as text because 1,234 can be read two ways.", and
+  its currency signs are folded all the same. (`cell-values.test.ts`, `sheets.test.ts`,
+  `excel.test.ts`)
+- AC-1985 (unit) Currency words and codes in their own spelling only and parted by a blank
+  (`Rs.` may touch); signs may touch; `usd 5`, `inr 5`, `Eur 5`, `USD5`, `5USD`, `RS232` are text.
+- AC-1986 (unit) `Cr` and `Dr`: the number positive with the side in the format, and the CSV
+  writes the text as the PDF had it; so does the CSV for a column of more than one currency, and
+  not for one currency or another column's; `+` before seven or more bare digits is text in both
+  formats, and `+123456` and `+1,234,567` are numbers. (`cell-values.test.ts`, `csv.test.ts`)
+- AC-1987 (unit) Section and version numbers are not dates: `3.14.15`, `2.13.10`, `2.5.13`,
+  `12.3.24`, `4.15.2024`, `12-25-99`, `1-13-24` alone are text; `12.03.2024` is a date; a
+  two-digit year needs every body cell a date in one order and one beyond doubt; one cell that is
+  no date keeps the doubtful ones text; a dash does not count against the column.
+- AC-1988 (unit) `10⁻³`, `10⁺²`, `2ⁿ`, `10⁽²⁾`, `6.02×10²³` are text whatever the marks; `10⁶` and
+  `5.2¹` are text unless the document uses that digit as a mark; `footnoteMarks` finds marks after
+  a word and before a note, and none in `km²`, `m³`, `10⁸`. (`cell-values.test.ts`,
+  `sheets.test.ts`)
+- AC-1989 (unit) `2019-`, `5-`, `15 -`, `$5-` are text and `1,234.50-`, `1.5-` negative; four
+  dotted groups of at most 255 are text, `1.234.567.890` is a number.
+- AC-1990 (unit) Past 180 number formats a number or a date is the text the PDF wrote, counted
+  and warned about; formats already in use still type their cells; the writer throws past the
+  cap; each sheet's `dimension` is its used range. (`xlsx.test.ts`)
+- AC-1991 (unit) CSV: a field with `;` or a tab is quoted; a sign before only digits, blanks,
+  separators and brackets has no single quote and is quoted; a second sign or a letter keeps it.
+- AC-1993 (unit) Whole page: a merged cell's `rowSpan` is counted in the rows that were placed,
+  so it covers its own rows when empty rows between were dropped, and never reaches past the
+  sheet. (`sheets.test.ts`)
+- AC-1997 (unit) One import-free module holds the four MIME types; the tests of the three ways in
+  share one set of stand-ins (`test-mocks.ts`).
 - AC-1955 (unit) Tables found whole: aligned columns with no rules; joined lines cut at their
   columns; close numeric columns; a number column parted from long names; raised footnote marks in
   their cell; a currency-sign column folded; a table all in bold has no header of amounts; a date
@@ -703,7 +867,7 @@ sheets a few megabytes.
   of fault in SpreadsheetML.
 - AC-1963 (unit) CSV: the byte order mark, CR LF, quoting and doubled quotes, equal field counts,
   plain numbers and ISO dates, the single quote before `=`, `+`, `-`, `@`, tab, CR, LF and the
-  full-width signs, numbers and a lone dash left alone. (`csv.test.ts`)
+  full-width signs, numbers and a lone dash left alone (and AC-1991). (`csv.test.ts`)
 - AC-1964 (unit) `checkXlsx` and `checkCsv` pass what the writers give and refuse: a changed digit,
   a lost cell, a lost sheet, a bad string index, XML that does not parse, bytes that are no
   package.
