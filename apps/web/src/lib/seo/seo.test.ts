@@ -51,8 +51,9 @@ describe("seo foundations", () => {
     expect(paths).toContain("/split-pdf");
     expect(paths).toContain("/split-pdf-by-bookmarks");
     expect(paths).toContain("/split-pdf-by-text");
-    expect(paths).toContain("/pdf-to-word");
-    expect(paths).not.toContain("/pdf-to-excel");
+    for (const p of ["/pdf-to-word", "/pdf-to-ppt", "/pdf-to-excel"]) expect(paths).toContain(p);
+    // A planned tool is a coming-soon page: never listed.
+    expect(paths).not.toContain("/workflows");
     expect(paths).not.toContain("/licenses");
     for (const p of ["/about", "/help", "/security", "/pdf-to-png", "/pdf-to-tiff"]) expect(paths).toContain(p);
     expect(new Set(paths).size).toBe(paths.length);

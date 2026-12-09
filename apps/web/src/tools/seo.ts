@@ -248,14 +248,14 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "pdf-to-excel": {
     keyword: "pdf to excel",
-    title: "PDF to Excel Converter: Tables to XLSX",
-    description: `Convert PDF tables to Excel XLSX or CSV with rows and columns kept in place. Free, no sign-up. ${serverNote}`,
-    also: ["pdf to xlsx", "convert pdf to excel", "pdf table to excel", "pdf to csv"],
+    title: "PDF to Excel: Tables to XLSX or CSV, No Upload",
+    description: `Convert PDF to Excel: tables become XLSX sheets or CSV, with numbers and dates as values that sum and sort. Free. ${privateNote}`,
+    also: ["pdf to xlsx", "convert pdf to excel", "pdf table to excel", "pdf to csv", "bank statement pdf to excel"],
   },
   "pdf-to-ppt": {
     keyword: "pdf to ppt",
-    title: "PDF to PPT: Convert PDF to PowerPoint Free",
-    description: `Convert PDF to PPT: PowerPoint slides you can edit, one slide per page. Free, no sign-up, no watermark. ${serverNote}`,
+    title: "PDF to PPT: Convert PDF to PowerPoint, No Upload",
+    description: `Convert PDF to PPT: an editable PowerPoint file with one slide per page, text in boxes and pictures kept. Free. ${privateNote}`,
     also: ["pdf to pptx", "pdf to powerpoint", "convert pdf to slides"],
   },
   "pdf-to-jpg": {
@@ -788,7 +788,110 @@ export const seoContent: Record<string, ToolSeoContent> = {
         a: "Form fields do not become Word form fields, footnotes are not linked as footnotes, and equations arrive as text, not as Word equations. Text turned on the page stays text you can edit, in a box turned the same way. Links on text are kept as links. Check the result against the PDF before you send it on.",
       },
     ],
-    related: ["ocr-pdf", "pdf-to-text", "word-to-pdf", "pdf-to-jpg", "extract-images", "compress-pdf"],
+    related: ["ocr-pdf", "pdf-to-text", "word-to-pdf", "pdf-to-excel", "pdf-to-ppt", "pdf-to-jpg"],
+  },
+  "pdf-to-ppt": {
+    lead: "Convert PDF to PPT when slides reach you as a PDF and you need to present or rework them, such as a lecture handout, a pitch deck or a report to show on a screen. Each PDF becomes a PowerPoint file with one slide per page, the text in boxes you can type into and the pictures in place. The conversion happens in your browser, so the file is never uploaded.",
+    featuresTitle: "PDF to PPT with every page as an editable slide",
+    features: [
+      { title: "One slide per page, laid out as the page", text: "Each page of the PDF becomes one slide that looks as the page did. Every paragraph is a text box at its own spot, with its font, size, weight, slant and colour, so you can click into a line and retype it." },
+      { title: "Slides take the size of your pages", text: "The presentation takes the size and orientation of the first page of the PDF, so a widescreen deck stays widescreen and an A4 report stays A4. A page of another size is scaled to fit that slide and centred on it." },
+      { title: "Pictures and backgrounds stay in place", text: "Photos, charts and logos are placed where they stood, and a JPEG is carried over as it is, without being compressed again. The lines and coloured areas of a page sit behind its text as the background of that slide." },
+      { title: "Headings become slide titles", text: "The heading of a page is written as the title of its slide, at its place and with its look, so PowerPoint's outline view lists the slides by name. A page without a clear heading becomes a slide with no title." },
+    ],
+    howTo: "How to convert a PDF to PowerPoint",
+    steps: [
+      { name: "Add your PDF", text: "Drop one or more PDF files on the page, or choose them from your device. Nothing is uploaded." },
+      { name: "Convert", text: "Select Convert to PowerPoint. There is nothing to set: the pages are read and the slides are written on your device." },
+      { name: "Download", text: "Download the .pptx, or one ZIP when you converted several PDFs, and open it in PowerPoint or another slide editor." },
+    ],
+    faq: [
+      {
+        q: "How do I convert a PDF to PowerPoint?",
+        a: "Add the PDF and select Convert to PowerPoint. You get a .pptx named after the PDF, with one slide for each page. It opens in PowerPoint and in other editors that read .pptx files, such as LibreOffice Impress.",
+      },
+      {
+        q: "Can I edit the text on the slides?",
+        a: "Yes. Each paragraph is its own text box, so you can select it, retype it, restyle it or move it. Lines break where they broke in the PDF, so after a longer rewrite you may want to widen a box or join two lines.",
+      },
+      {
+        q: "Can I convert a scanned PDF to PowerPoint?",
+        a: "A scan has no text to edit, only pictures of pages, and the page tells you when your file is one. Run OCR PDF first to get text, then convert the result here. Converting the scan as it is gives slides that each show a picture of the page.",
+      },
+      {
+        q: "Are my files uploaded?",
+        a: "No. The PDF is read and the PowerPoint file is written in your browser, so your files stay on your device.",
+      },
+      {
+        q: "How many PDFs can I convert at once?",
+        a: "Up to 20 PDFs at a time, up to 100 MB each, 500 MB and 1,000 pages in total. Each PDF becomes its own .pptx, and several come in one ZIP. There is no limit on conversions per hour or per day. It is free, with no sign-up.",
+      },
+      {
+        q: "Will the slides use the same fonts as the PDF?",
+        a: "Each text box names the font of the PDF when it is a common one, and a stand-in of the same width when it is not. Fonts are not stored inside the .pptx, so a computer that lacks a font shows its own nearest match.",
+      },
+      {
+        q: "Can I convert a password-protected PDF?",
+        a: "Yes. Enter the password when asked, and it stays on your device. A file whose owner has switched off copying asks for its owner password before it is converted.",
+      },
+      {
+        q: "What does not carry over to the slides?",
+        a: "A PDF holds no animations, transitions or speaker notes, so the slides have none. A table arrives as text boxes over its ruled lines, not as a PowerPoint table, and a drawn chart is part of the slide's background, not a chart you can edit. Links on text are kept as links.",
+      },
+    ],
+    related: ["pdf-to-word", "pdf-to-excel", "ocr-pdf", "pdf-to-jpg", "extract-images", "compress-pdf"],
+  },
+  "pdf-to-excel": {
+    lead: "Convert PDF to Excel when the figures you need are locked in a PDF, such as a bank statement, an invoice or a price list. The tables of each PDF become sheets of an .xlsx workbook, with numbers, dates and amounts as real values, so sums and sorting work at once. You can also get CSV files. Everything runs in your browser, so the file is never uploaded.",
+    featuresTitle: "PDF to Excel with numbers that add up",
+    features: [
+      { title: "Numbers, dates and amounts as values", text: "A cell becomes a number or a date when its text can be read in only one way, and its format keeps the decimals and the currency sign the PDF showed. Percentages, negative amounts in brackets and Indian digit groups such as 1,25,000 are read as numbers too." },
+      { title: "Codes and account numbers stay text", text: "Text that only looks like a number is left alone. A value with leading zeros, such as a postcode or an invoice code, and any run of ten or more digits, such as an account or phone number, stays text, so no zero is dropped and no digit is rounded away." },
+      { title: "A table that runs over pages is one table", text: "When a table goes on from one page to the next, its rows are joined into one table on one sheet, and the header the PDF repeats at the top of each page is kept once. Header rows are bold and frozen, and merged cells stay merged." },
+      { title: "Tables only, or the whole page", text: "Tables only takes what is laid out as a table and leaves the text around it. Whole page puts every line of the page in the columns its text stands in, for pages whose figures are not in a clear table. Sheets can be one per table, one per page or a single sheet." },
+    ],
+    howTo: "How to convert a PDF to Excel",
+    steps: [
+      { name: "Add your PDF", text: "Drop one or more PDF files on the page, or choose them from your device. Nothing is uploaded." },
+      { name: "Choose what to take", text: "Keep Tables only, or pick Whole page for every line of text. Open More options to get CSV files or to choose how the sheets are split." },
+      { name: "Convert", text: "Select Convert to Excel. The tables are found and the workbook is written on your device." },
+      { name: "Download", text: "Download the .xlsx or .csv, or one ZIP when there are several files, and open it in Excel or another spreadsheet app." },
+    ],
+    faq: [
+      {
+        q: "How do I convert a PDF to Excel?",
+        a: "Add the PDF and select Convert to Excel. You get an .xlsx named after the PDF with a sheet for each table. It opens in Excel and in other spreadsheet apps that read .xlsx files, such as LibreOffice Calc.",
+      },
+      {
+        q: "Can I convert a PDF to CSV?",
+        a: "Yes. Open More options, set Format to CSV and select Convert to CSV. Each sheet becomes its own .csv file, and several come in one ZIP. Numbers are written plain and dates as year, month and day, and a cell that starts with a sign such as = gets a single quote in front, so no spreadsheet runs it as a formula.",
+      },
+      {
+        q: "Can I convert a bank statement PDF to Excel?",
+        a: "Yes, when the statement is a PDF with text, as downloaded from the bank. Dates become dates, amounts become numbers, and reference and account numbers stay text. A statement that runs over several pages comes out as one table.",
+      },
+      {
+        q: "What if no table is found?",
+        a: "The page says that no tables were found and nothing is downloaded. Switch Content to Whole page and convert again to get every line of text in columns. When only some pages have no table, the result names those pages.",
+      },
+      {
+        q: "Can I convert a scanned PDF to Excel?",
+        a: "A scan holds pictures of pages with no text to read, so there is nothing to put in cells, and the page tells you when your file is one. Run OCR PDF first, then convert the result here.",
+      },
+      {
+        q: "Are my files uploaded?",
+        a: "No. The PDF is read and the workbook is written in your browser, so your files stay on your device.",
+      },
+      {
+        q: "Is there a limit on files or conversions?",
+        a: "Up to 20 PDFs at a time, up to 100 MB each, 500 MB and 1,000 pages in total. Each PDF becomes its own workbook, and several come in one ZIP. There is no limit on conversions per hour or per day. It is free, with no sign-up.",
+      },
+      {
+        q: "What does not carry over to Excel?",
+        a: "A PDF holds results, not formulas, so a total arrives as its value and not as a SUM. Pictures, charts and cell colours are not carried. Check the figures against the PDF before you rely on them.",
+      },
+    ],
+    related: ["pdf-to-word", "pdf-to-ppt", "ocr-pdf", "pdf-to-text", "extract-pdf-pages", "split-pdf"],
   },
   "extract-pdf-pages": {
     lead: "Extract pages from PDF files when only part of a document matters, such as the signature page of a contract or one chapter of a long manual. Click the pages you want or type them, and you get a new, smaller PDF that holds just those pages. As a PDF page extractor it also works on several files at once, and your original file is left exactly as it was.",

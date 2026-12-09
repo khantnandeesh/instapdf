@@ -26,6 +26,16 @@ function sourceRows(name: string): string[][] {
 const amount = (s: string) => Number(s.replace(/,/g, ""));
 
 describe("PDF to Excel on the fixtures (spec §6; AC-1965)", () => {
+  it("a scanned page is counted as a scan though no picture is read for a workbook (spec §6 Nothing found, scans; AC-1976)", async () => {
+    // The browser's run for Excel reads text only (office-run `textOnly`, as node-read does for this kind):
+    // the page must still be told from a page of text that has no table, or the hint would be "Try Whole page".
+    const out = await pdfToExcel(fixture("tests/parity/forms/scan-form.pdf"), TABLES);
+    expect(out.pageCount).toBe(1);
+    expect(out.scanPages).toBe(1);
+    expect(out.sheets).toMatchObject({ tables: 0, sheets: 0, scanPages: [1] });
+    // A page of text with no table is not a scan.
+    expect((await pdfToExcel(fixture("article"), TABLES)).sheets).toMatchObject({ tables: 0, scanPages: [] });
+  });
   it("statement: one table over three pages, 70 rows under one header, every cell as printed", async () => {
     const book = await plan("statement");
     expect([book.pages, book.tables, book.sheets.length, book.emptyPages]).toEqual([3, 1, 1, []]);

@@ -1,4 +1,4 @@
-/** PDF to Office copy (spec F14 PDF to Office §1). Our own wording. */
+/** PDF to Office copy (spec F14 PDF to Office §1). Our own wording. Excel's own words are in excel-copy.ts. */
 export const officeCopy = {
   layout: "Layout",
   layouts: {

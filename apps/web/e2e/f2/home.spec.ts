@@ -387,8 +387,8 @@ test.describe("improvements", () => {
   test("AC-56/AC-59: card, Popular tile and menu entry names are the content in order, comma-separated", async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 900 });
     await openHydrated(page);
-    // F3 AC-77, F4, F14: PDF to Excel is the example planned tool.
-    const split = tools.find((t) => t.slug === "pdf-to-excel")!;
+    // F3 AC-77, F4, F14: Workflows is the example planned tool (PDF to Excel is usable since F14 PDF to Office).
+    const split = tools.find((t) => t.slug === "workflows")!;
     const merge = tools.find((t) => t.slug === "merge-pdf")!;
     const rotate = tools.find((t) => t.slug === "rotate-pdf")!;
     expect(split.status).toBe("planned");
@@ -399,11 +399,11 @@ test.describe("improvements", () => {
     const exact = (...parts: (string | false)[]) => new RegExp(`^${parts.filter((p): p is string => !!p).map((p) => esc(p.trim())).join("\\s*,\\s*")}$`);
     const rt = (t: typeof merge) => t.runtime === "client" && "Runs in your browser";
 
-    await expect(page.locator('[data-testid=category] a[href="/pdf-to-excel"]')).toHaveAccessibleName(exact(split.name, split.summary, "Coming soon", rt(split)));
+    await expect(page.locator('[data-testid=category] a[href="/workflows"]')).toHaveAccessibleName(exact(split.name, split.summary, "Coming soon", rt(split)));
     await expect(page.locator('[data-testid=category] a[href="/merge-pdf"]')).toHaveAccessibleName(exact(merge.name, merge.summary, "Beta", rt(merge)));
     await expect(page.getByTestId("popular").locator('a[href="/rotate-pdf"]')).toHaveAccessibleName(exact(rotate.name, rotate.summary, "Beta", rt(rotate)));
     await openMenu(page);
-    await expect(menuLinks(page).and(page.locator('[href="/pdf-to-excel"]'))).toHaveAccessibleName(exact(split.name, "Coming soon", rt(split)));
+    await expect(menuLinks(page).and(page.locator('[href="/workflows"]'))).toHaveAccessibleName(exact(split.name, "Coming soon", rt(split)));
     await expect(menuLinks(page).and(page.locator('[href="/merge-pdf"]'))).toHaveAccessibleName(exact(merge.name, "Beta", rt(merge)));
     await expect(menuLinks(page).and(page.locator('[href="/rotate-pdf"]'))).toHaveAccessibleName(exact(rotate.name, "Beta", rt(rotate)));
   });

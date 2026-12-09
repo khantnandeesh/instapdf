@@ -38,6 +38,8 @@ export function toolFixtures(slug: string, pdf = "sixty-pages.pdf"): string[] {
   // OCR needs pages that are pictures of text, or its run ends in "nothing was changed"; its long file is
   // typed, since a page that holds only its number is read again (rightly), and sixty of those take a while.
   if (slug === "ocr-pdf") return [fx(pdf === "sixty-pages.pdf" ? "typed-sixty.pdf" : pdf), fx("scan.pdf")];
+  // PDF to Excel needs a file with a table, or its run ends in "No tables were found".
+  if (slug === "pdf-to-excel") return [fx(pdf), "src/lib/office/fixtures/ledger.pdf"];
   // Rename: the first file has text where the box starts, so the name shown changes.
   if (slug === "rename-pdf") return [fx("invoices.pdf"), fx(pdf)];
   return slug === "alternate-mix-pdf" ? [fx(pdf), fx("three-pages.pdf")] : [fx(pdf)];

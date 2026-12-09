@@ -46,11 +46,11 @@ test("H-11: Escape on the dialog stays; a menu entry and a footer link are guard
   expect(new URL(page.url()).pathname).toBe("/rotate-pdf");
 
   await menuButton(page).click();
-  await menu(page).locator('nav a[href="/pdf-to-excel"]').click();
+  await menu(page).locator('nav a[href="/workflows"]').click();
   await expect(leaveDialog(page)).toBeVisible();
   await leaveDialog(page).getByRole("button", { name: "Leave" }).click();
-  await expect(page).toHaveURL(/\/pdf-to-excel$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("PDF to Excel");
+  await expect(page).toHaveURL(/\/workflows$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Workflows");
 });
 
 test("H-11: same-page links (skip link) are not guarded", async ({ page }) => {

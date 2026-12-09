@@ -2,8 +2,8 @@
 
 Routes: `/pdf-to-word`, `/pdf-to-ppt`, `/pdf-to-excel`. Reference pages:
 `docs/discovery/pages/{pdf-to-word,pdf-to-ppt,pdf-to-excel}.md`. Built one at a time (charter rule 2):
-Word first (this PR, §1 to §4), then PowerPoint (§5), then Excel (§6); each of the two later tools
-gets its acceptance criteria when its PR starts.
+Word first (§1 to §4), then PowerPoint (§5), then Excel (§6); each of the two later tools has its
+converter's acceptance criteria and its page's ("The page" in §5 and §6).
 
 ## 0. The decision: in the browser, on our own engine
 
@@ -466,6 +466,40 @@ hides is still written; text drawn twice with the two drawings interleaved irreg
   baseline and the 58% script size are Impress's measured behaviour and the schema's wording, to
   be confirmed in PowerPoint by the evaluator.
 
+### The page (`/pdf-to-ppt`)
+
+`tools/office/PdfToPowerPointTool.tsx` is a `kind` on the one `OfficeTool` (§0), as Word's is: nothing
+of the page is copied. The registry entry is a browser flow tool in Beta ("PDF to PowerPoint",
+"Convert to PowerPoint", several files, "copy" must be allowed). The kind has no choices, so no
+options row is drawn. The scan notice with its hand-over to OCR, the password prompt, the shared
+words for a damaged file or a wrong type, and the result card (the PDF's first page as its picture,
+"Your PowerPoint file is ready") are `OfficeTool`'s. The three tools fetch their converters' page
+side as one lazy part (`tools/office/run.ts`), which also holds what the page does once a file is
+in (`work.ts`: the run with its preview, and the scan notice), so none of it is in a page's first load.
+
+- AC-1970 (unit) `pdf-to-ppt` is a browser tool on the shared flow, in Beta, with the labels above,
+  PDFs only, up to 20, "copy" required and no output name of its own; its kind has no choices, no
+  More options and no label of its own, and hands the converter each file's name, bytes and
+  password. The three PDF to Office tools are `beta`. (`registry.test.ts`, `office.test.ts`)
+- AC-1971 (e2e) Pick a PDF, press Convert to PowerPoint: the result offers `<name>.pptx`, a package
+  with one slide per page that holds the PDF's text; two PDFs give `berrypdf-powerpoint.zip` with a
+  `.pptx` each; nothing is sent beyond GET requests to our origin and the policy is
+  `connect-src 'self'`; the page draws no options row, no More options button and no empty row in
+  its bar.
+- AC-1972 (e2e) A scanned PDF shows the scan notice with the OCR hand-over before converting; a
+  password-protected PDF asks once and converts; a damaged PDF and a wrong type show the shared
+  words; the result card names the `.pptx` with its page count and size and shows the PDF's first
+  page.
+- AC-1973 (e2e) Empty, loaded and result screens fit a laptop and a phone (F25 guards) with no
+  serious axe finding; first-load JS in budget.
+
+### UI (PDF to PowerPoint)
+
+No options, so the loaded screen is the pages and the main button alone: from 1024 px the top row
+holds the `h1`, the status and "Convert to PowerPoint"; below it the bottom bar is one row, status
+and button. Nothing stands where an options row would be. Screens checked at 1280 and 390: empty,
+loaded, result.
+
 ## 6. PDF to Excel
 
 The tables of a PDF as a workbook whose cells are values: numbers that sum, dates that sort, text
@@ -473,7 +507,7 @@ that stays text. Runs in the browser on the same page model, table finder, packa
 and read-back check as Word and PowerPoint (`convert.ts` kind `"excel"`); nothing is uploaded.
 Library: `lib/office/excel.ts` (entry), `sheets.ts` (what goes on which sheet), `cell-values.ts`
 (what a cell's text is), `xlsx.ts` and `csv.ts` (the writers), `workbook.ts` (model to bytes),
-`xlsx-mime.ts` (the MIME constants, import-free). The page comes later.
+`xlsx-mime.ts` (the MIME constants, import-free). The page is `tools/office/PdfToExcelTool.tsx` ("The page" below).
 
 ### Options
 
@@ -689,3 +723,57 @@ sheets a few megabytes.
   workbook with LibreOffice and must find every cell's value equal to the plan and the tables the
   fixture's source has, or exits 1; `--cells` prints what is shown differently from the PDF (the
   locale cases above). Excel itself is not run in CI: to be confirmed by the evaluator.
+
+### The page (`/pdf-to-excel`)
+
+`tools/office/PdfToExcelTool.tsx` is a `kind` on the one `OfficeTool`, with the three choices of
+"Options" above, each remembered. The registry entry is a browser flow tool in Beta ("PDF to Excel",
+"Convert to Excel", several files, "copy" must be allowed). With Format on CSV the main button reads
+"Convert to CSV" (the shared flow's `primaryLabel`, as PDF to image's "Convert n pages"). A run that
+finds nothing ends in the shared note ("No tables were found. Try Whole page.") with the tool back
+at rest; pages without a table and files without a workbook are the result's warnings. A scan gets
+`OfficeTool`'s notice with the hand-over to OCR as soon as it is in, and converting it anyway ends
+in "This PDF is a scan: its pages are pictures, with no text to read. Run OCR first.": the run reads
+no picture, so the worker keeps where each picture stands, without its bytes, to tell a scan from a
+page with no table.
+
+- AC-1974 (unit) `pdf-to-excel` is a browser tool on the shared flow, in Beta, as AC-1970; its kind
+  has Content ("Tables only", "Whole page"), Sheets ("One per table", "One per page", "One sheet")
+  and Format ("Excel", "CSV"), each on its first value; Content is in the row, Sheets and Format
+  behind More options, whose count is the choices there that were changed; the button's words are
+  "Convert to CSV" for CSV; the converter is handed the three values.
+- AC-1975 (e2e) Pick the statement, press Convert to Excel: `statement.xlsx` is a workbook with one
+  sheet, "Table 1", of 71 rows; an amount is a number, a date a date, a reference of 12 digits a
+  string. With CSV chosen the button reads "Convert to CSV" and the file is `statement.csv`, with
+  the byte order mark and the same rows. Two PDFs give `berrypdf-excel.zip` with a workbook each.
+  Nothing is sent beyond GET requests to our origin and the policy is `connect-src 'self'`.
+- AC-1976 (e2e, unit) A PDF without a table ends in the note "No tables were found. Try Whole
+  page." with the tool at rest and no error; Whole page then gives its workbook; a file without a
+  table among others is named in the result's warnings. A scanned PDF shows the scan notice with the
+  OCR hand-over before converting, and converting it says it is a scan (unit: a scanned page is
+  counted as one though no picture is read). A password-protected PDF asks once and converts; a
+  damaged PDF and a wrong type show the shared words.
+- AC-1977 (e2e) Content is the shared segmented control, moved with the arrow keys; Sheets and
+  Format are the shared lists behind the shared More options button (a sheet on a phone, a popover
+  from 1024 px) with its count; every choice is remembered and reaches the converter; the empty,
+  loaded and result screens and the open options fit a laptop and a phone (F25 guards) with no
+  serious axe finding; first-load JS in budget.
+- AC-1978 (e2e) PDF to Word, PDF to PowerPoint and PDF to Excel each show the Beta mark on their
+  catalogue card and in the All tools menu.
+
+### UI (PDF to Excel)
+
+Three sets of tabs in one row do not fit a phone (two already overflow 390 px), so the page follows
+the shared layout for a tool with several options (Compress, Grayscale; F25 rules 5 and 6):
+
+- **Content** is the primary choice and the only one in the options row, as tabs ("Tables only",
+  "Whole page"): in the top row from 1024 px, in the bottom bar below it. It is the choice the
+  "nothing found" note points at, so it is never more than one press away from that note.
+- **Sheets** and **Format** are one press away behind the shared **More options** button, each a
+  list under its name: a popover under the button from 1024 px, a dialog from 640 px, a bottom
+  sheet on a phone. The button's count says how many of the two were changed, and the main button
+  names the format ("Convert to CSV"), so a remembered CSV is in sight without opening anything.
+- The same arrangement at every width: nothing moves between the row and More options as the
+  window changes.
+
+Screens checked at 1280 and 390: empty, loaded, result, and the options open on 390.

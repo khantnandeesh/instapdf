@@ -217,6 +217,9 @@ const serverPdf = (title: string, extensions: string[], megabytes: number, overr
 /** A tool that copies content out of the PDF: the file's permissions must allow "copy", and the job names its own output. */
 const COPY_OUT: Partial<ToolFlowConfig> = { requiredPermissions: ["copy"], outputName: undefined };
 
+/** A PDF to Office tool (F14 PDF to Office): the three differ in the program's name alone. */
+const office = (app: string): FlowEntry => [`PDF to ${app}`, `Convert to ${app}`, "Converting", COPY_OUT];
+
 /** Tools that run on the shared flow, by slug. Every one is in beta. */
 const flowEntries: Record<string, FlowEntry> = {
   "rotate-pdf": ["Rotate PDF", "Rotate PDF", "Rotating"],
@@ -320,8 +323,10 @@ const flowEntries: Record<string, FlowEntry> = {
   "html-to-pdf": serverPdf("HTML to PDF", [".html", ".htm"], 10, { optionsDensity: "full" }),
   // PDF to text: one .txt per PDF, read in the browser; "copy" must be allowed by the file's permissions.
   "pdf-to-text": ["PDF to text", "Extract text", "Reading", COPY_OUT],
-  // F14 (spec f14-pdf-to-office.md): one .docx per PDF, written in the browser by our own converter (lib/office).
-  "pdf-to-word": ["PDF to Word", "Convert to Word", "Converting", COPY_OUT],
+  // F14 (spec f14-pdf-to-office.md): an Office file per PDF, written in the browser by our own converters (lib/office).
+  "pdf-to-word": office("Word"),
+  "pdf-to-excel": office("Excel"),
+  "pdf-to-ppt": office("PowerPoint"),
 };
 
 const flows: Record<string, { status: Tool["status"]; flow: ToolFlowConfig }> = Object.fromEntries(
@@ -388,8 +393,8 @@ export const tools: Tool[] = [
   t("protect-pdf", "Protect", "Add a password and permissions", "security", "lock"),
   t("unlock-pdf", "Unlock", "Remove passwords and restrictions", "security", "lock-open"),
   t("pdf-to-word", "PDF to Word", "Editable .docx from your PDF", "convert-from", "file-doc"),
-  onServer("pdf-to-excel", "PDF to Excel", "Pull tables into .xlsx or CSV", "convert-from", "file-xls"),
-  onServer("pdf-to-ppt", "PDF to PowerPoint", "Slides from your PDF pages", "convert-from", "file-ppt"),
+  t("pdf-to-excel", "PDF to Excel", "Pull tables into .xlsx or CSV", "convert-from", "file-xls"),
+  t("pdf-to-ppt", "PDF to PowerPoint", "Slides from your PDF pages", "convert-from", "file-ppt"),
   t("pdf-to-jpg", "PDF to image", "Pages as JPG, PNG or TIFF", "convert-from", "image"),
   t("pdf-to-text", "PDF to text", "Copy out all the text", "convert-from", "file-txt"),
   t("extract-images", "Extract images", "Save every embedded image", "convert-from", "images"),

@@ -115,6 +115,12 @@ export class Conversion {
     for (const ref of input.keptRefs ?? []) this.keptRefs.add(ref);
     for (const place of input.graphics.placements) {
       const img = place.id ? byId.get(place.id) : undefined;
+      if (this.kind === "excel") {
+        // A workbook takes no picture, so none is read for it (office-run `textOnly`). Where one stands is
+        // still kept, without its bytes: it is what tells a scan from a page that only has no table (spec §6).
+        pictures.push({ box: place.box, media: "" });
+        continue;
+      }
       const key = img ? (img.ref ? `x${img.ref}` : `p${input.index}_${img.id}`) : null;
       if (!img || !key || !img.ref) {
         // An inline picture, or one that could not be decoded: it stays where the page draws it.

@@ -83,7 +83,7 @@ export const AREAS = {
   f9: ["src/app/add-page-numbers/", "src/app/pdf-header-footer/", "src/app/watermark-pdf/", "src/app/bates-numbering/"],
   f10: ["src/app/remove-pdf-annotations/", "src/app/flatten-pdf/", "src/app/edit-pdf-metadata/", "src/app/rename-pdf/", "src/app/pdf-bookmarks/"],
   f13: ["src/app/grayscale-pdf/", "src/app/repair-pdf/"],
-  f14: ["src/app/word-to-pdf/", "src/app/html-to-pdf/", "src/app/pdf-to-word/", "src/app/test-fixtures/pdf-to-word/", "src/app/ocr-pdf/"],
+  f14: ["src/app/word-to-pdf/", "src/app/html-to-pdf/", "src/app/pdf-to-word/", "src/app/pdf-to-ppt/", "src/app/pdf-to-excel/", "src/app/test-fixtures/pdf-to-word/", "src/app/test-fixtures/pdf-to-ppt/", "src/app/test-fixtures/pdf-to-excel/", "src/app/ocr-pdf/"],
   f6: ["src/app/compress-pdf/"],
   f15: ["src/app/deskew-pdf/", "src/app/ocr-pdf/", "src/lib/ocr/", "scripts/copy-ocr.mjs"],
   f7: ["src/app/split-pdf-by-bookmarks/", "src/app/split-pdf-by-size/", "src/app/split-pdf-by-text/", "src/app/split-pdf-in-half/"],
