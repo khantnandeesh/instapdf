@@ -124,6 +124,24 @@ describe("flowing text structure (spec f14-pdf-to-office.md §3 step 2; AC-1906)
     expect(structureDocument(model(pages.slice(0, 2))).header).toHaveLength(0);
   });
 
+  it("leaves a repeated line in the flow where its pages show nothing else: no section would hold it as a header (AC-1998)", () => {
+    // Every page is its number and nothing more.
+    const bare = structureDocument(model([1, 2, 3].map((n) => page([line(`Page ${n}`, 72, 82)]))));
+    expect(bare.header).toHaveLength(0);
+    expect(bare.furniture.size).toBe(0);
+    expect(paras(bare.blocks).map(textOf)).toEqual(["Page 1", "Page 2", "Page 3"]);
+    // Three pages of text, then three that only say "Back n" at the top: the line starts on a page with nothing to flow.
+    const text = (n: number) => line(`Front ${n} has words of its own in the middle of the page.`, 72, 300);
+    const mixed = structureDocument(model([...[1, 2, 3].map((n) => page([text(n)])), ...[3, 2, 1].map((n) => page([line(`Back ${n}`, 60, 80)]))]));
+    expect(mixed.header).toHaveLength(0);
+    expect(paras(mixed.blocks).map(textOf).slice(3)).toEqual(["Back 3", "Back 2", "Back 1"]);
+    // With something under it on a later page, the same line runs: the section that page starts holds it.
+    const under = structureDocument(model([page([line("Annex 1", 60, 80)]), page([line("Annex 2", 60, 80)]), page([line("Annex 3", 60, 80), text(3)])]));
+    expect(under.header.map(textOf)).toEqual(["Annex 1"]);
+    expect(under.sections.map((x) => (x.kind === "flow" ? x.header.map(textOf) : []))).toEqual([["Annex 1"]]);
+    expect(paras(under.blocks).map(textOf)).toEqual(["Front 3 has words of its own in the middle of the page."]);
+  });
+
   it("carries a paragraph over a page end and breaks the page after one that stopped short (spec §1)", () => {
     const full = Array.from({ length: 50 }, (_, i) => line("words that fill the measure of the line right out", 72, 100 + 13 * i, { paragraph: 0, right: 300 }));
     const rest = [line("and the paragraph ends on the next page.", 72, 100, { paragraph: 0 }), line("A short page.", 72, 130, { paragraph: 1 })];

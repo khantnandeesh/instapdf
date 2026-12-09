@@ -692,15 +692,19 @@ export function keepsExact(stats: PageStats): boolean {
   return stats.turned >= KEEP.turned || placed >= KEEP.placed || (stats.looseRules >= KEEP.rules && placed + stats.aligned >= KEEP.placedWithRules) || stats.shapes >= KEEP.shapes;
 }
 
-/** "Flowing text": the whole document as blocks in reading order (spec §1, §3 step 2). */
-export function structureDocument(doc: DocModel): DocStructure {
+/**
+ * "Flowing text": the whole document as blocks in reading order (spec §1, §3 step 2).
+ * `own`: lines that repeat like a running line but have no flowing page to run on (found by a first
+ * pass, which then runs again with them): they are their pages' own text.
+ */
+export function structureDocument(doc: DocModel, own: ReadonlySet<TextLine> = new Set()): DocStructure {
   const pages = doc.pages;
   // A running line runs: from the page it first stands on, nearly every page has it. A line that only
   // some pages repeat ("continued on the next page", the head of every other page) is those pages' own
   // text and stays in the flow, where it stands: a header would print it on pages that never had it.
   const groups = findFurniture(pages).filter((g) => {
     const on = new Set(g.hits.map((h) => h.page));
-    return on.size >= RUNNING_SHARE * (pages.length - minOf([...on]));
+    return on.size >= RUNNING_SHARE * (pages.length - minOf([...on])) && !g.hits.some((h) => own.has(h.line));
   });
   const furniture = new Set<TextLine>(groups.flatMap((g) => g.hits.map((h) => h.line)));
   const markers = new Map<TextLine, number>();
@@ -798,6 +802,14 @@ export function structureDocument(doc: DocModel): DocStructure {
     lastFlowPage = p;
     if (pageBlocks.length) lastBottom = maxOf(pageBlocks, bottomOf);
   });
+
+  // A header or footer stands in a section, and a section starts with a page that has something to flow.
+  // Pages that show the running line and nothing else ("Page 3" on an otherwise empty page, a caption
+  // over each scan) start none: with no section after the line first stands, it would be written
+  // nowhere. Such a line is not running text; it flows on its pages like any other.
+  const placed = new Set(sections.flatMap((x) => (x.kind === "flow" ? [...x.header, ...x.footer].flatMap((para) => para.lines) : [])));
+  const homeless = [...headers, ...footers].filter((f) => !placed.has(f.line));
+  if (homeless.length) return structureDocument(doc, new Set([...own, ...homeless.map((f) => f.line)]));
 
   const paras = blocks.flatMap((b) => (b.kind === "para" ? [b] : b.kind === "table" ? b.cells.flat() : []));
   const { size: bodySize, family: bodyFamily } = bodyStyle(paras);
