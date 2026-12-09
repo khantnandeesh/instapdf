@@ -19,6 +19,7 @@ import { maxOf } from "./extent";
 import { trackLine } from "./fit";
 import { esc, OfficePackage, REL } from "./package";
 import { cleanText, scalePage, shownContent, splitLine, type DocModel, type Media, type PageModel, type TextLine } from "./page-model";
+import { clamp, emu } from "./units";
 import { exactBoxes, tabStops, turnedFrame, type ExactBox, type Piece } from "./structure";
 
 /** A slide's side in PowerPoint: 1 to 56 inches (ECMA-376 Part 1, 19.2.1.39 sldSz, whose cx and cy are an ST_SlideSizeCoordinate: 914,400 to 51,206,400 EMU), in points. */
@@ -34,6 +35,7 @@ const CT = {
   slideLayout: "application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml",
   slideMaster: "application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml",
   theme: "application/vnd.openxmlformats-officedocument.theme+xml",
+  presProps: "application/vnd.openxmlformats-officedocument.presentationml.presProps+xml",
 };
 const MASTER = "ppt/slideMasters/slideMaster1.xml";
 /** The two layouts: a slide with no title uses the blank one, a slide with a title the other. */
@@ -42,9 +44,6 @@ const LAYOUTS = [
   { path: "ppt/slideLayouts/slideLayout2.xml", name: "Title Only", type: "titleOnly" },
 ] as const;
 
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-/** Points to EMU, the unit of every place and size. */
-const emu = (pt: number) => Math.round(pt * 12700);
 /** A font size in hundredths of a point: PowerPoint takes 1 to 4,000 pt (ST_TextFontSize). */
 const fontSize = (pt: number) => clamp(Math.round(pt * 100), 100, 400000);
 /** An exact line height in hundredths of a point: up to 1,584 pt (ST_TextSpacingPoint). */
@@ -310,6 +309,15 @@ export function writePptx(doc: DocModel): PptxResult {
   pkg.addXml(MASTER, masterXml(slide, LAYOUTS.map((l) => pkg.relate(MASTER, REL.slideLayout, l.path.replace("ppt/", "../")))), CT.slideMaster);
   pkg.relate(MASTER, REL.theme, "../theme/theme1.xml");
   pkg.addXml("ppt/theme/theme1.xml", THEME, CT.theme);
+  // The presentation names the theme too, and has its properties part. ISO/IEC 29500-1 §13.3.7: "A
+  // package shall contain exactly one Presentation Properties part, and that part shall be the target
+  // of an implicit relationship from the Presentation part"; and the least presentation Microsoft's
+  // Open XML SDK guide gives ("Structure of a PresentationML document") relates the presentation to
+  // its theme as well as its master. The view properties and the table styles are not in that least
+  // file (the standard allows a package none of either), so they are not written.
+  pkg.relate(presentation, REL.theme, "theme/theme1.xml");
+  pkg.relate(presentation, REL.presProps, "presProps.xml");
+  pkg.addXml("ppt/presProps.xml", `<p:presentationPr ${NS}/>`, CT.presProps);
   for (const l of LAYOUTS) {
     pkg.addXml(l.path, layoutXml(slide, l), CT.slideLayout);
     pkg.relate(l.path, REL.slideMaster, "../slideMasters/slideMaster1.xml");

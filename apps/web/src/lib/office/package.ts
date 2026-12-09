@@ -46,6 +46,7 @@ export const REL = {
   slideLayout: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout",
   slideMaster: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster",
   theme: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme",
+  presProps: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/presProps",
 } as const;
 
 const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
@@ -171,6 +172,18 @@ const MAX_ENTRIES = 0xffff;
  * A ZIP archive from parts that are already packed: every size and checksum is known, so each entry's
  * header carries them (no data descriptors after the data). One array of the archive's size is made;
  * the packed pieces are copied into it once.
+ *
+ * Why this and not fflate's `Zip` with `ZipDeflate`, which lib/pdf/zip.ts uses for a ZIP of PDFs
+ * (measured 2026-12-09 on 1,000 parts holding 68.5 MB of XML; the deflater is fflate's either way):
+ * - `Zip` writes its entries in the order they are added. `[Content_Types].xml` must be the first
+ *   entry (readers sniff the format from it) and is known last, when every part and picture has
+ *   been named. With `Zip` the whole archive would be held back until the end and copied again.
+ * - `Zip` cannot know an entry's size when it writes the entry's header, so each entry gets flag
+ *   bit 3 and a data descriptor after its data. Here the sizes are known, the headers are whole,
+ *   and the read-back can hold each entry's own header against the directory (`packageEntries`).
+ * - Nothing is gained: 2.5 s here against 2.4 to 2.9 s with `Zip`, and 7,131,006 bytes against
+ *   7,144,160.
+ * The reader side has one copy of the format's constants with this writer, below.
  */
 function zipArchive(files: readonly [string, Entry][], encoder: TextEncoder): Uint8Array {
   if (files.length > MAX_ENTRIES) throw new RangeError("Too many parts for a ZIP archive");
@@ -230,12 +243,16 @@ function zipArchive(files: readonly [string, Entry][], encoder: TextEncoder): Ui
 /** The parts of a package by path, each inflated whole (tests and small packages). Throws when the bytes are not a ZIP. */
 export const readPackage = (bytes: Uint8Array): Record<string, Uint8Array> => unzipSync(bytes);
 
-/** Where a part's packed bytes lie in the archive. */
-export type PartEntry = { method: number; /** Offset and length of the packed data. */ start: number; packed: number; size: number };
+/** Where a part's packed bytes lie in the archive, and what the directory says they unpack to. */
+export type PartEntry = { method: number; /** Offset and length of the packed data. */ start: number; packed: number; /** Bytes once unpacked, and their CRC-32. */ size: number; crc: number };
+
+/** Bit 3 of an entry's flags: its sizes and checksum follow the data, and its own header holds zeros for them. */
+const DESCRIPTOR = 0x8;
 
 /**
  * The parts of a package from the archive's directory, without inflating any. Throws when the bytes
- * are not a ZIP (or one this reader does not take: ZIP64, several disks).
+ * are not a ZIP (or one this reader does not take: ZIP64, several disks), and when an entry's own
+ * header gives another checksum or size than the directory does.
  */
 export function packageEntries(bytes: Uint8Array): Map<string, PartEntry> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -250,6 +267,7 @@ export function packageEntries(bytes: Uint8Array): Map<string, PartEntry> {
   for (let i = 0; i < count; i++) {
     if (at + 46 > bytes.length || view.getUint32(at, true) !== CENTRAL) throw new Error("ZIP: bad directory");
     const method = view.getUint16(at + 10, true);
+    const crc = view.getUint32(at + 16, true);
     const packed = view.getUint32(at + 20, true);
     const size = view.getUint32(at + 24, true);
     const nameLength = view.getUint16(at + 28, true);
@@ -259,7 +277,8 @@ export function packageEntries(bytes: Uint8Array): Map<string, PartEntry> {
     if (local + 30 > bytes.length || view.getUint32(local, true) !== LOCAL) throw new Error("ZIP: bad entry");
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
     if (start + packed > bytes.length) throw new Error("ZIP: entry past the end");
-    out.set(name, { method, start, packed, size });
+    if (!(view.getUint16(local + 6, true) & DESCRIPTOR) && (view.getUint32(local + 14, true) !== crc || view.getUint32(local + 18, true) !== packed || view.getUint32(local + 22, true) !== size)) throw new Error(`ZIP: ${name} has two different headers`);
+    out.set(name, { method, start, packed, size, crc });
   }
   return out;
 }
@@ -267,15 +286,33 @@ export function packageEntries(bytes: Uint8Array): Map<string, PartEntry> {
 /** Packed bytes are fed to the inflater this many at a time, so a part comes out in pieces of a bounded size. */
 const INFLATE_STEP = 16384;
 
-/** A part's bytes, inflated piece by piece into `sink`: the whole part is never in memory. */
-export function readPart(bytes: Uint8Array, entry: PartEntry, sink: (chunk: Uint8Array) => void): void {
+/**
+ * A part's bytes, inflated piece by piece into `sink` (none is given to only check the part): the
+ * whole part is never in memory. Throws, with a message that starts "ZIP:", when the bytes that
+ * come out are not as many as the directory says or do not have its CRC-32.
+ */
+export function readPart(bytes: Uint8Array, entry: PartEntry, sink?: (chunk: Uint8Array) => void): void {
   const data = bytes.subarray(entry.start, entry.start + entry.packed);
-  if (entry.method === 0) return sink(data);
-  if (entry.method !== 8) throw new Error("ZIP: unknown compression");
-  const inflate = new Inflate((chunk) => {
-    if (chunk.length) sink(chunk);
-  });
-  for (let i = 0; i < data.length || i === 0; i += INFLATE_STEP) inflate.push(data.subarray(i, i + INFLATE_STEP), i + INFLATE_STEP >= data.length);
+  let crc = 0;
+  let size = 0;
+  const take = (chunk: Uint8Array) => {
+    if (!chunk.length) return;
+    crc = crc32(chunk, 0, chunk.length, crc);
+    size += chunk.length;
+    sink?.(chunk);
+  };
+  if (entry.method === 0) take(data);
+  else if (entry.method === 8) {
+    const inflate = new Inflate(take);
+    try {
+      for (let i = 0; i < data.length || i === 0; i += INFLATE_STEP) inflate.push(data.subarray(i, i + INFLATE_STEP), i + INFLATE_STEP >= data.length);
+    } catch (e) {
+      // (What the sink threw is the sink's to tell; the inflater's own failure is the archive's.)
+      throw e instanceof Error && !("code" in e) ? e : new Error("ZIP: packed data is damaged");
+    }
+  } else throw new Error("ZIP: unknown compression");
+  if (size !== entry.size) throw new Error(`ZIP: ${size} bytes where the directory says ${entry.size}`);
+  if (crc !== entry.crc) throw new Error("ZIP: the checksum does not match");
 }
 
 export type XmlNode = { name: string; attrs: Record<string, string>; children: (XmlNode | string)[] };

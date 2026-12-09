@@ -91,6 +91,7 @@ describe("the .pptx package (spec §5 The package; AC-1937)", () => {
         "[Content_Types].xml",
         "_rels/.rels",
         "ppt/_rels/presentation.xml.rels",
+        "ppt/presProps.xml",
         "ppt/presentation.xml",
         "ppt/slideLayouts/_rels/slideLayout1.xml.rels",
         "ppt/slideLayouts/_rels/slideLayout2.xml.rels",

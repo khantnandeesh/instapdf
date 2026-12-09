@@ -17,6 +17,7 @@ import { esc, OfficePackage, REL } from "./package";
 import { cleanText, COMPLEX_CHAR, MAX_PAGE_SIDE, RTL_CHAR, shownContent, type DocModel, type Media, type PageModel, type Script, type TextLine } from "./page-model";
 import { descentOf, exactBoxes, paraPieces, sameStyle, structureDocument, tabStops, turnedFrame, type Align, type Block, type DocStructure, type ExactBox, type FlowSection, type Para, type Piece, type TableBlock } from "./structure";
 import { maxOf, minOf } from "./extent";
+import { clamp, emu, finite, twips } from "./units";
 
 export type WordLayout = "exact" | "flow";
 
@@ -38,9 +39,7 @@ const CT = {
 };
 
 /** Points to twentieths of a point (Word's page and paragraph unit) and to EMU (its drawing unit). */
-const tw = (pt: number) => Math.round(pt * 20);
-const emu = (pt: number) => Math.round(pt * 12700);
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const tw = twips;
 /** A font size in half points: Word takes 1 to 1638 pt. */
 const MAX_HALF_POINTS = 2 * 1638;
 const halfPt = (pt: number) => clamp(Math.round(pt * 2), 2, MAX_HALF_POINTS);
@@ -71,9 +70,18 @@ export function scriptSegments(text: string): { text: string; script: Script }[]
   return out;
 }
 
+/**
+ * The most character styles a document is given. Word holds 4,079 styles in a document ("(Style
+ * Definition) maximum number of styles: 4,079", Microsoft's "Operating parameter limitations and
+ * specifications in Word", learn.microsoft.com/office/troubleshoot/word/operating-parameter-limitation,
+ * read 2026-12-09); the paragraph styles and Word's own need the rest. A PDF with more looks than
+ * this (every run its own colour) keeps them all: the runs past the cap carry their properties themselves.
+ */
+export const MAX_CHARACTER_STYLES = 4000;
+
 class Writer {
   pkg = new OfficePackage();
-  /** Shared with the writers of the other parts (`forPart`). `styles`: the character styles of exact layout, by what they set. */
+  /** Shared with the writers of the other parts (`forPart`). `styles`: the character styles of exact layout, by what they set (at most `MAX_CHARACTER_STYLES`). */
   private state = { drawingId: 1, pictures: 0, styles: new Map<string, string>() };
   fonts = new Set<string>();
   get pictures() {
@@ -120,12 +128,16 @@ class Writer {
     const spacing = p.spacing || fit.spacing;
     const scale = p.scale ?? fit.scale;
     // (In the order the schema gives a run's properties: style, fonts, weight, slant, colour, spacing, scale, rise, size, raised or lowered, script.)
-    const own = (spacing ? `<w:spacing w:val="${clamp(spacing, -31680, 31680)}"/>` : "") + (scale !== 100 ? `<w:w w:val="${clamp(scale, 1, 600)}"/>` : "") + (p.vert && this.exact && p.rise ? `<w:position w:val="${Math.round(p.rise * 2)}"/>` : "");
+    const own = (spacing ? `<w:spacing w:val="${clamp(spacing, -31680, 31680)}"/>` : "") + (scale !== 100 ? `<w:w w:val="${clamp(scale, 1, 600)}"/>` : "") + (p.vert && this.exact && p.rise ? `<w:position w:val="${clamp(Math.round(p.rise * 2), -MAX_HALF_POINTS, MAX_HALF_POINTS)}"/>` : "");
     const after = (marked ? `<w:vertAlign w:val="${p.vert === "super" ? "superscript" : "subscript"}"/>` : "") + (script === "rtl" ? "<w:rtl/>" : script === "complex" ? "<w:cs/>" : "");
     if (!this.exact) return `<w:rPr>${shared}${own}${sized}${after}</w:rPr>`;
     const props = shared + sized;
     let id = this.state.styles.get(props);
-    if (!id) this.state.styles.set(props, (id = `c${this.state.styles.size + 1}`));
+    if (!id) {
+      // Past the cap a look is written on the run itself, as flowing text writes it: the same look, a few more bytes.
+      if (this.state.styles.size >= MAX_CHARACTER_STYLES) return `<w:rPr>${shared}${own}${sized}${after}</w:rPr>`;
+      this.state.styles.set(props, (id = `c${this.state.styles.size + 1}`));
+    }
     return `<w:rPr><w:rStyle w:val="${id}"/>${own}${after}</w:rPr>`;
   }
 
@@ -224,8 +236,8 @@ class Writer {
     } else if (b.turn) {
       // A turned line: the shape is the line laid flat, turned about its centre (structure.ts `turnedFrame`).
       ({ x, y, w: bw, h: bh } = turnedFrame(b));
-      rot = ` rot="${Math.round(b.turn * 60000)}"`;
-      vmlRot = `rotation:${Math.round(b.turn)};`;
+      rot = ` rot="${Math.round(finite(b.turn) * 60000)}"`;
+      vmlRot = `rotation:${Math.round(finite(b.turn))};`;
     }
     const a = this.anchorOpen(x, y, bw, bh, false, "Text Box");
     const shape =
@@ -233,7 +245,7 @@ class Writer {
       `<wps:spPr><a:xfrm${rot}><a:off x="0" y="0"/><a:ext cx="${emu(bw)}" cy="${emu(bh)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr>` +
       `<wps:txbx><w:txbxContent>${content}</w:txbxContent></wps:txbx>` +
       `<wps:bodyPr rot="0" vert="${vert}" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0"><a:noAutofit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing>`;
-    const pt = (v: number) => `${Math.round(v * 100) / 100}pt`;
+    const pt = (v: number) => `${Math.round(finite(v) * 100) / 100}pt`;
     const vml =
       `<w:pict><v:rect id="tb${a.id}" style="position:absolute;margin-left:${pt(x)};margin-top:${pt(y)};width:${pt(bw)};height:${pt(bh)};z-index:${a.id};${vmlRot}mso-position-horizontal-relative:page;mso-position-vertical-relative:page" filled="f" stroked="f">` +
       `<v:textbox${vmlFlow ? ` style="${vmlFlow}"` : ""} inset="0,0,0,0"><w:txbxContent><w:p>${b.lines.map((l, i) => `<w:r>${i ? "<w:br/>" : ""}${textTag(cleanText(l.text))}</w:r>`).join("")}</w:p></w:txbxContent></v:textbox></v:rect></w:pict>`;
@@ -370,7 +382,7 @@ function flowPara(p: Para, s: DocStructure, w: Writer, n: Numbering, inCell = fa
   const style = p.heading ? `Heading${p.heading}` : p.list ? "ListParagraph" : "";
   // Line spacing as a multiple of single spacing, from the paragraph's own line step.
   const ratio = p.pitch && p.size ? p.pitch / (1.15 * p.size) : 1;
-  const lineSpacing = p.pitch ? ` w:line="${Math.round(240 * Math.max(0.85, Math.min(3, ratio)))}" w:lineRule="auto"` : ' w:line="240" w:lineRule="auto"';
+  const lineSpacing = p.pitch ? ` w:line="${Math.round(240 * clamp(ratio, 0.85, 3))}" w:lineRule="auto"` : ' w:line="240" w:lineRule="auto"';
   const ind =
     p.list || p.indent > 0 || p.firstLine
       ? `<w:ind w:left="${tw(Math.max(0, p.indent))}"${p.firstLine > 0 ? ` w:firstLine="${tw(p.firstLine)}"` : p.firstLine < 0 ? ` w:hanging="${tw(-p.firstLine)}"` : ""}/>`

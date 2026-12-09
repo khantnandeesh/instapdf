@@ -14,6 +14,7 @@ import { meanGap, measurable, TAB_GAP } from "./fit";
 import { markerOf, shownContent, type Box, type DocModel, type Marker, type PageModel, type Picture, type TextLine, type TextRun } from "./page-model";
 import { findTables, rowsOf, type Cell, type Table } from "./tables";
 import { maxOf, minOf, pushAll } from "./extent";
+import { clamp } from "./units";
 
 export type Align = "left" | "right" | "center" | "both";
 
@@ -713,7 +714,6 @@ export function structureDocument(doc: DocModel): DocStructure {
 
   // The body's frame: the edges the text itself keeps, across the pages of the first page's size.
   const all = flowing.filter((f) => Math.abs(f.page.width - first.width) < 2).flatMap((f) => [...f.lines.filter((l) => !l.turn).map((l) => l.box), ...f.pictures.map((p) => p.box)]);
-  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
   const left = all.length ? clamp(minOf(all, (b) => b.x0), 18, first.width / 3) : 72;
   const right = all.length ? clamp(first.width - maxOf(all, (b) => b.x1), 18, first.width / 3) : 72;
   const top = all.length ? clamp(minOf(all, (b) => b.y0), 18, first.height / 3) : 72;

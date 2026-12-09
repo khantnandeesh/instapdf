@@ -247,17 +247,20 @@ describe("a part written and read in pieces (AC-1932)", () => {
     }
   });
 
-  it("checks a document without unpacking its pictures, and still misses none of them", () => {
+  it("checks a document without unpacking its pictures, and still misses none of them nor a changed byte in one", () => {
     const png = { bytes: encodePng(new Uint8Array(4 * 64 * 64).fill(200), 64, 64), mime: "image/png" as const, width: 64, height: 64 };
     const doc = model([page([line("Text beside a picture", 72, 100)], { pictures: [{ box: { x0: 72, y0: 200, x1: 172, y1: 260 }, media: "m" }] })], [["m", png]]);
     const out = writeDocx(doc, "exact");
     expect(checkDocx(out.bytes, doc, "exact")).toEqual({ ok: true });
-    // The picture's bytes are damaged where they lie in the archive: the check reads the parts' XML and
-    // the archive's list of parts, never the picture, so it still passes (a reader of the whole archive would not).
+    // A picture is stored, not deflated: the check unpacks nothing of it, and takes its checksum where it lies.
     const entry = packageEntries(out.bytes).get("word/media/image1.png")!;
+    expect(entry.method).toBe(0);
+    expect(entry.packed).toBe(png.bytes.length);
+    // Its bytes damaged where they lie in the archive: the check never decodes the picture, but the
+    // archive's directory gives its CRC-32, and a reader of the whole archive would refuse it. So does the check (AC-1996).
     const damaged = out.bytes.slice();
     damaged[entry.start + 20] ^= 0xff;
-    expect(checkDocx(damaged, doc, "exact")).toEqual({ ok: true });
+    expect(checkDocx(damaged, doc, "exact")).toMatchObject({ ok: false, reason: "damaged-part" });
     // A relationship to a picture that is not in the archive is still refused (check.test.ts), and so is a lost page backdrop.
     const withBackdrop = model([page([line("Text over a drawing", 72, 100)], { backdrop: "b", drawn: true })], [["b", png]]);
     const written = writeDocx(withBackdrop, "exact");

@@ -18,7 +18,7 @@ import { mergesOf, type Workbook } from "./sheets";
 import type { DocStructure } from "./structure";
 import { columnName, XLSX_PARTS } from "./xlsx";
 
-export type CheckResult = { ok: true } | { ok: false; reason: "not-a-package" | "missing-part" | "bad-xml" | "bad-relationship" | "text-differs" | "picture-count" | "sheet-count" | "cell-differs"; detail: string };
+export type CheckResult = { ok: true } | { ok: false; reason: "not-a-package" | "missing-part" | "bad-xml" | "damaged-part" | "bad-number" | "bad-relationship" | "text-differs" | "picture-count" | "sheet-count" | "cell-differs"; detail: string };
 
 const squash = (s: string) => cleanText(s).replace(/\s+/g, "");
 /** The VML copy of a text box (for readers older than Word 2010) repeats its text: it is not read. */
@@ -76,8 +76,6 @@ function textReader(d: Dialect): { events: ConstructorParameters<typeof XmlScann
   };
 }
 
-/** The text of each paragraph of a parsed part, in order (see `textReader`); the VML copies of text boxes are left out. */
-
 function histogram(s: string): Map<string, number> {
   const m = new Map<string, number>();
   for (const ch of s) m.set(ch, (m.get(ch) ?? 0) + 1);
@@ -89,13 +87,34 @@ function sameCounts(a: Map<string, number>, b: Map<string, number>): string | nu
   return null;
 }
 
+/** A number that is not one, as JavaScript writes it into a string. */
+const NOT_A_NUMBER = /^-?(?:NaN|Infinity)$/;
+/** The attributes that hold a name the PDF or the reader gave (a font called Infinity, a sheet called NaN, a link): never a number of ours. */
+const NAMED = new Set(["w:ascii", "w:hAnsi", "w:eastAsia", "w:cs", "typeface", "name", "descr", "title", "Target", "w:name", "w:anchor", "tooltip", "w:tooltip", "location", "display"]);
+/** A style or a font's name is the `w:val` (or `val`) of these elements. */
+const NAMING = new Set(["w:name", "w:aliases", "w:rFonts", "w:altName", "w:lvlText", "w:numFmt"]);
+
+/** `events`, refusing an attribute whose value is `NaN` or `Infinity`: a number the writer failed to guard (units.ts). */
+function guarded(events: XmlEvents): XmlEvents {
+  return {
+    close: (name) => events.close(name),
+    text: (text) => events.text(text),
+    open(name, attrs) {
+      for (const key in attrs) if (NOT_A_NUMBER.test(attrs[key]) && !NAMED.has(key) && !NAMING.has(name)) throw new BadNumber(`<${name} ${key}="${attrs[key]}">`);
+      events.open(name, attrs);
+    },
+  };
+}
+class BadNumber extends Error {}
+
 const TEXT_PART = /^word\/(document|header\d+|footer\d+)\.xml$/;
 
 type Read = { ok: true; texts: Map<string, PartText> } | Extract<CheckResult, { ok: false }>;
 
 /**
- * Opens a package again: the parts in `required` are there, every part is well-formed XML, and
- * every relationship points at a part that is there. Gives what the parts with text (`textPart`) hold.
+ * Opens a package again: the parts in `required` are there, every part unpacks to the size and the
+ * CRC-32 the archive's directory gives it, every XML part is well-formed and holds no `NaN` or
+ * `Infinity` where a number goes, and every relationship points at a part that is there. Gives what the parts with text (`textPart`) hold.
  * `own`: a reader of the caller's for a part (a workbook's sheets hold cells, not paragraphs).
  */
 function readBack(bytes: Uint8Array, required: readonly string[], textPart: RegExp, dialect: Dialect, own?: (path: string) => XmlEvents | null): Read {
@@ -110,18 +129,28 @@ function readBack(bytes: Uint8Array, required: readonly string[], textPart: RegE
   const texts = new Map<string, PartText>();
   const relationships: { from: string; target: string }[] = [];
   for (const [path, entry] of entries) {
-    if (!/\.(xml|rels)$/.test(path)) continue;
+    if (!/\.(xml|rels)$/.test(path)) {
+      // A picture is not opened, but its bytes are those the directory names (stored, so nothing is unpacked).
+      try {
+        readPart(bytes, entry);
+      } catch (e) {
+        return { ok: false, reason: "damaged-part", detail: `${path}: ${e instanceof Error ? e.message : "unreadable"}` };
+      }
+      continue;
+    }
     const reader = textPart.test(path) ? textReader(dialect) : null;
     const rels = path.endsWith(".rels");
     const scanner = new XmlScanner(
-      own?.(path) ??
-        reader?.events ?? {
-        open: (name, attrs) => {
-          if (rels && name === "Relationship" && attrs.TargetMode !== "External") relationships.push({ from: path, target: attrs.Target ?? "" });
-        },
-        close: () => {},
-        text: () => {},
-      },
+      guarded(
+        own?.(path) ??
+          reader?.events ?? {
+            open: (name, attrs) => {
+              if (rels && name === "Relationship" && attrs.TargetMode !== "External") relationships.push({ from: path, target: attrs.Target ?? "" });
+            },
+            close: () => {},
+            text: () => {},
+          },
+      ),
     );
     // (`fatal`: bytes that are not UTF-8 are refused. The decoder keeps a character cut by a piece's end for the next piece.)
     const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -130,7 +159,8 @@ function readBack(bytes: Uint8Array, required: readonly string[], textPart: RegE
       scanner.push(decoder.decode());
       scanner.end();
     } catch (e) {
-      return { ok: false, reason: "bad-xml", detail: `${path}: ${e instanceof Error ? e.message : "not well-formed"}` };
+      const message = e instanceof Error ? e.message : "not well-formed";
+      return { ok: false, reason: e instanceof BadNumber ? "bad-number" : message.startsWith("ZIP:") ? "damaged-part" : "bad-xml", detail: `${path}: ${message}` };
     }
     if (reader) texts.set(path, reader.result);
   }
