@@ -41,7 +41,7 @@ export const SCAN_WORDS = "This PDF is a scan. Run OCR first to get text you can
 export const toolPath = (o: OfficePage) => `/${o.slug}`;
 export const standInPath = (o: OfficePage) => `/test-fixtures/${o.slug}`;
 
-export async function open(page: Page, o: OfficePage, path: string, ...names: string[]) {
+export async function open(page: Page, o: Pick<OfficePage, "slug">, path: string, ...names: string[]) {
   // Each test starts on the first options; a test that reloads to check what is remembered sets `office-keep`.
   await page.addInitScript((key) => {
     if (!sessionStorage.getItem("office-keep")) localStorage.removeItem(key);

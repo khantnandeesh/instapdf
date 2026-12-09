@@ -21,6 +21,7 @@ export function OfficeTool<O extends Record<string, string>>({ kind }: { kind: O
   const router = useRouter();
   const api = useRef<FlowApi | null>(null);
   const [opts, setOpts, optsLive] = useRemembered<O>(tool.slug, firstOptions(choices), (stored) => keptOptions(choices, stored));
+  const choose = (key: string, value: string) => setOpts({ [key]: value } as Partial<O>);
   const looked = useRef<Looked>(new Map());
   const process: ProcessFn = async (files, signal, onProgress) => (await officePart()).convertWith(kind, files, optsLive.current, signal, onProgress, api.current, looked.current);
   const onFilesChange = useCallback(
@@ -36,12 +37,12 @@ export function OfficeTool<O extends Record<string, string>>({ kind }: { kind: O
       apiRef={api}
       onFilesChange={onFilesChange}
       primaryLabel={action && (() => action(opts) ?? tool.flow.actionLabel)}
-      renderMore={More && more.length ? (ctx) => <More choices={more} value={opts} onChange={(key, value) => setOpts({ [key]: value } as Partial<O>)} disabled={ctx.disabled} /> : undefined}
+      renderMore={More && more.length ? (ctx) => <More choices={more} value={opts} onChange={choose} disabled={ctx.disabled} /> : undefined}
       renderOptions={() =>
         row.length ? (
           <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
             {row.map(([key, choice]) => (
-              <SegmentedControl key={key} look="tabs" label={choice.label} value={opts[key]} options={choice.options} onChange={(value) => setOpts({ [key]: value } as Partial<O>)} className="shrink-0" />
+              <SegmentedControl key={key} look="tabs" label={choice.label} value={opts[key]} options={choice.options} onChange={(value) => choose(key, value)} className="shrink-0" />
             ))}
           </div>
         ) : null

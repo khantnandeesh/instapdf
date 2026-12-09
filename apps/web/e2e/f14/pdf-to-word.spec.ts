@@ -10,46 +10,18 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousAxeViolations } from "../support/axe";
 import { FIXTURES_OFF, fixturesServed } from "../support/fixtures";
-import { backToOptions, dialog, downloadResult, flow, passwordField, pick, primary, run, startOver, unzip } from "../support/flow";
+import { backToOptions, dialog, downloadResult, flow, pick, primary, run, startOver, unzip } from "../support/flow";
+import { noSidewaysScroll, notice, open as openOffice, SCAN_WORDS, unlock, watchSent, wordsOf as partWords } from "./office-pages";
 
 const TOOL = "/pdf-to-word";
 const STAND_IN = "/test-fixtures/pdf-to-word";
-const SCAN_WORDS = "This PDF is a scan. Run OCR first to get text you can edit.";
-
-async function open(page: Page, path: string, ...names: string[]) {
-  // Each test starts on the default layout; a test that reloads to check what is remembered sets `office-keep`.
-  await page.addInitScript(() => {
-    if (!sessionStorage.getItem("office-keep")) localStorage.removeItem("berrypdf:pdf-to-word-options");
-  });
-  await page.goto(path);
-  await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
-  if (!names.length) return;
-  await pick(page, ...names);
-  await expect(flow(page)).toHaveAttribute("data-state", "ready");
-}
-/** Picks a file locked with the password "test" and opens it at the one prompt. */
-async function unlock(page: Page, name: string) {
-  await pick(page, name);
-  await expect(dialog(page)).toContainText(name);
-  await passwordField(page).fill("test");
-  await dialog(page).getByRole("button", { name: "Unlock" }).click();
-  await expect(flow(page)).toHaveAttribute("data-state", "ready");
-}
+/** The helpers every PDF to Office spec shares (office-pages.ts), for this tool's slug and part. */
+const WORD = { slug: "pdf-to-word" };
+const open = (page: Page, path: string, ...names: string[]) => openOffice(page, WORD, path, ...names);
 const layout = (page: Page) => page.locator("[data-ip-dock]").getByRole("radiogroup", { name: "Layout" });
 const choice = (page: Page, name: "Same as the PDF" | "Flowing text") => layout(page).getByRole("radio", { name, exact: true });
-const notice = (page: Page, words: string) => page.getByTestId("notice").filter({ hasText: words });
-/** Everything a page sends that is not a GET to this site (blob: and data: URLs never leave the tab). */
-function watchSent(page: Page, baseURL: string) {
-  const sent: string[] = [];
-  page.on("request", (r) => {
-    if (/^(blob|data):/.test(r.url())) return;
-    if (r.method() !== "GET" || new URL(r.url()).origin !== new URL(baseURL).origin) sent.push(`${r.method()} ${r.url()}`);
-  });
-  return sent;
-}
 /** The words of a .docx: its `word/document.xml` with the tags taken out. */
-const wordsOf = (docx: Uint8Array) => new TextDecoder().decode(unzip(docx)["word/document.xml"]).replace(/<[^>]+>/g, "");
-const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+const wordsOf = (docx: Uint8Array) => partWords(docx, "word/document.xml");
 
 test.describe("PDF to Word, the tool", () => {
   test("AC-1912: a browser tool: it says nothing is uploaded, its policy allows no upload, and the layout is the shared segmented control", async ({ page }) => {

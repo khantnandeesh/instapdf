@@ -67,8 +67,7 @@ export function placedChoices<O extends Record<string, string>>({ choices, More 
 
 /** The tools' one lazy part (run.ts): the converters' way in, the scan check, and the page's work on a file. */
 export const officePart = () => import("./run");
-const run = officePart;
-type Run = Awaited<ReturnType<typeof run>>;
+type Run = Awaited<ReturnType<typeof officePart>>;
 /** A converter's way in, as `lib/office` exports the three (run.ts). */
 type Converter<O> = (sources: { name: string; source: Blob; password?: string }[], options: O, signal: AbortSignal, onProgress: (fraction: number) => void) => Promise<ToolOutput>;
 
@@ -87,15 +86,15 @@ export function officeKind<O extends Record<string, string>>(
   return {
     tool: flowTool(slug),
     choices,
-    warm: () => void run().then((part) => pick(part).warm(), () => {}),
+    warm: () => void officePart().then((part) => pick(part).warm(), () => {}),
     convert: async (files, options, signal, onProgress) =>
-      pick(await run()).convert(
+      pick(await officePart()).convert(
         files.map((f) => ({ name: f.name, source: f.source, password: f.password })),
         options,
         signal,
         onProgress,
       ),
-    scanned: async (f) => (await run()).looksScanned(f.source, f.password),
+    scanned: async (f) => (await officePart()).looksScanned(f.source, f.password),
     ...own,
   };
 }
