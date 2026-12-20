@@ -1,0 +1,26 @@
+/* Floating notices (NoticeStack). The component imports this file, so its place travels with it to every
+   screen that shows a notice (the editor's landing had none of these rules and its notices fell below the fold).
+
+   One place on every tool and in every state, bottom centre, 16px above the bottom edge or the phone's dock
+   (--ip-dock-actual), and above the selection bar while it shows. The first row of pages, the tools row and
+   the main button stay uncovered (a notice at the top sat on the first row of pages; UI polish 2026-11-27).
+   They rise in from just below. `data-notices="low"` asks for the same place on a screen that is not a
+   ToolFlow (the editor's landing). Elsewhere the stack sits under the site header. */
+.ip-notice-stack {
+  top: var(--ip-notice-top, calc(var(--ip-header-h) + 12px));
+  bottom: var(--ip-notice-bottom, auto);
+}
+:is(.ip-flow, [data-notices="low"]) {
+  --ip-notice-top: auto;
+  --ip-notice-dock: 0px;
+  --ip-notice-bottom: calc(var(--ip-notice-dock) + 16px + env(safe-area-inset-bottom));
+}
+.ip-flow:has([data-ip-dock="bar"]) {
+  --ip-notice-dock: var(--ip-dock-actual, var(--ip-dock-h));
+}
+.ip-flow:has([data-testid="selection-bar"]) {
+  --ip-notice-bottom: calc(var(--ip-notice-dock) + var(--ip-selbar-h) + 28px + env(safe-area-inset-bottom));
+}
+:is(.ip-flow, [data-notices="low"]) .ip-notice-stack .mp-alert {
+  animation-name: ip-fade-up;
+}

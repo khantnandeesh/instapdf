@@ -11,14 +11,18 @@ import "@/components/berry/berry-loader.css";
  * shows the editor's layout at once with placeholders (F25 §2, E1), never "Opening…" on the button.
  */
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { DropCard } from "@/components/tool-flow/DropCard";
 import { EDITOR_MODES, EditorModeContext, type EditorMode } from "./context";
-import { takeHandoff } from "@/lib/pdf/handoff";
+import { handoffAction, takeHandoff } from "@/lib/pdf/handoff";
 import { ToolIntro } from "@/components/tool-flow/ToolIntro";
 import { DropOverlay } from "@/components/tool-flow/DropOverlay";
 import { FilePicker, type FilePickerHandle } from "@/components/tool-flow/FilePicker";
+// The landing's errors are the shared floating notices, as on every tool page (bottom centre, with Dismiss).
+import { NoticeStack } from "@/components/tool-flow/NoticeStack";
 import { LimitsNote, PrivacyNote } from "@/components/tool-flow/notes";
+import type { FlowNoticeInput } from "@/components/tool-flow/types";
 import { copy } from "@/components/tool-flow/copy";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -39,6 +43,7 @@ import { EDITOR_MAX_BYTES } from "./limits";
 const PasswordDialog = dynamic(() => import("@/components/tool-flow/PasswordDialog").then((m) => m.PasswordDialog), { ssr: false });
 
 export const MAX_BYTES = EDITOR_MAX_BYTES;
+const NONE: FlowNoticeInput[] = [];
 
 type Opened = { name: string; bytes: Uint8Array; pdf: OpenedPdf; password?: string; key: number };
 
@@ -58,7 +63,9 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
   const [busy, setBusy] = useState(false);
   // The file being opened: the editor's layout shows at once with its name (F25 §8 "opening").
   const [pending, setPending] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ text: string; key: number } | null>(null);
+  // The file that was turned away, and why: one notice, the newest (a new pick replaces the last one's).
+  const [notices, setNotices] = useState<FlowNoticeInput[]>([]);
+  const router = useRouter();
   const [dragging, setDragging] = useState(false);
   const [locked, setLocked] = useState<{ name: string; bytes: Uint8Array; attempt: number; error?: string } | null>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -69,7 +76,21 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
   const opening = useRef(false);
   const open = !!(opened && Shell);
 
-  const say = useCallback((text: string) => setNotice({ text, key: Date.now() }), []);
+  // `mend`: the file would not open, so the notice offers the tool that may repair it, as the tool pages do.
+  // Counts what the landing last heard about a file: a notice still fetching its action when a later file
+  // opens, or is turned away, is dropped.
+  const said = useRef(0);
+  const say = useCallback(
+    async (text: string, mend?: File) => {
+      const mine = ++said.current;
+      // The tool list is not in the landing's first load. The download card's lazy part already brings it
+      // (its "keep going" chips), so the landing asks there and no page's chunks change.
+      const repair = mend && (await import("./DownloadCard")).handoffTool("repair-pdf");
+      const action = mend && repair && handoffAction(repair, mend, router.push);
+      if (mine === said.current) setNotices([{ id: `e${mine}`, tone: "danger", title: text, ...(action ? { action } : {}) }]);
+    },
+    [router],
+  );
 
   // Prefetch on idle after the landing has loaded (U-E13), at low priority and not with Data
   // Saver on or on 2g: the editor chunk and pdf.js with its workers first (the first page needs
@@ -97,23 +118,24 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
         setLocked((l) => ({ name, bytes, attempt: (l?.attempt ?? 0) + (res.reason === "wrongPassword" ? 1 : 0), error: res.reason === "wrongPassword" ? copy.pwWrong : undefined }));
         return;
       }
-      say(copy.errorCorrupt(name));
+      void say(copy.errorCorrupt(name), new File([bytes as BlobPart], name, { type: "application/pdf" }));
       picker.current?.focus();
       return;
     }
     setLocked(null);
     setShell(() => mod.EditorShell);
     setOpened({ name, bytes, pdf: res.pdf, password, key: Date.now() });
-    setNotice(null);
+    said.current++;
+    setNotices([]);
     // A document is open: any cloud pick still in progress ends (its window closes).
     cancelCloud.current?.();
   }, [say]);
 
   const openFile = useCallback(
     async (file: File, from: "local" | "cloud" = "local") => {
-      if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") return say(copy.errorType(file.name));
-      if (file.size > MAX_BYTES) return say(copy.errorSize(file.name, 200));
-      if (!file.size) return say(copy.errorCorrupt(file.name));
+      if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") return void say(copy.errorType(file.name));
+      if (file.size > MAX_BYTES) return void say(copy.errorSize(file.name, 200));
+      if (!file.size) return void say(copy.errorCorrupt(file.name));
       // A local PDF that passed the checks wins over a cloud pick still in progress: that one ends now.
       // A wrong file (type, size) leaves the cloud pick alone.
       if (from === "local") cancelCloud.current?.();
@@ -123,7 +145,7 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
       try {
         await finish(file.name, new Uint8Array(await file.arrayBuffer()));
       } catch {
-        say(copy.errorCorrupt(file.name));
+        void say(copy.errorCorrupt(file.name), file);
       } finally {
         opening.current = false;
         setBusy(false);
@@ -213,20 +235,18 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
     requestAnimationFrame(() => picker.current?.focus());
   }, []);
 
-  const status = (
-      // Out of the flow while a document is open, so the page is exactly the screen tall (E1).
-      <div role="status" aria-live="polite" className={open ? "sr-only" : "mx-auto mt-2 flex min-h-6 max-w-[440px] justify-center"}>
-        {notice && !open && (
-          <p key={notice.key} className="ed-notice rounded-full bg-danger-soft px-3 py-1 text-sm text-danger-strong" data-testid="editor-notice">
-            {notice.text}
-          </p>
-        )}
-      </div>
-  );
+  // One stack for the landing's own notices and the cloud's (which also show over an open document: a
+  // cloud file that arrived too late says so). Two stacks would sit on top of each other.
+  const cloudNotices = process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1" ? cloud!.notices : NONE;
+  const shown = open ? cloudNotices : [...cloudNotices, ...notices];
+  const dismiss = (id: string) => {
+    setNotices((prev) => prev.filter((n) => n.id !== id));
+    if (process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1") cloud!.dismiss(id);
+  };
 
   return (
     <EditorModeContext.Provider value={mode}>
-    <div data-testid="editor" data-mode={mode} data-state={open ? "open" : busy ? "opening" : "empty"} data-hydrated={hydrated || undefined}>
+    <div data-testid="editor" data-mode={mode} data-state={open ? "open" : busy ? "opening" : "empty"} data-hydrated={hydrated || undefined} data-notices={open ? undefined : "low"}>
       <DropOverlay active={dragging && !open} mode="add" />
       {(pending || locked) && !open ? (
         // Opening (F25 §8): the editor's layout with placeholders, from the frame the file is picked. A locked
@@ -273,15 +293,14 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
         )
       )}
       {open && opened && Shell && <Shell key={opened.key} name={opened.name} bytes={opened.bytes} pdf={opened.pdf} password={opened.password} onClose={close} onOpenFile={(f) => void openFile(f)} onBlank={() => void openBlank()} />}
-      {process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1" ? (
-        // The cloud download's line sits over the same reserved slot (never moves the page), outside the live region.
+      {shown.length > 0 && <NoticeStack notices={shown} onDismiss={dismiss} />}
+      {process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1" && (
+        // The cloud download's line has a reserved slot under the card (it never moves the page); no slot
+        // while a document is open, so the page is exactly the screen tall (E1).
         <div className="relative">
-          {status}
-          {/* Its notices show over the open editor too (a cloud file that arrived too late says so). */}
-          <EditorCloudStatus cloud={cloud!} line={!notice && !open} />
+          {!open && <div className="mt-2 min-h-6" />}
+          <EditorCloudStatus cloud={cloud!} line={!open} />
         </div>
-      ) : (
-        status
       )}
       <PasswordDialog
         open={!!locked}

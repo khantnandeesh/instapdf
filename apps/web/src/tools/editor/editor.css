@@ -1129,6 +1129,16 @@ html[data-ed-box] .ed-wide {
 .ed-toasts__live {
   display: contents;
 }
+/* The shared notice stack over an open document (a cloud file that came too late says so) sits bottom
+   centre like the editor's own messages, clear of the zoom pill, and on a narrow screen clear of the dock
+   and the options strip whichever of them shows. The landing's place is notice-stack.css's. */
+[data-testid="editor"][data-state="open"] {
+  --ip-notice-top: auto;
+  --ip-notice-bottom: 70px;
+}
+[data-testid="editor"][data-state="open"]:has(.ed-narrow) {
+  --ip-notice-bottom: calc(190px + env(safe-area-inset-bottom));
+}
 .ed-narrow .ed-toasts {
   bottom: calc(134px + env(safe-area-inset-bottom));
 }
@@ -2241,8 +2251,7 @@ html[data-ed-box] .ed-wide {
     animation: ip-fade-in var(--motion-quick) var(--ease-out) both;
   }
   .ed-toast,
-  .ed-recover,
-  .ed-notice {
+  .ed-recover {
     animation: ip-fade-up var(--motion-quick) var(--ease-out) both;
   }
   /* The hint pill rises in at full opacity: muted text on glass has no contrast to spare mid-fade. */

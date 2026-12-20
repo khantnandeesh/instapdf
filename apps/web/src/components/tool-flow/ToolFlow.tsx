@@ -7,7 +7,7 @@ import "@/components/berry/berry-loader.css";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { cloneElement, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
-import { setHandoff, takeHandoff } from "@/lib/pdf/handoff";
+import { handoffAction, setHandoff, takeHandoff } from "@/lib/pdf/handoff";
 import { openPdf, readPageSizes, type OpenedPdf } from "@/lib/pdf/pdfjs";
 import { LazyThumbnails } from "@/lib/pdf/thumbs-lazy";
 import { NOTHING_TO_DO, USER_ERROR } from "@/lib/pdf/user-error";
@@ -632,24 +632,11 @@ export function ToolFlow({
       // One file that would not open: the notice offers the tool that may mend it.
       const mend = problems.length === 1 ? unopened.current.get(problems[0]) : undefined;
       const repair = mend && toolBySlug("repair-pdf");
+      const action = mend && repair && isUsable(repair) && handoffAction(repair, mend, router.push);
       unopened.current.clear();
       pushNotice(
         problems.length === 1
-          ? {
-              tone: "danger",
-              title: problems[0],
-              ...(mend && repair && isUsable(repair)
-                ? {
-                    action: {
-                      label: repair.flow?.title ?? repair.name,
-                      onClick: () => {
-                        setHandoff(repair.slug, [mend]);
-                        router.push(`/${repair.slug}`);
-                      },
-                    },
-                  }
-                : {}),
-            }
+          ? { tone: "danger", title: problems[0], ...(action ? { action } : {}) }
           : { tone: "danger", title: copy.problemsTitle(problems.length), items: problems },
       );
     },

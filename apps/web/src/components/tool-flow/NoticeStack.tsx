@@ -1,4 +1,5 @@
 "use client";
+import "./notice-stack.css";
 import { useEffect, useRef, useState } from "react";
 import { exit } from "@/lib/motion";
 import { LinkButton } from "../ui/LinkButton";
@@ -9,9 +10,9 @@ export type FlowNotice = FlowNoticeInput;
 
 /**
  * Floating notices (never in the document flow, so they never move content), as BerryPDF
- * Alerts: top center under the site header (never over it) and, once files are in, under the tools row too
- * (--ip-notice-top, tool-flow.css); with no files in on a phone, at the bottom above the bar, clear of the
- * drop card's Choose button (--ip-notice-bottom). Rising in 200ms from just above (CSS). A dismissed or expired notice
+ * Alerts: bottom centre on every tool page and on the editor's landing, above the phone's dock and the
+ * selection bar (notice-stack.css, which this file brings with it); under the site header elsewhere.
+ * Rising in 200ms from just below (CSS). A dismissed or expired notice
  * fades out in 120ms (lib/motion, inert at once) before it is removed. Newest first, three
  * visible, the rest behind "+N more". Errors never auto-dismiss.
  */
