@@ -1,4 +1,5 @@
 "use client";
+import "./notice-stack.css";
 import { useEffect, useRef, useState } from "react";
 import { exit } from "@/lib/motion";
 import { LinkButton } from "../ui/LinkButton";
@@ -9,9 +10,9 @@ export type FlowNotice = FlowNoticeInput;
 
 /**
  * Floating notices (never in the document flow, so they never move content), as BerryPDF
- * Alerts: top center under the site header (never over it) and, once files are in, under the tools row too
- * (--ip-notice-top, tool-flow.css); with no files in on a phone, at the bottom above the bar, clear of the
- * drop card's Choose button (--ip-notice-bottom). Rising in 200ms from just above (CSS). A dismissed or expired notice
+ * Alerts: bottom centre on every tool page and on the editor's landing, above the phone's dock and the
+ * selection bar (notice-stack.css, which this file brings with it); under the site header elsewhere.
+ * Rising in 200ms from just below (CSS). A dismissed or expired notice
  * fades out in 120ms (lib/motion, inert at once) before it is removed. Newest first, three
  * visible, the rest behind "+N more". Errors never auto-dismiss.
  */
@@ -22,12 +23,12 @@ export function NoticeStack({ notices, onDismiss }: { notices: FlowNotice[]; onD
   const hidden = ordered.length - visible.length;
   return (
     <div
-      className="ip-notice-stack pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4"
+      className="ip-notice-stack"
       onKeyDown={(e) => {
         if (e.key === "Escape" && expanded) setExpanded(false);
       }}
     >
-      <div className="pointer-events-auto flex max-h-[60dvh] w-[min(520px,calc(100vw-32px))] flex-col items-stretch gap-2 overflow-y-auto" data-ip-scroll="overlay">
+      <div data-ip-scroll="overlay">
         {visible.map((n) => (
           <TimedNotice key={n.id} notice={n} onDismiss={() => onDismiss(n.id)} />
         ))}

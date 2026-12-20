@@ -15,6 +15,15 @@ const KEEP_GOING = ["compress-pdf", "sign-pdf", "merge-pdf"] as const;
 const KEEP_GOING_SIGN = ["compress-pdf", "edit-pdf", "merge-pdf"] as const;
 
 /**
+ * The tool a file can be handed to, when it is usable. The landing asks for Repair PDF through this lazy part
+ * (EditorTool): the tool list is here already and is not in the editor's first load.
+ */
+export function handoffTool(slug: string) {
+  const t = toolBySlug(slug);
+  return t && isUsable(t) ? t : undefined;
+}
+
+/**
  * The small card under Download after a download (F25 §7, AC-650): name and size, the privacy line, the
  * notes that apply and Keep going chips. It never takes focus; × or Escape closes it, and the next edit.
  */
