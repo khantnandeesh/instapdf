@@ -331,9 +331,16 @@
   }
   /* The narrowest phones: a label too long for its button beside Add files and More options ("Convert to
      PowerPoint", "Convert to grayscale") takes two lines inside the 48px button; it never spills (F14-O
-     eval run 1, D4). A label that fits stays on one line. */
+     eval run 1, D4). A label that fits stays on one line. The words are a size smaller and reach 8px into
+     the button's side padding, so "Split 3 pages in half" is two lines in the 142px button the cloud build
+     leaves it. */
   @media (max-width: 359px) {
-    [data-ip-dock="bar"] .ip-slot__main > span,
+    [data-ip-dock="bar"] .ip-slot__main > span {
+      min-width: 0;
+      max-width: calc(100% + 16px);
+      margin-inline: -8px;
+      font-size: 15px;
+    }
     [data-ip-dock="bar"] .ip-slot__size {
       min-width: 0;
       max-width: 100%;
