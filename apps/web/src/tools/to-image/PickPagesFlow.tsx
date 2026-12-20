@@ -2,9 +2,12 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { formatCount as n } from "@/components/page-select/copy";
 import { useDebouncedAnnounce } from "@/components/page-select/hooks";
+import { MoreOptions } from "@/components/page-select/MoreOptions";
+import type { MoreOptionsContent } from "@/components/page-select/MoreOptionsDialog";
 import { usePageSelection } from "@/components/page-select/usePageSelection";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { FlowApi, FlowContext, LoadedFile, PageDecoration, ReadyFile, ToolOutput } from "@/components/tool-flow/types";
+import { USER_ERROR } from "@/lib/pdf/user-error";
 import type { FlowTool } from "@/tools/registry";
 
 /** One file's share of the job: the picked pages, or every page when nothing is picked. */
@@ -52,7 +55,7 @@ export function PickPagesFlow({
   primaryLabel,
   run,
   renderOptions,
-  renderMore,
+  more,
   canRun,
   warm,
   decorate,
@@ -68,7 +71,8 @@ export function PickPagesFlow({
   whole?: (ready: { files: readonly LoadedFile[]; all: boolean }) => number;
   run: (sources: PickedSource[], signal: AbortSignal, onProgress: (fraction: number) => void) => Promise<ToolOutput>;
   renderOptions?: () => ReactNode;
-  renderMore?: (ctx: FlowContext) => ReactNode;
+  /** The tool's own More options. The flow adds "Pages" (spec U2) before them and draws the one button. */
+  more?: (ctx: FlowContext) => { changed: number; content: MoreOptionsContent } | null;
   /** Why the run must wait (the status line says it), or true. */
   canRun?: () => true | string;
   /** See ToolFlow `warm`: for a tool whose run is not in the processing worker. */
@@ -81,11 +85,14 @@ export function PickPagesFlow({
   const announce = useDebouncedAnnounce(apiRef);
   const wholeRef = useRef<typeof whole>(undefined);
   const shapesRef = useRef<readonly LoadedFile[]>([]);
-  const s = usePageSelection((state, files) => {
-    const picked = files.reduce((k, f) => k + (state.sets[f.id]?.length ?? 0), 0);
+  const s = usePageSelection((_state, files, { count: picked, errorText, problem }) => {
+    if (!files.length) return;
     const total = files.reduce((k, f) => k + f.pageCount, 0);
     const left = wholeRef.current?.({ files: shapesRef.current, all: picked === 0 }) ?? 0;
-    if (files.length) announce(left && picked === 0 ? pickCopy.liveSome(total - left, total, verb) : pickCopy.live(picked, total, verb));
+    // A list with a mistake in it says so itself (the field's alert): here it takes the place of whatever was
+    // about to be said ("All pages" from the change before it) with nothing. A choice that picks no page is said
+    // as what it is; else nothing picked means every page.
+    announce(errorText ? "" : problem ?? (left && picked === 0 ? pickCopy.liveSome(total - left, total, verb) : pickCopy.live(picked, total, verb)));
   });
   wholeRef.current = whole;
   const keepFiles = s.onFilesChange;
@@ -103,17 +110,20 @@ export function PickPagesFlow({
     },
     [keepFiles],
   );
-  // Nothing picked means every page.
-  const pages = (s.count || s.total) - (whole?.({ files: shapes, all: s.count === 0 }) ?? 0);
+  // No choice means every page. A choice that picks no page (Even in a one-page file) is not "every page": it waits (`problem`).
+  const all = !s.narrowed;
+  const pages = (all ? s.total : s.count) - (whole?.({ files: shapes, all }) ?? 0);
   return (
     <ToolFlow
       tool={tool}
       apiRef={apiRef}
       process={(files, signal, onProgress) => {
         const now = s.current();
+        // A Pages choice (spec U2) with a mistake in it, or one that picks no page, is never run as every page.
+        if (now.problem) throw new Error(USER_ERROR + now.problem);
         return run(pickedSources(files, now.state.sets, now.count > 0), signal, onProgress);
       }}
-      canRun={canRun}
+      canRun={() => s.problem ?? canRun?.() ?? true}
       warm={warm}
       onFilesChange={onFiles}
       onReset={s.reset}
@@ -123,7 +133,6 @@ export function PickPagesFlow({
       decoratePage={(file, index) => {
         const set = s.state.sets[file.id] ?? [];
         const picked = set.includes(index);
-        const all = s.count === 0;
         // The page's place among the pages the run will change in this file (in page order), for tools that count them.
         const changed = (f: LoadedFile) => (all ? f.pageCount : (s.state.sets[f.id]?.length ?? 0));
         const earlier = filesRef.current.slice(0, Math.max(0, filesRef.current.findIndex((f) => f.id === file.id)));
@@ -150,7 +159,11 @@ export function PickPagesFlow({
         }
         return false;
       }}
-      renderMore={renderMore}
+      renderMore={(ctx) => {
+        const own = more?.(ctx);
+        // A narrowed run counts as one changed option, so the button says so while the dialog is shut.
+        return <MoreOptions changed={(own?.changed ?? 0) + (s.narrowed ? 1 : 0)} disabled={ctx.disabled} content={{ ...own?.content, pages: s }} />;
+      }}
       renderOptions={renderOptions ?? (() => null)}
     />
   );

@@ -1,6 +1,5 @@
 "use client";
 import { useRemembered } from "@/components/page-select/hooks";
-import { MoreOptions } from "@/components/page-select/MoreOptions";
 import type { LoadedFile } from "@/components/tool-flow/types";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Slider } from "@/components/ui/Slider";
@@ -66,11 +65,9 @@ export function SplitInHalfTool() {
         );
         return { name: out.name, type: out.type, blob: out.blob, size: out.blob.size, pageCount: out.pageCount, entries: out.entries, wasEncrypted: out.wasEncrypted, warnings: out.warnings };
       }}
-      renderMore={(ctx) => (
-        <MoreOptions
-          changed={(opts.rightToLeft ? 1 : 0) + (opts.booklet ? 1 : 0) + (opts.wholeOdd ? 0 : 1) + (percent === 50 ? 0 : 1)}
-          disabled={ctx.disabled}
-          content={{
+      more={() => ({
+        changed: (opts.rightToLeft ? 1 : 0) + (opts.booklet ? 1 : 0) + (opts.wholeOdd ? 0 : 1) + (percent === 50 ? 0 : 1),
+        content: {
             toggles: [
               { id: "whole", label: c.whole, value: opts.wholeOdd, onChange: (wholeOdd) => setOpts({ wholeOdd }) },
               { id: "rtl", label: c.rightToLeft, value: opts.rightToLeft, onChange: (rightToLeft) => setOpts({ rightToLeft }) },
@@ -87,9 +84,8 @@ export function SplitInHalfTool() {
                 <Slider wide label={c.cutAt} min={CUT_MIN * 100} max={CUT_MAX * 100} step={1} value={percent} valueText={(v) => (opts.direction === "auto" ? c.cutAtAuto(v) : c.cutAtValue(v, opts.direction === "sideBySide"))} onChange={(v) => setOpts({ at: v / 100 })} />
               </div>
             ),
-          }}
-        />
-      )}
+        },
+      })}
       renderOptions={() => <SegmentedControl look="tabs" label={c.direction} value={opts.direction} options={DIRECTIONS} onChange={(direction) => setOpts({ direction })} className="shrink-0" />}
     />
   );

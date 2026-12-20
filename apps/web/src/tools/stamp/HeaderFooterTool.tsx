@@ -1,6 +1,5 @@
 "use client";
 import { useRemembered } from "@/components/page-select/hooks";
-import { MoreOptions } from "@/components/page-select/MoreOptions";
 import { Select } from "@/components/ui/Select";
 import { TextInput } from "@/components/ui/TextInput";
 import { PLACES, type Place, type Stamp } from "@/lib/pdf/stamp";
@@ -102,7 +101,7 @@ export function HeaderFooterTool() {
       canRun={() => (typeof status === "string" ? status : true)}
       decorate={flow.decorate}
       run={flow.run}
-      renderMore={(ctx) => <MoreOptions changed={filled} disabled={ctx.disabled} content={{ extra: rest("more") }} />}
+      more={() => ({ changed: filled, content: { extra: rest("more") } })}
       renderOptions={() => (
         <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
           {/* The bar holds the line most headers are; the panel lists all six. */}

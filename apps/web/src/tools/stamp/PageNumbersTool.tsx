@@ -1,6 +1,5 @@
 "use client";
 import { useRemembered } from "@/components/page-select/hooks";
-import { MoreOptions } from "@/components/page-select/MoreOptions";
 import { Select } from "@/components/ui/Select";
 import { NUMBER_FORMATS, numberTemplate, PLACES, type NumberFormat, type Place, type Stamp } from "@/lib/pdf/stamp";
 import { flowTool } from "@/tools/registry";
@@ -59,7 +58,7 @@ export function PageNumbersTool() {
       canRun={() => (firstNumber(opts.first) === null ? sc.needsFirst : true)}
       decorate={flow.decorate}
       run={flow.run}
-      renderMore={(ctx) => <MoreOptions changed={changed} disabled={ctx.disabled} content={{ extra: look("more") }} />}
+      more={() => ({ changed, content: { extra: look("more") } })}
       renderOptions={() => (
         <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
           <div className="flex min-w-0 flex-col gap-3.5 dock-bar:flex-1">

@@ -4,6 +4,7 @@ import {
   clearSelection,
   emptySelection,
   extendTo,
+  facts,
   fieldError,
   quickPick,
   selectAll,
@@ -134,6 +135,60 @@ describe("files changing", () => {
     expect(s.sets).toEqual({ a: [0], b: [0] });
     s = syncFiles(s, [three]);
     expect(s.sets).toEqual({ b: [0] });
+  });
+  it("a file added later reads Odd, Even, last and open ranges against its own length (spec U2)", () => {
+    const six: SelFile = { id: "c", name: "six.pdf", pageCount: 6 };
+    const four: SelFile = { id: "d", name: "four.pdf", pageCount: 4 };
+    // The Odd button with one file writes numbers; the second file still gets its own odd pages.
+    let s = quickPick(emptySelection(), [four], "odd");
+    expect(s.text).toBe("1, 3");
+    s = syncFiles(s, [four, six]);
+    expect(s.sets).toEqual({ d: [0, 2], c: [0, 2, 4] });
+    expect(s.text).toBe("odd");
+    expect(s.pick).toBe("odd");
+    // The same typed, after blur made it numbers.
+    s = syncFiles(blurText(typeText(emptySelection(), "odd", [four]), [four]), [four, six]);
+    expect(s.sets).toEqual({ d: [0, 2], c: [0, 2, 4] });
+    s = syncFiles(blurText(typeText(emptySelection(), "last", [four]), [four]), [four, six]);
+    expect(s.sets).toEqual({ d: [3], c: [5] });
+    expect(s.text).toBe("last");
+    s = syncFiles(blurText(typeText(emptySelection(), "2-", [four]), [four]), [four, six]);
+    expect(s.sets).toEqual({ d: [1, 2, 3], c: [1, 2, 3, 4, 5] });
+    expect(s.text).toBe("2-");
+  });
+  it("a file arriving never rewrites a list that is still being typed", () => {
+    const six: SelFile = { id: "c", name: "six.pdf", pageCount: 6 };
+    const four: SelFile = { id: "d", name: "four.pdf", pageCount: 4 };
+    let s = syncFiles(typeText(emptySelection(), "3,", [four]), [four, six]);
+    expect(s.text).toBe("3,");
+    expect(s.sets).toEqual({ d: [2], c: [2] });
+    s = syncFiles(typeText(emptySelection(), "4, 1 ", [four]), [four, six]);
+    expect(s.text).toBe("4, 1 ");
+  });
+  it("only spaces is no list: blur empties the field", () => {
+    const s = blurText(typeText(emptySelection(), "   ", one), one);
+    expect(s.text).toBe("");
+    expect(facts(s, one).narrowed).toBe(false);
+  });
+  it("pages picked by hand after a list are numbers again: a new file takes the numbers", () => {
+    const six: SelFile = { id: "c", name: "six.pdf", pageCount: 6 };
+    const four: SelFile = { id: "d", name: "four.pdf", pageCount: 4 };
+    let s = togglePage(quickPick(emptySelection(), [four], "odd"), [four], "d", 1);
+    expect(s.source).toBeUndefined();
+    s = syncFiles(s, [four, six]);
+    expect(s.sets).toEqual({ d: [0, 1, 2], c: [0, 1, 2] });
+  });
+  it("narrowed: pages are picked or the list says something, even when it picks no page", () => {
+    const single: SelFile = { id: "e", name: "one.pdf", pageCount: 1 };
+    expect(facts(emptySelection(), one).narrowed).toBe(false);
+    expect(facts(typeText(emptySelection(), "   ", one), one).narrowed).toBe(false);
+    expect(facts(togglePage(emptySelection(), one, "a", 0), one).narrowed).toBe(true);
+    const even = quickPick(emptySelection(), [single], "even");
+    expect(selectedCount(even, [single])).toBe(0);
+    expect(facts(even, [single])).toMatchObject({ narrowed: true, count: 0, problem: "No page matches the Pages choice" });
+    expect(facts(typeText(emptySelection(), "99", one), one).problem).toContain("this file has 12 pages");
+    expect(facts(typeText(emptySelection(), "99", one), one).narrowed).toBe(true);
+    expect(facts(clearSelection(even), [single]).narrowed).toBe(false);
   });
   it("returns the same state when nothing changed", () => {
     const s = typeText(emptySelection(), "1", one);

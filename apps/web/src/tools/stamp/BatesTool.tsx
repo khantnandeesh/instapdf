@@ -1,6 +1,5 @@
 "use client";
 import { useRemembered } from "@/components/page-select/hooks";
-import { MoreOptions } from "@/components/page-select/MoreOptions";
 import { Select } from "@/components/ui/Select";
 import { TextInput } from "@/components/ui/TextInput";
 import { BATES_DIGITS, BATES_LIMITS, BATES_STYLES, batesNumber, batesTemplate, cleanNamePrefix, PLACES, type BatesRun, type BatesStyle, type Place, type Stamp } from "@/lib/pdf/stamp";
@@ -128,22 +127,19 @@ export function BatesTool() {
       canRun={() => missing(opts) ?? true}
       decorate={flow.decorate}
       run={flow.run}
-      renderMore={(ctx) => (
-        <MoreOptions
-          changed={changed}
-          disabled={ctx.disabled}
-          content={{
-            extra: (
-              <>
-                <Group title={sc.stepWhere}>
-                  {margin("more")}
-                </Group>
-                {number("more")}
-              </>
-            ),
-          }}
-        />
-      )}
+      more={() => ({
+        changed,
+        content: {
+          extra: (
+            <>
+              <Group title={sc.stepWhere}>
+                {margin("more")}
+              </Group>
+              {number("more")}
+            </>
+          ),
+        },
+      })}
       renderOptions={() => (
         <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
           <div className="flex min-w-0 flex-col gap-3.5 dock-bar:flex-1">

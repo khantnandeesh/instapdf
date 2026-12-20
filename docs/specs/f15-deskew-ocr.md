@@ -13,7 +13,7 @@ Runs in the browser; nothing is uploaded. The page-tool layout (F25 layout C): a
 - The pages on screen show the result before the run: a tilted page is drawn straightened inside its frame with its turn as a badge ("−3.0°").
 - A click on a page opens it large with level guide lines and a slider: −15° to +15°, the buttons step a tenth of a degree. "Leave as is" sets the page to no turn in one click; "Use detected" goes back to the measured turn. The arrows step through the file's pages.
 - "Skip slight tilts" leaves pages tilted by less than 1° as they are (a turn set by hand always counts). Pages tilted by less than 0.2° are never touched.
-- "Only these pages" (the shared range field: "2-4, 9, odd, last"; empty means every page) keeps the automatic correction to the pages named. A page set by hand counts wherever it is. A number past the end of the file is said in the field and the button waits.
+- More options, "Pages" (the shared page choice, spec U2: All, Odd, Even or a typed list such as "2-4, 9, last"; All means every page) keeps the automatic correction to the pages named. A page set by hand counts wherever it is. A number past the end of the file is said in the field and the button waits.
 - The page is turned, not redrawn: its content is drawn through a rotation about the middle of the page. Scanned pictures keep every pixel, text stays text (an OCR layer turns with the picture), links and form fields move with the content, and the page keeps its size. Pages that are not turned are byte for byte what they were.
 - A file with nothing to straighten says "Every page is straight" and the button waits.
 

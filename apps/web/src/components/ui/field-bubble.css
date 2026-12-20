@@ -119,4 +119,11 @@
   [data-fb-under] .ip-fb__text::after {
     display: none;
   }
+  /* Under a field as wide as its column (the Pages choice in More options, spec U2): the line takes the
+     column's width and wraps inside it. */
+  [data-fb-under="wrap"] .ip-fb {
+    width: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }

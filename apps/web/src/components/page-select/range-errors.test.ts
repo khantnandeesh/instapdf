@@ -13,6 +13,7 @@ describe("rangeErrorText (AC-403, AC-544, UI P-13)", () => {
     expect(errorFor("abc", [12])).toBe("“abc”: not a page number");
     expect(errorFor("0", [12])).toBe("“0”: pages start at 1");
     expect(errorFor("13", [12])).toBe("“13”: this file has 12 pages");
+    expect(errorFor("7", [1])).toBe("“7”: this file has 1 page");
     expect(errorFor("5-3", [12])).toBe("“5-3”: start is after end");
     // The engine names the whole item (lib/page-ranges), so "2-x" is quoted as typed.
     expect(errorFor("2-x", [12])).toBe("“2-x”: not a page number");

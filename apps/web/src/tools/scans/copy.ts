@@ -20,9 +20,6 @@ export const deskewCopy = {
   byHand: "set by hand",
   reset: "Use detected",
   leave: "Leave as is",
-  only: "Only these pages",
-  onlyPlaceholder: "All pages",
-  onlyClear: "Clear pages",
 };
 
 /** OCR copy (spec F15 §2). */
