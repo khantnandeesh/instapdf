@@ -1,14 +1,105 @@
 # Key checks: F14 HTML to PDF
 
-**Verdict (run 4, 2026-12-08): FAIL.** Two things block, and both are small. **M6:** "Load the page from another country" is not built. The owner has been asked to waive it and has not answered, so it is a loss pending that waiver; every other option the reference has is now here or stood in for, and each one I measured does what it says. **AC-1903:** pasting an address on the page puts the text in twice whenever a dialog has already been opened in that visit, the doubled text is accepted as an address, and the tile shows the right name, so the visitor converts a page they did not ask for. On a fresh page the paste path works in three presses. Run 3's other two losses are closed: five address jobs started together finished 10 of 10, twice (M7), and an address converts in four presses, the same as the reference (M5).
+**Verdict (run 5, 2026-12-08): PASS.** Run 4's two blocking points are both closed on staging `3d19c4f`. **M6:** the owner has waived "load the page from another country" in writing (below), so M6 is a tie. **AC-1896, AC-1903:** an address or HTML pasted on the page goes into the field once, 22 of 22 tries after a dialog had been opened in the visit and 6 of 6 on a fresh page, at 1280 and at 390, in both dialogs (run 4: twice in 8 of 8). Paste, Convert to PDF, Download converts once in three presses, on a fresh page and after a dialog had been opened. Run 5 was a narrow re-check: everything else is carried from run 4, measured on the build before (`22ba730`), and Lighthouse and axe were not run again on this build.
 
-**Owner's waiver (bhargav, 2026-12-06, in the project chat, asked for one reference conversion timed by hand or a waiver): "skip do yuor best now we will beat sejtain time but not at an scale so that my be an issue".** The reference half of M3, M7 and M8, which its human check kept from being compared, is waived. His note on throughput under load stands as an open point for both server tools.
+**Owner's waivers, in his words.**
 
-**Asked for and not yet given (as of run 4):** a waiver of "region" in M6 (spec §4.1). Until the owner writes it, M6 is a loss.
+1. **(bhargav, 2026-12-06, in the project chat, asked for one reference conversion timed by hand or a waiver): "skip do yuor best now we will beat sejtain time but not at an scale so that my be an issue".** The reference half of M3, M7 and M8, which its human check kept from being compared, is waived. His note on throughput under load stands as an open point for both server tools.
+2. **(bhargav, 2026-12-08 17:19 UTC, in the project chat, in answer to the question "Waive the 'load the page from another country' option for HTML to PDF?"): "Yeah I mean we can do skip or jot gove the ootion the server where it is what it loads get converted not to give the user that mixh free dom if he wants then he needs to give us the html from his country that is supported".** Reading (the lead's, not his words): region is waived; pages load from where our server is, and a visitor who needs their own country's version uploads the HTML file. The "region" option in M6 (spec §4.1) is waived. I was given the text by the lead and did not read the chat myself.
 
-Run 3 (2026-12-07), run 2 (2026-12-06) and run 1 (2026-12-05) were FAIL; all three are kept below.
+Run 4 (2026-12-08), run 3 (2026-12-07), run 2 (2026-12-06) and run 1 (2026-12-05) were FAIL; all four are kept below.
+
+## Run 5 (2026-12-08)
+
+- Run: 17:21–17:28 UTC, by parity-evaluator. A narrow re-check of run 4's two blocking points and nothing else.
+- Candidate: staging https://web-staging-qzq5fa2g7q-uc.a.run.app/html-to-pdf, `/api/health` version `3d19c4f` at the start and at the end.
+- Reference: **no task, no page load, no request.**
+- Our jobs: **3 started, 2 converted** (two address jobs at 17:26). The third, pasted HTML at 17:27, was refused with "Your network has used today's free server jobs. They come back tomorrow." Run 4's 58 jobs earlier today and these two reach the address's ceiling of 60 a day, so the refusal is the limit working, caused by my own runs. I did not try again.
+- Harness: Playwright (headless Chromium), 1280×632 and 390×664 (phone emulation, 2x, taps), the clipboard written and Control+V pressed, as in run 4. The two PDFs were read from the downloads with pikepdf and pypdfium2. I read no source and no builder notes.
+- Evidence (not in git): `/mnt/project-files/evals-cache/f14-html-to-pdf/run5/` (`scripts/`, `out/` with `paste-rows.json` and a capture of every try, `pdf/`). Captures for the owner: `/mnt/project-files/comparisons/f14-html-to-pdf/` (`05-interaction-paste-once-after-dialog`, `-390`, `05-interaction-paste-html-once-after-dialog`, `-390`, `05-interaction-three-presses`, `-390`, `06-options-country-line`, `09-errors-day-limit-pasted-html`). Notes and hashes: `docs/evals/cache/f14-html-to-pdf/manifest.json`.
+
+### Point 1: region (M6)
+
+The owner's answer is recorded word for word under the waivers at the top. Judged with it, **M6 is a tie**: 8 of the reference's 10 options matched, the start delay stood in for, region waived. The page still says where pages load from, in the options panel and in the guide: "Pages load from our server in the United States." (`06-options-country-line`). It does not yet say what the owner's answer offers the visitor instead, that a page saved in their own country can be given as an HTML file (gap 1 below; small, not blocking).
+
+### Point 2: a paste on the page (AC-1896, AC-1903)
+
+Each try is a new browser context: load, wait 1.5 s, the steps, write the clipboard, Control+V with focus in no field, read the open dialog's field 1.5 s later. "Once" means the field holds exactly the pasted text and the right dialog is open.
+
+| Steps before the paste | Pasted | 1280 | 390 |
+|---|---|---|---|
+| Fresh page | address | once, 2 of 2 | once, 2 of 2 |
+| Fresh page | HTML | once, 1 of 1 | once, 1 of 1 |
+| Web address, Escape (run 4's steps) | address | once, 2 of 2 | once, 2 of 2 |
+| Paste an address, Escape | another address | once | once |
+| Paste HTML on the page, Escape | address | once | once |
+| Paste HTML button, Escape, click or tap the page | address | once | once, 2 of 2 |
+| Web address, Escape | HTML | once | once, 2 of 2 (one with a tap on the heading first) |
+| Paste HTML button, Escape | HTML | once | once |
+| An address added and removed | address | once | once |
+| Web address, Escape, wait 20 s | address | once | once |
+| Web address, Escape, Paste HTML button, Escape | HTML | once | once |
+
+- **After a dialog had been opened: once in 22 of 22** (1280: 10 of 10; 390: 12 of 12; into Web address 15, into Paste HTML 7). Run 4: twice in 8 of 8.
+- **Fresh page: once in 6 of 6** (3 at each width; 4 addresses, 2 HTML).
+- One try more at 390 is void and not counted: my tap on "the page" landed on the All tools button and opened the menu. I ran that case again twice with a tap on the heading; both are in the table.
+- Nothing was doubled in the first paste of a visit either (the first of the two pastes in rows 4 and 5).
+- Side checks, since the fix sits on the paste: a paste inside the open field stays the field's own and is in once (Web address and Paste HTML, both widths, 4 of 4); plain text opens nothing, on a fresh page and after a dialog (4 of 4). The only call that left the page in the 34 tries where I logged the network was the wake.
+
+**Three presses, converting once.**
+
+| Try | Presses | Field before Convert | Sent | Result |
+|---|---|---|---|---|
+| Fresh page, 1280, by keyboard | paste, Enter, Enter | `https://example.com/` | one `POST /api/jobs` with that address, one start | ready in 5.6 s, focus on Download, `example.com.pdf`, 94,456 B, 1 page A4, opens clean, the text of example.com |
+| After Web address and Escape, 390, by taps | paste, Convert to PDF, Download | `https://www.iana.org/help/example-domains` | one `POST /api/jobs` with that address, one start | ready in 5.9 s, focus on Download, `iana.org-example-domains.pdf`, 121,491 B, 1 page A4, opens clean, the text of the IANA page |
+| After Paste HTML and Escape, 1280, pasted HTML | paste, Convert to PDF | 47 characters, once; the footer is Add HTML and Convert to PDF | one `POST /api/jobs` naming `pasted.html`, 47 bytes (the text once) | **refused by the day's ceiling** (see above); no conversion seen |
+
+Before Convert only the wake went out in each.
+
+### The rows that change
+
+| AC | Run 4 | Run 5 | Pass? |
+|---|---|---|---|
+| AC-1896 paste on the page | no: the text was in twice after any dialog had been opened | an address opens Web address and HTML opens Paste HTML with the text in once, fresh (6 of 6) and after a dialog (22 of 22), at 1280 and 390; other text opens nothing; a paste in a field is the field's own; nothing is sent; Paste HTML's footer is Add HTML and Convert to PDF and Convert asks for `pasted.html` at its true size. That this build then converts pasted code was not seen (the day's ceiling) | **yes**, as far as it shows |
+| AC-1903 staging | no: the paste clause failed, region was a loss pending waiver | four presses by the button carried from run 4; three by pasting seen twice here, each converting once; region recorded as **waived**; M5 and M6 both ties; the other clauses carried from run 4 | **yes** |
+
+With these two, **16 of 18 pass as far as staging shows, none fails**, and 2 are not mine to see from outside (AC-1889 is the worker's pytest, AC-1902 is CI's). Every criterion I could check passes.
+
+| # | Check | Run 4 | Run 5 | Result |
+|---|---|---|---|---|
+| M5 | Interaction | tie, with the doubled paste as a gap | 4 presses by the button against the reference's 4 (carried), 3 by pasting on a fresh page and after a dialog, the text in once | **tie** |
+| M6 | Options | lose, pending the owner's waiver | 8 of 10 matched, 1 stood in for, region **waived by the owner in writing** | **tie (waived)** |
+
+M1 to M4 and M7 to M12 were not measured again and stand as in run 4's table: no check is a loss; M3, M7 and M8 keep the reference half waived by the owner (6 Dec).
+
+### Carried from run 4, not measured again
+
+All of it on `22ba730`, the build before this one: Lighthouse mobile performance 96 (median of 3), accessibility 100, best practices 100; axe 0 violations; the SEO and Core Web Vitals notes; the options that measure as chosen; the twenty cookie pages; the bursts of five; errors and limits; fit at the five sizes. I started a Lighthouse and axe pass on `3d19c4f` to guard against a regression and the session's permission check stopped the command, so there is **no Lighthouse or axe number for this build**. The lead asked for these to be carried, and I have no sign of a change, but CI's numbers for `3d19c4f` are the ones to look at.
+
+### What blocks PASS
+
+Nothing.
+
+### Still open, in order of weight
+
+1. **Say what to do for another country (new, small, wording).** The owner's answer is that a visitor who needs their own country's version gives us the HTML. The page says where pages load from and stops there. One sentence in the guide or the FAQ would do it: save the page in your browser and convert the file. Note for whoever writes it: a file is read as sent, with nothing fetched and no script run, so a saved page keeps only what is inside the one file; the sentence should not promise more.
+2. **Pasted code on this build was not seen to convert.** The request is right (one `pasted.html`, the true size); the job was refused by the day's ceiling that my own jobs had used. One pasted-code conversion tomorrow, or by a person from another network, closes it. Runs 2 and 3 saw pasted code convert on earlier builds.
+3. **The day-limit screen offers "Try again".** With "Your network has used today's free server jobs. They come back tomorrow." the top row shows "That didn't work." and a filled "Try again" button, which can only fail again today (`09-errors-day-limit-pasted-html`). Start over in the notice is the right exit. Seen on this tool, the wording is the shared job flow's.
+4. **Run 4's gaps 3 to 11 stand unchanged** (below): Skip can stop a page converting (ilpost.it); Skip catches 8 of 20 real notices; a light page takes about 2 s longer than two builds ago and some large sites end "too slow"; the first press of "Web address" takes 0.9–1.4 s; the spoken place in line goes stale; the cut Language value and the other small ones; cold start; one address a task and 6 an hour against the reference's 60.
+5. **A person's hands.** Every paste here is a key press through automation in headless Chromium. One paste by a person in an ordinary browser (and one on a phone, from the paste menu) is still worth doing; I have no reason to expect a different result.
+6. **Evaluating uses the network's day.** 60 jobs a day for one address is reached by one full run. A second evaluation on the same day cannot convert; plan re-checks for the next day or keep full runs under the ceiling.
+
+### Not checked in run 5
+
+- Everything outside the two points (carried, above), and Lighthouse and axe on `3d19c4f`.
+- The reference (no request made).
+- A pasted-code or file conversion on this build, and whether the PDF of pasted code holds the text once (the request's size says the upload would).
+- The result PDFs in the staging bucket: I read the downloaded files instead, so no cloud sign-in was used.
+- Every server-side claim and the public URL, as in run 4.
 
 ## Run 4 (2026-12-08)
+
+**Verdict (run 4, 2026-12-08): FAIL.** Two things block, and both are small. **M6:** "Load the page from another country" is not built. The owner has been asked to waive it and has not answered, so it is a loss pending that waiver; every other option the reference has is now here or stood in for, and each one I measured does what it says. **AC-1903:** pasting an address on the page puts the text in twice whenever a dialog has already been opened in that visit, the doubled text is accepted as an address, and the tile shows the right name, so the visitor converts a page they did not ask for. On a fresh page the paste path works in three presses. Run 3's other two losses are closed: five address jobs started together finished 10 of 10, twice (M7), and an address converts in four presses, the same as the reference (M5). *(Verdict at the time; the region waiver was given on 8 Dec at 17:19 UTC, after this run, and the paste is closed in run 5.)*
 
 - Run: 00:48–02:24 UTC, by parity-evaluator. Key checks on spec §4 (AC-1886 to AC-1903), above all the staging criterion AC-1903, with M1 to M12 again on our side.
 - Candidate: staging https://web-staging-qzq5fa2g7q-uc.a.run.app/html-to-pdf, `/api/health` version `22ba730` at the start and at the end.
