@@ -86,6 +86,8 @@ export async function expectBrowserTool(page: Page, o: OfficePage) {
 export async function fitsFirstScreen(page: Page, what: string, el = primary(page)) {
   const { width, height } = page.viewportSize()!;
   await expect(el, `${what} at ${width}`).toBeVisible();
+  // Measured where it comes to rest: a sheet or popover it sits in has finished sliding in.
+  await el.evaluate((e) => Promise.all((e.closest("dialog, [role=dialog]") ?? e).getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))));
   const box = (await el.boundingBox())!;
   expect(box.y, `${what} at ${width}: below the top`).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height, `${what} at ${width}: above the fold`).toBeLessThanOrEqual(height);
