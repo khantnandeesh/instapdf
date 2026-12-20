@@ -80,6 +80,17 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
   // Counts what the editor last heard about a file: an offer that arrives after a later file has opened or
   // been turned away finds its notice gone.
   const said = useRef(0);
+  // The picker is away while the opening layout shows. After a file that would not open it takes focus
+  // for the next try, in the render that brings it back (a frame's callback can come before that render).
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!refocus.current || busy) return;
+    if (open) refocus.current = false;
+    else if (picker.current) {
+      refocus.current = false;
+      picker.current.focus();
+    }
+  });
   const say = useCallback(
     (text: string, mend?: File) => {
       const id = `e${++said.current}`;
@@ -162,8 +173,7 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
         setBusy(false);
         setPending(null);
       }
-      // The picker was away while the opening layout showed: once it is back, it has focus for the next try.
-      if (!ok) requestAnimationFrame(() => picker.current?.focus());
+      if (!ok) refocus.current = true;
     },
     [finish, say],
   );
@@ -251,7 +261,9 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
   // One stack for the editor's own notices and the cloud's: two would sit on top of each other. Both show
   // over an open document too (another file that would not open, a cloud file that arrived too late).
   const cloudNotices = process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1" ? cloud!.notices : NONE;
-  const shown = [...cloudNotices, ...notices];
+  // Over an open document the notice names the file and no more: its Repair PDF would leave the page
+  // past the editor's "close without downloading?" question.
+  const shown = [...cloudNotices, ...(open ? notices.map((n) => ({ ...n, action: undefined })) : notices)];
   const dismiss = (id: string) => {
     setNotices((prev) => prev.filter((n) => n.id !== id));
     if (process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1") cloud!.dismiss(id);
@@ -259,7 +271,7 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
 
   return (
     <EditorModeContext.Provider value={mode}>
-    <div data-testid="editor" data-mode={mode} data-state={open ? "open" : busy ? "opening" : "empty"} data-hydrated={hydrated || undefined} data-notices={open ? undefined : "low"}>
+    <div data-testid="editor" data-mode={mode} data-state={open ? "open" : busy ? "opening" : "empty"} data-hydrated={hydrated || undefined} data-notices="low">
       <DropOverlay active={dragging && !open} mode="add" />
       {(pending || locked) && !open ? (
         // Opening (F25 §8): the editor's layout with placeholders, from the frame the file is picked. A locked

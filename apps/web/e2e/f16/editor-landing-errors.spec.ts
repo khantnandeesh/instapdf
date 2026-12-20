@@ -55,7 +55,12 @@ test("a file that will not open offers Repair PDF, which takes the file there", 
 
 test("an empty file and a wrong type offer no repair", async ({ page, isMobile }) => {
   await land(page, isMobile);
+  // A damaged file first: the offer comes from a part fetched on demand, and from here on it is loaded,
+  // so an offer that was coming would be there by the time the next notice is read.
+  await page.getByTestId("editor-input").setInputFiles(fixture("corrupt.pdf"));
+  await expect(notice(page).getByRole("button", { name: "Repair PDF" })).toBeVisible();
   await page.getByTestId("editor-input").setInputFiles({ name: "nothing.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(0) });
+  await expect(notice(page)).toHaveCount(1);
   await expect(notice(page)).toContainText("nothing.pdf couldn't be opened");
   await expect(notice(page).getByRole("button", { name: "Repair PDF" })).toHaveCount(0);
   // The next file's notice takes the last one's place: one notice, never a pile.
@@ -67,15 +72,18 @@ test("an empty file and a wrong type offer no repair", async ({ page, isMobile }
 
 test("a good file after a refused one opens the editor, and the notice is gone for good", async ({ page, isMobile }) => {
   await land(page, isMobile);
-  await page.getByTestId("editor-input").setInputFiles(fixture("notes.txt"));
-  await expect(notice(page)).toHaveCount(1);
+  await page.getByTestId("editor-input").setInputFiles(fixture("corrupt.pdf"));
+  await expect(notice(page).getByRole("button", { name: "Repair PDF" })).toBeVisible();
   await page.getByTestId("editor-input").setInputFiles(corpus("report-form-3p.pdf"));
   await expect(page.getByTestId("editor")).toHaveAttribute("data-state", "open");
   await expect(notice(page)).toHaveCount(0);
 });
 
-test("over an open document, a file that will not open says so above the editor's own messages", async ({ page, isMobile }) => {
+test("over an open document, a file that will not open says so above the editor's own messages, with no way out past its edits", async ({ page, isMobile }) => {
   await land(page, isMobile);
+  // The landing's offer first, so the part it comes from is loaded before the same file is tried again.
+  await page.getByTestId("editor-input").setInputFiles(fixture("corrupt.pdf"));
+  await expect(notice(page).getByRole("button", { name: "Repair PDF" })).toBeVisible();
   await page.getByTestId("editor-input").setInputFiles(corpus("report-form-3p.pdf"));
   await expect(page.getByTestId("editor")).toHaveAttribute("data-state", "open");
   await page.getByTestId("open-input").setInputFiles(fixture("corrupt.pdf"));
@@ -83,6 +91,8 @@ test("over an open document, a file that will not open says so above the editor'
   // The document that was open stays open, and the notice can be read and closed: all of it on screen.
   await expect(page.getByTestId("editor")).toHaveAttribute("data-state", "open");
   await expect(notice(page)).toBeInViewport({ ratio: 1 });
+  // Repair PDF would leave the page without the editor's "close without downloading?" question: not offered here.
+  await expect(notice(page).getByRole("button", { name: "Repair PDF" })).toHaveCount(0);
   const place = await notice(page).evaluate((el) => {
     const box = el.getBoundingClientRect();
     const toasts = document.querySelector(".ed-toasts")!.getBoundingClientRect();
