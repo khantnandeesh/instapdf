@@ -122,6 +122,10 @@ const BUDGET_KB = {
 /** Cloud-on builds carry the F23 source caret and row (~0.9 KB entry, ~2 KB phone), accepted by the lead 24 Nov. */
 const CLOUD_BUDGET_KB = {
   ...BUDGET_KB,
+  // +1 kB entry (F14 PDF to Office, 20 Dec): three more usable tools in the registry and the lazy parts' entries in the
+  // chunk table put the cloud build's home 48 B over (121.547; main had 36 B of room). The entries are already one
+  // shared helper. The real saving is to stop home carrying every tool's flow settings (backlog Q4); then this goes back.
+  "/page": [122, 128],
   // F14 Word to PDF with the cloud caret and row (measured 144.8 / 154.7 on 4 Dec, its first build).
   "/word-to-pdf/page": [145, 155],
   "/html-to-pdf/page": [148, 158],
