@@ -1,4 +1,5 @@
 import { formatCount, plural } from "@/lib/format-count";
+import { CSV_MIME, DOCX_MIME, PPTX_MIME, XLSX_MIME } from "@/lib/office/mime";
 /**
  * The action slot's and the progress pill's words (F25 §6, §7). Their own module so they ship with the
  * loaded chrome (loaded-chrome.ts), the result and the editor, never in a tool's first load.
@@ -21,6 +22,23 @@ export const slotCopy = {
   queueText: (n: number, seconds?: number) => `${ordinal(n)} in line${seconds ? `, about ${waitFor(seconds).long}` : ""}`,
   partsCounter: (n: number, at = 1) => `${formatCount(at)} / ${formatCount(n)} files`,
   progress: (verb: string, percent: number) => `${verb}… ${percent}%`,
+  /** The result's heading, by the output's MIME type: a ZIP holds several files; an image, a text file or a Word file is named as such. */
+  resultTitle: (type: string) =>
+    type === "application/zip"
+      ? "Your files are ready"
+      : type.startsWith("image/")
+        ? "Your image is ready"
+        : type === "text/plain"
+          ? "Your text is ready"
+          : type === DOCX_MIME
+            ? "Your Word file is ready"
+            : type === PPTX_MIME
+              ? "Your PowerPoint file is ready"
+              : type === XLSX_MIME
+                ? "Your Excel file is ready"
+                : type === CSV_MIME
+                  ? "Your CSV file is ready"
+                  : "Your PDF is ready",
 };
 
 /** One estimate, two wordings: "20 sec" for the pill's second line, "20 seconds" for the progressbar's value text. Minutes from 60 seconds. */

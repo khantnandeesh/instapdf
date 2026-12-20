@@ -10,11 +10,9 @@
  */
 import type { BerryDocument as BerryDocumentType, BerryError, EditResult, FontInfo, FontProgram, LinePreview, PageText } from "./berry-engine";
 
-import { ENGINE_JS, ENGINE_SHAPING_JS, ENGINE_SHAPING_WASM, ENGINE_SHAPING_WASM_BYTES, ENGINE_WASM, ENGINE_WASM_BYTES } from "./engine-assets";
-import { countBody, type Progress } from "./engine-load";
+import type { Progress } from "./engine-load";
+import { loadEngineModule, type EngineModule, type EngineVariant } from "./engine-module";
 import { MadeAfterTrust, fingerprint } from "./engine-trust";
-
-type EngineModule = { default: (opts: { module_or_path: Response | Promise<Response> }) => Promise<unknown>; BerryDocument: typeof BerryDocumentType };
 
 export type EngineRequest =
   /** Fetches and compiles the engine ahead of a file (`low`: idle prefetch). */
@@ -59,14 +57,9 @@ export type EngineResponse =
   /** `crashed`: the module aborted (WebAssembly.RuntimeError); the worker must be recreated. */
   | { id: number; ok: false; error: BerryError | { kind: "crashed" } | { kind: "internal"; message: string } };
 
-export type EngineVariant = "base" | "shaping";
+export type { EngineVariant };
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
-const FILES: Record<EngineVariant, { js: string; wasm: string; bytes: number }> = {
-  base: { js: ENGINE_JS, wasm: ENGINE_WASM, bytes: ENGINE_WASM_BYTES },
-  shaping: { js: ENGINE_SHAPING_JS, wasm: ENGINE_SHAPING_WASM, bytes: ENGINE_SHAPING_WASM_BYTES },
-};
-const engines: Record<EngineVariant, Promise<EngineModule> | null> = { base: null, shaping: null };
 /** The build `doc` belongs to, and later calls use. */
 let active: EngineVariant = "base";
 let doc: BerryDocumentType | null = null;
@@ -83,31 +76,11 @@ function open(BerryDocument: EngineModule["BerryDocument"], bytes: Uint8Array, p
   return d;
 }
 
-function loadEngine(variant: EngineVariant, priority: "low" | "high" = "high"): Promise<EngineModule> {
-  const files = FILES[variant];
-  const loading = (engines[variant] ??= (async () => {
-    const origin = scope.location.origin;
-    const mod = (await import(/* webpackIgnore: true */ new URL(files.js, origin).href)) as EngineModule;
-    const res = await fetch(new URL(files.wasm, origin), { priority: priority === "low" ? "low" : "high" } as RequestInit);
-    if (!res.ok) throw new Error(`engine ${res.status}`);
-    // Still compiled while it streams (instantiateStreaming); each chunk reports progress.
-    let last = -1;
-    const counted = countBody(res, files.bytes, (p) => {
-      const pct = Math.floor((p.loaded / p.total) * 100);
-      if (pct === last) return;
-      last = pct;
-      scope.postMessage({ id: 0, progress: p, variant } satisfies EngineResponse);
-    });
-    await mod.default({ module_or_path: counted });
-    // From the HTTP cache (prefetched or a second visit): nothing came over the network.
-    const timing = performance.getEntriesByName(res.url).at(-1) as PerformanceResourceTiming | undefined;
-    const cached = !!timing && timing.transferSize === 0 && timing.decodedBodySize > 0;
-    scope.postMessage({ id: 0, progress: { loaded: files.bytes, total: files.bytes }, ready: true, cached, variant } satisfies EngineResponse);
-    return mod;
-  })());
-  loading.catch(() => (engines[variant] = null));
-  return loading;
-}
+/** The shared loader (engine-module.ts), with its progress posted to the page for the load ring. */
+const loadEngine = (variant: EngineVariant, priority: "low" | "high" = "high"): Promise<EngineModule> =>
+  loadEngineModule(variant, priority, (progress, ready) =>
+    scope.postMessage((ready ? { id: 0, progress, ready: true, cached: ready.cached, variant } : { id: 0, progress, variant }) satisfies EngineResponse),
+  );
 
 /** Frees the document without ever leaving a freed object in `doc` (a second free throws). */
 function dropDoc() {
