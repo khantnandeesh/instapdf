@@ -5,7 +5,7 @@
  */
 import type { useRouter } from "next/navigation";
 import type { FlowApi, LoadedFile, ReadyFile, ToolOutput } from "@/components/tool-flow/types";
-import { asFile, handOver } from "@/lib/pdf/handoff";
+import { asFile, handOverAction } from "@/lib/pdf/handoff";
 import { flowTool } from "@/tools/registry";
 import { officeCopy as c } from "./copy";
 import type { OfficeKind } from "./kind";
@@ -63,7 +63,7 @@ export function nameScans<O extends Record<string, string>>({ scanned }: OfficeK
       (scan) => {
         if (!scan || !api.current || !looked.has(f.id)) return;
         const title = c.scan(several ? f.name : undefined);
-        looked.set(f.id, api.current.pushNotice({ tone: "warning", title, sticky: true, action: { label: ocr.flow.title, onClick: () => handOver(router, ocr.slug, [asFile(f)]) } }));
+        looked.set(f.id, api.current.pushNotice({ tone: "warning", title, sticky: true, action: handOverAction(router, ocr, [asFile(f)]) }));
       },
       () => {},
     );

@@ -15,7 +15,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { DropCard } from "@/components/tool-flow/DropCard";
 import { EDITOR_MODES, EditorModeContext, type EditorMode } from "./context";
-import { handOver, takeHandoff } from "@/lib/pdf/handoff";
+import { handOverAction, takeHandoff } from "@/lib/pdf/handoff";
 import { ToolIntro } from "@/components/tool-flow/ToolIntro";
 import { DropOverlay } from "@/components/tool-flow/DropOverlay";
 import { FilePicker, type FilePickerHandle } from "@/components/tool-flow/FilePicker";
@@ -77,17 +77,25 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
   const open = !!(opened && Shell);
 
   // `mend`: the file would not open, so the notice offers the tool that may repair it, as the tool pages do.
-  // Counts what the landing last heard about a file: a notice still fetching its action when a later file
-  // opens, or is turned away, is dropped.
+  // Counts what the editor last heard about a file: an offer that arrives after a later file has opened or
+  // been turned away finds its notice gone.
   const said = useRef(0);
   const say = useCallback(
-    async (text: string, mend?: File) => {
-      const mine = ++said.current;
+    (text: string, mend?: File) => {
+      const id = `e${++said.current}`;
+      // The reason shows at once, whatever happens next.
+      setNotices([{ id, tone: "danger", title: text }]);
+      if (!mend) return;
       // The tool list is not in the landing's first load. The download card's lazy part already brings it
-      // (its "keep going" chips), so the landing asks there and no page's chunks change.
-      const repair = mend && (await import("./DownloadCard")).handoffTool("repair-pdf");
-      const action = repair && { label: repair.flow?.title ?? repair.name, onClick: () => handOver(router, repair.slug, [mend]) };
-      if (mine === said.current) setNotices([{ id: `e${mine}`, tone: "danger", title: text, ...(action ? { action } : {}) }]);
+      // (its "keep going" chips), so the landing asks there and no page's chunks change. If that part
+      // cannot be fetched, the notice stands without the offer.
+      void import("./DownloadCard").then(
+        (m) => {
+          const repair = m.handoffTool("repair-pdf");
+          if (repair) setNotices((prev) => prev.map((n) => (n.id === id ? { ...n, action: handOverAction(router, repair, [mend]) } : n)));
+        },
+        () => {},
+      );
     },
     [router],
   );
@@ -111,16 +119,17 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
     };
   }, [mode]);
 
-  const finish = useCallback(async (name: string, bytes: Uint8Array, password?: string) => {
+  // `picked`: the file as it was picked, which a repair is handed as it is (no second copy of its bytes).
+  // False when the file would not open.
+  const finish = useCallback(async (name: string, bytes: Uint8Array, password?: string, picked?: File) => {
     const [mod, res] = await Promise.all([prefetchShell(), openPdf(bytes.slice(), password)]);
     if (!res.ok) {
       if (res.reason === "needPassword" || res.reason === "wrongPassword") {
         setLocked((l) => ({ name, bytes, attempt: (l?.attempt ?? 0) + (res.reason === "wrongPassword" ? 1 : 0), error: res.reason === "wrongPassword" ? copy.pwWrong : undefined }));
-        return;
+        return true;
       }
-      void say(copy.errorCorrupt(name), new File([bytes as BlobPart], name, { type: "application/pdf" }));
-      picker.current?.focus();
-      return;
+      say(copy.errorCorrupt(name), picked ?? new File([bytes as BlobPart], name, { type: "application/pdf" }));
+      return false;
     }
     setLocked(null);
     setShell(() => mod.EditorShell);
@@ -129,28 +138,32 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
     setNotices([]);
     // A document is open: any cloud pick still in progress ends (its window closes).
     cancelCloud.current?.();
+    return true;
   }, [say]);
 
   const openFile = useCallback(
     async (file: File, from: "local" | "cloud" = "local") => {
-      if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") return void say(copy.errorType(file.name));
-      if (file.size > MAX_BYTES) return void say(copy.errorSize(file.name, 200));
-      if (!file.size) return void say(copy.errorCorrupt(file.name));
+      if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") return say(copy.errorType(file.name));
+      if (file.size > MAX_BYTES) return say(copy.errorSize(file.name, 200));
+      if (!file.size) return say(copy.errorCorrupt(file.name));
       // A local PDF that passed the checks wins over a cloud pick still in progress: that one ends now.
       // A wrong file (type, size) leaves the cloud pick alone.
       if (from === "local") cancelCloud.current?.();
       setBusy(true);
       setPending(file.name);
       opening.current = true;
+      let ok = false;
       try {
-        await finish(file.name, new Uint8Array(await file.arrayBuffer()));
+        ok = await finish(file.name, new Uint8Array(await file.arrayBuffer()), undefined, file);
       } catch {
-        void say(copy.errorCorrupt(file.name), file);
+        say(copy.errorCorrupt(file.name), file);
       } finally {
         opening.current = false;
         setBusy(false);
         setPending(null);
       }
+      // The picker was away while the opening layout showed: once it is back, it has focus for the next try.
+      if (!ok) requestAnimationFrame(() => picker.current?.focus());
     },
     [finish, say],
   );
@@ -235,10 +248,10 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
     requestAnimationFrame(() => picker.current?.focus());
   }, []);
 
-  // One stack for the landing's own notices and the cloud's (which also show over an open document: a
-  // cloud file that arrived too late says so). Two stacks would sit on top of each other.
+  // One stack for the editor's own notices and the cloud's: two would sit on top of each other. Both show
+  // over an open document too (another file that would not open, a cloud file that arrived too late).
   const cloudNotices = process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1" ? cloud!.notices : NONE;
-  const shown = open ? cloudNotices : [...cloudNotices, ...notices];
+  const shown = [...cloudNotices, ...notices];
   const dismiss = (id: string) => {
     setNotices((prev) => prev.filter((n) => n.id !== id));
     if (process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1") cloud!.dismiss(id);

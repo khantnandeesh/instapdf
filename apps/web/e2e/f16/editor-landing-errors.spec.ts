@@ -30,9 +30,9 @@ for (const path of ["/edit-pdf", "/sign-pdf"]) {
     const view = page.viewportSize()!;
     expect(Math.abs(box.x + box.width / 2 - view.width / 2)).toBeLessThanOrEqual(1);
     expect(view.height - (box.y + box.height)).toBeLessThanOrEqual(24);
-    const button = (await page.getByRole("button", { name: "Choose PDF" }).boundingBox())!;
-    expect(box.y).toBeGreaterThanOrEqual(button.y + button.height);
-    // The editor did not open, and the picker has focus for the next try.
+    const card = (await page.locator(".mp-dropcard").boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(card.y + card.height);
+    // The editor did not open.
     await expect(page.getByTestId("editor")).toHaveAttribute("data-state", "empty");
     // It goes away when asked to.
     await notice(page).getByRole("button", { name: /^Dismiss/ }).click();
@@ -45,6 +45,9 @@ test("a file that will not open offers Repair PDF, which takes the file there", 
   await page.getByTestId("editor-input").setInputFiles(fixture("corrupt.pdf"));
   await expect(notice(page)).toContainText("corrupt.pdf couldn't be opened");
   await expect(notice(page)).toBeInViewport({ ratio: 1 });
+  // The picker went away while the file was tried: back on the landing, it has focus for the next file.
+  await expect(page.getByTestId("editor")).toHaveAttribute("data-state", "empty");
+  await expect(page.getByRole("button", { name: "Choose PDF" })).toBeFocused();
   await notice(page).getByRole("button", { name: "Repair PDF" }).click();
   await expect(page).toHaveURL(/\/repair-pdf$/);
   await expect(page.getByTestId("tool-flow")).toContainText("corrupt.pdf");
@@ -69,19 +72,27 @@ test("a good file after a refused one opens the editor, and the notice is gone f
   await page.getByTestId("editor-input").setInputFiles(corpus("report-form-3p.pdf"));
   await expect(page.getByTestId("editor")).toHaveAttribute("data-state", "open");
   await expect(notice(page)).toHaveCount(0);
-  // The shared stack's place over an open document (a cloud file that came too late): bottom centre, above
-  // the editor's own bottom controls, never under the site header where the title and Download are.
-  const place = await page.getByTestId("editor").evaluate((root) => {
-    const probe = document.createElement("div");
-    probe.className = "ip-notice-stack";
-    probe.style.position = "fixed";
-    probe.style.height = "40px";
-    root.append(probe);
-    const out = { below: innerHeight - probe.getBoundingClientRect().bottom, header: document.querySelector("header")!.getBoundingClientRect().bottom, top: probe.getBoundingClientRect().top };
-    probe.remove();
-    return out;
+});
+
+test("over an open document, a file that will not open says so above the editor's own messages", async ({ page, isMobile }) => {
+  await land(page, isMobile);
+  await page.getByTestId("editor-input").setInputFiles(corpus("report-form-3p.pdf"));
+  await expect(page.getByTestId("editor")).toHaveAttribute("data-state", "open");
+  await page.getByTestId("open-input").setInputFiles(fixture("corrupt.pdf"));
+  await expect(notice(page)).toContainText("corrupt.pdf couldn't be opened");
+  // The document that was open stays open, and the notice can be read and closed: all of it on screen.
+  await expect(page.getByTestId("editor")).toHaveAttribute("data-state", "open");
+  await expect(notice(page)).toBeInViewport({ ratio: 1 });
+  const place = await notice(page).evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const toasts = document.querySelector(".ed-toasts")!.getBoundingClientRect();
+    return { centre: box.left + box.width / 2, bottom: box.bottom, top: box.top, toasts: toasts.bottom, header: document.querySelector("header")!.getBoundingClientRect().bottom, width: innerWidth };
   });
-  // Held from the bottom (70px on a wide screen, 190px on a narrow one), so it is nowhere near the header.
-  expect(place.below).toBe(isMobile ? 190 : 70);
+  // Bottom centre, a message row above where the editor's own messages start (so one never covers the
+  // other), and nowhere near the site header where the title and Download are.
+  expect(Math.abs(place.centre - place.width / 2)).toBeLessThanOrEqual(1);
+  expect(place.bottom).toBeLessThanOrEqual(place.toasts - 44);
   expect(place.top).toBeGreaterThan(place.header + 100);
+  await notice(page).getByRole("button", { name: /^Dismiss/ }).click();
+  await expect(notice(page)).toHaveCount(0);
 });

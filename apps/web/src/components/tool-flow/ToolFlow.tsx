@@ -7,7 +7,7 @@ import "@/components/berry/berry-loader.css";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { cloneElement, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
-import { asFile, handOver, takeHandoff } from "@/lib/pdf/handoff";
+import { asFile, handOver, handOverAction, takeHandoff } from "@/lib/pdf/handoff";
 import { openPdf, readPageSizes, type OpenedPdf } from "@/lib/pdf/pdfjs";
 import { LazyThumbnails } from "@/lib/pdf/thumbs-lazy";
 import { NOTHING_TO_DO, USER_ERROR } from "@/lib/pdf/user-error";
@@ -635,18 +635,7 @@ export function ToolFlow({
       unopened.current.clear();
       pushNotice(
         problems.length === 1
-          ? {
-              tone: "danger",
-              title: problems[0],
-              ...(mend && repair && isUsable(repair)
-                ? {
-                    action: {
-                      label: repair.flow?.title ?? repair.name,
-                      onClick: () => handOver(router, repair.slug, [mend]),
-                    },
-                  }
-                : {}),
-            }
+          ? { tone: "danger", title: problems[0], ...(mend && repair && isUsable(repair) ? { action: handOverAction(router, repair, [mend]) } : {}) }
           : { tone: "danger", title: copy.problemsTitle(problems.length), items: problems },
       );
     },

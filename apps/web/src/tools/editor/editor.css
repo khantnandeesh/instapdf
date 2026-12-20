@@ -1129,15 +1129,16 @@ html[data-ed-box] .ed-wide {
 .ed-toasts__live {
   display: contents;
 }
-/* The shared notice stack over an open document (a cloud file that came too late says so) sits bottom
-   centre like the editor's own messages, clear of the zoom pill, and on a narrow screen clear of the dock
-   and the options strip whichever of them shows. The landing's place is notice-stack.css's. */
+/* The shared notice stack over an open document (another file that would not open, a cloud file that came
+   too late) sits bottom centre, one message row (44px and its 8px gap) above where the editor's own
+   messages start, so the two never cover each other: clear of the zoom pill, and on a narrow screen clear
+   of the dock and the options strip whichever of them shows. The landing's place is notice-stack.css's. */
 [data-testid="editor"][data-state="open"] {
   --ip-notice-top: auto;
-  --ip-notice-bottom: 70px;
+  --ip-notice-bottom: 122px;
 }
 [data-testid="editor"][data-state="open"]:has(.ed-narrow) {
-  --ip-notice-bottom: calc(190px + env(safe-area-inset-bottom));
+  --ip-notice-bottom: calc(242px + env(safe-area-inset-bottom));
 }
 .ed-narrow .ed-toasts {
   bottom: calc(134px + env(safe-area-inset-bottom));

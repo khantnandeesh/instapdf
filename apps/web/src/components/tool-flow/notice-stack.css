@@ -25,6 +25,7 @@
   gap: calc(var(--spacing) * 2);
   width: min(520px, calc(100vw - 32px));
   max-height: 60dvh;
+  /* ip-scroll: overlay (the stack's own column; NoticeStack marks the element) */
   overflow-y: auto;
   pointer-events: auto;
 }
