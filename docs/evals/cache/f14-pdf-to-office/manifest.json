@@ -1,35 +1,173 @@
 {
   "feature": "f14-pdf-to-office",
-  "captured": "2026-12-20T17:40:00Z/17:44:10Z",
+  "captured": "2026-12-20T17:40:00Z/17:44:10Z (run 1), 2026-12-20T21:57:52Z/21:58:45Z (run 2)",
   "expires": "2027-01-19",
-  "note": "Written by parity-evaluator, own text only. Meant for docs/evals/cache/f14-pdf-to-office/manifest.json; kept here because run 1 was told to change no repo file but the eval.",
-  "raw_evidence": "/mnt/project-files/evals-cache/f14-pdf-to-office/ (reference captures and network logs at the top level, pdf-to-word-final/ holds the kept output; berry-run1/ holds our outputs, LibreOffice prints, fixtures, scripts, result JSON, Lighthouse JSON). Not in git.",
+  "note": "Written by parity-evaluator, own text only. Run 2 added the three reference outputs that run 1 lacked.",
+  "raw_evidence": "/mnt/project-files/evals-cache/f14-pdf-to-office/ (reference captures and network logs at the top level, pdf-to-word-final/ holds the kept output; berry-run1/ holds our outputs, LibreOffice prints, fixtures, scripts, result JSON, Lighthouse JSON). Not in git. Run 2: ref-run2/ holds the three kept reference outputs with captures and network logs; berry-run2/ holds our outputs (dl/), LibreOffice prints (lo/), Lighthouse JSON (lh/), logs, fixtures, scripts.",
   "comparisons": "/mnt/project-files/comparisons/f14-pdf-to-office/",
-  "reference_tasks_used": 3,
+  "reference_tasks_used": {
+    "run1": 3,
+    "run2": 3
+  },
   "reference_tasks": [
-    {"utc": "17:40", "tool": "pdf-to-word", "option": "Keep layout", "input": "report.pdf", "output_kept": false, "why": "result opens in a frame the script did not search; link is bound to the session"},
-    {"utc": "17:42", "tool": "pdf-to-ppt", "input": "slides.pdf", "output_kept": false, "why": "script stopped on a click the result frame covered; the task starts by itself when the upload ends (posted 2.1 s after choice)"},
-    {"utc": "17:43", "tool": "pdf-to-word", "option": "Keep layout", "input": "report.pdf", "output_kept": true}
+    {
+      "utc": "17:40",
+      "tool": "pdf-to-word",
+      "option": "Keep layout",
+      "input": "report.pdf",
+      "output_kept": false,
+      "why": "result opens in a frame the script did not search; link is bound to the session"
+    },
+    {
+      "utc": "17:42",
+      "tool": "pdf-to-ppt",
+      "input": "slides.pdf",
+      "output_kept": false,
+      "why": "script stopped on a click the result frame covered; the task starts by itself when the upload ends (posted 2.1 s after choice)"
+    },
+    {
+      "utc": "17:43",
+      "tool": "pdf-to-word",
+      "option": "Keep layout",
+      "input": "report.pdf",
+      "output_kept": true
+    }
   ],
   "reference_page_loads": 12,
   "human_check_met": false,
   "inputs": {
-    "report.pdf": {"bytes": 17463, "sha256": "2787cedcef8496f71fdd58c84e0f7fe199c4ed1bcce3f863e10e002832ce9dad"},
-    "slides.pdf": {"sha256": "df6f6fe391e6639bcf0c8a11662ffc64a5c3dba8aa197eceb7668febc5368d3d"},
-    "tables.pdf": {"sha256": "35d5ffebf3f88a1f24c5abdedd94146294e96a79aec41c52516d3ebc69551374"}
+    "report.pdf": {
+      "bytes": 17463,
+      "sha256": "2787cedcef8496f71fdd58c84e0f7fe199c4ed1bcce3f863e10e002832ce9dad"
+    },
+    "slides.pdf": {
+      "sha256": "df6f6fe391e6639bcf0c8a11662ffc64a5c3dba8aa197eceb7668febc5368d3d"
+    },
+    "tables.pdf": {
+      "sha256": "35d5ffebf3f88a1f24c5abdedd94146294e96a79aec41c52516d3ebc69551374"
+    },
+    "statement.pdf": {
+      "sha256": "f429bfeb66b6a193c78086f262425ce030c888219fbb1a08ea9db10a261c183b"
+    },
+    "invoice.pdf": {
+      "sha256": "3048b498332fb72d8b32e85db1698b5671660785b12548da3acb4b734f96d03b"
+    },
+    "numtable.pdf": {
+      "sha256": "484e647a12427ad308a259eef1312c10c2cd18fdfc996ed391a3e61eb2880367",
+      "made_for": "run 2"
+    },
+    "ftrblock.pdf": {
+      "sha256": "0f158f013915457f3318838e86dc3f729075ee7f8c6df6cb32624a36e44df3be",
+      "made_for": "run 2"
+    },
+    "hdrblock.pdf": {
+      "sha256": "2dc7abc06611431b1de4e0bbe2f8e8c6d6d59061d9d5df66d6120992c8f0e6da",
+      "made_for": "run 2"
+    }
   },
   "reference": {
     "pdf-to-word": {
       "limits_stated": "50 pages or 50 MB, 3 tasks per hour",
-      "ways_in": ["click", "drop", "Dropbox", "Google Drive", "OneDrive", "Web Address (URL)"],
-      "flow": ["choose file: upload-check and upload POSTs, options shown at once", "two option cards: Keep layout (default), Optimize for legibility; Continue", "result in a frame: processing spinner, then Download; no preview of the document", "no page preview at any step"],
-      "timings_ms": {"upload": 823, "task_post_to_ready": 10314, "click_to_ready": 11386, "runs": 1},
-      "landing_1280": {"load_ms": 898, "fcp_ms": 740, "words_before_action": 25},
-      "landing_390": {"load_ms": 721, "fcp_ms": 616, "words_before_action": 14},
-      "output": {"name": "report.doc", "bytes": 618496, "sha256": "d92a72043133593d49ea6f4d8c6869017a069422b8cbcf0a339243d72a76466c", "format": "binary .doc", "libreoffice_print": "3 pages A4, 1182 of 1182 words, pixels differing from source 8.72 / 12.76 / 12.87 % per page at 72 dpi; layout looks broken in LibreOffice, not judged in Word"}
+      "ways_in": [
+        "click",
+        "drop",
+        "Dropbox",
+        "Google Drive",
+        "OneDrive",
+        "Web Address (URL)"
+      ],
+      "flow": [
+        "choose file: upload-check and upload POSTs, options shown at once",
+        "two option cards: Keep layout (default), Optimize for legibility; Continue",
+        "result in a frame: processing spinner, then Download; no preview of the document",
+        "no page preview at any step",
+        "run 2 correction: pressing an option card starts the task at once; Continue is for the default card"
+      ],
+      "timings_ms": {
+        "upload": 823,
+        "task_post_to_ready": 10314,
+        "click_to_ready": 11386,
+        "runs": 1
+      },
+      "landing_1280": {
+        "load_ms": 898,
+        "fcp_ms": 740,
+        "words_before_action": 25
+      },
+      "landing_390": {
+        "load_ms": 721,
+        "fcp_ms": 616,
+        "words_before_action": 14
+      },
+      "output": {
+        "name": "report.doc",
+        "bytes": 618496,
+        "sha256": "d92a72043133593d49ea6f4d8c6869017a069422b8cbcf0a339243d72a76466c",
+        "format": "binary .doc",
+        "libreoffice_print": "3 pages A4, 1182 of 1182 words, pixels differing from source 8.72 / 12.76 / 12.87 % per page at 72 dpi; layout looks broken in LibreOffice, not judged in Word"
+      },
+      "legibility": {
+        "timings_ms": {
+          "upload": 1126,
+          "task_post_to_ready": 1746,
+          "file_choice_to_ready": 4356,
+          "runs": 1
+        },
+        "output": {
+          "name": "report.docx",
+          "bytes": 3412,
+          "sha256": "53e7c41d536cf625fbe73b498040c177a813e51fb8bc862fd4c0859e51bef6db",
+          "observed": "33 plain paragraphs; no table, picture, list, link, raised or lowered text, header or footer; 2 pages in LibreOffice; pixels differing from source 20.69 / 10.72 %"
+        }
+      }
     },
-    "pdf-to-ppt": {"limits_stated": "200 pages or 50 MB, 3 tasks per hour", "flow": ["task starts by itself after upload"], "output": null, "landing_390": {"fcp_ms": 460, "words_before_action": 14}},
-    "pdf-to-excel": {"limits_stated": "10 pages or 50 MB, 3 tasks per hour", "flow": null, "output": null, "landing_390": {"fcp_ms": 560, "words_before_action": 24}}
+    "pdf-to-ppt": {
+      "limits_stated": "200 pages or 50 MB, 3 tasks per hour",
+      "flow": [
+        "task starts by itself after upload (posted 2.3 s after choice)",
+        "result frame: spinner, then Download; 'Document cannot be previewed'"
+      ],
+      "output": {
+        "name": "slides.pptx",
+        "bytes": 159283,
+        "sha256": "d771b2550edd8d66ae9e5222f11d7d00c9d96d5cb150e82be324dc1d9542c194",
+        "observed": "4 slides 960x540, no title placeholders, one layout, bullet lines merged into shared boxes, subset font names with 5 embedded font parts, 14 PNG parts; LibreOffice print differs from source 2.35 / 1.98 / 1.82 / 0.72 %, 65 of 65 words; LibreOffice does not use the embedded fonts, not judged in PowerPoint"
+      },
+      "landing_390": {
+        "fcp_ms": 460,
+        "words_before_action": 14
+      },
+      "timings_ms": {
+        "upload": 1019,
+        "task_post_to_ready": 8601,
+        "file_choice_to_ready": 10912,
+        "runs": 1
+      }
+    },
+    "pdf-to-excel": {
+      "limits_stated": "10 pages or 50 MB, 3 tasks per hour",
+      "flow": [
+        "choose file: two option cards (Keep style and layout, default; Optimized for tables), Continue",
+        "pressing a card starts the task",
+        "Convert to Excel / Convert to CSV and a single-sheet choice exist in the page for the second path, not exercised"
+      ],
+      "output": {
+        "name": "tables.xlsx",
+        "bytes": 65755,
+        "sha256": "8fb025286f88e182d5c2551dd557b762cb009c92ef6f4db83ca36f8b6d0b38b6",
+        "observed": "4 sheets, one per page; every cell a text cell; statement: 114 of 114 rows have the amount under Withdrawal, the balance under Deposit and Balance empty; invoice: Tax 8.5% one column left, no merged cells; text around the tables is carried"
+      },
+      "landing_390": {
+        "fcp_ms": 560,
+        "words_before_action": 24
+      },
+      "timings_ms": {
+        "upload": 774,
+        "task_post_to_ready": 6386,
+        "file_choice_to_ready": 8288,
+        "runs": 1
+      }
+    }
   },
   "ours_run1": {
     "build": "a0f764fc35ff51bd6e6b5ddd63332768b1748822",
@@ -41,9 +179,114 @@
       "x-statement/statement.xlsx": "154ce4776e905e16ee9cc89cd56e29968ff60c649220721ecf75ba54e95b75b7",
       "x-statement-csv/statement.csv": "de477e5245e41d3e59d1982bd4ec35baca90d4e1d37ecd79da516c32ba6a274a"
     },
-    "convert_ms_median_of_3": {"pdf-to-word": 1843, "pdf-to-ppt": 1831, "pdf-to-excel": 1333},
-    "lighthouse_mobile_performance": {"pdf-to-word": [99, 95, 99], "pdf-to-ppt": [100, 100, 100, 99], "pdf-to-excel": [99, 100, 100]},
+    "convert_ms_median_of_3": {
+      "pdf-to-word": 1843,
+      "pdf-to-ppt": 1831,
+      "pdf-to-excel": 1333
+    },
+    "lighthouse_mobile_performance": {
+      "pdf-to-word": [
+        99,
+        95,
+        99
+      ],
+      "pdf-to-ppt": [
+        100,
+        100,
+        100,
+        99
+      ],
+      "pdf-to-excel": [
+        99,
+        100,
+        100
+      ]
+    },
     "axe_violations": 0
   },
-  "still_needed_from_reference": ["pdf-to-ppt output for slides.pdf", "pdf-to-excel flow, options and output for tables.pdf (4 pages, inside the 10-page limit)", "pdf-to-word Optimize for legibility for report.pdf"]
+  "still_needed_from_reference": [
+    "error states (locked, scan, damaged) on all three",
+    "pdf-to-excel 'Optimized for tables' path with CSV and single sheet",
+    "phone flow past the landing page"
+  ],
+  "reference_tasks_run2": [
+    {
+      "utc": "21:57",
+      "tool": "pdf-to-ppt",
+      "input": "slides.pdf",
+      "output_kept": true
+    },
+    {
+      "utc": "21:58",
+      "tool": "pdf-to-excel",
+      "option": "Keep style and layout (default)",
+      "input": "tables.pdf",
+      "output_kept": true
+    },
+    {
+      "utc": "21:58",
+      "tool": "pdf-to-word",
+      "option": "Optimize for legibility",
+      "input": "report.pdf",
+      "output_kept": true,
+      "note": "the task request names no option; the option rests on the card pressed and on the output (plain-paragraph .docx, where Keep layout gave a binary .doc)"
+    }
+  ],
+  "reference_page_loads_run2": 6,
+  "ours_run2": {
+    "build": "a29537489fc4390336ad59d00534c519cef7ccd1",
+    "outputs_sha256": {
+      "w-report-exact/report.docx": "0b1704c29f23f573a9e6c6b7f763d2811adc40ad624e467a107721fcb4eeda46",
+      "w-report-flow/report.docx": "4662ae8da110e57b5cb9c871e2d6c3b4d3cddc45f836139b8c296f7f642b5218",
+      "w-statement-flow/statement.docx": "bf00f8c1bfb9296679cdae22537fa7a70156ec8d90b780117c1583ea68cf71f1",
+      "p-slides/slides.pptx": "b8825115c11df1a6b13d0d3b67d00fe35c3e1997813c293f46538dd2e7e1b1ce",
+      "x-tables/tables.xlsx": "2bee4880053f916aacebf8a0324f489fb8e48b98046a3622eaf9ebfd1984359c",
+      "x-statement/statement.xlsx": "154ce4776e905e16ee9cc89cd56e29968ff60c649220721ecf75ba54e95b75b7",
+      "x-statement-csv/statement.csv": "de477e5245e41d3e59d1982bd4ec35baca90d4e1d37ecd79da516c32ba6a274a"
+    },
+    "convert_ms_median_of_3": {
+      "pdf-to-word same-as-pdf": 1852,
+      "pdf-to-word flowing": 1328,
+      "pdf-to-ppt": 1848,
+      "pdf-to-excel": 1337
+    },
+    "lighthouse_mobile_performance": {
+      "pdf-to-word": [
+        99,
+        100,
+        100
+      ],
+      "pdf-to-ppt": [
+        100,
+        100,
+        100
+      ],
+      "pdf-to-excel": [
+        98,
+        100,
+        100
+      ]
+    },
+    "axe_violations": 0,
+    "run1_defects": {
+      "D1": "fixed",
+      "D2": "fixed",
+      "D3": "fixed",
+      "D4": "fixed",
+      "D5": "open by decision",
+      "D6": "fixed",
+      "D7": "open by decision",
+      "D8": "open by decision",
+      "D9": "open by decision"
+    },
+    "new_low": [
+      "N1 caption parts from its picture in Flowing text (LibreOffice)",
+      "N2 boxed header/footer block keeps text, loses its rules in Flowing text",
+      "N3 slides.pptx 36% larger than the reference's; one backdrop stored twice"
+    ],
+    "verdict": "FAIL (not yet PASS) for all three: real Word/PowerPoint/Excel not available, that half of M8 and AC-1916 unverified; needs a person's check or the owner's written waiver. No micro-check lost."
+  },
+  "still_needed_elsewhere": [
+    "open our outputs and the reference's in real Word, PowerPoint and Excel"
+  ]
 }
