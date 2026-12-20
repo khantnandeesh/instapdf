@@ -2,7 +2,6 @@
 export const dialogCopy = {
   title: "More options",
   pages: "Pages",
-  pagesExample: "1-3, 5, 8-last",
   files: "Files",
   namePattern: "Name pattern",
   namePatternTip: "{name} file name · {pages} page range · {n} file number · {first} · {last} · {date}",

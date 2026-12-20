@@ -85,11 +85,13 @@ export function PickPagesFlow({
   const announce = useDebouncedAnnounce(apiRef);
   const wholeRef = useRef<typeof whole>(undefined);
   const shapesRef = useRef<readonly LoadedFile[]>([]);
-  const s = usePageSelection((state, files) => {
-    const picked = files.reduce((k, f) => k + (state.sets[f.id]?.length ?? 0), 0);
+  const s = usePageSelection((_state, files, { count: picked, errorText, problem }) => {
+    // A list with a mistake in it says so itself (the field's alert): nothing is said here, least of all "All pages".
+    if (!files.length || errorText) return;
     const total = files.reduce((k, f) => k + f.pageCount, 0);
     const left = wholeRef.current?.({ files: shapesRef.current, all: picked === 0 }) ?? 0;
-    if (files.length) announce(left && picked === 0 ? pickCopy.liveSome(total - left, total, verb) : pickCopy.live(picked, total, verb));
+    // A choice that picks no page is said as what it is; else nothing picked means every page.
+    announce(problem ?? (left && picked === 0 ? pickCopy.liveSome(total - left, total, verb) : pickCopy.live(picked, total, verb)));
   });
   wholeRef.current = whole;
   const keepFiles = s.onFilesChange;
@@ -107,8 +109,9 @@ export function PickPagesFlow({
     },
     [keepFiles],
   );
-  // Nothing picked means every page.
-  const pages = (s.count || s.total) - (whole?.({ files: shapes, all: s.count === 0 }) ?? 0);
+  // No choice means every page. A choice that picks no page (Even in a one-page file) is not "every page": it waits (`problem`).
+  const all = !s.narrowed;
+  const pages = (all ? s.total : s.count) - (whole?.({ files: shapes, all }) ?? 0);
   return (
     <ToolFlow
       tool={tool}
@@ -129,7 +132,6 @@ export function PickPagesFlow({
       decoratePage={(file, index) => {
         const set = s.state.sets[file.id] ?? [];
         const picked = set.includes(index);
-        const all = s.count === 0;
         // The page's place among the pages the run will change in this file (in page order), for tools that count them.
         const changed = (f: LoadedFile) => (all ? f.pageCount : (s.state.sets[f.id]?.length ?? 0));
         const earlier = filesRef.current.slice(0, Math.max(0, filesRef.current.findIndex((f) => f.id === file.id)));

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { PDFArray, PDFDocument, decodePDFRawStream, type PDFRawStream } from "@cantoo/pdf-lib";
 import { expectNoSeriousAxeViolations } from "../support/axe";
@@ -98,6 +99,25 @@ test.describe("Deskew", () => {
     await page.getByTestId("file-input").setInputFiles(fx("tilted.pdf"));
     await expect(page.getByText("3 pages to straighten")).toBeVisible();
     await expect(page.getByTestId("more-options-count")).toHaveCount(0);
+  });
+
+  test("AC-2015 on Deskew: Even in a one-page file straightens nothing, and the run waits", async ({ page }) => {
+    // The first page of the fixture alone: one page, tilted.
+    const from = await PDFDocument.load(await readFile(fx("tilted.pdf")));
+    const one = await PDFDocument.create();
+    one.addPage((await one.copyPages(from, [0]))[0]);
+    await page.goto("/deskew-pdf");
+    await page.getByTestId("file-input").setInputFiles({ name: "one-tilted.pdf", mimeType: "application/pdf", buffer: Buffer.from(await one.save()) });
+    await expect(page.getByText("1 page to straighten")).toBeVisible();
+    await page.getByTestId("more-options").click();
+    await page.getByTestId("more-options-dialog").getByRole("radio", { name: "Even", exact: true }).click();
+    await expect(page.getByTestId("dock-status")).not.toContainText("to straighten");
+    await expect(page.locator("[data-page-index='0']")).not.toContainText("°");
+    await expect(primary(page)).toBeDisabled();
+    await expect(page.getByTestId("more-options-count")).toHaveAttribute("data-count", "1");
+    await page.getByTestId("more-options-dialog").getByRole("radio", { name: "All", exact: true }).click();
+    await expect(page.getByText("1 page to straighten")).toBeVisible();
+    await expect(primary(page)).toBeEnabled();
   });
 
   test("AC-1523: the run can be kept to chosen pages, and one click in the dialog leaves a page as it is", async ({ page }) => {

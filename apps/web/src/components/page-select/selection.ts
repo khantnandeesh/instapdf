@@ -86,6 +86,8 @@ export function fieldError(text: string, files: readonly SelFile[]): RangeError 
 
 /** On blur: the canonical form (AC-402, AC-455); open ranges and keywords stay with several files. */
 export function blurText(state: SelectionState, files: readonly SelFile[]): SelectionState {
+  // Only spaces is no list: the field is emptied, so its placeholder and the choice say the same.
+  if (state.text && !state.text.trim()) return { ...state, text: "", source: undefined };
   if (state.differs || !state.text.trim() || fieldError(state.text, files)) return state;
   return { ...state, text: canonicalPageSet(state.text, counts(files)) };
 }
@@ -148,7 +150,8 @@ export function syncFiles(state: SelectionState, files: readonly SelFile[]): Sel
   }
   if (!changed) return state;
   const anchor = state.anchor && files.some((f) => f.id === state.anchor!.fileId) ? state.anchor : null;
-  return { ...state, sets, anchor, ...(state.source?.trim() && fromText ? { text: canonicalPageSet(state.source, counts(files)) } : {}) };
+  // The field is rewritten only when it shows a list already made canonical (blur, Odd, Even), never text still being typed.
+  return { ...state, sets, anchor, ...(state.source?.trim() && fromText && state.text !== state.source ? { text: canonicalPageSet(state.source, counts(files)) } : {}) };
 }
 
 /** Total selected pages over every file. */

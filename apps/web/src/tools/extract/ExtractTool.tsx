@@ -102,7 +102,7 @@ export function ExtractTool() {
           }}
         />
       )}
-      renderOptions={() => <PageScope ref={field} s={s} label={c.field} placeholder={c.placeholder} onEnter={submit} />}
+      renderOptions={() => <PageScope ref={field} s={s} label={c.field} onEnter={submit} />}
     />
   );
 }

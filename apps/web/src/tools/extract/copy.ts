@@ -6,7 +6,6 @@ export const extractCopy = {
   defaultPattern: "{name}",
   step: "Pages to keep",
   field: "Pages to keep",
-  placeholder: "1-3, 5, 8-last",
   tile: (page: number, total: number) => `Page ${n(page)} of ${n(total)}`,
   primary: (pages: number) => (pages === 1 ? "Extract 1 page" : `Extract ${n(pages)} pages`),
   status: (k: number, total: number) => `${n(k)} of ${n(total)} pages`,

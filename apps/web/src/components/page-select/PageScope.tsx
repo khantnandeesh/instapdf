@@ -23,13 +23,13 @@ export const PageScope = forwardRef<
     all?: boolean;
     /** Names the choice and the field: "Pages to keep", "Pages". */
     label: string;
-    /** The typed list's example ("1-3, 5, 8-last"), where there is no All. */
+    /** The typed list's example, when the tool has its own. */
     placeholder?: string;
     /** See RangeField `notice`. */
     notice?: string | null;
     onEnter?: () => void;
   }
->(function PageScope({ s, all, label, placeholder, notice, onEnter }, ref) {
+>(function PageScope({ s, all, label, placeholder = "1-3, 5, 8-last", notice, onEnter }, ref) {
   // Custom was chosen with nothing picked yet: the choice shows for as long as focus stays in the control.
   const [typing, setTyping] = useState(false);
   const field = useRef<RangeFieldHandle>(null);
@@ -71,7 +71,7 @@ export const PageScope = forwardRef<
         ref={field}
         label={label}
         value={s.state.text}
-        placeholder={(value === "all" ? SCOPES[0].long : placeholder) ?? ""}
+        placeholder={value === "all" ? SCOPES[0].long : placeholder}
         differs={s.state.differs}
         error={s.errorText}
         notice={notice}

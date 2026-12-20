@@ -156,6 +156,20 @@ describe("files changing", () => {
     expect(s.sets).toEqual({ d: [1, 2, 3], c: [1, 2, 3, 4, 5] });
     expect(s.text).toBe("2-");
   });
+  it("a file arriving never rewrites a list that is still being typed", () => {
+    const six: SelFile = { id: "c", name: "six.pdf", pageCount: 6 };
+    const four: SelFile = { id: "d", name: "four.pdf", pageCount: 4 };
+    let s = syncFiles(typeText(emptySelection(), "3,", [four]), [four, six]);
+    expect(s.text).toBe("3,");
+    expect(s.sets).toEqual({ d: [2], c: [2] });
+    s = syncFiles(typeText(emptySelection(), "4, 1 ", [four]), [four, six]);
+    expect(s.text).toBe("4, 1 ");
+  });
+  it("only spaces is no list: blur empties the field", () => {
+    const s = blurText(typeText(emptySelection(), "   ", one), one);
+    expect(s.text).toBe("");
+    expect(facts(s, one).narrowed).toBe(false);
+  });
   it("pages picked by hand after a list are numbers again: a new file takes the numbers", () => {
     const six: SelFile = { id: "c", name: "six.pdf", pageCount: 6 };
     const four: SelFile = { id: "d", name: "four.pdf", pageCount: 4 };

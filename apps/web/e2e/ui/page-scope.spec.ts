@@ -165,15 +165,21 @@ async function blank(name: string, pages: number) {
   return { name, mimeType: "application/pdf", buffer: Buffer.from(await doc.save()) };
 }
 const bubble = (page: Page) => page.getByTestId("more-options-count");
+/** The flow's polite message for screen readers. */
+const said = (page: Page) => flow(page).locator("> [aria-live=polite]");
 
 test("AC-2015: a list with a mistake in it keeps the run waiting and is never run as every page", async ({ page }) => {
   await open(page, "flip-pdf", "three-pages.pdf");
   await openMore(page);
   await list(page).fill("9");
   await list(page).blur();
+  // The field's alert says what is wrong; the pages are not shown flipped, and the polite message does not say "All 3 pages".
   await expect(page.getByTestId("field-error")).toBeVisible();
   await expect(scope(page, "Custom")).toHaveAttribute("aria-checked", "true");
   await expect(primary(page)).toBeDisabled();
+  await expect(page.locator(".ip-flip--horizontal")).toHaveCount(0);
+  await page.waitForTimeout(700); // past the live message's own wait
+  await expect(said(page)).not.toContainText("All 3 pages");
   // Shut, the button still says a choice is set, and the status line says what is wrong with it.
   await done(page).click();
   await expect(bubble(page)).toHaveAttribute("data-count", "1");
@@ -197,9 +203,13 @@ test("AC-2015: a choice that picks no page (Even in a one-page file) waits too",
   await expect(primary(page)).toBeDisabled();
   await expect(status(page)).toHaveText("No page matches the Pages choice");
   await expect(bubble(page)).toHaveAttribute("data-count", "1");
+  // Said and shown as what it is: not "All 1 pages will be flipped", and the page is not drawn flipped.
+  await expect(said(page)).toHaveText("No page matches the Pages choice");
+  await expect(page.locator(".ip-flip--horizontal")).toHaveCount(0);
   // Only spaces in the list is no choice at all.
   await list(page).fill("   ");
   await list(page).blur();
+  await expect(list(page)).toHaveValue("");
   await expect(scope(page, "All")).toHaveAttribute("aria-checked", "true");
   await expect(primary(page)).toBeEnabled();
   await expect(bubble(page)).toHaveCount(0);

@@ -15,7 +15,7 @@ const NO_FACTS: ReturnType<typeof Sel.facts<Sel.SelFile>> = { error: null, error
  * The selection model (./selection, with the range parser) arrives after hydration; until then
  * nothing can be selected, because no file is ready yet.
  */
-export function usePageSelection(onUserChange?: (state: Sel.SelectionState, files: Sel.SelFile[]) => void) {
+export function usePageSelection(onUserChange?: (state: Sel.SelectionState, files: Sel.SelFile[], facts: typeof NO_FACTS) => void) {
   const sel = useLazyModule(loadSelection);
   const selRef = useRef(sel);
   selRef.current = sel;
@@ -37,7 +37,7 @@ export function usePageSelection(onUserChange?: (state: Sel.SelectionState, file
   useEffect(() => {
     if (!user.current) return;
     user.current = false;
-    onUserRef.current?.(state, filesRef.current);
+    onUserRef.current?.(state, filesRef.current, selRef.current?.facts(state, filesRef.current) ?? NO_FACTS);
   }, [state, filesRef]);
 
   const actions = useMemo(() => {

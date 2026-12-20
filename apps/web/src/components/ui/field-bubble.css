@@ -124,5 +124,6 @@
   [data-fb-under="wrap"] .ip-fb {
     width: auto;
     white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
