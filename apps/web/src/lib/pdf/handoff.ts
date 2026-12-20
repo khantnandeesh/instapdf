@@ -18,6 +18,12 @@ export function handOver(router: { push: (href: string) => void }, toolSlug: str
   router.push("/" + toolSlug);
 }
 
+/** A notice's action that hands these files to `tool`, under the tool's own title ("Repair PDF", "OCR PDF"). */
+export const handOverAction = (router: { push: (href: string) => void }, tool: { slug: string; name: string; flow?: { title: string } }, files: File[]) => ({
+  label: tool.flow?.title ?? tool.name,
+  onClick: () => handOver(router, tool.slug, files),
+});
+
 /**
  * A file loaded in a tool as a File again, for the tool it is handed to. Bytes that are not a File (a tool
  * put them in the picked file's place) are named as the file is; with no type of their own they are a PDF.

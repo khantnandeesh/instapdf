@@ -75,25 +75,6 @@ body:has([data-ip-dock="bar"]) .ip-site-footer {
   }
 }
 
-/* Floating notices (NoticeStack): one place on every tool and in every state, bottom centre, 16px above the
-   bottom edge or the phone's dock (--ip-dock-actual), and above the selection bar while it shows. The first
-   row of pages, the tools row and the main button stay uncovered (a notice at the top sat on the first row of
-   pages; UI polish 2026-11-27). They rise in from just below. */
-.ip-flow {
-  --ip-notice-top: auto;
-  --ip-notice-dock: 0px;
-  --ip-notice-bottom: calc(var(--ip-notice-dock) + 16px + env(safe-area-inset-bottom));
-}
-.ip-flow:has([data-ip-dock="bar"]) {
-  --ip-notice-dock: var(--ip-dock-actual, var(--ip-dock-h));
-}
-.ip-flow:has([data-testid="selection-bar"]) {
-  --ip-notice-bottom: calc(var(--ip-notice-dock) + var(--ip-selbar-h) + 28px + env(safe-area-inset-bottom));
-}
-.ip-flow .ip-notice-stack .mp-alert {
-  animation-name: ip-fade-up;
-}
-
 /* A focus move the page made after a mouse or touch pick (eval G-7): no ring until the next key
    press (components/ui/focus.ts removes the mark), the same as :focus-visible for a real click. */
 [data-quiet-focus]:focus-visible {
@@ -297,11 +278,7 @@ body:has([data-testid="drop-overlay"][data-active]) .mp-dropcard {
 
 /* Tool-only rules kept out of the shared utilities, so the home page's CSS stays within its budget
    (e2e/f2/home.spec AC-55). */
-/* NoticeStack: at the bottom on tool pages (--ip-notice-bottom, above); under the header elsewhere. */
-.ip-notice-stack {
-  top: var(--ip-notice-top, calc(var(--ip-header-h) + 12px));
-  bottom: var(--ip-notice-bottom, auto);
-}
+/* NoticeStack's place is in notice-stack.css, which the component brings with it. */
 /* ControlDock bar from 1024px: the status gives way first (two lines at most), so a long one ("60 pages ·
    1 file · add more to merge") never pushes the primary off a 1024px screen. */
 @media (min-width: 1024px) {

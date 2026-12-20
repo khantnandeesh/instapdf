@@ -9,7 +9,7 @@
  * never call it (AC-120).
  */
 import { useCallback, useState } from "react";
-import { NoticeStack, type FlowNotice } from "../tool-flow/NoticeStack";
+import type { FlowNotice } from "../tool-flow/NoticeStack";
 import { LiveRegion } from "../ui/LiveRegion";
 import { ProgressBar } from "../ui/ProgressBar";
 import { CloudCaret, useCloud, type CloudDeps, type CloudHub } from "./tool-cloud";
@@ -81,15 +81,15 @@ export function EditorCloudCaret({ cloud }: { cloud: EditorCloud }) {
 /**
  * What a download from the cloud shows on the landing, in the status line under the card (its height is
  * reserved, so nothing moves): "Getting 1 file from Google Drive… 42%" with a progress bar. Plus the
- * floating notices (waiting, blocked, unreachable, denied, skipped) and the live region.
+ * live region. Its floating notices (waiting, blocked, unreachable, denied, skipped: `cloud.notices`) are
+ * drawn by the editor's one NoticeStack, with the landing's own.
  */
-export function EditorCloudStatus({ cloud, line = true }: { cloud: EditorCloud; /** False while the landing shows its own notice in the slot, or the editor is open. */ line?: boolean }) {
+export function EditorCloudStatus({ cloud, line = true }: { cloud: EditorCloud; /** False while the editor is open. */ line?: boolean }) {
   const d = line ? cloud.hub.s.downloads.find((x) => x.status !== "failed") : undefined;
   const pct = d && d.total ? Math.min(100, Math.round((d.loaded / d.total) * 100)) : 0;
   return (
     <>
       <LiveRegion message={cloud.message} />
-      <NoticeStack notices={cloud.notices} onDismiss={cloud.dismiss} />
       {d && cloud.hub.s.busy && (
         <div className="absolute inset-x-0 top-2 mx-auto flex w-fit max-w-[min(440px,calc(100vw-32px))] items-center gap-2 rounded-full bg-band px-3 py-1 text-sm text-ink" data-testid="editor-cloud-status">
           <span>{cloud.hub.s.busy}</span>

@@ -174,7 +174,7 @@ test("E6: a wrong local file (not a PDF) leaves a cloud pick in progress alone; 
   const win = await openWindow(page, () => pickSource(page, "Dropbox"));
   await reachPicker(win);
   await page.getByTestId("editor-input").setInputFiles("tests/fixtures/notes.txt");
-  await expect(page.getByRole("status").filter({ hasText: "notes.txt isn't a PDF" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "notes.txt isn't a PDF" })).toBeVisible();
   await win.waitForTimeout(500); // a cancel would have closed the window by now
   expect(win.isClosed()).toBe(false);
   await mockPick(win, ["alpha.pdf"]);
