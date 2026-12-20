@@ -372,6 +372,19 @@ test.describe("F25 structure", () => {
         await loadTool(page, t.slug, "three-pages.pdf");
         await expect(flow(page)).toHaveAttribute("data-state", "ready");
         await makeRunnable(page);
+        // The main button's words stay inside the button (F14-O eval run 1, D4: "Convert to PowerPoint" at 320).
+        // Asked of the words themselves (the span that holds them clips what does not fit, so its box always
+        // lies inside the button): none of them is cut off, and their lines (two at most) fit the button's 48px box.
+        const label = await primary(page).evaluate((b) => {
+          const words = b.querySelector(".ip-slot__size > span");
+          if (!words) return null;
+          const box = b.getBoundingClientRect();
+          const text = words.getBoundingClientRect();
+          return { clipped: words.scrollWidth - words.clientWidth, over: Math.max(box.top - text.top, text.bottom - box.bottom, text.height - 48) };
+        });
+        expect(label, `${t.slug}: the main button holds its label`).not.toBeNull();
+        expect(label!.clipped, `${t.slug}: the main button holds its label`).toBeLessThanOrEqual(0);
+        expect(label!.over, `${t.slug}: the main button holds its label`).toBeLessThanOrEqual(0.5);
         await primary(page).click();
         await expect(page.getByTestId("result"), t.slug).toBeVisible({ timeout: 20_000 });
         await page.getByTestId("result").evaluate((r) => Promise.all(r.getAnimations({ subtree: true }).map((a) => a.finished)));

@@ -11,8 +11,9 @@
  * the tables.
  */
 import { meanGap, measurable, TAB_GAP } from "./fit";
-import { markerOf, shownContent, type Box, type DocModel, type Marker, type PageModel, type Picture, type TextLine, type TextRun } from "./page-model";
-import { findTables, rowsOf, type Cell, type Table } from "./tables";
+import { bareNumberOf, joinMarkers, markerOf, shownContent, type Box, type DocModel, type Marker, type PageModel, type Picture, type TextLine, type TextRun } from "./page-model";
+import { tableHeaderRows } from "./sheets";
+import { continuation, gridTables, ROW_AIR, rowsOf, ruledTables, type Cell, type GridOptions, type Table } from "./tables";
 import { maxOf, minOf, pushAll } from "./extent";
 import { clamp } from "./units";
 
@@ -228,7 +229,26 @@ export type Para = Placed & {
 export type ColumnTag = { /** Columns in the region, and the blank between two of them, points. */ count: number; gap: number };
 type Placed = { /** The page it comes from (index in the document). */ page?: number; column?: ColumnTag };
 export type PictureBlock = Placed & { kind: "picture"; picture: Picture; align: Align; before: number; pageBreak?: boolean };
-export type TableBlock = Placed & { kind: "table"; table: Table; /** The paragraphs of each cell, in `table.cells` order. */ cells: Para[][]; indent: number; before: number; pageBreak?: boolean };
+export type TableBlock = Placed & {
+  kind: "table";
+  table: Table;
+  /** The paragraphs of each cell, in `table.cells` order. */
+  cells: Para[][];
+  indent: number;
+  before: number;
+  pageBreak?: boolean;
+  /** A table that goes on over pages, joined (`joinTable`): the rows at its top that every part repeated, which Word repeats on each page it runs over. */
+  header?: number;
+  /** A joined table: for each row, what to add to a y of its text (on the page it stood on) to have it in the table's own rows. */
+  lift?: number[];
+  /**
+   * A joined table: the rows of its later parts left out because they say its header rows again
+   * (`DocStructure.repeats` has the same rows, of all tables). `header`: which of the table's header
+   * rows the row says; `row`: the lines of its cells that hold text, left to right; `cols`: the
+   * column of the table each of those cells stands in.
+   */
+  repeated?: { header: number; row: TextLine[][]; cols: number[] }[];
+};
 export type Block = Para | PictureBlock | TableBlock;
 
 /** A running line placed in a header or footer. */
@@ -269,7 +289,19 @@ export type DocStructure = {
   footer: Para[];
   /** Lines left out of the flow because they repeat as a running header or footer (the ones in `header`/`footer` included). */
   furniture: Set<TextLine>;
-  /** List markers taken out of the text because Word draws them: line → characters dropped from its start. */
+  /**
+   * The header rows a table that goes on over pages says again on a later page (`joinTable`), left
+   * out of the flow because Word repeats the table's header rows on every page: each such row as
+   * the lines of its cells, left to right (its table names it too, with its columns:
+   * `TableBlock.repeated`). The read-back check asks that each reads, column by column, as the
+   * header row of its own table that it says again, marked as a header row in the document (check.ts).
+   */
+  repeats: TextLine[][][];
+  /**
+   * List markers taken out of the text because Word draws them: line → characters dropped from its
+   * start. A marker the page drew as a line of its own (page-model.ts `joinMarkers`) is here whole,
+   * beside the joined line the paragraph holds.
+   */
   markers: Map<TextLine, number>;
   /** The number the document's first page has, when its running page numbers do not count from 1 (a cover that is page 0, a report that starts at 5). */
   pageStart?: number;
@@ -523,6 +555,10 @@ function makePara(rows: TextLine[][], frame: { x0: number; x1: number }, prev: P
 
 /** The share of the pages after its first that a running header or footer stands on, at least. */
 const RUNNING_SHARE = 0.9;
+/** The pages a line stands on, at least, to be a running header or footer. */
+const MIN_RUNNING = 3;
+/** How the flowing text finds its tables (tables.ts `gridTables`): a line set tight under a row is in that row, and a drawn grid is the table it draws, whatever its cells hold. */
+const FLOW_TABLES: GridOptions = { joinWraps: true, keepGrids: true };
 type FurnitureGroup = { zone: "top" | "bottom"; hits: { page: number; line: TextLine }[] };
 
 /** Text in the top or bottom band of the page that repeats (digits aside) on three or more pages. */
@@ -542,7 +578,82 @@ function findFurniture(pages: readonly PageModel[]): FurnitureGroup[] {
       else groups.push({ key, zone, y, hits: [{ page: p, line }] });
     }
   });
-  return groups.filter((g) => g.hits.length >= 3);
+  return groups.filter((g) => g.hits.length >= MIN_RUNNING);
+}
+
+/** Rows above (or below) a line whose steps say what the step of the rows around it is. */
+const RHYTHM_ROWS = 4;
+/** A row stands apart from the rows before it when its step is this many times the largest of theirs, or more. */
+const APART = 1.5;
+
+/**
+ * The candidates for a running line (`groups`) that are cells of a table's row instead, which a
+ * running line never is: the line shares its baseline with another cell of the row, in a table
+ * found on the page as `flowPage` finds it, and the row goes on in the step of the table's rows.
+ * (The last row of each full page of a long table reads the same at the same height wherever a
+ * column holds one value: "QA", "Paid", "USD". Taken as a footer, those cells left their rows and
+ * the table stopped at every page.) A true footer under a table stands clearly apart from the
+ * rows' step, and stays a running line; so does a row of nothing but running lines ("Acme Ltd",
+ * "Confidential" and "Page 3" on one baseline) unless it keeps that step.
+ *
+ * The tables are found only on pages where a candidate has another line on its baseline and keeps
+ * the step of the lines before it: a document whose footers stand alone, or apart, costs a look at
+ * its lines and no more.
+ */
+function tableRowHits(pages: readonly PageModel[], groups: readonly FurnitureGroup[]): Set<TextLine> {
+  const out = new Set<TextLine>();
+  const byPage = new Map<number, { line: TextLine; zone: "top" | "bottom" }[]>();
+  for (const g of groups) for (const h of g.hits) byPage.set(h.page, [...(byPage.get(h.page) ?? []), { line: h.line, zone: g.zone }]);
+  const sameRow = (a: TextLine, b: TextLine) => Math.abs(a.baseline - b.baseline) <= 0.35 * Math.max(a.size, b.size);
+  for (const [p, hits] of byPage) {
+    const page = pages[p];
+    const lines = shownContent(page).lines.filter((l) => !l.turn);
+    // The page's baselines, top to bottom (lines of one row once): read when a candidate first has company on its own.
+    let rows: number[] | undefined;
+    const suspects = hits.filter(({ line, zone }) => {
+      if (!lines.some((o) => o !== line && sameRow(o, line))) return false;
+      if (!rows) {
+        rows = [];
+        for (const l of [...lines].sort((a, b) => a.baseline - b.baseline)) if (!rows.length || l.baseline - rows[rows.length - 1] > 0.35 * l.size) rows.push(l.baseline);
+      }
+      const baselines = rows;
+      // The rows on from this one, away from the page's edge: the first step is the line's own, the rest are the rows'.
+      const at = baselines.findIndex((y) => Math.abs(y - line.baseline) <= 0.35 * line.size);
+      if (at < 0) return false;
+      const steps: number[] = [];
+      for (let k = 0; k <= RHYTHM_ROWS; k++) {
+        const [a, b] = zone === "bottom" ? [at - k - 1, at - k] : [at + k, at + k + 1];
+        if (a < 0 || b >= baselines.length) break;
+        steps.push(baselines[b] - baselines[a]);
+      }
+      return steps.length >= 2 && steps[0] < APART * maxOf(steps.slice(1));
+    });
+    if (!suspects.length) continue;
+    const sure = new Set(hits.filter((x) => !suspects.includes(x)).map((x) => x.line));
+    const { tables } = gridTables(lines.filter((l) => !sure.has(l)), page.rules, FLOW_TABLES);
+    for (const { line, zone } of suspects) {
+      const y = (line.box.y0 + line.box.y1) / 2;
+      const x = (line.box.x0 + line.box.x1) / 2;
+      const table = tables.find((t) => y > t.box.y0 && y < t.box.y1 && x > t.box.x0 - 1 && x < t.box.x1 + 1);
+      if (!table) continue;
+      // (A cell holds the line itself or a piece of it, cut at a column: the row is found by its place.)
+      const row = table.rows.findLastIndex((edge, r) => r < table.rows.length - 1 && y >= edge);
+      const apart = (c: Cell) => c.lines.some((l) => !sameRow(l, line) || l.box.x0 >= line.box.x1 || l.box.x1 <= line.box.x0);
+      if (row < 0 || !table.cells.some((c) => c.row <= row && c.row + c.rowSpan > row && apart(c))) continue;
+      if (!table.ruled) {
+        // The step of each row of the table from the one before it, by the first baseline of each.
+        const firsts: number[] = new Array<number>(table.rows.length - 1).fill(Infinity);
+        for (const c of table.cells) for (const l of c.lines) if (l.baseline < firsts[c.row]) firsts[c.row] = l.baseline;
+        const filled = firsts.flatMap((b, r) => (Number.isFinite(b) ? [{ b, r }] : []));
+        const at = filled.findIndex((f) => f.r === row);
+        const own = zone === "bottom" ? at : at + 1;
+        const others = filled.slice(1).flatMap((f, k) => (k + 1 === own ? [] : [f.b - filled[k].b]));
+        if (at < 0 || own < 1 || own >= filled.length || !others.length || filled[own].b - filled[own - 1].b >= APART * maxOf(others)) continue;
+      }
+      out.add(line);
+    }
+  }
+  return out;
 }
 
 /**
@@ -591,12 +702,14 @@ const topOf = (b: Block) => (b.kind === "para" ? b.box.y0 : b.kind === "picture"
 const inked = (l: TextLine) => l.text.replace(/\s+/g, "").length;
 
 /** One page's flowing blocks in reading order, and the numbers that say how well the page reads as flowing text. */
-function flowPage(page: PageModel, lines: readonly TextLine[], pictures: readonly Picture[], left: number, right: number): { blocks: Block[]; stats: PageStats } {
+function flowPage(page: PageModel, lines: readonly TextLine[], pictures: readonly Picture[], left: number, right: number, /** Lines that took in the marker drawn beside them (`joinMarkers`). */ joined?: ReadonlyMap<TextLine, TextLine>): { blocks: Block[]; stats: PageStats } {
   const upright = lines.filter((l) => !l.turn);
   const turned = lines.filter((l) => l.turn);
   // The frame is the running text's: a line turned up the margin (a preprint's stamp) is outside it and indents nothing.
   const frame = { x0: Math.min(left, minOf(upright, (l) => l.box.x0)), x1: Math.max(page.width - right, maxOf(upright, (l) => l.box.x1)) };
-  const { tables, rest } = findTables(upright, page.rules);
+  // The tables as the sheet writer finds them (one finder for both, tables.ts `gridTables`): each whole, its header rows in it.
+  // (A drawn grid is the table it draws, whatever its cells hold: `keepGrids`.)
+  const { tables, rest } = gridTables(upright, page.rules, FLOW_TABLES);
   const items: Item[] = [...rest.map((line) => ({ box: line.box, line })), ...pictures.map((picture) => ({ box: picture.box, picture })), ...tables.map((table) => ({ box: table.box, table }))];
   const pageBlocks: Block[] = [];
   for (const leaf of leaves(items, frame)) {
@@ -665,9 +778,11 @@ function flowPage(page: PageModel, lines: readonly TextLine[], pictures: readonl
   const single = (b: Block | undefined): b is Para => !!b && b.kind === "para" && b.lines.length === 1 && !b.tabs.length && !b.lines[0].turn;
   let sideBySide = 0;
   let stray = 0;
+  // (The gap between a marker that was drawn apart and its item is the list's, not a piece set beside another.)
+  const gapped = (l: TextLine) => tabStops(l).some((t) => !joined?.has(l) || t.before > joined.get(l)!.text.length + 1);
   paras.forEach((b, i) => {
     const count = b.lines.reduce((n, l) => n + inked(l), 0);
-    if (b.tabs.length || b.lines.some((l) => tabStops(l).length)) sideBySide += count;
+    if (b.tabs.length || b.lines.some(gapped)) sideBySide += count;
     else if (single(b)) {
       // A short line that does not line up with the short line before or after it: a label set at its own place.
       const apart = (o: Block | undefined) => single(o) && !(o.align === "center" && b.align === "center") && Math.abs(o.box.x0 - b.box.x0) > 3 && Math.abs(o.box.x1 - b.box.x1) > 3;
@@ -720,26 +835,42 @@ export function structureDocument(doc: DocModel, own: ReadonlySet<TextLine> = ne
   // first page has (`pageStart`): a line whose number does not go with the pages (it skips, or two numbers
   // change, or it is offset otherwise than the document's other page numbers, or by more than Word can
   // start at) would show a wrong number on some page, and stays each page's own text instead.
-  const counted = new Map<FurnitureGroup, number>();
+  let counted = new Map<FurnitureGroup, number>();
   let pageStart: number | undefined;
-  const groups = findFurniture(pages).filter((g) => {
-    const on = new Set(g.hits.map((h) => h.page));
-    if (on.size < RUNNING_SHARE * (pages.length - minOf([...on])) || g.hits.some((h) => own.has(h.line))) return false;
-    const numbers = numbersOf(g.hits);
-    if (numbers === "same") return true;
-    if (numbers === "other" || numbers.offset < -1 || (pageStart !== undefined && pageStart !== numbers.offset + 1)) return false;
-    pageStart = numbers.offset + 1;
-    counted.set(g, numbers.index);
-    return true;
-  });
+  const running = (found: readonly FurnitureGroup[]) => {
+    counted = new Map();
+    pageStart = undefined;
+    return found.filter((g) => {
+      const on = new Set(g.hits.map((h) => h.page));
+      if (on.size < RUNNING_SHARE * (pages.length - minOf([...on])) || g.hits.some((h) => own.has(h.line))) return false;
+      const numbers = numbersOf(g.hits);
+      if (numbers === "same") return true;
+      if (numbers === "other" || numbers.offset < -1 || (pageStart !== undefined && pageStart !== numbers.offset + 1)) return false;
+      pageStart = numbers.offset + 1;
+      counted.set(g, numbers.index);
+      return true;
+    });
+  };
+  // A row of a table is never a running line: the last row of every full page of a long table says
+  // "QA" or "Paid" in the same column at the same height, and is the table's all the same (`tableRowHits`).
+  const found = findFurniture(pages);
+  let groups = running(found);
+  const inRows = tableRowHits(pages, groups);
+  if (inRows.size) groups = running(found.map((g) => ({ ...g, hits: g.hits.filter((h) => !inRows.has(h.line)) })).filter((g) => g.hits.length >= MIN_RUNNING));
   const furniture = new Set<TextLine>(groups.flatMap((g) => g.hits.map((h) => h.line)));
   const markers = new Map<TextLine, number>();
   const first = pages[0] ?? { width: 595.28, height: 841.89 };
 
   // What flows on each page: its text (an OCR layer when that is all the page has), pictures and tables.
+  // (A list marker the page drew as a line of its own joins its item's line: page-model.ts `joinMarkers`.)
+  const joined = new Map<TextLine, TextLine>();
   const flowing = pages.map((page) => {
     const shown = shownContent(page);
-    return { page, lines: shown.lines.filter((l) => !furniture.has(l)), pictures: shown.pictures };
+    const lines = shown.lines.filter((l) => !furniture.has(l));
+    // (Not in a drawn table: a first column of "1.", "2." is a column. The grids are found as `flowPage` finds them.)
+    const own = joinMarkers(lines, page.rules, () => new Set(page.rules.length ? ruledTables(lines.filter((l) => !l.turn), page.rules).flatMap((t) => t.cells.flatMap((c) => c.lines)) : []));
+    for (const [line, marker] of own.joined) joined.set(line, marker);
+    return { page, lines: own.lines, pictures: shown.pictures };
   });
 
   // The body's frame: the edges the text itself keeps, across the pages of the first page's size.
@@ -751,7 +882,7 @@ export function structureDocument(doc: DocModel, own: ReadonlySet<TextLine> = ne
   const bottom = all.length ? clamp(first.height - maxOf(all, (b) => b.y1), 18, Math.max(72, 1.5 * top)) : 72;
 
   // Each page on its own, then which pages are kept as they are.
-  const read = flowing.map(({ page, lines, pictures }) => ({ page, ...flowPage(page, lines, pictures, left, right) }));
+  const read = flowing.map(({ page, lines, pictures }) => ({ page, ...flowPage(page, lines, pictures, left, right, joined) }));
   const kept = new Map<PageModel, PageStats>();
   for (const r of read) if (keepsExact(r.stats)) kept.set(r.page, r.stats);
   const isKept = (p: number) => !!pages[p] && kept.has(pages[p]);
@@ -778,7 +909,10 @@ export function structureDocument(doc: DocModel, own: ReadonlySet<TextLine> = ne
   const furnish = (list: Furnishing[], p: number): Para[] => {
     const lines = list.filter((f) => f.from <= p).map((f) => f.line).sort(order);
     return rowsOf(lines).map((row) => {
-      const para = makePara([row.cells], frame, undefined);
+      // A running line may reach past the body's edges ("Page 1" set a little further out than the text). Measured
+      // against the body alone it would be set in to its own start with less room than it is wide, and break
+      // in two: it is measured against a frame that holds it, and so keeps to the side it stands on.
+      const para = makePara([row.cells], { x0: Math.min(frame.x0, minOf(row.cells, (l) => l.box.x0)), x1: Math.max(frame.x1, maxOf(row.cells, (l) => l.box.x1)) }, undefined);
       const fields = new Map(row.cells.flatMap((l) => (numbered.has(l) ? [[l, numbered.get(l)!] as const] : [])));
       return fields.size ? { ...para, pageFields: fields } : para;
     });
@@ -787,6 +921,9 @@ export function structureDocument(doc: DocModel, own: ReadonlySet<TextLine> = ne
 
   const blocks: Block[] = [];
   const sections: Section[] = [];
+  const repeats: TextLine[][][] = [];
+  /** The tables joined over pages so far, each with what its header rows say (`joinTable`). */
+  const heads = new Map<TableBlock, TableHead>();
   let current: (FlowSection & { key: string }) | null = null;
   let lastBottom = 0;
   let lastFlowPage = -1;
@@ -800,20 +937,26 @@ export function structureDocument(doc: DocModel, own: ReadonlySet<TextLine> = ne
     const head = pageBlocks[0];
     const tail = blocks[blocks.length - 1];
     const follows = lastFlowPage === p - 1 && !!current;
+    const key = activeKey(p);
+    const pageBottom = maxOf(pageBlocks, bottomOf);
     if (follows && tail) {
       const prevPage = pages[p - 1] ?? page;
       const resized = Math.abs(prevPage.width - page.width) > 2 || Math.abs(prevPage.height - page.height) > 2;
+      // A page that stopped short ended a section: the next one starts on a new page. A full page just flows on.
+      const short = lastBottom < 0.8 * (prevPage.height - margins.bottom);
       // A paragraph cut by the page end goes on as one paragraph.
       if (!resized && continues(tail, head)) {
         join(tail as Para, head as Para);
         pageBlocks.shift();
-      } else {
-        // A page that stopped short ended a section: the next one starts on a new page. A full page just flows on.
-        const short = lastBottom < 0.8 * (prevPage.height - margins.bottom);
-        if (short || resized) head.pageBreak = true;
-      }
+      } else if (!resized && !short && current?.key === key && tail.kind === "table" && head.kind === "table" && !tail.column && !head.column) {
+        // A table cut by the page end goes on as one table: its rows follow, and the header rows the page says again are left to Word.
+        const said = joinTable(tail, head, heads, prevPage.rules, new Set(shownContent(page).lines));
+        if (said) {
+          pushAll(repeats, said);
+          pageBlocks.shift();
+        }
+      } else if (short || resized) head.pageBreak = true;
     }
-    const key = activeKey(p);
     for (const b of pageBlocks) {
       const columns = b.column?.count ?? 1;
       if (!current || current.columns !== columns || current.key !== key) {
@@ -827,7 +970,7 @@ export function structureDocument(doc: DocModel, own: ReadonlySet<TextLine> = ne
       blocks.push(b);
     }
     lastFlowPage = p;
-    if (pageBlocks.length) lastBottom = maxOf(pageBlocks, bottomOf);
+    lastBottom = pageBottom;
   });
 
   // A header or footer stands in a section, and a section starts with a page that has something to flow.
@@ -842,9 +985,137 @@ export function structureDocument(doc: DocModel, own: ReadonlySet<TextLine> = ne
   const { size: bodySize, family: bodyFamily } = bodyStyle(paras);
   markHeadings(blocks, bodySize);
   markLists(blocks, markers);
+  // Word draws the marker of a list item: where the page drew it as a line of its own, that whole line is the marker.
+  for (const line of [...markers.keys()]) {
+    const marker = joined.get(line);
+    if (marker) markers.set(marker, marker.text.length);
+  }
 
   const last = pages.length - 1;
-  return { blocks, sections, kept, header: furnish(headers, last), footer: furnish(footers, last), furniture, markers, ...(numbered.size && pageStart !== undefined && pageStart !== 1 ? { pageStart } : {}), page: { width: first.width, height: first.height }, margins, bodySize, bodyFamily };
+  return { blocks, sections, kept, header: furnish(headers, last), footer: furnish(footers, last), furniture, repeats, markers, ...(numbered.size && pageStart !== undefined && pageStart !== 1 ? { pageStart } : {}), page: { width: first.width, height: first.height }, margins, bodySize, bodyFamily };
+}
+
+/** A cell of a header row as it is compared between two parts of a table: the column it stands in, what it says and how it is set. */
+type SaidCell = { col: number; text: string; bold: boolean; italic: boolean; size: number; color: string; lines: TextLine[] };
+/** A table joined over pages: its header rows as a later part must say them again to have them left out, in the table's columns. */
+export type TableHead = SaidCell[][];
+
+/**
+ * What the first `count` rows of a table say, cell by cell (the cells with text, left to right),
+ * read in one pass over its cells. `map`: the column of the joined table that each of this
+ * table's columns is.
+ */
+function saidRows(table: Table, count: number, map?: readonly number[]): TableHead {
+  const rows: TableHead = Array.from({ length: count }, () => []);
+  for (const c of table.cells) {
+    if (c.row >= count || !c.lines.length) continue;
+    const inked = c.lines.flatMap((l) => l.runs.filter((r) => r.text.trim()));
+    rows[c.row].push({ col: map ? (map[c.col] ?? -1) : c.col, text: c.lines.map((l) => l.text).join(" ").replace(/\s+/g, " ").trim(), bold: inked.every((r) => r.bold), italic: inked.every((r) => r.italic), size: c.lines[0].size, color: inked[0]?.color ?? "", lines: c.lines });
+  }
+  for (const row of rows) row.sort((x, y) => x.col - y.col);
+  return rows;
+}
+
+/**
+ * Whether a row says a header row again: the same text in the same columns, cell for cell, and set
+ * the same way (weight, slant, size and colour). A header printed again on the next page is the
+ * same row in every respect; a row of the body that says the header's words in other columns, or
+ * in the body's plain type under a bold header, is a row of the body.
+ */
+const saysAgain = (head: readonly SaidCell[], row: readonly SaidCell[]) =>
+  head.length > 0 && head.length === row.length && head.every((h, k) => h.col >= 0 && h.col === row[k].col && h.text === row[k].text && h.bold === row[k].bold && h.italic === row[k].italic && Math.abs(h.size - row[k].size) <= 0.6 && h.color === row[k].color);
+
+/**
+ * A table that goes on over a page break, as one table: `next` (the first thing on its page) is put
+ * under `block` (the last thing on the page before, a full one), when the two are one table
+ * (tables.ts `continuation`, which the sheet writer joins by too). The joined table has the columns
+ * of the part with more of them; the rows of `next` follow, their edges moved to go on from the
+ * last row's.
+ *
+ * The rows at the top of `next` that say again the table's header rows (printed on every page) are
+ * left out, and `block.header` names those first rows for Word to repeat on each page: the document
+ * then reads as the PDF does, however its pages break. Which rows are the header is not read from
+ * the repeat: rows of the body may stand at the top of two pages with the same text, and are rows
+ * of the table. It is the header the table's first part has by the evidence the sheet writer goes
+ * by (sheets.ts `tableHeaderRows`: bold over plain, a rule under it, names over values, the first
+ * row of a drawn grid; `rules`: the rules of that part's page). A part repeats at most those rows,
+ * from the first on and never the whole of the part, and a row is a repeat only when it says the
+ * header row again column by column, through the columns the two parts share, and looks as it does
+ * (`saysAgain`): in doubt the row stays a row. (The sheet writer compares what the rows say with
+ * the empty cells aside, tables.ts `repeatedRows`: a sheet keeps every part's place, and there the
+ * repeat is only marked.) A table with no header by that evidence keeps every row of every part.
+ * Only whole lines of the page are left out (`whole`: a row whose text was cut from a longer line,
+ * or joined from two, stays a row), and only the rows the first join left out.
+ *
+ * `heads`: the tables joined so far, each with its repeated header rows. A table is joined in
+ * place (the first time, on arrays of its own): each part costs what it holds, not what the table
+ * has grown to, and the cells already in it are set in other columns only when a part brings more
+ * columns than the table has.
+ *
+ * Returns the rows left out, each as the lines of its cells (`block.repeated` says which header row
+ * each is and where its cells stand), or null when the two are not one table (nothing is changed then).
+ */
+export function joinTable(block: TableBlock, next: TableBlock, heads: Map<TableBlock, TableHead>, rules: PageModel["rules"], whole: ReadonlySet<TextLine>): TextLine[][][] | null {
+  const b = next.table;
+  const how = continuation(block.table, b);
+  if (!how) return null;
+  const first = !heads.has(block);
+  if (first) {
+    const a = block.table;
+    block.table = { ...a, box: { ...a.box }, rows: [...a.rows], cells: [...a.cells] };
+    block.cells = [...block.cells];
+    block.lift = a.rows.slice(1).map(() => 0);
+  }
+  const t = block.table;
+  const lift = (block.lift ??= []);
+  // The columns of the joined table that the columns of each of the two are.
+  const widened = how.wider === "b" && !how.map.every((m, c) => m === c);
+  const mapA = how.wider === "b" ? how.map : undefined;
+  const mapB = how.wider === "a" ? how.map : undefined;
+  const moved = (rows: TableHead): TableHead => (mapA ? rows.map((row) => row.map((cell) => ({ ...cell, col: mapA[cell.col] ?? -1 }))) : rows);
+  const head = moved(heads.get(block) ?? saidRows(t, tableHeaderRows(t, rules)));
+  const limit = Math.min(head.length, b.rows.length - 2);
+  const theirs = saidRows(b, Math.max(0, limit), mapB);
+  let said = 0;
+  while (said < limit && saysAgain(head[said], theirs[said])) said++;
+  for (const c of b.cells) {
+    if (c.row >= said) continue;
+    if (c.row + c.rowSpan > said || c.lines.some((l) => !whole.has(l))) said = 0;
+  }
+  if (first) block.header = said;
+  heads.set(block, first ? head.slice(0, said) : head);
+  if (mapA) for (const r of block.repeated ?? []) r.cols = r.cols.map((c) => mapA[c] ?? -1);
+  const out = theirs.slice(0, said).map((row) => row.map((cell) => cell.lines));
+  if (said) pushAll((block.repeated ??= []), out.map((row, k) => ({ header: k, row, cols: theirs[k].map((cell) => cell.col) })));
+  const rowsA = t.rows.length - 1;
+  const placed = (c: Cell, map: readonly number[], row: number): Cell => {
+    const col = map[c.col] ?? 0;
+    return { ...c, row, col, colSpan: Math.max(1, (map[c.col + c.colSpan - 1] ?? col) - col + 1) };
+  };
+  if (how.wider === "b") {
+    // The new part has the columns of the whole: the cells before it are set in them (they stand in them already when it brings no column more).
+    if (widened) for (let k = 0; k < t.cells.length; k++) t.cells[k] = placed(t.cells[k], how.map, t.cells[k].row);
+    t.cols = b.cols;
+    t.aligns = b.aligns;
+  }
+  for (let k = 0; k < b.cells.length; k++) {
+    const c = b.cells[k];
+    if (c.row < said) continue;
+    const row = c.row - said + rowsA;
+    t.cells.push(mapB ? placed(c, mapB, row) : { ...c, row });
+    block.cells.push(next.cells[k]);
+  }
+  // (Where the two meet, the air under the last row's text and over the first row's is no part of a row's step.)
+  const air = t.ruled ? 0 : ROW_AIR;
+  const end = t.rows[rowsA] - air;
+  const offset = end - (b.rows[said] + (said ? 0 : air));
+  t.rows[rowsA] = end;
+  for (let r = said + 1; r < b.rows.length; r++) {
+    t.rows.push(b.rows[r] + offset);
+    lift.push(offset);
+  }
+  t.box = { x0: t.cols[0], x1: t.cols[t.cols.length - 1], y0: t.box.y0, y1: t.rows[t.rows.length - 1] };
+  return out;
 }
 
 function cellParas(cell: Cell, table: Table): Para[] {
@@ -907,6 +1178,26 @@ function markHeadings(blocks: Block[], bodySize: number): void {
 
 /** List paragraphs: a bullet anywhere, numbers and letters where they count up from a first item. */
 function markLists(blocks: Block[], markers: Map<TextLine, number>): void {
+  // A number with no dot or bracket ("1 Publish the review.") is a marker only on strong evidence: the
+  // line sets it apart from its text (page-model.ts `bareNumberOf`), and such lines count up 1, 2, 3
+  // from 1 over paragraphs that follow one another at one place. A sentence that starts with a number
+  // and a row of a table have neither, and stay as they read.
+  const bare = new Map<Block, Marker>();
+  for (let i = 0; i < blocks.length; ) {
+    const run: [Para, Marker][] = [];
+    let j = i;
+    for (; j < blocks.length; j++) {
+      const b = blocks[j];
+      if (b.kind !== "para" || b.heading || b.tabs.length || markerOf(b.lines[0].text)) break;
+      const m = bareNumberOf(b.lines[0]);
+      if (!m || m.value !== run.length + 1 || (run.length && Math.abs(b.lines[0].box.x0 - run[0][0].lines[0].box.x0) > 2)) break;
+      if (b.lines.some((l, k) => tabStops(l).some((t) => k > 0 || t.before > m.length))) break;
+      run.push([b, m]);
+    }
+    if (run.length >= 2) for (const [b, m] of run) bare.set(b, m);
+    i = Math.max(j, i + 1);
+  }
+  const markOf = (b: Block | undefined): Marker | null => (b?.kind === "para" ? (markerOf(b.lines[0].text) ?? bare.get(b) ?? null) : null);
   let nextList = 1;
   let open: { kind: "bullet" | "number"; list: number; value: number; format?: string; wrap?: string; x: number; bullet?: string } | null = null;
   for (let i = 0; i < blocks.length; i++) {
@@ -916,7 +1207,7 @@ function markLists(blocks: Block[], markers: Map<TextLine, number>): void {
       continue;
     }
     const line = b.lines[0];
-    const m = markerOf(line.text);
+    const m = markOf(b);
     if (!m || line.rtl || m.length >= line.text.length) {
       // Plain text between items ends the list, unless it is set in from the markers (a second paragraph of an item).
       if (open && b.box.x0 <= open.x + 2) open = null;
@@ -936,8 +1227,7 @@ function markLists(blocks: Block[], markers: Map<TextLine, number>): void {
       if (continues && open) open.value = m.value!;
       else {
         // A list starts at 1 (or a), with a second item after it.
-        const follow = blocks.slice(i + 1, i + 4).find((x) => x.kind === "para" && markerOf(x.lines[0].text)?.kind === "number");
-        const fm = follow?.kind === "para" ? markerOf(follow.lines[0].text) : null;
+        const fm = markOf(blocks.slice(i + 1, i + 4).find((x) => markOf(x)?.kind === "number"));
         if (m.value !== 1 || !fm || fm.value !== 2 || fm.format !== m.format) continue;
         open = { kind: "number", list: nextList++, value: 1, format: m.format, wrap: m.wrap, x: line.box.x0 };
       }

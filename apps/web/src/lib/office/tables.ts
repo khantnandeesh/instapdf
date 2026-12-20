@@ -224,6 +224,8 @@ function addSpans(spans: readonly (readonly [number, number])[], lines: readonly
 }
 
 const MIN_GAP = 7;
+/** A table found from aligned text starts this far above its first row's text and ends this far below its last row's, points. */
+export const ROW_AIR = 1;
 const median = (v: number[]) => {
   const s = [...v].sort((a, b) => a - b);
   return s.length ? s[s.length >> 1] : 0;
@@ -297,7 +299,7 @@ function tableOfRows(rows: readonly Row[], across?: ReadonlySet<Row>, joinWraps 
   const cols = [x0, ...between.map(([a, b], k) => (aligns[k] === "right" ? a : aligns[k + 1] === "left" ? b : (a + b) / 2)), x1];
   const tops = run.map((r) => minOf(r.cells, (c) => c.box.y0));
   const bottoms = run.map((r) => maxOf(r.cells, (c) => c.box.y1));
-  const edges = [tops[0] - 1, ...run.slice(1).map((_, k) => (bottoms[k] + tops[k + 1]) / 2), bottoms[bottoms.length - 1] + 1];
+  const edges = [tops[0] - ROW_AIR, ...run.slice(1).map((_, k) => (bottoms[k] + tops[k + 1]) / 2), bottoms[bottoms.length - 1] + ROW_AIR];
   const cells: Cell[] = [];
   const last = cols.length - 2;
   const at = (x: number) => Math.max(0, Math.min(last, cols.findLastIndex((e, k) => k <= last && x >= e)));
@@ -590,9 +592,26 @@ const LOOSE_ROWS = 3;
  * together again: a piece takes in the rows above and below it that keep its columns (other pieces
  * among them), and rows between them that are not set in the columns stay in the table as rows of
  * their own. Tables with drawn grids are as `findTables` gives them.
+ *
+ * The two writers ask for two things each their own way (`GridOptions`); the sheet writer's are the default.
  */
-export function gridTables(lines: readonly TextLine[], rules: readonly Rule[]): { tables: Table[]; rest: TextLine[] } {
-  const found = findTables(lines, rules, (t) => !isOpenGrid(t));
+export type GridOptions = {
+  /**
+   * A single line set tight under a row is put into that row. The sheet writer leaves it out (it
+   * asks for every baseline as a row and joins them itself, knowing which cells are numbers); the
+   * Word writer, which reads no values, asks for it.
+   */
+  joinWraps?: boolean;
+  /**
+   * Every drawn grid is the table it draws, as `findTables` has it: a cell of many lines stays one
+   * cell (the Word writer: its text is the cell's paragraph, and the grid its borders). Left out,
+   * a grid drawn around the columns only is read by its baselines (`isOpenGrid`: the sheet writer,
+   * which wants a number a cell).
+   */
+  keepGrids?: boolean;
+};
+export function gridTables(lines: readonly TextLine[], rules: readonly Rule[], { joinWraps = false, keepGrids = false }: GridOptions = {}): { tables: Table[]; rest: TextLine[] } {
+  const found = findTables(lines, rules, keepGrids ? undefined : (t) => !isOpenGrid(t));
   const pieces = found.tables.filter((t) => !t.ruled);
   if (!pieces.length) return found;
   const ruled = found.tables.filter((t) => t.ruled);
@@ -812,7 +831,7 @@ export function gridTables(lines: readonly TextLine[], rules: readonly Rule[]): 
     for (const r of run) for (const l of r.cells) taken.add(wholeOf.get(l) ?? l);
     // The engine has already parted what stands a word space apart: with four rows or more, any space that
     // runs free between their lines from top to bottom is a column gap, however narrow (a date set close to its text).
-    tables.push(tableOfRows(run, across, false, run.length - across.size >= 4 ? CLOSE_GAP : MIN_GAP));
+    tables.push(tableOfRows(run, across, joinWraps, run.length - across.size >= 4 ? CLOSE_GAP : MIN_GAP));
   }
   // Top to bottom; tables side by side left to right.
   const all = [...ruled, ...tables].sort((a, b) => (Math.abs(a.box.y0 - b.box.y0) > 6 ? a.box.y0 - b.box.y0 : a.box.x0 - b.box.x0));
@@ -848,4 +867,23 @@ export function continuation(a: Table, b: Table): { wider: "a" | "b"; map: numbe
     from = best + 1;
   }
   return { wider, map };
+}
+
+/** What a row says, from the text of its cells left to right (empty cells aside): the same for a header row and the row that says it again on the next page. */
+export const rowKey = (cells: readonly string[]) => cells.map((t) => t.replace(/\s+/g, " ").trim()).filter(Boolean).join("|");
+
+/**
+ * How many rows at the top of a part of a table that goes on over pages (`continuation`) say again
+ * the table's header rows: the header a long table prints on every page. The sheet writer's rule,
+ * which marks such rows and keeps them at their place (the Word writer leaves its repeats out, and
+ * so asks more of one: the same columns and the same look, structure.ts `joinTable`). `head`: the keys (`rowKey`) of the rows the table's first part has as its header, and so
+ * the most a part repeats: a row of the body that happens to stand at the top of two pages with the
+ * same text is a row of the table, and is never taken for a repeat. `rows`, `keyOf`: how many rows
+ * the part has, and the key of one of them. Never the whole of the part, and only rows that hold text.
+ */
+export function repeatedRows(head: readonly string[], rows: number, keyOf: (row: number) => string): number {
+  const limit = Math.min(head.length, rows - 1);
+  let same = 0;
+  while (same < limit && head[same] && keyOf(same) === head[same]) same++;
+  return same;
 }

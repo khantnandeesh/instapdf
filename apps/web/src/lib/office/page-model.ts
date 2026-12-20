@@ -728,7 +728,7 @@ export function shownContent(page: Pick<PageModel, "lines" | "pictures" | "width
   return { lines: page.lines, pictures: page.pictures.filter((p) => !coversPage(p, page)), ocr: true };
 }
 
-export type Marker = { kind: "bullet" | "number"; /** The marker as written ("•", "3.", "(b)"). */ text: string; /** Characters of the line the marker and the blank after it take. */ length: number; /** A numbered marker's value and shape. */ value?: number; format?: "decimal" | "lowerLetter" | "upperLetter"; wrap?: "." | ")" | "()" };
+export type Marker = { kind: "bullet" | "number"; /** The marker as written ("•", "3.", "(b)", "3"). */ text: string; /** Characters of the line the marker and the blank after it take. */ length: number; /** A numbered marker's value and shape ("": a number with nothing after it, see `bareNumberOf`). */ value?: number; format?: "decimal" | "lowerLetter" | "upperLetter"; wrap?: "." | ")" | "()" | "" };
 
 const BULLETS = "•◦▪▫■□●○‣⁃∙·➢✓✔–—◆◇♦❖▶►➔→*-";
 const BULLET_RE = new RegExp(`^([${BULLETS.replace(/[-\\\]^]/g, "\\$&")}])(\\s+|$)`);
@@ -748,4 +748,110 @@ export function markerOf(text: string): Marker | null {
   const digit = /\d/.test(body);
   const value = digit ? Number(body) : body.toLowerCase().charCodeAt(0) - 96;
   return { kind: "number", text: `${m[1] ?? ""}${body}${m[3]}`, length: m[0].length, value, format: digit ? "decimal" : body === body.toLowerCase() ? "lowerLetter" : "upperLetter", wrap: m[1] ? "()" : (m[3] as "." | ")") };
+}
+
+const BARE_NUMBER = /^([1-9]\d{0,2})(\s+)(?=\S)/;
+
+/**
+ * A number with no dot or bracket at the start of a line ("1 Publish the review."), as a list
+ * marker. Text alone cannot tell it from a sentence ("3 people came", "2024 was a good year"), and
+ * neither can a gap after it: a row of readings ("1    250.00") and a line of a contents list
+ * ("1    Introduction") stand clear of their numbers too. So it is one only where the line itself
+ * draws the number as something else than its text: in a look of its own (another font, weight,
+ * slant, size or colour than the text after it), before text that has a letter in it. One to three
+ * digits, no leading zero (Word would write "01" as "1"). That alone makes no list: the caller
+ * also asks that such lines count up from 1 over paragraphs that follow each other at one place
+ * (structure.ts `markLists`).
+ */
+export function bareNumberOf(line: TextLine): Marker | null {
+  if (line.rtl || line.turn) return null;
+  const m = BARE_NUMBER.exec(line.text);
+  if (!m || !/\p{L}/u.test(line.text.slice(m[0].length))) return null;
+  const digits = m[1].length;
+  const own = line.runs.filter((r) => r.start < digits);
+  const text = line.runs.find((r) => r.start <= m[0].length && r.end > m[0].length);
+  const looks = (r: TextRun) => `${r.family}|${r.bold}|${r.italic}|${Math.round(2 * r.size)}|${r.color}`;
+  if (!own.length || !text || !own.every((r) => r.end <= m[0].length && looks(r) === looks(own[0])) || looks(own[0]) === looks(text)) return null;
+  return { kind: "number", text: m[1], length: m[0].length, value: Number(m[1]), format: "decimal", wrap: "" };
+}
+
+/** A line that is nothing but a list marker: "•", "-", "3.", "(b)". */
+const isMarkerLine = (line: TextLine) => line.text.length <= 6 && markerOf(`${line.text} x`)?.length === line.text.length + 1;
+/** Marks that are a bullet in a list and a value in a table ("-" for none, "*" for a note). */
+const DOUBTFUL = "*-–—";
+/** A marker stands at most this many times the text's size before its text. */
+const MARKER_REACH = 4;
+
+/**
+ * Many PDF makers draw a list's marker as a piece of text of its own, left of its item: in another
+ * font, with a box of no width, a point above or below the item's baseline. The engine then reads
+ * two lines, "•" and "Approve the plan", and nothing that looks for "• Approve the plan" finds a
+ * list. Here a line that is nothing but a marker joins the line beside it: the nearest line to its
+ * right on (nearly) the same baseline, when it starts within a few ems, is not a marker itself, and
+ * nothing stands left of the marker on that baseline (a dash or a bullet in a table's row has a
+ * cell before it, and stays a cell; so does a dash or a star with two cells after it). The joined line reads marker, a blank, the text; it keeps the
+ * text's baseline and paragraph, and the marker's run and word at their place.
+ *
+ * A drawn table is left as it is: the first column of one is often "1.", "2.", "(a)" or a dash,
+ * with nothing to its left, and joined to the cell beside it its text would stand in another
+ * column. `rules`: no marker joins text across a rule drawn between the two. `cells`: the lines that
+ * stand in the cells of drawn grids (asked only when the page has a marker line); none of them
+ * joins or is joined.
+ *
+ * Flowing text asks for this (structure.ts); a layout that places every line where it stood needs
+ * the two pieces as they are. `joined`: each joined line and the marker line it took in.
+ */
+export function joinMarkers(lines: readonly TextLine[], rules: readonly Rule[] = [], cells?: () => ReadonlySet<TextLine>): { lines: TextLine[]; joined: Map<TextLine, TextLine> } {
+  const joined = new Map<TextLine, TextLine>();
+  if (!lines.some(isMarkerLine)) return { lines: [...lines], joined };
+  const inGrid = cells?.() ?? new Set<TextLine>();
+  const uprights = rules.filter((r) => r.x0 === r.x1);
+  /** A rule drawn down between the two, at their height. */
+  const parted = (m: TextLine, text: TextLine) => {
+    const y = (Math.max(m.box.y0, text.box.y0) + Math.min(m.box.y1, text.box.y1)) / 2;
+    return uprights.some((r) => r.x0 > m.box.x0 && r.x0 <= text.box.x0 + 0.5 && r.y0 <= y && r.y1 >= y);
+  };
+  const plain = (l: TextLine) => !l.turn && !l.rtl;
+  const sorted = lines.filter(plain).sort((a, b) => a.baseline - b.baseline);
+  const baselines = Float64Array.from(sorted, (l) => l.baseline);
+  // Two lines share a baseline when they are within a third of the larger one's size of each other (as tables.ts `rowsOf` has it).
+  const reach = 0.35 * maxOf(sorted, (l) => l.size);
+  /** The upright lines on the baseline of `m`, itself aside. */
+  const mates = (m: TextLine): TextLine[] => {
+    const out: TextLine[] = [];
+    for (let k = firstAt(baselines, m.baseline - reach, false); k < sorted.length && baselines[k] <= m.baseline + reach; k++) {
+      const l = sorted[k];
+      if (l !== m && l.hidden === m.hidden && Math.abs(l.baseline - m.baseline) <= 0.35 * Math.max(l.size, m.size)) out.push(l);
+    }
+    return out;
+  };
+  const taken = new Map<TextLine, TextLine>();
+  const gone = new Set<TextLine>();
+  for (const m of lines) {
+    if (!plain(m) || !isMarkerLine(m) || inGrid.has(m)) continue;
+    const row = mates(m);
+    if (row.some((l) => l.box.x0 < m.box.x0 - 0.5)) continue;
+    let text: TextLine | null = null;
+    for (const l of row) if (l.box.x0 >= m.box.x1 - 0.5 && (!text || l.box.x0 < text.box.x0)) text = l;
+    if (!text || isMarkerLine(text) || taken.has(text) || text.box.x0 - m.box.x1 > MARKER_REACH * text.size || inGrid.has(text) || parted(m, text)) continue;
+    // A dash or a star also stands for "none" in the first column of a table without rules: with a further cell after the text on the baseline, it is left as it is.
+    if (DOUBTFUL.includes(m.text) && row.some((l) => l !== text && l.box.x0 >= text.box.x1 - 0.5)) continue;
+    taken.set(text, m);
+    gone.add(m);
+  }
+  const out: TextLine[] = [];
+  for (const l of lines) {
+    if (gone.has(l)) continue;
+    const m = taken.get(l);
+    if (!m) {
+      out.push(l);
+      continue;
+    }
+    const line: TextLine = { ...l, box: { ...l.box }, origin: [Math.min(m.origin[0], l.origin[0]), l.origin[1]] };
+    const last = m.runs.length - 1;
+    spliceLine(line, 0, 0, { text: `${m.text} `, runs: m.runs.map((r, i) => (i === last ? { ...r, end: r.end + 1, text: `${r.text} ` } : r)), words: m.words, box: m.box });
+    joined.set(line, m);
+    out.push(line);
+  }
+  return { lines: out, joined };
 }

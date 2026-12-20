@@ -25,7 +25,14 @@ const squash = (s: string) => cleanText(s).replace(/\s+/g, "");
 const FALLBACK = "mc:Fallback";
 
 /** What the check reads from a part with text: its paragraphs, and the pictures it places. */
-type PartText = { paragraphs: string[]; pictures: number; backdrops: number };
+type PartText = { paragraphs: string[]; pictures: number; backdrops: number; /** The tables (Word: `w:tbl`) in the order they open: of each, what the rows marked as its header say (`rowSaid`), top to bottom. */ tables: string[][] };
+
+/**
+ * What a table's row says, column by column: each cell that holds text, with the column of the
+ * table it starts in. The same for a header row as written and for the row of the PDF that says it
+ * again on a later page, and for no row that says the same words in other columns.
+ */
+const rowSaid = (cells: readonly { col: number; text: string }[]) => cells.flatMap((c) => (squash(c.text) ? [`${c.col}:${squash(c.text)}`] : [])).sort().join("|");
 
 /** The elements one kind of Office file writes its text and pictures in. */
 type Dialect = { paragraph: string; text: string; lineBreak: string; /** A tab as an element of its own (in a run). */ tab?: string; /** An element whose content is a second copy of text, not read. */ skip?: string; /** Whether an element is a page's backdrop. */ backdrop: (name: string, attrs: Record<string, string>) => boolean };
@@ -40,7 +47,11 @@ const SLIDE: Dialect = { paragraph: "a:p", text: "a:t", lineBreak: "a:br", backd
  * boxes has its own text and, separately, each box's paragraphs.
  */
 function textReader(d: Dialect): { events: ConstructorParameters<typeof XmlScanner>[0]; result: PartText } {
-  const result: PartText = { paragraphs: [], pictures: 0, backdrops: 0 };
+  const result: PartText = { paragraphs: [], pictures: 0, backdrops: 0, tables: [] };
+  /** The open rows (Word: `w:tr`), innermost last: the table each is a row of, the text of each cell so far with the column it starts in, the columns the open cell spans, and whether the row is marked as a header row. */
+  const rows: { table: number; cells: { col: number; text: string }[]; next: number; span: number; header: boolean }[] = [];
+  /** The open tables, innermost last: the index of each in `result.tables`. */
+  const tables: number[] = [];
   const path: string[] = [];
   /** Index in `result.paragraphs` of each open paragraph, innermost last. */
   const open: number[] = [];
@@ -48,6 +59,8 @@ function textReader(d: Dialect): { events: ConstructorParameters<typeof XmlScann
   let inText = 0;
   const add = (s: string) => {
     if (open.length) result.paragraphs[open[open.length - 1]] += s;
+    const row = rows[rows.length - 1];
+    if (row?.cells.length) row.cells[row.cells.length - 1].text += s;
   };
   return {
     result,
@@ -62,12 +75,30 @@ function textReader(d: Dialect): { events: ConstructorParameters<typeof XmlScann
         else if (name === d.lineBreak) add("\n");
         else if (name === "a:blip") result.pictures++;
         else if (d.backdrop(name, attrs)) result.backdrops++;
+        else if (name === "w:tbl") tables.push(result.tables.push([]) - 1);
+        else if (name === "w:tr") rows.push({ table: tables[tables.length - 1] ?? -1, cells: [], next: 0, span: 1, header: false });
+        else if (name === "w:tc") {
+          const row = rows[rows.length - 1];
+          if (row) {
+            row.cells.push({ col: row.next, text: "" });
+            row.span = 1;
+          }
+        } else if (name === "w:gridSpan" && parent === "w:tcPr" && rows.length) rows[rows.length - 1].span = Math.max(1, Math.trunc(Number(attrs["w:val"])) || 1);
+        else if (name === "w:tblHeader" && parent === "w:trPr" && rows.length && attrs["w:val"] !== "0" && attrs["w:val"] !== "false") rows[rows.length - 1].header = true;
       },
       close(name) {
         path.pop();
         if (skipped) return void skipped--;
         if (name === d.paragraph) open.pop();
         else if (name === d.text) inText--;
+        else if (name === "w:tbl") tables.pop();
+        else if (name === "w:tc") {
+          const row = rows[rows.length - 1];
+          if (row) row.next += row.span;
+        } else if (name === "w:tr") {
+          const row = rows.pop();
+          if (row?.header) result.tables[row.table]?.push(rowSaid(row.cells));
+        }
       },
       text(text) {
         if (inText && !skipped) add(text);
@@ -238,10 +269,33 @@ export function checkDocx(bytes: Uint8Array, doc: DocModel, layout: WordLayout, 
   // every running line the structure names is in at least one of them.
   const s = structure;
   if (!s) return { ok: false, reason: "text-differs", detail: "no structure to compare with" };
+  // A header row that a table joined over pages says again on a later page is not written again: Word
+  // repeats the table's header rows. Each such row must say, column by column, what the header row
+  // it stands for says in the document, a row marked as a header row (`w:tblHeader`) of its own
+  // table: the tables of the document are the structure's, in its order. Its lines are then not
+  // looked for a second time. A row left out that no table accounts for so is text that was lost.
+  const notHeader: CheckResult = { ok: false, reason: "text-differs", detail: "a table row left out as a repeated header is not a header row of the document" };
+  const tables = texts.get("word/document.xml")?.tables ?? [];
+  const accounted = new Set<TextLine[][]>();
+  const tableBlocks = s.sections.flatMap((x) => (x.kind === "flow" ? x.blocks.filter((b) => b.kind === "table") : []));
+  for (const [k, block] of tableBlocks.entries()) {
+    if (!block.repeated?.length) continue;
+    if (tables.length !== tableBlocks.length) return notHeader;
+    for (const r of block.repeated) {
+      const header = r.header < (block.header ?? 0) ? tables[k][r.header] : undefined;
+      if (r.cols.length !== r.row.length || !header || header !== rowSaid(r.row.map((cell, c) => ({ col: r.cols[c], text: cell.map((l) => l.text).join(" ") })))) return notHeader;
+      accounted.add(r.row);
+    }
+  }
+  const repeated = new Set<TextLine>();
+  for (const row of s.repeats) {
+    if (!accounted.has(row)) return notHeader;
+    for (const cell of row) for (const l of cell) repeated.add(l);
+  }
   const flowLines: string[] = [];
   for (const page of doc.pages) {
     for (const l of shownContent(page).lines) {
-      if (s.furniture.has(l)) continue;
+      if (s.furniture.has(l) || repeated.has(l)) continue;
       flowLines.push(squash(l.text.slice(s.markers.get(l) ?? 0)));
     }
   }

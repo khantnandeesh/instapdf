@@ -8,7 +8,7 @@ import { addEvidence, decide, decideColumn, evidenceInText, evidenceOf, footnote
 import { maxOf, minOf } from "./extent";
 import { clamp } from "./units";
 import { attachScripts, cleanText, isScanPage, shownContent, type DocModel, type PageModel, type TextLine } from "./page-model";
-import { continuation, gridTables, rowsOf, type Table } from "./tables";
+import { continuation, gridTables, repeatedRows, rowKey, rowsOf, type Table } from "./tables";
 
 export type ExcelContent = "tables" | "page";
 export type ExcelSheets = "per-table" | "per-page" | "one";
@@ -307,7 +307,7 @@ function joinBands(grid: Grid, rules: PageModel["rules"]): void {
   });
 }
 
-const rowKey = (row: GRow) => filled(row).map((c) => c.text.replace(/\s+/g, " ")).join("|");
+const keyOf = (row: GRow) => rowKey(row.cells.map((c) => c.text));
 
 /** How many rows at the top of a table are its header (spec §6 "Structure"). */
 function headerRows(grid: Grid, rules: PageModel["rules"]): number {
@@ -364,6 +364,21 @@ function headerRows(grid: Grid, rules: PageModel["rules"]): number {
   return k;
 }
 
+/**
+ * How many rows at the top of `table` are its header, by the one set of evidence both writers go by
+ * (`headerRows`): the Word writer asks it of the table it is about to join over pages. Counted in
+ * the table's own rows (the reading may put several of them into one row of the sheet).
+ */
+export function tableHeaderRows(table: Table, rules: PageModel["rules"]): number {
+  const grid = readTable(table, 0, rules);
+  const header = headerRows(grid, rules);
+  const body = grid.rows[header];
+  if (!header || !body) return 0;
+  let rows = 0;
+  while (rows + 2 < table.rows.length && (table.rows[rows] + table.rows[rows + 1]) / 2 < body.y0) rows++;
+  return rows;
+}
+
 /** A table, or one that goes on over pages: its parts, and for each the column of the whole that each of its columns is. */
 type Chain = { parts: { grid: Grid; map: number[] }[]; master: Table };
 
@@ -415,9 +430,10 @@ function chains(pages: readonly { page: PageModel; grids: Grid[]; rest: TextLine
 function markHeaders(chain: Chain, rulesOf: (grid: Grid) => PageModel["rules"]): void {
   const head = chain.parts[0].grid;
   head.header = headerRows(head, rulesOf(head));
+  const said = head.rows.slice(0, Math.max(head.header, 1)).map(keyOf);
   for (const { grid } of chain.parts.slice(1)) {
-    let same = 0;
-    while (same < Math.max(head.header, 1) && same < grid.rows.length - 1 && same < head.rows.length && rowKey(grid.rows[same]) === rowKey(head.rows[same]) && rowKey(grid.rows[same])) same++;
+    // (At most the header the first part has by its own evidence; without any, one row.)
+    const same = repeatedRows(said, grid.rows.length, (r) => keyOf(grid.rows[r]));
     // A first row that every part repeats is the header, whatever it looks like.
     if (same && !head.header) head.header = same;
     grid.repeat = same;

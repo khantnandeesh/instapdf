@@ -8,7 +8,7 @@
  */
 import type { PDFDocument } from "@cantoo/pdf-lib";
 import type { BerryDocument } from "@/lib/editor/berry-engine";
-import { jpegPassthrough, parseRef } from "@/lib/pdf/embedded-images";
+import { parseRef } from "@/lib/pdf/embedded-images";
 import { toRgba } from "@/lib/pdf/pdfjs-images";
 import { checkDocx, checkPptx, type CheckResult } from "./check";
 import { writeDocx, type WordLayout } from "./docx";
@@ -16,6 +16,7 @@ import type { GraphicsRead } from "./page-graphics";
 import { isScanPage, MAX_PAGE_SIDE, pageModel, type DocModel, type Media, type PageLink, type PageModel, type Picture } from "./page-model";
 import { encodePng } from "./png";
 import { MAX_SLIDE_SIDE, writePptx } from "./pptx";
+import { storedJpeg } from "./stored-jpeg";
 import type { ExcelOptions } from "./sheets";
 import { structureDocument, type DocStructure } from "./structure";
 import { writeWorkbook, type SheetsResult } from "./workbook";
@@ -151,8 +152,8 @@ export class Conversion {
   private async media(img: RawImage): Promise<Media | null> {
     const ref = parseRef(img.ref);
     const doc = ref ? await this.editable() : null;
-    const jpeg = ref && doc ? jpegPassthrough(doc, ref) : null;
-    // A stored JPEG is kept byte for byte; everything else becomes a PNG.
+    const jpeg = ref && doc ? storedJpeg(doc, ref) : null;
+    // A stored JPEG is kept byte for byte (also one the PDF wraps in a text or Flate filter: stored-jpeg.ts); everything else becomes a PNG.
     if (jpeg) return { bytes: jpeg.slice(), mime: "image/jpeg", width: img.width, height: img.height };
     if (!img.data || img.width * img.height > MAX_PIXELS) return null;
     return { bytes: encodePng(toRgba({ width: img.width, height: img.height, kind: img.kind, data: img.data }), img.width, img.height), mime: "image/png", width: img.width, height: img.height };

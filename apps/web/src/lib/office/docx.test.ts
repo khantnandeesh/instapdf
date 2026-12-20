@@ -11,6 +11,8 @@ import { child, fixture, h, line, model, openDocx, orderErrors, page, v } from "
 import { encodePng } from "./png";
 
 const EMU = 12700;
+/** The fixtures reportlab made (fixtures/reportlab/generate.py). */
+const REPORTLAB = "apps/web/src/lib/office/fixtures/reportlab";
 const LAYOUTS: WordLayout[] = ["exact", "flow"];
 const val = (node: XmlNode | undefined, name: string) => child(node, name)?.attrs["w:val"];
 const num = (s: string | undefined) => Number(s);
@@ -188,6 +190,72 @@ describe('"Flowing text" layout (spec §3 step 2; AC-1906, AC-1907, AC-1910)', (
     expect(formats).toContain("bullet");
     expect(formats).toContain("decimal");
     expect(d.raw("[Content_Types].xml")).toContain("/word/numbering.xml");
+  });
+
+  it("makes Word lists of markers drawn beside their items and of bare numbers in their own font, as reportlab writes them (AC-1906; key checks D1)", async () => {
+    const r = await pdfToDocx(fixture(`${REPORTLAB}/marked-list.pdf`), "flow");
+    expect(r.check).toEqual({ ok: true });
+    const d = openDocx(r.bytes);
+    const paragraphs = d.bodyChildren.filter((c) => c.name === "w:p");
+    const numPr = (p: XmlNode) => child(child(p, "w:pPr"), "w:numPr");
+    const items = paragraphs.filter(numPr);
+    expect(items.map((p) => d.textOf(p))).toEqual([
+      "Approve the capital plan for 2026.",
+      "Agree the new tariff bands from 1 July.",
+      "Note the audit report and its three recommendations, which the management accepts in full and will carry out before the end of the second quarter.",
+      "Publish the review.",
+      "Open the consultation on tariffs.",
+      "Report back in September.",
+    ]);
+    expect(items.every((p) => val(child(p, "w:pPr"), "w:pStyle") === "ListParagraph" && val(child(p, "w:pPr"), "w:jc") === "left")).toBe(true);
+    // No paragraph holds a marker alone, and none is centred.
+    expect(paragraphs.map((p) => d.textOf(p).trim()).filter((t) => t === "•" || /^\d$/.test(t))).toEqual([]);
+    expect(paragraphs.some((p) => d.textOf(p) && val(child(p, "w:pPr"), "w:jc") === "center")).toBe(false);
+    // Two lists: bullets, then numbers written as the PDF has them, with no dot.
+    const ids = items.map((p) => val(numPr(p), "w:numId"));
+    expect([new Set(ids.slice(0, 3)).size, new Set(ids.slice(3)).size, ids[0] === ids[3]]).toEqual([1, 1, false]);
+    const levels = findAll(d.xml("word/numbering.xml"), "w:lvl").map((l) => [val(l, "w:numFmt"), val(l, "w:lvlText"), val(l, "w:start")]);
+    expect(levels).toEqual([["bullet", "•", "1"], ["decimal", "%1", "1"]]);
+    // Sentences that start with a number stay as they read.
+    const plain = paragraphs.filter((p) => !numPr(p)).map((p) => d.textOf(p));
+    expect(plain).toContain("3 people spoke against the plan at the hearing.");
+    expect(plain).toContain("2024 was the driest year on record in the eastern districts.");
+    // "Same as the PDF" places the markers where they stood, as before.
+    const exact = await pdfToDocx(fixture(`${REPORTLAB}/marked-list.pdf`), "exact");
+    expect(exact.check).toEqual({ ok: true });
+    expect(findAll(openDocx(exact.bytes).document, "w:numPr")).toHaveLength(0);
+  });
+
+  it("writes a table without rules that runs over three pages as one table whose header row Word repeats (AC-1907; key checks D2)", async () => {
+    const r = await pdfToDocx(fixture(`${REPORTLAB}/running-table.pdf`), "flow");
+    expect(r.check).toEqual({ ok: true });
+    const d = openDocx(r.bytes);
+    const tables = findAll(d.document, "w:tbl");
+    expect(tables).toHaveLength(1);
+    expect(findAll(tables[0], "w:gridCol")).toHaveLength(6);
+    const rows = findAll(tables[0], "w:tr");
+    const cells = (row: XmlNode) => findAll(row, "w:tc").map((c) => d.textOf(c));
+    // The header row and 3 × 38 rows, each of six cells with its amount in a cell of its own.
+    expect(rows).toHaveLength(115);
+    expect(rows.every((row) => cells(row).length === 6)).toBe(true);
+    expect(cells(rows[0])).toEqual(["Date", "Reference", "Details", "Withdrawal", "Deposit", "Balance"]);
+    expect(rows.map((row) => !!child(child(row, "w:trPr"), "w:tblHeader")).indexOf(true)).toBe(0);
+    expect(rows.filter((row) => child(child(row, "w:trPr"), "w:tblHeader"))).toHaveLength(1);
+    const data = rows.slice(1).map(cells);
+    expect(data.every((c) => /^\d\d\/\d\d\/2026$/.test(c[0]) && /^\d{12}$/.test(c[1]) && c[2].length > 0 && /^[\d,]+\.\d\d$/.test(c[5]))).toBe(true);
+    // One of withdrawal and deposit a row, never both in one cell.
+    expect(data.every((c) => [c[3], c[4]].filter(Boolean).length === 1 && [c[3], c[4]].every((v) => !v || /^[\d,]+\.\d\d$/.test(v)))).toBe(true);
+    // The header is in the document once, and nothing of the table stands outside it.
+    expect(d.textOf(d.document).match(/Withdrawal/g)).toHaveLength(1);
+    expect(d.bodyChildren.filter((c) => c.name === "w:p").map((p) => d.textOf(p)).join("")).toBe("");
+    expect(findAll(d.document, "w:pageBreakBefore")).toHaveLength(0);
+    // The rows keep their step a hair under the PDF's (17 pt), so a page holds the rows it held.
+    const heights = rows.slice(1, 38).map((row) => num(child(child(row, "w:trPr"), "w:trHeight")!.attrs["w:val"]));
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(335);
+    expect(Math.max(...heights)).toBeLessThanOrEqual(340);
+    // The paragraph a section needs after a table is next to nothing high: it must not make a page of its own.
+    const last = d.bodyChildren.filter((c) => c.name === "w:p").at(-1)!;
+    expect(child(child(last, "w:pPr"), "w:spacing")!.attrs).toMatchObject({ "w:line": "20", "w:lineRule": "exact" });
   });
 
   it("reads the two-column article in reading order, with headings as heading styles (AC-1906)", async () => {

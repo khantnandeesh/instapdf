@@ -72,12 +72,22 @@ chosen, so no page's first load grows beyond its registry line and options row.
   same pdf.js answer the shared password dialog reads.
 
 Not in this version, said in the gap list: form fields as Word fields, footnotes linked as footnotes,
-embedded fonts inside the `.docx`, tables without rules that span pages, vector figures on a page
+embedded fonts inside the `.docx`, vector figures on a page
 that flows (a page with 30 or more shapes is kept as it is; a smaller drawing on a flowing page is
 not carried), equations as Word equations (they come as text with raised and lowered runs), a line
 broken by a hyphen at the line end is joined with its hyphen kept. Text turned on the page is
 written as text in a turned text box at its place, in both layouts (LibreOffice draws only quarter
-turns turned; Word draws every angle).
+turns turned; Word draws every angle). A table that goes on over pages, with or without rules, is one
+table in Word "Flowing text" when each page it leaves is full and nothing stands between its parts.
+The header rows it prints again on each page are left to Word to repeat only where the table has a
+header by its own look (bold over plain, a rule under it, names over values, the first row of a
+drawn grid); a table with no such header keeps every row of every page, and so does one whose
+pages stop short or have text between the parts (those stay a table a page). A row is left out as
+the header said again only when it says the header row column by column and is set as it is
+(weight, slant, size, colour); a row that differs in either stays a row. Known and accepted: where
+a table's first row is taken as its header by that look though it is a row of the body (the first
+row of a drawn grid, a row of names over rows of values) and the next page's first row is identical
+to it, that second row is left out and shown by Word as the repeating header row.
 
 ## 2. Where we beat the reference
 
