@@ -116,6 +116,22 @@ test.describe("Deskew", () => {
     await expect(page.locator("[data-page-index='0']")).not.toContainText("°");
     await expect(primary(page)).toBeDisabled();
     await expect(page.getByTestId("more-options-count")).toHaveAttribute("data-count", "1");
+    // A page set by hand counts wherever it is (F15): it can run, outside the choice.
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await page.locator("[data-page-index='0'] [data-tile-button]").click();
+    const dialog = page.getByRole("dialog", { name: "Straighten this page" });
+    await dialog.getByRole("button", { name: "Larger turn" }).click();
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByText("1 page to straighten")).toBeVisible();
+    await expect(primary(page)).toBeEnabled();
+    await page.locator("[data-page-index='0'] [data-tile-button]").click();
+    await dialog.getByTestId("leave-as-is").click();
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await page.locator("[data-page-index='0'] [data-tile-button]").click();
+    await dialog.getByTestId("use-detected").click();
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByTestId("dock-status")).toHaveText("No page matches the Pages choice");
+    await page.getByTestId("more-options").click();
     await page.getByTestId("more-options-dialog").getByRole("radio", { name: "All", exact: true }).click();
     await expect(page.getByText("1 page to straighten")).toBeVisible();
     await expect(primary(page)).toBeEnabled();

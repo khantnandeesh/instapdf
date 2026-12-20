@@ -168,10 +168,11 @@ export function DeskewTool() {
           setOpen(null);
         }}
         canRun={() => {
-          // The Pages choice has a mistake in it or picks no page: that is the reason, not "every page is straight".
-          if (pages.problem) return pages.problem;
+          // A list with a mistake in it always waits. A page set by hand counts wherever it is (spec F15), so a
+          // choice that picks no page is the reason only when nothing is turned: not "every page is straight".
+          if (pages.errorText) return pages.errorText;
           if (turned) return true;
-          return done < total ? c.measuring(done, total) : c.nothing;
+          return pages.problem ?? (done < total ? c.measuring(done, total) : c.nothing);
         }}
         readyStatus={() => (done < total ? c.measuring(done, total) : turned ? c.status(turned) : c.nothing)}
         gridHint={c.gridHint}
