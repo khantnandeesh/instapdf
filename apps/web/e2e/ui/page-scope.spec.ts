@@ -180,6 +180,17 @@ test("AC-2015: a list with a mistake in it keeps the run waiting and is never ru
   await expect(page.locator(".ip-flip--horizontal")).toHaveCount(0);
   await page.waitForTimeout(700); // past the live message's own wait
   await expect(said(page)).not.toContainText("All 3 pages");
+  // Nor does an "All 3 pages" that was about to be said for the change before the mistake: a good list, emptied,
+  // and a wrong one typed straight after.
+  await list(page).fill("2");
+  await expect(said(page)).toHaveText("1 of 3 pages picked");
+  await list(page).focus();
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("9");
+  await expect(page.getByTestId("field-error")).toBeVisible();
+  await page.waitForTimeout(700);
+  await expect(said(page)).not.toContainText("All 3 pages");
+  await list(page).blur();
   // Shut, the button still says a choice is set, and the status line says what is wrong with it.
   await done(page).click();
   await expect(bubble(page)).toHaveAttribute("data-count", "1");

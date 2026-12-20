@@ -114,7 +114,6 @@ export function DeskewTool() {
     };
   }, [skew, loaded, foundLive, setFound]);
 
-  const rangeError = pages.errorText;
   // A choice that picks no page (Even in a one-page file) straightens none: it is not "every page".
   const asked = pages.narrowed ? pages.state.sets : null;
 
@@ -169,7 +168,8 @@ export function DeskewTool() {
           setOpen(null);
         }}
         canRun={() => {
-          if (rangeError) return rangeError;
+          // The Pages choice has a mistake in it or picks no page: that is the reason, not "every page is straight".
+          if (pages.problem) return pages.problem;
           if (turned) return true;
           return done < total ? c.measuring(done, total) : c.nothing;
         }}

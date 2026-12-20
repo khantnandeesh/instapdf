@@ -86,12 +86,13 @@ export function PickPagesFlow({
   const wholeRef = useRef<typeof whole>(undefined);
   const shapesRef = useRef<readonly LoadedFile[]>([]);
   const s = usePageSelection((_state, files, { count: picked, errorText, problem }) => {
-    // A list with a mistake in it says so itself (the field's alert): nothing is said here, least of all "All pages".
-    if (!files.length || errorText) return;
+    if (!files.length) return;
     const total = files.reduce((k, f) => k + f.pageCount, 0);
     const left = wholeRef.current?.({ files: shapesRef.current, all: picked === 0 }) ?? 0;
-    // A choice that picks no page is said as what it is; else nothing picked means every page.
-    announce(problem ?? (left && picked === 0 ? pickCopy.liveSome(total - left, total, verb) : pickCopy.live(picked, total, verb)));
+    // A list with a mistake in it says so itself (the field's alert): here it takes the place of whatever was
+    // about to be said ("All pages" from the change before it) with nothing. A choice that picks no page is said
+    // as what it is; else nothing picked means every page.
+    announce(errorText ? "" : problem ?? (left && picked === 0 ? pickCopy.liveSome(total - left, total, verb) : pickCopy.live(picked, total, verb)));
   });
   wholeRef.current = whole;
   const keepFiles = s.onFilesChange;

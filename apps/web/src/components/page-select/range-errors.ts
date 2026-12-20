@@ -1,8 +1,6 @@
 /** The range field's error text (spec F4/F5 UI P-13). Loaded with the selection model, not in the first load. */
 import type { RangeError } from "@/lib/page-ranges";
-import { formatCount } from "@/lib/format-count";
-
-const n = formatCount;
+import { pagesWord } from "./copy";
 
 /**
  * The inline error for a bad range (P-13): it names the item and the reason. "Past the end"
@@ -18,7 +16,7 @@ export function rangeErrorText(error: RangeError, pageCounts: readonly number[])
     case "start-after-end":
       return `${item}: start is after end`;
     case "past-end":
-      return pageCounts.length <= 1 ? `${item}: this file has ${n(pageCounts[0] ?? 0)} pages` : `${item}: past the last page of every file`;
+      return pageCounts.length <= 1 ? `${item}: this file has ${pagesWord(pageCounts[0] ?? 0)}` : `${item}: past the last page of every file`;
   }
 }
 

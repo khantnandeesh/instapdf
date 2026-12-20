@@ -111,7 +111,8 @@ test.describe("Deskew", () => {
     await expect(page.getByText("1 page to straighten")).toBeVisible();
     await page.getByTestId("more-options").click();
     await page.getByTestId("more-options-dialog").getByRole("radio", { name: "Even", exact: true }).click();
-    await expect(page.getByTestId("dock-status")).not.toContainText("to straighten");
+    // The reason is the choice, not "every page is straight" (the page is tilted).
+    await expect(page.getByTestId("dock-status")).toHaveText("No page matches the Pages choice");
     await expect(page.locator("[data-page-index='0']")).not.toContainText("°");
     await expect(primary(page)).toBeDisabled();
     await expect(page.getByTestId("more-options-count")).toHaveAttribute("data-count", "1");
