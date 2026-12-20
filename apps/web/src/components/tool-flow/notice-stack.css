@@ -7,8 +7,26 @@
    They rise in from just below. `data-notices="low"` asks for the same place on a screen that is not a
    ToolFlow (the editor's landing). Elsewhere the stack sits under the site header. */
 .ip-notice-stack {
+  position: fixed;
+  inset-inline: 0;
   top: var(--ip-notice-top, calc(var(--ip-header-h) + 12px));
   bottom: var(--ip-notice-bottom, auto);
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  padding-inline: calc(var(--spacing) * 4);
+  /* Only the notices take the pointer: the strip beside them lets clicks through to the page. */
+  pointer-events: none;
+}
+/* The column of notices: at most 520px wide, and scrolling inside itself when it is taller than 60% of the screen. */
+.ip-notice-stack > div {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 2);
+  width: min(520px, calc(100vw - 32px));
+  max-height: 60dvh;
+  overflow-y: auto;
+  pointer-events: auto;
 }
 :is(.ip-flow, [data-notices="low"]) {
   --ip-notice-top: auto;

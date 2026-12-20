@@ -23,12 +23,12 @@ export function NoticeStack({ notices, onDismiss }: { notices: FlowNotice[]; onD
   const hidden = ordered.length - visible.length;
   return (
     <div
-      className="ip-notice-stack pointer-events-none fixed inset-x-0 z-30 flex justify-center px-4"
+      className="ip-notice-stack"
       onKeyDown={(e) => {
         if (e.key === "Escape" && expanded) setExpanded(false);
       }}
     >
-      <div className="pointer-events-auto flex max-h-[60dvh] w-[min(520px,calc(100vw-32px))] flex-col items-stretch gap-2 overflow-y-auto" data-ip-scroll="overlay">
+      <div data-ip-scroll="overlay">
         {visible.map((n) => (
           <TimedNotice key={n.id} notice={n} onDismiss={() => onDismiss(n.id)} />
         ))}
