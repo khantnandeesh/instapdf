@@ -50,6 +50,19 @@ function plainComponents(doc: PDFDocument, dict: PDFDict): 1 | 3 | null {
 }
 
 /**
+ * Whether the picture this image dictionary describes shows from its JPEG file the way the PDF shows
+ * it: an image, grey or RGB, no mask, no soft mask and no /Decode remap. The filters are the
+ * caller's to look at. `bytes`: the JPEG file, when it is at hand; it must start as one.
+ */
+export function showsAsJpeg(doc: PDFDocument, d: PDFDict, bytes?: Uint8Array): boolean {
+  if (nameOf(d.lookup(PDFName.of("Subtype"))) !== "Image") return false;
+  for (const key of ["SMask", "Mask", "Decode", "ImageMask"]) if (d.has(PDFName.of(key))) return false;
+  if (!plainComponents(doc, d)) return false;
+  // A JPEG starts with SOI then a marker; anything else is damaged or not what the dictionary says.
+  return !bytes || (bytes.length > 4 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff);
+}
+
+/**
  * The image's own JPEG file, when the PDF holds one that every viewer shows the way the PDF does:
  * one DCTDecode filter, grey or RGB, no mask, no soft mask and no /Decode remap. Null otherwise.
  */
@@ -57,15 +70,10 @@ export function jpegPassthrough(doc: PDFDocument, ref: PDFRef): Uint8Array | nul
   const stream = doc.context.lookup(ref);
   if (!(stream instanceof PDFRawStream)) return null;
   const d = stream.dict;
-  if (nameOf(d.lookup(PDFName.of("Subtype"))) !== "Image") return null;
   const filter = d.lookup(PDFName.of("Filter"));
   const filters = filter instanceof PDFArray ? filter.asArray().map((f) => nameOf(f instanceof PDFRef ? doc.context.lookup(f) : f)) : [nameOf(filter)];
   if (filters.length !== 1 || (filters[0] !== "DCTDecode" && filters[0] !== "DCT")) return null;
-  for (const key of ["SMask", "Mask", "Decode", "ImageMask"]) if (d.has(PDFName.of(key))) return null;
-  if (!plainComponents(doc, d)) return null;
-  const bytes = stream.contents;
-  // A JPEG starts with SOI then a marker; anything else is damaged or not what the dictionary says.
-  return bytes.length > 4 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff ? bytes : null;
+  return showsAsJpeg(doc, d, stream.contents) ? stream.contents : null;
 }
 
 const aborted = () => new DOMException("Cancelled", "AbortError");

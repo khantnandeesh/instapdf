@@ -1,0 +1,49 @@
+{
+  "feature": "f14-pdf-to-office",
+  "captured": "2026-12-20T17:40:00Z/17:44:10Z",
+  "expires": "2027-01-19",
+  "note": "Written by parity-evaluator, own text only. Meant for docs/evals/cache/f14-pdf-to-office/manifest.json; kept here because run 1 was told to change no repo file but the eval.",
+  "raw_evidence": "/mnt/project-files/evals-cache/f14-pdf-to-office/ (reference captures and network logs at the top level, pdf-to-word-final/ holds the kept output; berry-run1/ holds our outputs, LibreOffice prints, fixtures, scripts, result JSON, Lighthouse JSON). Not in git.",
+  "comparisons": "/mnt/project-files/comparisons/f14-pdf-to-office/",
+  "reference_tasks_used": 3,
+  "reference_tasks": [
+    {"utc": "17:40", "tool": "pdf-to-word", "option": "Keep layout", "input": "report.pdf", "output_kept": false, "why": "result opens in a frame the script did not search; link is bound to the session"},
+    {"utc": "17:42", "tool": "pdf-to-ppt", "input": "slides.pdf", "output_kept": false, "why": "script stopped on a click the result frame covered; the task starts by itself when the upload ends (posted 2.1 s after choice)"},
+    {"utc": "17:43", "tool": "pdf-to-word", "option": "Keep layout", "input": "report.pdf", "output_kept": true}
+  ],
+  "reference_page_loads": 12,
+  "human_check_met": false,
+  "inputs": {
+    "report.pdf": {"bytes": 17463, "sha256": "2787cedcef8496f71fdd58c84e0f7fe199c4ed1bcce3f863e10e002832ce9dad"},
+    "slides.pdf": {"sha256": "df6f6fe391e6639bcf0c8a11662ffc64a5c3dba8aa197eceb7668febc5368d3d"},
+    "tables.pdf": {"sha256": "35d5ffebf3f88a1f24c5abdedd94146294e96a79aec41c52516d3ebc69551374"}
+  },
+  "reference": {
+    "pdf-to-word": {
+      "limits_stated": "50 pages or 50 MB, 3 tasks per hour",
+      "ways_in": ["click", "drop", "Dropbox", "Google Drive", "OneDrive", "Web Address (URL)"],
+      "flow": ["choose file: upload-check and upload POSTs, options shown at once", "two option cards: Keep layout (default), Optimize for legibility; Continue", "result in a frame: processing spinner, then Download; no preview of the document", "no page preview at any step"],
+      "timings_ms": {"upload": 823, "task_post_to_ready": 10314, "click_to_ready": 11386, "runs": 1},
+      "landing_1280": {"load_ms": 898, "fcp_ms": 740, "words_before_action": 25},
+      "landing_390": {"load_ms": 721, "fcp_ms": 616, "words_before_action": 14},
+      "output": {"name": "report.doc", "bytes": 618496, "sha256": "d92a72043133593d49ea6f4d8c6869017a069422b8cbcf0a339243d72a76466c", "format": "binary .doc", "libreoffice_print": "3 pages A4, 1182 of 1182 words, pixels differing from source 8.72 / 12.76 / 12.87 % per page at 72 dpi; layout looks broken in LibreOffice, not judged in Word"}
+    },
+    "pdf-to-ppt": {"limits_stated": "200 pages or 50 MB, 3 tasks per hour", "flow": ["task starts by itself after upload"], "output": null, "landing_390": {"fcp_ms": 460, "words_before_action": 14}},
+    "pdf-to-excel": {"limits_stated": "10 pages or 50 MB, 3 tasks per hour", "flow": null, "output": null, "landing_390": {"fcp_ms": 560, "words_before_action": 24}}
+  },
+  "ours_run1": {
+    "build": "a0f764fc35ff51bd6e6b5ddd63332768b1748822",
+    "outputs_sha256": {
+      "w-report-exact/report.docx": "811e8d3eb39bb169e5b5949623a32c469ad2e7a435fd7d9eed8335f49161b59c",
+      "w-report-flow/report.docx": "4c8899dbe987d80f1f4dd8db7a9fe49b8a144f986e71c9b942735e97d59144b6",
+      "p-slides/slides.pptx": "c936bffdbdcb860b0224bb932f9886a21aa89cfe5a1410699c363a36faaba20d",
+      "x-tables/tables.xlsx": "2bee4880053f916aacebf8a0324f489fb8e48b98046a3622eaf9ebfd1984359c",
+      "x-statement/statement.xlsx": "154ce4776e905e16ee9cc89cd56e29968ff60c649220721ecf75ba54e95b75b7",
+      "x-statement-csv/statement.csv": "de477e5245e41d3e59d1982bd4ec35baca90d4e1d37ecd79da516c32ba6a274a"
+    },
+    "convert_ms_median_of_3": {"pdf-to-word": 1843, "pdf-to-ppt": 1831, "pdf-to-excel": 1333},
+    "lighthouse_mobile_performance": {"pdf-to-word": [99, 95, 99], "pdf-to-ppt": [100, 100, 100, 99], "pdf-to-excel": [99, 100, 100]},
+    "axe_violations": 0
+  },
+  "still_needed_from_reference": ["pdf-to-ppt output for slides.pdf", "pdf-to-excel flow, options and output for tables.pdf (4 pages, inside the 10-page limit)", "pdf-to-word Optimize for legibility for report.pdf"]
+}

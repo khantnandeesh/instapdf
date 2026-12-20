@@ -12,9 +12,9 @@ import { writeDocx } from "./docx";
 import { maxOf, minOf, pushAll } from "./extent";
 import { readGraphics } from "./page-graphics";
 import { attachScripts, textLines, type TextLine } from "./page-model";
-import { exactBoxes, structureDocument } from "./structure";
+import { exactBoxes, joinTable, structureDocument, type TableBlock, type TableHead } from "./structure";
 import { alignedTables, ruledTables } from "./tables";
-import { h, line, model, page, v } from "./test-model";
+import { h, line, model, page, statement, v } from "./test-model";
 
 const MANY = 200_000;
 
@@ -130,6 +130,79 @@ describe("passes that were quadratic or worse are bounded (AC-1930)", () => {
     expect(timed(() => (found = alignedTables(rows)))).toBeLessThan(20_000);
     expect(found).toEqual([]);
   }, 60_000);
+
+  it("joins a table over 1,000 pages in seconds (review M4: 15.8 s where each page was joined to all before it)", () => {
+    // A statement of 38 rows a page: one table of 38,000 rows and its header row.
+    const many = model(Array.from({ length: 1000 }, (_, i) => statement(i + 1, 38)));
+    let s: ReturnType<typeof structureDocument> | undefined;
+    const whole = timed(() => (s = structureDocument(many)));
+    const tables = s!.blocks.filter((b): b is TableBlock => b.kind === "table");
+    expect(s!.blocks).toHaveLength(1);
+    expect(tables[0].table.rows).toHaveLength(1 + 38_000 + 1);
+    expect(tables[0].table.cells).toHaveLength(4 * 38_001);
+    expect(tables[0].cells).toHaveLength(4 * 38_001);
+    expect(tables[0].lift).toHaveLength(38_001);
+    expect(s!.repeats).toHaveLength(999);
+    expect(tables[0].repeated).toHaveLength(999);
+    // (That the time grows with the rows and not with their square is counted, not timed: the next test.)
+    expect(whole).toBeLessThan(20_000);
+  }, 120_000);
+
+  it("joins a page to a table in place: nothing the table already holds is read, set or copied, however long it has grown (review r2: counted, not timed)", () => {
+    // A page of the statement as the flowing text reads it on its own: its table of a header row and 38 rows.
+    const part = (n: number, extra: TextLine[] = []) => {
+      const p = statement(n, 38, extra);
+      const table = structureDocument(model([p])).blocks.find((b): b is TableBlock => b.kind === "table")!;
+      expect(table.table.cells).toHaveLength(4 * 39 + (extra.length ? 39 : 0));
+      return { table, whole: new Set(p.lines) };
+    };
+    /** A list of the table's, with every look at an item it held before the join in hand counted. */
+    const watched = <T>(list: T[]) => {
+      const state = { held: list.length, touched: 0 };
+      const old = (key: string | symbol) => typeof key === "string" && Number(key) < state.held;
+      const proxy = new Proxy(list, {
+        get: (target, key, self) => (old(key) && state.touched++, Reflect.get(target, key, self)),
+        set: (target, key, value, self) => (old(key) && state.touched++, Reflect.set(target, key, value, self)),
+      });
+      return { proxy, state, list };
+    };
+    const heads = new Map<TableBlock, TableHead>();
+    const { table: block } = part(1);
+    const second = part(2);
+    expect(joinTable(block, second.table, heads, [], second.whole)).toHaveLength(1);
+    // From the second join on, the table's lists are watched: its cells, their paragraphs, its row edges and the rows' lifts.
+    const cells = watched(block.table.cells);
+    const paras = watched(block.cells);
+    const rows = watched(block.table.rows);
+    const lift = watched(block.lift!);
+    block.table.cells = cells.proxy;
+    block.cells = paras.proxy;
+    block.table.rows = rows.proxy;
+    block.lift = lift.proxy;
+    const all = [cells, paras, rows, lift];
+    const PAGES = 60;
+    for (let n = 3; n <= PAGES; n++) {
+      const next = part(n);
+      for (const w of all) Object.assign(w.state, { held: w.list.length, touched: 0 });
+      expect(joinTable(block, next.table, heads, [], next.whole)).toHaveLength(1);
+      // The page's 38 rows are put after the others, in the same lists; of what was there, the last row edge alone is looked at (the rows go on from it).
+      [block.table.cells, block.cells, block.table.rows, block.lift].forEach((list, i) => expect(list).toBe(all[i].proxy));
+      expect(all.map((w) => w.list.length - w.state.held)).toEqual([4 * 38, 4 * 38, 38, 38]);
+      expect([cells.state.touched, paras.state.touched, lift.state.touched]).toEqual([0, 0, 0]);
+      expect(rows.state.touched).toBeLessThanOrEqual(4);
+    }
+    expect(cells.list).toHaveLength(4 * (1 + 38 * PAGES));
+    expect(block.header).toBe(1);
+    expect(block.repeated).toHaveLength(PAGES - 1);
+    // The count is a real one: a part that brings a column more has every cell before it set in the new columns, once.
+    // (The new column stands between the second and the third: the columns after it move one on.)
+    const wider = part(PAGES + 1, [line("Ok", 200, 107.7, { size: 9, bold: true }), ...Array.from({ length: 38 }, (_, r) => line("y", 200, 124.7 + 17 * r, { size: 9 }))]);
+    for (const w of all) Object.assign(w.state, { held: w.list.length, touched: 0 });
+    expect(joinTable(block, wider.table, heads, [], wider.whole)).not.toBeNull();
+    expect(block.table.cols).toHaveLength(6);
+    expect(cells.state.touched).toBeGreaterThanOrEqual(cells.state.held);
+    expect(cells.state.touched).toBeLessThanOrEqual(4 * cells.state.held);
+  });
 
   it("still finds the table that follows rows that are none", () => {
     const prose = "the quick brown fox jumps over the lazy dog and on";

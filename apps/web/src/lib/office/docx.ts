@@ -396,6 +396,9 @@ function flowPara(p: Para, s: DocStructure, w: Writer, n: Numbering, inCell = fa
   return `<w:p>${pPr}${anchored}${pieces.map((x) => w.runs(x)).join("")}</w:p>`;
 }
 
+/** The share of its step in the PDF a row of a table joined over pages is at least as high as (`tableXml`). */
+const JOINED_ROW = 0.99;
+
 function tableXml(t: TableBlock, s: DocStructure, w: Writer, n: Numbering, measure: number): string {
   const { table } = t;
   const nr = table.rows.length - 1;
@@ -419,8 +422,13 @@ function tableXml(t: TableBlock, s: DocStructure, w: Writer, n: Numbering, measu
   table.cells.forEach((c, k) => {
     for (let r = c.row; r < c.row + c.rowSpan && r < nr; r++) for (let col = c.col; col < c.col + c.colSpan && col < nc; col++) grid[r][col] = k;
   });
+  // A table joined over pages filled its pages to the last row. A row's height is a floor: written a hair
+  // under the PDF's step, and rounded down along the table and not row by row, the rows that stood on a
+  // page still do in a reader whose lines come out a hair taller, and a full page is not one row over.
+  const edge = (r: number) => Math.floor(tw((table.rows[r] - table.rows[0]) * JOINED_ROW));
   for (let r = 0; r < nr; r++) {
-    xml += `<w:tr><w:trPr><w:trHeight w:val="${Math.max(20, tw(table.rows[r + 1] - table.rows[r]))}" w:hRule="atLeast"/></w:trPr>`;
+    // (The first rows of a table joined over pages are its header: Word says them again on every page the table runs over.)
+    xml += `<w:tr><w:trPr><w:trHeight w:val="${Math.max(20, t.lift ? edge(r + 1) - edge(r) : tw(table.rows[r + 1] - table.rows[r]))}" w:hRule="atLeast"/>${r < (t.header ?? 0) ? "<w:tblHeader/>" : ""}</w:trPr>`;
     for (let c = 0; c < nc; ) {
       const k = grid[r][c];
       const cell = k === undefined ? null : table.cells[k];
@@ -432,8 +440,10 @@ function tableXml(t: TableBlock, s: DocStructure, w: Writer, n: Numbering, measu
       // Text that sits in the middle of its cell's height (or at its foot) keeps doing so.
       let vAlign = "";
       if (cell && first && cell.lines.length) {
-        const above = minOf(cell.lines, (l) => l.box.y0) - table.rows[cell.row];
-        const below = table.rows[cell.row + cell.rowSpan] - maxOf(cell.lines, (l) => l.box.y1);
+        // (A row joined from a later page has its text's place on that page: `lift` brings it to the table's rows.)
+        const lift = t.lift?.[cell.row] ?? 0;
+        const above = minOf(cell.lines, (l) => l.box.y0) + lift - table.rows[cell.row];
+        const below = table.rows[cell.row + cell.rowSpan] - maxOf(cell.lines, (l) => l.box.y1) - lift;
         vAlign = above > 2 && Math.abs(above - below) <= 3 ? '<w:vAlign w:val="center"/>' : below < above - 3 ? '<w:vAlign w:val="bottom"/>' : "";
       }
       xml += `<w:tc><w:tcPr><w:tcW w:w="${cw}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ""}${merge}${vAlign}</w:tcPr>${paras.map((p) => flowPara(p, s, w, n, true)).join("") || "<w:p/>"}</w:tc>`;
@@ -478,8 +488,8 @@ function flowBlocks(blocks: readonly Block[], s: DocStructure, w: Writer, n: Num
     }
     afterTable = b.kind === "table";
   }
-  // A section cannot end in a table.
-  if (afterTable) body += "<w:p/>";
+  // A section cannot end in a table. (The paragraph that ends it has next to no height: under a table that fills its page, a line of text would be a page of its own.)
+  if (afterTable) body += anchorPara("");
   return body;
 }
 

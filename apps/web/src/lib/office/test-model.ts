@@ -45,6 +45,26 @@ export function page(lines: TextLine[], extra: Partial<PageModel> = {}): PageMod
 
 export const model = (pages: PageModel[], media: [string, Media][] = []): DocModel => ({ pages: pages.map((p, index) => ({ ...p, index })), media: new Map(media) });
 
+
+export const STATEMENT_HEAD = ["Date", "Reference", "Details", "Amount"];
+const STATEMENT_X = [56.7, 127.6, 226.8, 420];
+const STATEMENT_DETAILS = ["Rent", "Card payment", "Salary", "Transfer in", "Standing order", "Utility bill", "Cash machine"];
+/** A page of a statement: running lines at the top, the header row in bold, `rows` rows of four columns with no rules (the amount to the right), 17 pt apart. */
+export function statement(n: number, rows: number, extra: TextLine[] = []): PageModel {
+  const lines = [line("Account statement", 56.7, 56.7, { size: 14, bold: true }), line(`Page ${n} of 3`, 492.5, 56.7, { size: 9 })];
+  STATEMENT_HEAD.forEach((t, c) => lines.push(line(t, STATEMENT_X[c], 107.7, { size: 9, bold: true, paragraph: 1 + c })));
+  for (let r = 0; r < rows; r++) {
+    const y = 124.7 + 17 * r;
+    const id = 100 * n + r;
+    // (No row says on every page what it says on the others, or counts with the pages: such a line at the foot of a page would be a running line.)
+    lines.push(line(`${10 + ((r + 5 * n) % 18)}/01/2026`, STATEMENT_X[0], y, { size: 9 }), line(`0187973${id}`, STATEMENT_X[1], y, { size: 9 }), line(STATEMENT_DETAILS[(r + 3 * n) % 7], STATEMENT_X[2], y, { size: 9 }));
+    const amount = line(`${id}.50`, 0, y, { size: 9 });
+    const dx = 480 - amount.box.x1;
+    lines.push({ ...amount, box: { ...amount.box, x0: dx, x1: 480 }, origin: [dx, y], words: amount.words.map((w) => ({ ...w, x0: w.x0 + dx, x1: w.x1 + dx })) });
+  }
+  return page([...lines, ...extra]);
+}
+
 /** A horizontal or vertical rule. */
 export const h = (y: number, x0: number, x1: number): Rule => ({ x0, x1, y0: y, y1: y });
 export const v = (x: number, y0: number, y1: number): Rule => ({ x0: x, x1: x, y0, y1 });
