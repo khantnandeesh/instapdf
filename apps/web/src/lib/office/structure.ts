@@ -581,81 +581,6 @@ function findFurniture(pages: readonly PageModel[]): FurnitureGroup[] {
   return groups.filter((g) => g.hits.length >= MIN_RUNNING);
 }
 
-/** Rows above (or below) a line whose steps say what the step of the rows around it is. */
-const RHYTHM_ROWS = 4;
-/** A row stands apart from the rows before it when its step is this many times the largest of theirs, or more. */
-const APART = 1.5;
-
-/**
- * The candidates for a running line (`groups`) that are cells of a table's row instead, which a
- * running line never is: the line shares its baseline with another cell of the row, in a table
- * found on the page as `flowPage` finds it, and the row goes on in the step of the table's rows.
- * (The last row of each full page of a long table reads the same at the same height wherever a
- * column holds one value: "QA", "Paid", "USD". Taken as a footer, those cells left their rows and
- * the table stopped at every page.) A true footer under a table stands clearly apart from the
- * rows' step, and stays a running line; so does a row of nothing but running lines ("Acme Ltd",
- * "Confidential" and "Page 3" on one baseline) unless it keeps that step.
- *
- * The tables are found only on pages where a candidate has another line on its baseline and keeps
- * the step of the lines before it: a document whose footers stand alone, or apart, costs a look at
- * its lines and no more.
- */
-function tableRowHits(pages: readonly PageModel[], groups: readonly FurnitureGroup[]): Set<TextLine> {
-  const out = new Set<TextLine>();
-  const byPage = new Map<number, { line: TextLine; zone: "top" | "bottom" }[]>();
-  for (const g of groups) for (const h of g.hits) byPage.set(h.page, [...(byPage.get(h.page) ?? []), { line: h.line, zone: g.zone }]);
-  const sameRow = (a: TextLine, b: TextLine) => Math.abs(a.baseline - b.baseline) <= 0.35 * Math.max(a.size, b.size);
-  for (const [p, hits] of byPage) {
-    const page = pages[p];
-    const lines = shownContent(page).lines.filter((l) => !l.turn);
-    // The page's baselines, top to bottom (lines of one row once): read when a candidate first has company on its own.
-    let rows: number[] | undefined;
-    const suspects = hits.filter(({ line, zone }) => {
-      if (!lines.some((o) => o !== line && sameRow(o, line))) return false;
-      if (!rows) {
-        rows = [];
-        for (const l of [...lines].sort((a, b) => a.baseline - b.baseline)) if (!rows.length || l.baseline - rows[rows.length - 1] > 0.35 * l.size) rows.push(l.baseline);
-      }
-      const baselines = rows;
-      // The rows on from this one, away from the page's edge: the first step is the line's own, the rest are the rows'.
-      const at = baselines.findIndex((y) => Math.abs(y - line.baseline) <= 0.35 * line.size);
-      if (at < 0) return false;
-      const steps: number[] = [];
-      for (let k = 0; k <= RHYTHM_ROWS; k++) {
-        const [a, b] = zone === "bottom" ? [at - k - 1, at - k] : [at + k, at + k + 1];
-        if (a < 0 || b >= baselines.length) break;
-        steps.push(baselines[b] - baselines[a]);
-      }
-      return steps.length >= 2 && steps[0] < APART * maxOf(steps.slice(1));
-    });
-    if (!suspects.length) continue;
-    const sure = new Set(hits.filter((x) => !suspects.includes(x)).map((x) => x.line));
-    const { tables } = gridTables(lines.filter((l) => !sure.has(l)), page.rules, FLOW_TABLES);
-    for (const { line, zone } of suspects) {
-      const y = (line.box.y0 + line.box.y1) / 2;
-      const x = (line.box.x0 + line.box.x1) / 2;
-      const table = tables.find((t) => y > t.box.y0 && y < t.box.y1 && x > t.box.x0 - 1 && x < t.box.x1 + 1);
-      if (!table) continue;
-      // (A cell holds the line itself or a piece of it, cut at a column: the row is found by its place.)
-      const row = table.rows.findLastIndex((edge, r) => r < table.rows.length - 1 && y >= edge);
-      const apart = (c: Cell) => c.lines.some((l) => !sameRow(l, line) || l.box.x0 >= line.box.x1 || l.box.x1 <= line.box.x0);
-      if (row < 0 || !table.cells.some((c) => c.row <= row && c.row + c.rowSpan > row && apart(c))) continue;
-      if (!table.ruled) {
-        // The step of each row of the table from the one before it, by the first baseline of each.
-        const firsts: number[] = new Array<number>(table.rows.length - 1).fill(Infinity);
-        for (const c of table.cells) for (const l of c.lines) if (l.baseline < firsts[c.row]) firsts[c.row] = l.baseline;
-        const filled = firsts.flatMap((b, r) => (Number.isFinite(b) ? [{ b, r }] : []));
-        const at = filled.findIndex((f) => f.r === row);
-        const own = zone === "bottom" ? at : at + 1;
-        const others = filled.slice(1).flatMap((f, k) => (k + 1 === own ? [] : [f.b - filled[k].b]));
-        if (at < 0 || own < 1 || own >= filled.length || !others.length || filled[own].b - filled[own - 1].b >= APART * maxOf(others)) continue;
-      }
-      out.add(line);
-    }
-  }
-  return out;
-}
-
 /**
  * What the numbers in a running line do from page to page. "same": none of them changes. A page
  * number: exactly one changes, and on every page it is that page's number in the document plus
@@ -851,12 +776,7 @@ export function structureDocument(doc: DocModel, own: ReadonlySet<TextLine> = ne
       return true;
     });
   };
-  // A row of a table is never a running line: the last row of every full page of a long table says
-  // "QA" or "Paid" in the same column at the same height, and is the table's all the same (`tableRowHits`).
-  const found = findFurniture(pages);
-  let groups = running(found);
-  const inRows = tableRowHits(pages, groups);
-  if (inRows.size) groups = running(found.map((g) => ({ ...g, hits: g.hits.filter((h) => !inRows.has(h.line)) })).filter((g) => g.hits.length >= MIN_RUNNING));
+  const groups = running(findFurniture(pages));
   const furniture = new Set<TextLine>(groups.flatMap((g) => g.hits.map((h) => h.line)));
   const markers = new Map<TextLine, number>();
   const first = pages[0] ?? { width: 595.28, height: 841.89 };

@@ -186,7 +186,7 @@ describe("passes that were quadratic or worse are bounded (AC-1930)", () => {
       for (const w of all) Object.assign(w.state, { held: w.list.length, touched: 0 });
       expect(joinTable(block, next.table, heads, [], next.whole)).toHaveLength(1);
       // The page's 38 rows are put after the others, in the same lists; of what was there, the last row edge alone is looked at (the rows go on from it).
-      expect([block.table.cells, block.cells, block.table.rows, block.lift]).toEqual(all.map((w) => w.proxy));
+      [block.table.cells, block.cells, block.table.rows, block.lift].forEach((list, i) => expect(list).toBe(all[i].proxy));
       expect(all.map((w) => w.list.length - w.state.held)).toEqual([4 * 38, 4 * 38, 38, 38]);
       expect([cells.state.touched, paras.state.touched, lift.state.touched]).toEqual([0, 0, 0]);
       expect(rows.state.touched).toBeLessThanOrEqual(4);
