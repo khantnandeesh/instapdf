@@ -6,6 +6,8 @@ import type * as Sel from "./selection";
 
 const loadSelection = () => import("./selection");
 const EMPTY: Sel.SelectionState = { sets: {}, text: "", differs: false, anchor: null, pick: "custom" };
+/** Until the model arrives: nothing is selected and nothing is wrong. */
+const NO_FACTS: ReturnType<typeof Sel.facts<Sel.SelFile>> = { error: null, errorText: null, count: 0, narrowed: false, problem: null, empty: [], full: [] };
 
 /**
  * The page selection of Extract (picked) and Delete (marked) as a hook (spec F4/F5 UI P-4
@@ -59,29 +61,11 @@ export function usePageSelection(onUserChange?: (state: Sel.SelectionState, file
       reset: () => setState(EMPTY),
     };
   }, [filesRef, setState]);
-  const error = sel ? sel.fieldError(state.text, files) : null;
-  const errorText = sel && error ? sel.rangeErrorText(error, files.map((f) => f.pageCount)) : null;
-  const count = sel ? sel.selectedCount(state, files) : 0;
   const total = files.reduce((n, f) => n + f.pageCount, 0);
-  /** Files with nothing selected (Extract skips them) and with every page selected (Delete can't run). */
-  const empty = files.filter((f) => !(state.sets[f.id]?.length ?? 0));
-  const full = files.filter((f) => (state.sets[f.id]?.length ?? 0) >= f.pageCount);
   /**
-   * The run and Enter: the selection and files as the last change left them (`live`), with the
-   * checks the dock shows (`problem`: the field's error, nothing picked, every page of a file marked).
+   * The run and Enter: the selection and files as the last change left them (`live`), with the same
+   * facts the dock shows (`facts` in ./selection: the count, the list's error, what stops the run).
    */
-  const current = useCallback(() => {
-    const m = selRef.current;
-    const st = live.current;
-    const fs = filesRef.current;
-    const err = m ? m.fieldError(st.text, fs) : null;
-    return {
-      state: st,
-      files: fs,
-      errorText: m && err ? m.rangeErrorText(err, fs.map((f) => f.pageCount)) : null,
-      count: m ? m.selectedCount(st, fs) : 0,
-      full: fs.filter((f) => (st.sets[f.id]?.length ?? 0) >= f.pageCount),
-    };
-  }, [filesRef, live]);
-  return { files, state, error, errorText, count, total, empty, full, onFilesChange, current, ...actions };
+  const current = useCallback(() => ({ state: live.current, files: filesRef.current, ...(selRef.current?.facts(live.current, filesRef.current) ?? NO_FACTS) }), [filesRef, live]);
+  return { files, state, ...(sel?.facts(state, files) ?? NO_FACTS), total, onFilesChange, current, ...actions };
 }

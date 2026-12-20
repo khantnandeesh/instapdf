@@ -115,7 +115,8 @@ export function DeskewTool() {
   }, [skew, loaded, foundLive, setFound]);
 
   const rangeError = pages.errorText;
-  const asked = pages.count ? pages.state.sets : null;
+  // A choice that picks no page (Even in a one-page file) straightens none: it is not "every page".
+  const asked = pages.narrowed ? pages.state.sets : null;
 
   /** The turn each page will get: the one set by hand, else the one found when it is large enough to count and the page is among those asked for. */
   const turns = useMemo(() => {
@@ -183,7 +184,7 @@ export function DeskewTool() {
           setShown(true);
           if (!straighten) void loadDialog().then(setStraighten);
         }}
-        renderMore={(ctx) => <MoreOptions changed={pages.count ? 1 : 0} disabled={ctx.disabled} content={{ pages }} />}
+        renderMore={(ctx) => <MoreOptions changed={pages.narrowed ? 1 : 0} disabled={ctx.disabled} content={{ pages }} />}
         renderOptions={() => <Switch id="deskew-strong" label={c.strongOnly} ariaLabel={c.strongOnlyName} checked={opts.strongOnly} onChange={(strongOnly) => setOpts({ strongOnly })} />}
       />
       {straighten && open && (

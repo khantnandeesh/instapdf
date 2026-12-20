@@ -7,6 +7,7 @@ import type { MoreOptionsContent } from "@/components/page-select/MoreOptionsDia
 import { usePageSelection } from "@/components/page-select/usePageSelection";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { FlowApi, FlowContext, LoadedFile, PageDecoration, ReadyFile, ToolOutput } from "@/components/tool-flow/types";
+import { USER_ERROR } from "@/lib/pdf/user-error";
 import type { FlowTool } from "@/tools/registry";
 
 /** One file's share of the job: the picked pages, or every page when nothing is picked. */
@@ -114,9 +115,11 @@ export function PickPagesFlow({
       apiRef={apiRef}
       process={(files, signal, onProgress) => {
         const now = s.current();
+        // A Pages choice (spec U2) with a mistake in it, or one that picks no page, is never run as every page.
+        if (now.problem) throw new Error(USER_ERROR + now.problem);
         return run(pickedSources(files, now.state.sets, now.count > 0), signal, onProgress);
       }}
-      canRun={canRun}
+      canRun={() => s.problem ?? canRun?.() ?? true}
       warm={warm}
       onFilesChange={onFiles}
       onReset={s.reset}
@@ -156,7 +159,7 @@ export function PickPagesFlow({
       renderMore={(ctx) => {
         const own = more?.(ctx);
         // A narrowed run counts as one changed option, so the button says so while the dialog is shut.
-        return <MoreOptions changed={(own?.changed ?? 0) + (s.count ? 1 : 0)} disabled={ctx.disabled} content={{ ...own?.content, pages: s }} />;
+        return <MoreOptions changed={(own?.changed ?? 0) + (s.narrowed ? 1 : 0)} disabled={ctx.disabled} content={{ ...own?.content, pages: s }} />;
       }}
       renderOptions={renderOptions ?? (() => null)}
     />

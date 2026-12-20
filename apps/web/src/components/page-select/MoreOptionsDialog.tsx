@@ -123,7 +123,7 @@ function MoreOptionsBody({
           <h3 id={`${id}-pages`} className="text-sm font-semibold text-ink">
             {dialogCopy.pages}
           </h3>
-          <PageScope s={content.pages} all label={dialogCopy.pages} />
+          <PageScope s={content.pages} all label={dialogCopy.pages} placeholder={dialogCopy.pagesExample} />
         </section>
       )}
       {content.parts && (

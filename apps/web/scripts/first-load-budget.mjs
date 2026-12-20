@@ -49,8 +49,9 @@ const BUDGET_KB = {
   // +1 kB on thirteen more routes at their limit: the shared flow now fetches the run's code ahead of the click, offers Repair
   // on a file that will not open and shows a result's good news (F13 key checks M7, M9).
   // +1 kB on Resize, Clear annotations and Metadata, which sat at their limit: the registry every page carries grew by Deskew (F15).
-  // F15 Deskew: the flow and its "Only these pages" field (+2 kB, key check G-1); the skew detector and the dialog load on demand.
-  "/deskew-pdf/page": [147, 157],
+  // F15 Deskew: the flow (+1 kB); the skew detector and the dialog load on demand. -1 kB (U2, 20 Dec): its "Only these
+  // pages" field left the first load for the shared Pages choice in More options.
+  "/deskew-pdf/page": [146, 156],
   // +1 kB: the names of 72 languages for the two lists (key check G-1); the data itself is fetched on use.
   "/ocr-pdf/page": [146, 156],
   // +2 kB: the Custom size mode, five more papers and the size on every tile (F8 key check G-2).
@@ -154,7 +155,8 @@ const CLOUD_BUDGET_KB = {
   // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
   "/split-pdf-in-half/page": [148, 157],
   "/crop-pdf/page": [147, 157],
-  "/deskew-pdf/page": [149, 159],
+  // -1 kB (U2, 20 Dec): see the plain table.
+  "/deskew-pdf/page": [148, 158],
   "/ocr-pdf/page": [147, 157],
   // +1 kB on Alternate (preloads), Delete, Protect and Unlock, at their limit: the shared-flow changes of the F13 key checks (see the table above).
   "/resize-pdf/page": [150, 160],

@@ -66,6 +66,40 @@ test.describe("Deskew", () => {
     await expect(primary(page)).toBeDisabled();
   });
 
+  test("AC-2009, AC-2015 on Deskew: Odd, Even and All set which pages are straightened; a choice with no page straightens none", async ({ page }) => {
+    await page.goto("/deskew-pdf");
+    await page.getByTestId("file-input").setInputFiles(fx("tilted.pdf"));
+    // Pages 1, 2 and 4 are tilted; page 3 is straight.
+    await expect(page.getByText("3 pages to straighten")).toBeVisible();
+    await page.getByTestId("more-options").click();
+    const scope = (name: string) => page.getByTestId("more-options-dialog").getByRole("radio", { name, exact: true });
+    await scope("Odd").click();
+    await expect(page.getByText("1 page to straighten")).toBeVisible();
+    await expect(page.locator("[data-page-index='1']")).not.toContainText("°");
+    await scope("Even").click();
+    await expect(page.getByText("2 pages to straighten")).toBeVisible();
+    await expect(page.locator("[data-page-index='0']")).not.toContainText("°");
+    // A list that picks only the straight page: nothing to do, and the run waits (it is not "every page").
+    await page.getByTestId("more-options-dialog").getByRole("textbox", { name: "Pages" }).fill("3");
+    await expect(page.getByTestId("dock-status")).not.toContainText("to straighten");
+    await expect(primary(page)).toBeDisabled();
+    await scope("All").click();
+    await expect(page.getByText("3 pages to straighten")).toBeVisible();
+    await scope("Even").click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await run(page);
+    const out = await downloadResult(page);
+    expect(await turnOf(out.bytes, 0)).toBe(0);
+    expect(Math.abs((await turnOf(out.bytes, 1)) - 1.5)).toBeLessThanOrEqual(0.15);
+    expect(await turnOf(out.bytes, 2)).toBe(0);
+    expect(Math.abs((await turnOf(out.bytes, 3)) + 0.6)).toBeLessThanOrEqual(0.15);
+    // Start over forgets the choice.
+    await page.getByRole("button", { name: "Start over" }).click();
+    await page.getByTestId("file-input").setInputFiles(fx("tilted.pdf"));
+    await expect(page.getByText("3 pages to straighten")).toBeVisible();
+    await expect(page.getByTestId("more-options-count")).toHaveCount(0);
+  });
+
   test("AC-1523: the run can be kept to chosen pages, and one click in the dialog leaves a page as it is", async ({ page }) => {
     await page.goto("/deskew-pdf");
     await page.getByTestId("file-input").setInputFiles(fx("tilted.pdf"));

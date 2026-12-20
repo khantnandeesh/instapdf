@@ -30,15 +30,27 @@ export const PageScope = forwardRef<
     onEnter?: () => void;
   }
 >(function PageScope({ s, all, label, placeholder, notice, onEnter }, ref) {
-  // Custom was chosen with nothing picked yet: the choice shows while the list is being typed.
+  // Custom was chosen with nothing picked yet: the choice shows for as long as focus stays in the control.
   const [typing, setTyping] = useState(false);
   const field = useRef<RangeFieldHandle>(null);
+  // A click on Custom goes on to the list; the arrow keys stay among the choices (Tab reaches the list).
+  const byPointer = useRef(false);
   useImperativeHandle(ref, () => ({ focus: () => field.current?.focus(), shake: () => field.current?.shake() }));
-  const none = s.count === 0 && !s.state.text;
+  const none = !s.narrowed;
   const value: Scope = all && none && !typing ? "all" : s.state.pick;
   return (
     // Below 400 px the field gets its own row under the choices, so it stays usable (F4/F5 UI P-5).
-    <div className={cx("flex min-w-0 gap-3", all ? "flex-col" : "items-center max-sm:flex-1 max-[399px]:flex-wrap")} data-testid="page-scope">
+    // Under "Pages" the field's message is a line under it at every width (`data-fb-under`): a bubble would cover the choices.
+    <div
+      className={cx("flex min-w-0 gap-3", all ? "flex-col" : "items-center max-sm:flex-1 max-[399px]:flex-wrap")}
+      data-testid="page-scope"
+      data-fb-under={all ? "wrap" : undefined}
+      onPointerDownCapture={() => (byPointer.current = true)}
+      onKeyDownCapture={() => (byPointer.current = false)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setTyping(false);
+      }}
+    >
       <SegmentedControl
         look={all ? "tabs" : "tiles"}
         label={label}
@@ -49,10 +61,8 @@ export const PageScope = forwardRef<
           else if (v === "custom") s.custom();
           else s.quickPick(v);
           // Beside All, Custom with nothing picked changes nothing by itself: the list is what it asks for.
-          if (all && v === "custom") {
-            setTyping(true);
-            field.current?.focus();
-          }
+          setTyping(v === "custom");
+          if (all && v === "custom" && byPointer.current) field.current?.focus();
         }}
         fullWidth
         className={all ? undefined : "shrink-0 dock-bar:w-auto dock-bar:gap-2.5 max-sm:dock-bar:[&>button]:px-2"}
@@ -61,17 +71,14 @@ export const PageScope = forwardRef<
         ref={field}
         label={label}
         value={s.state.text}
-        placeholder={(all ? SCOPES[0].long : placeholder) ?? ""}
+        placeholder={(value === "all" ? SCOPES[0].long : placeholder) ?? ""}
         differs={s.state.differs}
         error={s.errorText}
         notice={notice}
         clearLabel={selectCopy.clearSelection}
         canClear={!none}
         onChange={s.type}
-        onBlur={() => {
-          setTyping(false);
-          s.blur();
-        }}
+        onBlur={s.blur}
         onClear={s.clear}
         onEnter={onEnter}
         className={all ? "min-w-0" : "min-w-0 flex-1 dock-bar:lg:max-xl:max-w-[190px] dock-bar:xl:flex-none dock-bar:xl:max-[1440px]:w-[220px] dock-bar:min-[1440px]:w-[300px] max-[399px]:basis-full"}

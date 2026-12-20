@@ -3,9 +3,10 @@
  * Delete) the control sits in the top row; where they narrow the job (the pick-pages tools, Deskew) it is the
  * first thing in More options, with All first. Rotate's "Apply to" shows the same first three scopes.
  */
+import { PDFDocument } from "@cantoo/pdf-lib";
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousAxeViolations } from "../support/axe";
-import { downloadResult, flow, pick, primary, run, tiles, toolFixtures, unzip } from "../support/flow";
+import { downloadResult, fileInput, flow, isDesktop, pick, primary, run, tiles, toolFixtures, unzip } from "../support/flow";
 
 /** Every tool whose pages narrow the job. */
 const NARROWING = [
@@ -44,7 +45,9 @@ const done = (page: Page) => page.getByRole("button", { name: "Done", exact: tru
 const pressed = (page: Page) => tiles(page).locator("[data-tile-button][aria-pressed=true]");
 
 for (const slug of NARROWING) {
-  test(`AC-2008: ${slug} has Pages first in More options, on All`, async ({ page }) => {
+  test(`AC-2008: ${slug} has Pages first in More options, on All`, async ({ page }, info) => {
+    // The spec's two first screens.
+    await page.setViewportSize(isDesktop(info.project.name) ? { width: 1280, height: 632 } : { width: 390, height: 664 });
     await open(page, slug);
     await openMore(page);
     // The first thing in the dialog, in the one order, with All chosen and the list empty.
@@ -85,12 +88,15 @@ test("AC-2009: Odd narrows the run, the button and the status say so, and All ta
 test("AC-2010: a typed list is Custom, picks the pages, and the run takes only those", async ({ page }) => {
   await open(page, "pdf-to-jpg", "three-pages.pdf");
   await openMore(page);
-  // Custom with nothing picked asks for the list: the field has focus. Left empty, the choice goes back to All.
+  // Custom with nothing picked asks for the list: a click goes on to the field, which shows an example.
+  // Left empty, the choice goes back to All.
   await scope(page, "Custom").click();
   await expect(list(page)).toBeFocused();
   await expect(scope(page, "Custom")).toHaveAttribute("aria-checked", "true");
+  await expect(list(page)).toHaveAttribute("placeholder", "1-3, 5, 8-last");
   await list(page).blur();
   await expect(scope(page, "All")).toHaveAttribute("aria-checked", "true");
+  await expect(list(page)).toHaveAttribute("placeholder", "All pages");
   await list(page).fill("2-3");
   await expect(scope(page, "Custom")).toHaveAttribute("aria-checked", "true");
   await expect(status(page)).toHaveText("2 of 3 pages");
@@ -104,7 +110,8 @@ test("AC-2010: a typed list is Custom, picks the pages, and the run takes only t
   await done(page).click();
   await run(page);
   const out = await downloadResult(page);
-  expect(Object.keys(unzip(out.bytes)).length).toBe(2);
+  // Pages 2 and 3, not page 1.
+  expect(Object.keys(unzip(out.bytes)).sort()).toEqual(["three-pages-2.jpg", "three-pages-3.jpg"]);
 });
 
 test("AC-2011: pages picked by clicking show in the list, and the list follows them", async ({ page }) => {
@@ -149,4 +156,126 @@ test("AC-2014: the open Pages choice has no serious axe finding", async ({ page 
   await openMore(page);
   await scope(page, "Odd").click();
   await expectNoSeriousAxeViolations(page, "Flip, More options open, Odd pages");
+});
+
+/** A PDF of `pages` blank pages, as a file to pick. */
+async function blank(name: string, pages: number) {
+  const doc = await PDFDocument.create();
+  for (let i = 0; i < pages; i++) doc.addPage([300, 400]);
+  return { name, mimeType: "application/pdf", buffer: Buffer.from(await doc.save()) };
+}
+const bubble = (page: Page) => page.getByTestId("more-options-count");
+
+test("AC-2015: a list with a mistake in it keeps the run waiting and is never run as every page", async ({ page }) => {
+  await open(page, "flip-pdf", "three-pages.pdf");
+  await openMore(page);
+  await list(page).fill("9");
+  await list(page).blur();
+  await expect(page.getByTestId("field-error")).toBeVisible();
+  await expect(scope(page, "Custom")).toHaveAttribute("aria-checked", "true");
+  await expect(primary(page)).toBeDisabled();
+  // Shut, the button still says a choice is set, and the status line says what is wrong with it.
+  await done(page).click();
+  await expect(bubble(page)).toHaveAttribute("data-count", "1");
+  await expect(primary(page)).toBeDisabled();
+  await expect(status(page)).toContainText("this file has 3 pages");
+  await openMore(page);
+  await list(page).fill("2");
+  await expect(primary(page)).toBeEnabled();
+  await expect(primary(page)).toHaveText("Flip 1 page");
+});
+
+test("AC-2015: a choice that picks no page (Even in a one-page file) waits too", async ({ page }) => {
+  await page.goto("/flip-pdf");
+  await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
+  await fileInput(page).setInputFiles(await blank("one.pdf", 1));
+  await expect(flow(page)).toHaveAttribute("data-state", "ready");
+  await expect(primary(page)).toBeEnabled();
+  await openMore(page);
+  await scope(page, "Even").click();
+  await expect(scope(page, "Even")).toHaveAttribute("aria-checked", "true");
+  await expect(primary(page)).toBeDisabled();
+  await expect(status(page)).toHaveText("No page matches the Pages choice");
+  await expect(bubble(page)).toHaveAttribute("data-count", "1");
+  // Only spaces in the list is no choice at all.
+  await list(page).fill("   ");
+  await list(page).blur();
+  await expect(scope(page, "All")).toHaveAttribute("aria-checked", "true");
+  await expect(primary(page)).toBeEnabled();
+  await expect(bubble(page)).toHaveCount(0);
+});
+
+test("AC-2016: a file added later reads Odd against its own pages", async ({ page }) => {
+  await open(page, "flip-pdf", "three-pages.pdf");
+  await openMore(page);
+  await scope(page, "Odd").click();
+  await expect(list(page)).toHaveValue("1, 3");
+  await done(page).click();
+  await pick(page, "twelve.pdf");
+  // Pages 1 and 3 of the first file and the six odd pages of the second, not its pages 1 and 3 alone.
+  await expect(primary(page)).toHaveText("Flip 8 pages");
+  await expect(pressed(page)).toHaveCount(8);
+  await openMore(page);
+  await expect(scope(page, "Odd")).toHaveAttribute("aria-checked", "true");
+  await expect(list(page)).toHaveValue("odd");
+});
+
+test("AC-2017: the arrow keys go round the four choices both ways, and focus is always on the chosen one", async ({ page }) => {
+  await open(page, "flip-pdf", "three-pages.pdf");
+  await openMore(page);
+  await scope(page, "All").focus();
+  const chosen = async (name: "All" | "Odd" | "Even" | "Custom") => {
+    await expect(scope(page, name)).toHaveAttribute("aria-checked", "true");
+    await expect(scope(page, name)).toBeFocused();
+  };
+  // Backwards from All: Custom first (it stays chosen while focus is in the control), then Even, Odd, All.
+  for (const name of ["Custom", "Even", "Odd", "All"] as const) {
+    await page.keyboard.press("ArrowLeft");
+    await chosen(name);
+  }
+  await expect(list(page)).toHaveValue("");
+  for (const name of ["Odd", "Even", "Custom", "All"] as const) {
+    await page.keyboard.press("ArrowRight");
+    await chosen(name);
+  }
+  // Custom by keyboard keeps focus on the choice; Tab reaches the list.
+  await page.keyboard.press("ArrowLeft");
+  await chosen("Custom");
+  await page.keyboard.press("Tab");
+  await expect(list(page)).toBeFocused();
+  await page.keyboard.type("2");
+  await expect(primary(page)).toHaveText("Flip 1 page");
+});
+
+test("AC-2017: More options opened again never puts focus on a choice that is not the chosen one", async ({ page }, info) => {
+  await open(page, "flip-pdf", "three-pages.pdf");
+  await openMore(page);
+  await scope(page, "Odd").click();
+  await done(page).click();
+  await openMore(page);
+  const focused = await page.evaluate(() => ({ role: document.activeElement?.getAttribute("role"), checked: document.activeElement?.getAttribute("aria-checked") }));
+  if (focused.role === "radio") expect(focused.checked).toBe("true");
+  // From 1024 px the popover starts on its first control: the chosen radio, where Space changes nothing.
+  if (isDesktop(info.project.name)) {
+    await expect(scope(page, "Odd")).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(scope(page, "Odd")).toHaveAttribute("aria-checked", "true");
+    await expect(list(page)).toHaveValue("1, 3");
+  }
+});
+
+test("AC-2018: the list's message is a line under the list and covers no choice", async ({ page }, info) => {
+  for (const width of isDesktop(info.project.name) ? [800, 1280] : [390]) {
+    await page.setViewportSize({ width, height: 664 });
+    await open(page, "flip-pdf", "three-pages.pdf");
+    await openMore(page);
+    await list(page).fill("9");
+    await list(page).blur();
+    const error = page.getByTestId("field-error");
+    await expect(error).toBeVisible();
+    const [e, l, g] = await Promise.all([error.boundingBox(), list(page).boundingBox(), body(page).getByRole("radiogroup", { name: "Pages" }).boundingBox()]);
+    expect(e!.y, `at ${width}: under the list`).toBeGreaterThanOrEqual(l!.y + l!.height - 1);
+    expect(e!.y, `at ${width}: clear of the choices`).toBeGreaterThanOrEqual(g!.y + g!.height);
+    await expect(error).toBeInViewport({ ratio: 1 });
+  }
 });

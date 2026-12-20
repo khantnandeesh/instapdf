@@ -22,3 +22,5 @@ export function rangeErrorText(error: RangeError, pageCounts: readonly number[])
   }
 }
 
+/** The Pages choice picks no page of these files (Even in a one-page file): the run waits. */
+export const noPageMatches = "No page matches the Pages choice";

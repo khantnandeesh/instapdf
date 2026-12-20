@@ -52,8 +52,9 @@ export function Popover({
     if (!open) return;
     const el = box.current;
     // The first control that is shown: a form can hide some at this width (Merge's Contents page sits in the row from 1280).
+    // Of a group of radios that is the checked one (the others are out of the tab order), so Space changes nothing.
     const first = Array.from(
-      el?.querySelectorAll<HTMLElement>("input:not([disabled]), select:not([disabled]), textarea, button:not([disabled]), [tabindex]:not([tabindex='-1'])") ?? [],
+      el?.querySelectorAll<HTMLElement>("input:not([disabled]), select:not([disabled]), textarea, button:not([disabled]):not([tabindex='-1']), [tabindex]:not([tabindex='-1'])") ?? [],
     ).find((c) => c.getClientRects().length > 0);
     first?.focus();
     const shut = (refocus: boolean) => {

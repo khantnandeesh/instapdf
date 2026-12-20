@@ -25,6 +25,10 @@ Why More options and not the top row for the second group: at 1280 px no top row
 - **AC-2012** Extract and Delete show the same three choices and list in the top row, under the tool's own name for it ("Pages to keep", "Pages to delete"); Even marks pages 2, 4, 6 and writes them in the list.
 - **AC-2013** Rotate's "Apply to" shows All, Odd, Even in that order.
 - **AC-2014** The open Pages choice has no serious axe finding.
+- **AC-2015** A choice that cannot run as it stands is never run as every page: a list with a mistake in it, or a choice that picks no page (Even in a one-page file), keeps the main button waiting, the status line says why, and the More options button shows its count bubble. Only spaces in the list is no choice.
+- **AC-2016** A file added later reads the choice as it was asked for, against its own pages: Odd, Even, `last` and open ranges such as `2-` mean that file's pages, not the numbers they came to in the files before it. The list then shows the words. Pages picked by hand afterwards are numbers again.
+- **AC-2017** Keyboard: the arrow keys go round the four choices both ways and focus is always on the chosen one; Custom chosen by keyboard keeps focus on the choice (Tab reaches the list), while a click on Custom goes on to the list. More options opened again starts on the chosen choice, never on one that is not chosen.
+- **AC-2018** Under "Pages" the list's hint and error are a line under the list at every width, and cover no choice.
 - AC-1523 (Deskew, F15) holds with the list in More options.
 
 ## 4. Differences that are intended
@@ -40,4 +44,4 @@ The built screens at 1280 and 390, in `docs/specs/assets/u2/`: `watermark-more-1
 
 ## 6. Page size
 
-No budget was raised for the twelve pick-pages tools, Rotate, Extract or Deskew. Delete (Odd, Even and Custom are new on its page) and Extract images (its first More options button) are each 1 kB larger and their budgets say so (both builds for Delete; for Extract images both numbers on the plain build and the second number on the cloud build).
+No budget was raised for the twelve pick-pages tools, Rotate, Extract or Deskew. Delete (Odd, Even and Custom are new on its page) and Extract images (its first More options button) are each 1 kB larger and their budgets say so (Delete on the plain build, where the cloud build still had room; Extract images both numbers on the plain build and the second number on the cloud build). Deskew's budget comes down 1 kB on both builds, because its page field left the first load. What the tools read off the selection (the count, the list's error, what stops a run) is worked out in one function in the lazy selection model, which also took that code out of every page tool's first load.

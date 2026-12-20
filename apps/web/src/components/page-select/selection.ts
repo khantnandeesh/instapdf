@@ -10,7 +10,9 @@
  */
 import { canonicalPageSet, formatPages, parsePageRanges, selectedPages, validatePageRanges, type RangeError } from "@/lib/page-ranges";
 
-export { rangeErrorText } from "./range-errors";
+import { noPageMatches, rangeErrorText } from "./range-errors";
+
+export { rangeErrorText };
 
 export type SelFile = { id: string; name: string; pageCount: number };
 export type PageSets = Record<string, number[]>;
@@ -27,6 +29,11 @@ export type SelectionState = {
   anchor: { fileId: string; index: number } | null;
   /** Extract's quick pick: odd or even until the next click or edit. */
   pick: QuickPick;
+  /**
+   * The list as it was asked for ("odd", "2-", "last"), while the selection is still that list. With one
+   * file the field shows it as numbers; a file added later still reads the words against its own length.
+   */
+  source?: string;
 };
 
 export const emptySelection = (): SelectionState => ({ sets: {}, text: "", differs: false, anchor: null, pick: "custom" });
@@ -62,13 +69,13 @@ export function textForSets(sets: PageSets, files: readonly SelFile[]): { text: 
 }
 
 function fromGrid(state: SelectionState, sets: PageSets, files: readonly SelFile[], anchor: SelectionState["anchor"]): SelectionState {
-  return { ...state, sets, ...textForSets(sets, files), anchor, pick: "custom" };
+  return { ...state, sets, ...textForSets(sets, files), anchor, pick: "custom", source: undefined };
 }
 
 /** Typing in the field: applies to every file when it parses; an invalid text keeps the tiles as they were. */
 export function typeText(state: SelectionState, text: string, files: readonly SelFile[]): SelectionState {
   const sets = setsFor(text, files);
-  return { ...state, text, differs: false, pick: "custom", sets: sets ?? state.sets };
+  return { ...state, text, differs: false, pick: "custom", sets: sets ?? state.sets, source: text };
 }
 
 /** The error the field shows for its text, if any (empty text is fine). */
@@ -108,7 +115,7 @@ export function extendTo(state: SelectionState, files: readonly SelFile[], fileI
 }
 
 /** Clear × and Escape in the grid (AC-406). */
-export const clearSelection = (state: SelectionState): SelectionState => ({ ...state, sets: {}, text: "", differs: false, anchor: null, pick: "custom" });
+export const clearSelection = (state: SelectionState): SelectionState => ({ ...state, sets: {}, text: "", differs: false, anchor: null, pick: "custom", source: undefined });
 
 /** Ctrl/Cmd+A in Extract's grid: every page of every file. */
 export function selectAll(state: SelectionState, files: readonly SelFile[]): SelectionState {
@@ -118,15 +125,17 @@ export function selectAll(state: SelectionState, files: readonly SelFile[]): Sel
 /** Extract's Odd / Even quick pick: selects them and writes them into the field (AC-452, AC-453). */
 export function quickPick(state: SelectionState, files: readonly SelFile[], pick: "odd" | "even"): SelectionState {
   const text = canonicalPageSet(pick, counts(files));
-  return { ...state, sets: setsFor(pick, files) ?? {}, text, differs: false, anchor: null, pick };
+  return { ...state, sets: setsFor(pick, files) ?? {}, text, differs: false, anchor: null, pick, source: pick };
 }
 
 /**
- * After files are added or removed: removed files drop out; a new file takes the field's list
- * when there is one, else nothing.
+ * After files are added or removed: removed files drop out; a new file takes the list as it was asked
+ * for (so Odd, `last` and `2-` mean its own pages, not the numbers they came to in the files before it),
+ * else the field's list, else nothing. The field then shows the list for the files there are now.
  */
 export function syncFiles(state: SelectionState, files: readonly SelFile[]): SelectionState {
-  const fromText = !state.differs && state.text.trim() ? setsFor(state.text, files) : null;
+  const asked = state.source?.trim() ? state.source : !state.differs && state.text.trim() ? state.text : "";
+  const fromText = asked ? setsFor(asked, files) : null;
   const sets: PageSets = {};
   let changed = Object.keys(state.sets).some((id) => !files.some((f) => f.id === id));
   for (const f of files) {
@@ -139,10 +148,35 @@ export function syncFiles(state: SelectionState, files: readonly SelFile[]): Sel
   }
   if (!changed) return state;
   const anchor = state.anchor && files.some((f) => f.id === state.anchor!.fileId) ? state.anchor : null;
-  return { ...state, sets, anchor };
+  return { ...state, sets, anchor, ...(state.source?.trim() && fromText ? { text: canonicalPageSet(state.source, counts(files)) } : {}) };
 }
 
 /** Total selected pages over every file. */
 export const selectedCount = (state: SelectionState, files: readonly SelFile[]) => files.reduce((n, f) => n + (state.sets[f.id]?.length ?? 0), 0);
+
+/**
+ * What the tools read off a selection, in one place (the hook works none of it out itself):
+ * - `narrowed`: the choice asks for some pages, not all: pages are picked, or the list says something.
+ *   A list that picks no page (Even in a one-page file, a typo) is still a choice.
+ * - `problem`: why a narrowed choice cannot run as it stands (the list's error, or no page matches),
+ *   so it is never run as "every page".
+ * - `empty`, `full`: files with nothing selected (Extract skips them) and with every page selected
+ *   (Delete can't run).
+ */
+export function facts<F extends SelFile>(state: SelectionState, files: readonly F[]) {
+  const error = fieldError(state.text, files);
+  const errorText = error ? rangeErrorText(error, counts(files)) : null;
+  const count = selectedCount(state, files);
+  const narrowed = count > 0 || !!state.text.trim();
+  return {
+    error,
+    errorText,
+    count,
+    narrowed,
+    problem: errorText ?? (narrowed && !count ? noPageMatches : null),
+    empty: files.filter((f) => !(state.sets[f.id]?.length ?? 0)),
+    full: files.filter((f) => (state.sets[f.id]?.length ?? 0) >= f.pageCount),
+  };
+}
 
 export const isSelected = (state: SelectionState, fileId: string, index: number) => (state.sets[fileId] ?? []).includes(index);
