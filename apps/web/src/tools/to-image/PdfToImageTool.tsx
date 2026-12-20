@@ -1,6 +1,5 @@
 "use client";
 import { useRemembered } from "@/components/page-select/hooks";
-import { MoreOptions } from "@/components/page-select/MoreOptions";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { PAGE_IMAGE_DPI, type PageImageDpi, type PageImageFormat, type PageImageOptions } from "@/lib/pdf/page-images";
@@ -48,18 +47,15 @@ export function PdfToImageTool({ tool = parent, format = "jpg" }: { tool?: FlowT
       primaryLabel={c.primary}
       warm={() => void import("@/lib/pdf/page-images")}
       run={async (sources, signal, onProgress) => (await import("@/lib/pdf/page-images")).pagesToImages(sources, optsLive.current, signal, onProgress)}
-      renderMore={(ctx) => (
-        <MoreOptions
-          changed={changed}
-          disabled={ctx.disabled}
-          content={{
-            toggles: [
-              { id: "grey", label: c.grey, value: opts.grey, onChange: (grey) => setOpts({ grey }) },
-              ...(opts.format === "tiff" ? [{ id: "single-tiff", label: c.singleTiff, value: opts.singleTiff, onChange: (singleTiff: boolean) => setOpts({ singleTiff }) }] : []),
-            ],
-          }}
-        />
-      )}
+      more={() => ({
+        changed,
+        content: {
+          toggles: [
+            { id: "grey", label: c.grey, value: opts.grey, onChange: (grey) => setOpts({ grey }) },
+            ...(opts.format === "tiff" ? [{ id: "single-tiff", label: c.singleTiff, value: opts.singleTiff, onChange: (singleTiff: boolean) => setOpts({ singleTiff }) }] : []),
+          ],
+        },
+      })}
       renderOptions={() => (
         <div className="flex min-w-0 items-center gap-3 max-[800px]:flex-1 max-[800px]:flex-wrap">
           <SegmentedControl look="tabs" label={c.format} value={opts.format} options={FORMATS} onChange={(format) => setOpts({ format })} className="shrink-0" />

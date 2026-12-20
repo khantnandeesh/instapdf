@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useState } from "react";
+import { SCOPES } from "@/components/page-select/scopes";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { FlowContext, LoadedFile, ProcessFn } from "@/components/tool-flow/types";
 import { Button } from "@/components/ui/Button";
@@ -12,22 +13,8 @@ import { flowTool } from "@/tools/registry";
 
 const tool = flowTool("rotate-pdf");
 
-/** ChoiceTile icon (30px, duotone like Phosphor): three small pages, the ones in scope filled. */
-function ScopeIcon({ filled }: { filled: [boolean, boolean, boolean] }) {
-  return (
-    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true" className="dock-bar:hidden" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round">
-      {[2.5, 11.5, 20.5].map((x, i) => (
-        <rect key={x} x={x} y="7" width="7" height="16" rx="1.6" fill={filled[i] ? "currentColor" : "none"} fillOpacity={filled[i] ? 0.35 : 0} />
-      ))}
-    </svg>
-  );
-}
-
-const scopes: { value: RotateScope; label: string; shortLabel: string; icon: React.ReactNode }[] = [
-  { value: "all", label: "All pages", shortLabel: "All", icon: <ScopeIcon filled={[true, true, true]} /> },
-  { value: "odd", label: "Odd pages", shortLabel: "Odd", icon: <ScopeIcon filled={[true, false, true]} /> },
-  { value: "even", label: "Even pages", shortLabel: "Even", icon: <ScopeIcon filled={[false, true, false]} /> },
-];
+/** "Apply to": the first three shared page scopes (spec U2), under their full names. A single page is turned by its own buttons. */
+const scopes = SCOPES.slice(0, 3).map((s) => ({ value: s.value as RotateScope, label: s.long, shortLabel: s.label, icon: s.icon }));
 
 /** Pending rotation per file id: unbounded display degrees per page. */
 type Deltas = Record<string, number[]>;

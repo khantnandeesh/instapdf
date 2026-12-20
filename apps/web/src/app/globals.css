@@ -1243,6 +1243,35 @@
   }
 }
 
+/* The tooltip of a control that shows only an icon (IconButton, More options below 1280 px), drawn here once.
+   It is not rendered until its control shows it on hover or focus (`group-hover/…:block`), so an off-screen
+   tooltip never widens the page, and never on a touch screen. */
+@layer components {
+  .ip-tooltip {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    z-index: 30;
+    display: none;
+    margin-bottom: calc(var(--spacing) * 2);
+    translate: -50% 0;
+    border-radius: var(--radius-sm);
+    background: var(--color-inverse);
+    padding: var(--spacing) calc(var(--spacing) * 2);
+    font-family: var(--font-ui);
+    font-size: var(--text-help);
+    line-height: var(--text-help--line-height);
+    white-space: nowrap;
+    color: var(--color-on-inverse);
+    pointer-events: none;
+  }
+  @media (hover: none) {
+    .ip-tooltip {
+      display: none !important;
+    }
+  }
+}
+
 
 
 

@@ -1,6 +1,5 @@
 "use client";
 import { useRemembered } from "@/components/page-select/hooks";
-import { MoreOptions } from "@/components/page-select/MoreOptions";
 import { runInWorker } from "@/lib/pdf/worker-client";
 import { flowTool } from "@/tools/registry";
 import { PickPagesFlow } from "@/tools/to-image/PickPagesFlow";
@@ -63,7 +62,7 @@ export function RemoveAnnotationsTool() {
         );
         return { name: out.name, type: out.type, blob: out.blob, size: out.blob.size, pageCount: out.pageCount, entries: out.entries, wasEncrypted: out.wasEncrypted, warnings: out.warnings };
       }}
-      renderMore={(ctx) => <MoreOptions changed={changed} disabled={ctx.disabled} content={{ extra: kinds }} />}
+      more={() => ({ changed, content: { extra: kinds } })}
     />
   );
 }

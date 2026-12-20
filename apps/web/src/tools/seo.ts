@@ -1715,7 +1715,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     features: [
       { title: "Found from text, rules and tables", text: "The tilt is read from lines of text and from ruled lines and table edges, up to 15° either way. Blank pages and photos give no clear direction, so they are left alone instead of being turned by a guess." },
       { title: "Straightened view before the run", text: "Every tilted page shows straightened in the grid with its turn as a badge, such as −3.0°, while the rest of the file is still being checked. You see the result before anything is saved." },
-      { title: "Keep the fix to some pages", text: "Type pages such as 2-4, 9, odd or last in Only these pages to limit the automatic fix to those pages. A page you set by hand is turned wherever it is, and pages left untouched stay byte for byte as they were." },
+      { title: "Keep the fix to some pages", text: "Open More options and, under Pages, choose Odd or Even or type pages such as 2-4, 9 or last to limit the automatic fix to those pages. A page you set by hand is turned wherever it is, and pages left untouched stay byte for byte as they were." },
       { title: "Links and fields move with the page", text: "Links and form fields turn with the content, and the page keeps its size. Corners that swing outside the page are trimmed rather than the page being made bigger, so the paper size stays the same." },
     ],
     howTo: "How to deskew a PDF",

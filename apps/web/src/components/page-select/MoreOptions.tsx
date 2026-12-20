@@ -68,7 +68,7 @@ export function MoreOptions({
         )}
         <span
           aria-hidden="true"
-          className="ip-tooltip pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 hidden -translate-x-1/2 rounded-sm bg-inverse px-2 py-1 font-ui text-help whitespace-nowrap text-on-inverse dock-bar:max-xl:group-hover/more:block dock-bar:max-xl:group-focus-visible/more:block [@media(hover:none)]:!hidden"
+          className="ip-tooltip dock-bar:max-xl:group-hover/more:block dock-bar:max-xl:group-focus-visible/more:block"
         >
           {selectCopy.more}
         </span>

@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRemembered } from "@/components/page-select/hooks";
-import { MoreOptions } from "@/components/page-select/MoreOptions";
 import { SpotPad } from "@/components/page-edit/SpotPad";
 import { StampLayer } from "@/components/page-edit/StampLayer";
 import { Button } from "@/components/ui/Button";
@@ -242,9 +241,9 @@ export function WatermarkTool() {
         canRun={() => (bad && mark.kind === "image" && !images[mark.id] ? c.badImage : typeof status === "string" ? status : true)}
         decorate={shown.decorate}
         run={flow.run}
-        renderMore={(ctx) => {
+        more={(ctx) => {
           const size = ctx.readyFiles[0]?.pages?.[0];
-          return <MoreOptions changed={changed} disabled={ctx.disabled} content={{ extra: rest("more", size ? { w: size.width, h: size.height } : { w: 595, h: 842 }) }} />;
+          return { changed, content: { extra: rest("more", size ? { w: size.width, h: size.height } : { w: 595, h: 842 }) } };
         }}
         renderOptions={() => (
           <div className="flex min-w-0 items-center gap-x-3 gap-y-2 max-sm:flex-wrap dock-bar:flex-1">

@@ -1,7 +1,6 @@
 "use client";
 import { useId } from "react";
 import { useRemembered } from "@/components/page-select/hooks";
-import { MoreOptions } from "@/components/page-select/MoreOptions";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { TextInput } from "@/components/ui/TextInput";
@@ -28,8 +27,9 @@ const check = (s: Record<string, unknown>): Partial<Remembered> => ({
   ...(short(s.all) ? { all: s.all } : {}),
   ...Object.fromEntries(SIDES.filter((k) => short(s[k])).map((k) => [k, s[k]])),
 });
-const MODES: { value: Mode; label: string }[] = [
-  { value: "size", label: c.size },
+const MODES: { value: Mode; label: string; shortLabel?: string }[] = [
+  // The short name on phones and at 1024 to 1279, where the row also holds More options (Pages, spec U2).
+  { value: "size", label: c.size, shortLabel: c.sizeShort },
   { value: "custom", label: c.custom },
   { value: "margins", label: c.margins },
 ];
@@ -98,13 +98,11 @@ export function ResizeTool() {
         );
         return { name: out.name, type: out.type, blob: out.blob, size: out.blob.size, pageCount: out.pageCount, entries: out.entries, wasEncrypted: out.wasEncrypted, warnings: out.warnings };
       }}
-      renderMore={
+      more={() =>
         opts.mode === "margins"
-          ? (ctx) => (
-              <MoreOptions
-                changed={sidesSet}
-                disabled={ctx.disabled}
-                content={{
+          ? {
+              changed: sidesSet,
+              content: {
                   extra: (
                     <fieldset className="flex flex-col gap-2.5">
                       <legend className="mb-2 text-sm font-semibold text-ink">{c.sides}</legend>
@@ -115,18 +113,17 @@ export function ResizeTool() {
                       </div>
                     </fieldset>
                   ),
-                }}
-              />
-            )
-          : undefined
+              },
+            }
+          : null
       }
       renderOptions={() => (
         <div className="flex min-w-0 items-center gap-3 max-lg:flex-1 max-lg:flex-wrap max-lg:gap-2">
-          {/* 1024 to 1279: the row is at its tightest, so the tabs sit closer and the typed sizes stay readable. */}
-          <SegmentedControl look="tabs" label={c.mode} value={opts.mode} options={MODES} onChange={(mode) => setOpts({ mode })} className="shrink-0 lg:max-xl:[&_.mp-tab]:px-3" />
+          {/* 1024 to 1439: the row also holds More options (Pages, spec U2), so the tabs sit closer and the typed sizes stay readable. */}
+          <SegmentedControl look="tabs" label={c.mode} value={opts.mode} options={MODES} onChange={(mode) => setOpts({ mode })} className="shrink-0 lg:max-[1440px]:[&_.mp-tab]:px-3" />
           {/* One slot of one width for both modes: nothing beside it moves when the mode changes. */}
-          {/* Typed sizes read whole ("210", "297.5"): tight side padding, centred, and more room from 1280. */}
-          <div className="flex w-[288px] flex-none items-center gap-2 max-lg:w-full lg:max-xl:w-[204px] lg:max-xl:gap-1 [&_.mp-tab]:px-4 lg:max-xl:[&_.mp-tab]:px-2 [&_input]:px-1.5 [&_input]:text-center lg:max-xl:[&_input]:px-1">
+          {/* Typed sizes read whole ("210", "297.5"): tight side padding, centred, and more room from 1440. */}
+          <div className="flex w-[288px] flex-none items-center gap-2 max-lg:w-full lg:max-[1440px]:w-[204px] lg:max-[1440px]:gap-1 [&_.mp-tab]:px-4 lg:max-[1440px]:[&_.mp-tab]:px-2 [&_input]:px-1.5 [&_input]:text-center lg:max-[1440px]:[&_input]:px-1">
             {opts.mode === "size" ? (
               <div className="min-w-0 flex-1">
                 <Select id={`${id}-paper`} label={c.paper} hideLabel value={opts.paper} options={PAPER_OPTIONS} onChange={(paper) => setOpts({ paper: paper as Paper })} />

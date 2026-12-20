@@ -15,6 +15,8 @@ import { Popover } from "../ui/Popover";
 import { Switch } from "../ui/Switch";
 import { useMedia } from "../ui/useMedia";
 import { dialogCopy } from "./dialog-copy";
+import { PageScope } from "./PageScope";
+import type { usePageSelection } from "./usePageSelection";
 import { formatCount } from "@/lib/format-count";
 
 /** One output of Split, as the parts list shows it. */
@@ -22,6 +24,8 @@ export type PartRow = { key: string; n: number; name: string; range: string };
 
 /** What the dialog holds per tool (spec F4/F5 UI P-4): Split all three, Extract the pattern and bookmarks, Delete bookmarks. */
 export type MoreOptionsContent = {
+  /** Which pages the run takes, where they narrow the job (spec U2): first in the dialog, All by default. */
+  pages?: ReturnType<typeof usePageSelection>;
   parts?: { rows: PartRow[]; onRename: (key: string, name: string) => void };
   pattern?: { value: string; onChange: (value: string) => void };
   bookmarks?: { value: boolean; onChange: (value: boolean) => void };
@@ -114,6 +118,14 @@ function MoreOptionsBody({
 }) {
   return (
     <div className="ip-more-body flex flex-col gap-5" data-testid="more-options-dialog">
+      {content.pages && (
+        <section className="flex flex-col gap-1.5" aria-labelledby={`${id}-pages`}>
+          <h3 id={`${id}-pages`} className="text-sm font-semibold text-ink">
+            {dialogCopy.pages}
+          </h3>
+          <PageScope s={content.pages} all label={dialogCopy.pages} />
+        </section>
+      )}
       {content.parts && (
         <PartsList
           rows={content.parts.rows}

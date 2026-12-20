@@ -22,7 +22,7 @@ import {
 
 const twelve = (n: number) => `Twelve ${n}`;
 const tile = (page: import("@playwright/test").Page, n: number, file?: string, total = 12) => tileButton(page, `Page ${n} of ${total}`, file);
-const pick = (page: import("@playwright/test").Page, label: "Odd" | "Even" | "Custom") => page.getByRole("radiogroup", { name: "Pick" }).getByRole("radio", { name: label });
+const pick = (page: import("@playwright/test").Page, label: "Odd" | "Even" | "Custom") => page.getByRole("radiogroup", { name: "Pages to keep" }).getByRole("radio", { name: label });
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {

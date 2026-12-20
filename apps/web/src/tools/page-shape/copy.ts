@@ -15,6 +15,7 @@ export const flipCopy = {
 export const resizeCopy = {
   mode: "Change",
   size: "Page size",
+  sizeShort: "Size",
   custom: "Custom",
   margins: "Margins",
   width: "Width",

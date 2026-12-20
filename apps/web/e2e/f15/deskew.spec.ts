@@ -70,7 +70,9 @@ test.describe("Deskew", () => {
     await page.goto("/deskew-pdf");
     await page.getByTestId("file-input").setInputFiles(fx("tilted.pdf"));
     await expect(page.getByText("3 pages to straighten")).toBeVisible();
-    const only = page.getByRole("textbox", { name: "Only these pages" });
+    // More options, "Pages" (spec U2): the shared page choice, where a list keeps the fix to those pages.
+    await page.getByTestId("more-options").click();
+    const only = page.getByTestId("more-options-dialog").getByRole("textbox", { name: "Pages" });
     await only.fill("2-4");
     await expect(page.getByText("2 pages to straighten")).toBeVisible();
     await expect(page.locator("[data-page-index='0']")).not.toContainText("°");
@@ -78,6 +80,7 @@ test.describe("Deskew", () => {
     await only.fill("2-9");
     await expect(primary(page)).toBeDisabled();
     await only.fill("2-4");
+    await page.getByRole("button", { name: "Done", exact: true }).click();
     // Page 2: left as it is with one click, and brought back with another.
     await page.locator("[data-page-index='1'] [data-tile-button]").click();
     const dialog = page.getByRole("dialog", { name: "Straighten this page" });

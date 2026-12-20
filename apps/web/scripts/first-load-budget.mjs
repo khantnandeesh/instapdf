@@ -69,7 +69,9 @@ const BUDGET_KB = {
   // +1 kB entry on Extract (F12, 27 Nov): three more tools in the registry every route loads, and the shared
   // LinkButton / IconButton variants.
   "/extract-pdf-pages/page": [146, 156],
-  "/delete-pdf-pages/page": [145, 155],
+  // +1 kB (U2, 20 Dec): Delete now has Extract's Odd, Even and Custom beside its list (the one shared page choice), so
+  // the two pages are the same size and share a budget. The tooltip drawn once in CSS gave every tool page 190 B back first.
+  "/delete-pdf-pages/page": [146, 156],
   // F12 (spec f12-image-text-tools.md): PDF to image is Extract's page with two option groups; PDF to text is the
   // bare flow; Image to PDF is Organize's workspace. Their engines (page-images, page-text, tiff-write) are lazy.
   // F12 and F11 added six tools to the registry every route carries: the routes within that of their
@@ -96,7 +98,8 @@ const BUDGET_KB = {
   "/edit-pdf-metadata/page": [145, 155],
   // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
   "/pdf-to-jpg/page": [147, 157],
-  "/extract-images/page": [143, 153],
+  // +1 kB (U2, 20 Dec): its first More options button, for the shared Pages choice (All, Odd, Even, a typed list).
+  "/extract-images/page": [144, 154],
   // +1 kB: the tool registry every page carries grew by Grayscale (F13).
   // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
   // +1 kB entry (F10 key checks, 29 Nov): a run that finds nothing to do ends in a note and the tool at rest (shared flow).
@@ -186,7 +189,8 @@ const CLOUD_BUDGET_KB = {
   // +1 kB: the shared page picker counts the pages a tool leaves whole (status, button, live message).
   "/pdf-to-jpg/page": [149, 159],
   // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
-  "/extract-images/page": [145, 154],
+  // +1 kB on the second number (U2, 20 Dec): its first More options button, for the shared Pages choice.
+  "/extract-images/page": [145, 155],
   "/pdf-to-text/page": [142, 152],
   // As PDF to text above: the cloud caret and row add about 1 kB.
   "/pdf-to-word/page": [143, 153],

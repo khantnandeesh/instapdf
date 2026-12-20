@@ -35,8 +35,8 @@ test.describe("Flip", () => {
 });
 
 test.describe("Resize", () => {
-  test("AC-1053: a typed size reads whole in its field at 1024, 1280 and on phones", async ({ page }, info) => {
-    for (const width of info.project.name === "desktop" ? [800, 1024, 1280] : [page.viewportSize()!.width]) {
+  test("AC-1053: a typed size reads whole in its field from 800 to 1440 and on phones", async ({ page }, info) => {
+    for (const width of info.project.name === "desktop" ? [800, 1024, 1280, 1366, 1439, 1440] : [page.viewportSize()!.width]) {
       await page.setViewportSize({ width, height: 664 });
       await open(page, "resize-pdf", "twelve.pdf");
       await page.getByRole("radio", { name: "Custom" }).click();

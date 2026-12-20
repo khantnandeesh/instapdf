@@ -4,7 +4,8 @@ import { selectCopy } from "@/components/page-select/copy";
 import { planFiles, useDebouncedAnnounce, useRemembered } from "@/components/page-select/hooks";
 import { usePageSelection } from "@/components/page-select/usePageSelection";
 import { MoreOptions } from "@/components/page-select/MoreOptions";
-import { RangeField, type RangeFieldHandle } from "@/components/page-select/RangeField";
+import { PageScope } from "@/components/page-select/PageScope";
+import type { RangeFieldHandle } from "@/components/page-select/RangeField";
 import type { SelectionState, SelFile } from "@/components/page-select/selection";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { FlowApi, ProcessFn } from "@/components/tool-flow/types";
@@ -40,7 +41,6 @@ export function DeleteTool() {
   const field = useRef<RangeFieldHandle>(null);
 
   const kept = s.total - s.count;
-  const errorText = s.errorText;
   // Every page of a file marked: the field says at least one must stay (§3d, AC-469, AC-474).
   const keepOne = !s.error && s.full.length ? selectCopy.keepOne(s.files.length > 1 ? s.full[0].name : undefined) : null;
 
@@ -103,26 +103,7 @@ export function DeleteTool() {
           content={{ bookmarks: { value: opts.removeBookmarks, onChange: (removeBookmarks) => setOpts({ removeBookmarks }) } }}
         />
       )}
-      renderOptions={() => (
-        <div className="flex min-w-0 items-center gap-3 max-sm:flex-1">
-          <RangeField
-            ref={field}
-            label={c.field}
-            value={s.state.text}
-            placeholder={c.placeholder}
-            differs={s.state.differs}
-            error={errorText}
-            notice={keepOne}
-            clearLabel={selectCopy.clearSelection}
-            canClear={s.count > 0 || !!s.state.text}
-            onChange={s.type}
-            onBlur={s.blur}
-            onClear={s.clear}
-            onEnter={submit}
-            className="min-w-0 flex-1 dock-bar:lg:max-xl:max-w-[190px] dock-bar:xl:flex-none dock-bar:xl:max-[1439px]:w-[240px] dock-bar:min-[1440px]:w-[300px]"
-          />
-        </div>
-      )}
+      renderOptions={() => <PageScope ref={field} s={s} label={c.field} placeholder={c.placeholder} notice={keepOne} onEnter={submit} />}
     />
   );
 }

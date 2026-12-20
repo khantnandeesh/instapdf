@@ -47,8 +47,7 @@
     "tools/forms/ReviewPill.tsx": 3,
     "tools/merge/MergeOptions.tsx": 1,
     "tools/merge/workspace.tsx": 1,
-    "tools/organize/OrganizeTool.tsx": 1,
-    "tools/rotate/RotateTool.tsx": 1
+    "tools/organize/OrganizeTool.tsx": 1
   },
   "own-page-tile": {
     "components/page-edit/SegmentGrid.tsx": 1

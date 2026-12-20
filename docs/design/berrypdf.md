@@ -196,6 +196,8 @@ One component per repeated element. A tool composes these and never styles its o
 | Icon-only buttons (ghost, soft, `onDark` on a scrim, `inherit` on a tinted notice) | `IconButton` | `components/ui/IconButton.tsx` |
 | Text-link actions ("Back to pages", "Show 3 more", a link in a sentence) | `LinkButton` | `components/ui/LinkButton.tsx` |
 | Choice chips and view switches | `SegmentedControl` | `components/ui/SegmentedControl.tsx` |
+| Which pages (spec U2): All, Odd, Even, Custom and the typed list, following the pages clicked. In the top row where the pages are the job (Extract, Delete); first in More options (`content.pages`) where they narrow it, which `PickPagesFlow` adds by itself. The four scopes are defined once | `PageScope`, `SCOPES`, on `usePageSelection` | `components/page-select/PageScope.tsx`, `scopes.tsx` |
+| The tooltip of a control that shows only an icon | `.ip-tooltip` (the look is the class's; the control shows it with `group-hover/…:block`) | `app/globals.css` |
 | A list row that picks its item (the result's files) | `RowButton` | `components/ui/RowButton.tsx` |
 | One of several on/off choices, as a pill (kinds of annotation), or one on/off setting beside others like it (HTML to PDF's panel; `title` is its tooltip and description) | `ToggleChip` | `components/ui/ToggleChip.tsx` |
 | One page of a loaded file as a picture (page dialogs, the bookmark's page) | `PagePicture` | `components/page-edit/PagePicture.tsx` |

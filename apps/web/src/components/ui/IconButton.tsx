@@ -45,11 +45,8 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       {tooltip && (
         <span
           aria-hidden="true"
-          className={cx(
-            // Not rendered until hover/focus, so an off-screen tooltip never widens the page.
-            "pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 hidden -translate-x-1/2 rounded-sm bg-inverse px-2 py-1 font-ui text-help whitespace-nowrap text-on-inverse",
-            "ip-tooltip group-hover/ib:block group-focus-visible/ib:block [@media(hover:none)]:!hidden",
-          )}
+          // Its look, and that it is not rendered until hover or focus, are `.ip-tooltip`'s (globals.css).
+          className="ip-tooltip group-hover/ib:block group-focus-visible/ib:block"
         >
           {label}
         </span>

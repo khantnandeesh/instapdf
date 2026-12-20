@@ -3,10 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLazyModule, useLiveState, useRemembered } from "@/components/page-select/hooks";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { FlowApi, LoadedFile, ProcessFn } from "@/components/tool-flow/types";
-import { RangeField } from "@/components/page-select/RangeField";
-import { rangeErrorText } from "@/components/page-select/range-errors";
+import { MoreOptions } from "@/components/page-select/MoreOptions";
+import { usePageSelection } from "@/components/page-select/usePageSelection";
 import { Switch } from "@/components/ui/Switch";
-import { selectedPages, validatePageRanges } from "@/lib/page-ranges";
 import { formatTilt } from "@/lib/pdf/tilt-text";
 import { runInWorker } from "@/lib/pdf/worker-client";
 import { flowTool } from "@/tools/registry";
@@ -44,8 +43,9 @@ export function DeskewTool() {
   const [loaded, setLoaded] = useState<LoadedFile[]>([]);
   const [found, setFound, foundLive] = useLiveState<Turns>({});
   const [manual, setManual] = useState<Turns>({});
-  /** "Only these pages": the pages whose found tilt is corrected. Empty means every page. */
-  const [only, setOnly] = useState("");
+  /** More options, "Pages" (spec U2): the pages whose found tilt is corrected. None picked means every page. */
+  const pages = usePageSelection();
+  const keepPages = pages.onFilesChange;
   const [open, setOpen] = useState<{ fileId: string; index: number } | null>(null);
   const [shown, setShown] = useState(false);
   const [straighten, setStraighten] = useState<DialogModule | null>(null);
@@ -53,7 +53,8 @@ export function DeskewTool() {
   const onFilesChange = useCallback((all: LoadedFile[]) => {
     const ready = all.filter((f) => f.status === "ready");
     setLoaded((prev) => (prev.length === ready.length && prev.every((f, i) => f.id === ready[i].id) ? prev : ready));
-  }, []);
+    keepPages(all);
+  }, [keepPages]);
 
   // Every page is measured once, one after the other, behind the pages on screen.
   useEffect(() => {
@@ -113,26 +114,25 @@ export function DeskewTool() {
     };
   }, [skew, loaded, foundLive, setFound]);
 
-  const counts = useMemo(() => loaded.map((f) => f.pageCount), [loaded]);
-  const range = useMemo(() => (only.trim() ? validatePageRanges(only, counts) : null), [only, counts]);
-  const rangeError = range && !range.ok ? rangeErrorText(range.error, counts) : null;
+  const rangeError = pages.errorText;
+  const asked = pages.count ? pages.state.sets : null;
 
   /** The turn each page will get: the one set by hand, else the one found when it is large enough to count and the page is among those asked for. */
   const turns = useMemo(() => {
     const least = opts.strongOnly ? STRONG : LEAST;
     const out: Record<string, number[]> = {};
     for (const f of loaded) {
-      const asked = range?.ok ? new Set(selectedPages(range.items, f.pageCount)) : null;
+      const mine = asked && new Set(asked[f.id]);
       out[f.id] = Array.from({ length: f.pageCount }, (_, i) => {
         const hand = manual[f.id]?.[i];
         if (hand !== undefined) return hand;
-        if (asked && !asked.has(i)) return 0;
+        if (mine && !mine.has(i)) return 0;
         const auto = found[f.id]?.[i] ?? 0;
         return Math.abs(auto) >= least - 1e-9 ? auto : 0;
       });
     }
     return out;
-  }, [loaded, found, manual, opts.strongOnly, range]);
+  }, [loaded, found, manual, opts.strongOnly, asked]);
   const turnsLive = useRef(turns);
   turnsLive.current = turns;
 
@@ -164,7 +164,7 @@ export function DeskewTool() {
         onReset={() => {
           setFound({});
           setManual({});
-          setOnly("");
+          pages.reset();
           setOpen(null);
         }}
         canRun={() => {
@@ -183,25 +183,8 @@ export function DeskewTool() {
           setShown(true);
           if (!straighten) void loadDialog().then(setStraighten);
         }}
-        renderOptions={() => (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 dock-bar:flex-1">
-            <Switch id="deskew-strong" label={c.strongOnly} ariaLabel={c.strongOnlyName} checked={opts.strongOnly} onChange={(strongOnly) => setOpts({ strongOnly })} />
-            <RangeField
-              label={c.only}
-              value={only}
-              placeholder={c.onlyPlaceholder}
-              error={rangeError}
-              clearLabel={c.onlyClear}
-              canClear={!!only}
-              onChange={setOnly}
-              onBlur={() => {}}
-              onClear={() => setOnly("")}
-              onEnter={() => !rangeError && turned > 0 && apiRef.current?.submit()}
-              className="min-w-0 flex-1 dock-bar:lg:max-w-[220px]"
-              testId="deskew-only"
-            />
-          </div>
-        )}
+        renderMore={(ctx) => <MoreOptions changed={pages.count ? 1 : 0} disabled={ctx.disabled} content={{ pages }} />}
+        renderOptions={() => <Switch id="deskew-strong" label={c.strongOnly} ariaLabel={c.strongOnlyName} checked={opts.strongOnly} onChange={(strongOnly) => setOpts({ strongOnly })} />}
       />
       {straighten && open && (
         <straighten.StraightenDialog

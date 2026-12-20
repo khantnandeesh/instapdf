@@ -2,6 +2,8 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { formatCount as n } from "@/components/page-select/copy";
 import { useDebouncedAnnounce } from "@/components/page-select/hooks";
+import { MoreOptions } from "@/components/page-select/MoreOptions";
+import type { MoreOptionsContent } from "@/components/page-select/MoreOptionsDialog";
 import { usePageSelection } from "@/components/page-select/usePageSelection";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { FlowApi, FlowContext, LoadedFile, PageDecoration, ReadyFile, ToolOutput } from "@/components/tool-flow/types";
@@ -52,7 +54,7 @@ export function PickPagesFlow({
   primaryLabel,
   run,
   renderOptions,
-  renderMore,
+  more,
   canRun,
   warm,
   decorate,
@@ -68,7 +70,8 @@ export function PickPagesFlow({
   whole?: (ready: { files: readonly LoadedFile[]; all: boolean }) => number;
   run: (sources: PickedSource[], signal: AbortSignal, onProgress: (fraction: number) => void) => Promise<ToolOutput>;
   renderOptions?: () => ReactNode;
-  renderMore?: (ctx: FlowContext) => ReactNode;
+  /** The tool's own More options. The flow adds "Pages" (spec U2) before them and draws the one button. */
+  more?: (ctx: FlowContext) => { changed: number; content: MoreOptionsContent } | null;
   /** Why the run must wait (the status line says it), or true. */
   canRun?: () => true | string;
   /** See ToolFlow `warm`: for a tool whose run is not in the processing worker. */
@@ -150,7 +153,11 @@ export function PickPagesFlow({
         }
         return false;
       }}
-      renderMore={renderMore}
+      renderMore={(ctx) => {
+        const own = more?.(ctx);
+        // A narrowed run counts as one changed option, so the button says so while the dialog is shut.
+        return <MoreOptions changed={(own?.changed ?? 0) + (s.count ? 1 : 0)} disabled={ctx.disabled} content={{ ...own?.content, pages: s }} />;
+      }}
       renderOptions={renderOptions ?? (() => null)}
     />
   );
