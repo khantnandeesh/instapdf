@@ -15,7 +15,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { DropCard } from "@/components/tool-flow/DropCard";
 import { EDITOR_MODES, EditorModeContext, type EditorMode } from "./context";
-import { handoffAction, takeHandoff } from "@/lib/pdf/handoff";
+import { handOver, takeHandoff } from "@/lib/pdf/handoff";
 import { ToolIntro } from "@/components/tool-flow/ToolIntro";
 import { DropOverlay } from "@/components/tool-flow/DropOverlay";
 import { FilePicker, type FilePickerHandle } from "@/components/tool-flow/FilePicker";
@@ -86,7 +86,7 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
       // The tool list is not in the landing's first load. The download card's lazy part already brings it
       // (its "keep going" chips), so the landing asks there and no page's chunks change.
       const repair = mend && (await import("./DownloadCard")).handoffTool("repair-pdf");
-      const action = mend && repair && handoffAction(repair, mend, router.push);
+      const action = repair && { label: repair.flow?.title ?? repair.name, onClick: () => handOver(router, repair.slug, [mend]) };
       if (mine === said.current) setNotices([{ id: `e${mine}`, tone: "danger", title: text, ...(action ? { action } : {}) }]);
     },
     [router],

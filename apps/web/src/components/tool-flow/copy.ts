@@ -31,16 +31,8 @@ export const copy = {
   errorCount: (max: number) => `This tool takes up to ${max} files at a time. We loaded the first ${max}.`,
   errorProcess: (label: string) => `Something went wrong while ${label.toLowerCase()}. Your files and settings are still here.`,
   problemsTitle: (n: number) => (n === 1 ? "A file was skipped" : `${n} files were skipped`),
-  pwTitle: (name: string) => `${name} is locked`,
-  pwBody: "Enter its password to open it here. The password stays on this device.",
+  // The password prompt's own words are with the prompt (PasswordDialog.tsx), out of the first load.
   pwWrong: "That password didn't work. Check it and try again.",
-  pwApplyAll: "Try this password on the other locked files",
-  pwQueue: (i: number, n: number) => `Locked file ${i} of ${n}`,
-  pwUnlock: "Unlock",
-  pwSkip: "Skip this file",
-  /** By the output's MIME type: a ZIP holds several files; an image or a text file is named as such. */
-  resultTitle: (type: string) =>
-    type === "application/zip" ? "Your files are ready" : type.startsWith("image/") ? "Your image is ready" : type === "text/plain" ? "Your text is ready" : "Your PDF is ready",
   reading: (name: string) => `Reading ${name}…`,
   readingCount: (n: number) => `Reading ${plural(n, "file")}`,
   fileReady: (name: string, pages: number) => `${name} ready, ${plural(pages, "page")}`,

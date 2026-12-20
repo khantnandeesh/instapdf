@@ -5,7 +5,7 @@ import { nextSteps } from "./next-steps";
 describe("the result's next steps", () => {
   const slugs = (from: string) => nextSteps(continueTargets("application/pdf"), from).map((t) => t.slug);
   it("leads with the popular tools, in the Popular row's order", () => {
-    expect(slugs("flip-pdf").slice(0, 7)).toEqual(["rotate-pdf", "compress-pdf", "delete-pdf-pages", "merge-pdf", "split-pdf", "crop-pdf", "extract-pdf-pages"]);
+    expect(slugs("flip-pdf").slice(0, 8)).toEqual(["rotate-pdf", "compress-pdf", "delete-pdf-pages", "merge-pdf", "split-pdf", "crop-pdf", "pdf-to-word", "extract-pdf-pages"]);
   });
   it("puts the tool the output came from last", () => {
     expect(slugs("rotate-pdf").slice(0, 3)).toEqual(["compress-pdf", "delete-pdf-pages", "merge-pdf"]);

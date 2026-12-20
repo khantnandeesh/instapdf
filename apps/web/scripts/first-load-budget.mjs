@@ -101,6 +101,12 @@ const BUDGET_KB = {
   // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
   // +1 kB entry (F10 key checks, 29 Nov): a run that finds nothing to do ends in a note and the tool at rest (shared flow).
   "/pdf-to-text/page": [141, 151],
+  // F14 PDF to Word (measured 142.1 / 151.9 on 8 Dec, its first build): the bare flow plus the layout tabs, their
+  // remembered choice and the scan notice. The converter, the scan check and the engine load after a file is chosen.
+  "/pdf-to-word/page": [142, 152],
+  // F14 PDF to Office: the same page as Word; PowerPoint has no options row, Excel adds one row choice and More options (two lists).
+  "/pdf-to-ppt/page": [142, 152],
+  "/pdf-to-excel/page": [144, 154],
   // +1 kB entry (F10 key checks, 29 Nov): a run that finds nothing to do ends in a note and the tool at rest (shared flow).
   // +3 kB: the page size of your own (two number fields) and "A PDF for each image" (key checks F12 G-4).
   "/jpg-to-pdf/page": [156, 165],
@@ -116,6 +122,10 @@ const BUDGET_KB = {
 /** Cloud-on builds carry the F23 source caret and row (~0.9 KB entry, ~2 KB phone), accepted by the lead 24 Nov. */
 const CLOUD_BUDGET_KB = {
   ...BUDGET_KB,
+  // +1 kB entry (F14 PDF to Office, 20 Dec): three more usable tools in the registry and the lazy parts' entries in the
+  // chunk table put the cloud build's home 48 B over (121.547; main had 36 B of room). The entries are already one
+  // shared helper. The real saving is to stop home carrying every tool's flow settings (backlog Q4); then this goes back.
+  "/page": [122, 128],
   // F14 Word to PDF with the cloud caret and row (measured 144.8 / 154.7 on 4 Dec, its first build).
   "/word-to-pdf/page": [145, 155],
   "/html-to-pdf/page": [148, 158],
@@ -178,6 +188,10 @@ const CLOUD_BUDGET_KB = {
   // +1 kB (perf, 28 Nov): the picker works before the page's code arrives (FilePicker early intake, Button `wake`).
   "/extract-images/page": [145, 154],
   "/pdf-to-text/page": [142, 152],
+  // As PDF to text above: the cloud caret and row add about 1 kB.
+  "/pdf-to-word/page": [143, 153],
+  "/pdf-to-ppt/page": [143, 153],
+  "/pdf-to-excel/page": [145, 155],
   "/jpg-to-pdf/page": [157, 167],
   // The editor's landing with the F23 caret, row and intake (E6): measured 128 / 144 on 26 Nov plus ~2 kB.
   "/edit-pdf/page": [130, 146],

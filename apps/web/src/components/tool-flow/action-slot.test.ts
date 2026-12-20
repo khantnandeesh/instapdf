@@ -106,6 +106,10 @@ describe("copy", () => {
   it("ordinals", () => {
     expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101, 111].map(ordinal)).toEqual(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "101st", "111th"]);
   });
+  it("names the result by what it is: a ZIP, an image, text, a Word file, else a PDF", () => {
+    const titles = ["application/zip", "image/png", "text/plain", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/pdf"].map(slotCopy.resultTitle);
+    expect(titles).toEqual(["Your files are ready", "Your image is ready", "Your text is ready", "Your Word file is ready", "Your PDF is ready"]);
+  });
   it("AC-603: the privacy line is honest per runtime", () => {
     expect(privacyText("client", "intro")).toBe("Your files stay on this device.");
     expect(privacyText("server", "intro")).toBe("Uploaded securely, deleted after 2 hours.");

@@ -74,14 +74,46 @@ describe("flow config", () => {
       expect(t.flow.outputName!(["alpha.pdf", "bravo.pdf"]), slug).toBe(e.out);
     }
   });
+  it("runs PDF to Word in the browser on the shared flow (F14 PDF to Office §0, §1)", async () => {
+    const { flowTool } = await import("./registry");
+    const word = flowTool("pdf-to-word");
+    expect(word).toMatchObject({ status: "beta", runtime: "client", name: "PDF to Word" });
+    expect(word.flow).toMatchObject({ title: "PDF to Word", actionLabel: "Convert to Word", progressLabel: "Converting", multiFile: true, maxFiles: 20, defaultView: "pages", requiredPermissions: ["copy"] });
+    expect(word.flow.accept.extensions).toEqual([".pdf"]);
+    // The converter names its own output (.docx, or a ZIP of them).
+    expect(word.flow.outputName).toBeUndefined();
+    expect(word.flow.pageless).toBeUndefined();
+    expect(word.flow.autoStart).toBeUndefined();
+  });
+  it("runs PDF to PowerPoint and PDF to Excel the same way, and lists the three as Beta (F14 PDF to Office §5, §6; owner, 8 Dec)", async () => {
+    const { flowTool } = await import("./registry");
+    for (const [slug, name, app] of [
+      ["pdf-to-ppt", "PDF to PowerPoint", "PowerPoint"],
+      ["pdf-to-excel", "PDF to Excel", "Excel"],
+    ]) {
+      const tool = flowTool(slug);
+      expect(tool, slug).toMatchObject({ status: "beta", runtime: "client", name });
+      expect(tool.preview, slug).toBeUndefined();
+      expect(tool.flow, slug).toMatchObject({ title: name, actionLabel: `Convert to ${app}`, progressLabel: "Converting", multiFile: true, maxFiles: 20, defaultView: "pages", optionsDensity: "compact", requiredPermissions: ["copy"] });
+      expect(tool.flow.accept, slug).toEqual({ mime: ["application/pdf"], extensions: [".pdf"] });
+      // The converter names its own output (.pptx, .xlsx, .csv, or a ZIP of them).
+      expect(tool.flow.outputName, slug).toBeUndefined();
+      expect(tool.flow.pageless ?? tool.flow.autoStart, slug).toBeUndefined();
+    }
+    // The owner's ask: each of the three carries the Beta label wherever a tool's status is shown.
+    for (const slug of ["pdf-to-word", "pdf-to-ppt", "pdf-to-excel"]) expect(toolBySlug(slug)?.status, slug).toBe("beta");
+  });
+  it("leaves two tools planned, the ones the coming-soon tests use (e2e/f2, e2e/f3/edge)", () => {
+    expect(tools.filter((t) => t.status === "planned").map((t) => t.slug)).toEqual(["create-fillable-pdf", "workflows"]);
+  });
   it("keeps every other tool planned", () => {
-    expect(tools.filter((t) => t.status !== "planned" && !t.preview).map((t) => t.slug)).toEqual(["merge-pdf", "split-pdf", "extract-pdf-pages", "delete-pdf-pages", "rotate-pdf", "organize-pdf", "combine-reorder-pdf", "alternate-mix-pdf", "split-pdf-by-bookmarks", "split-pdf-by-size", "split-pdf-by-text", "split-pdf-in-half", "crop-pdf", "resize-pdf", "flip-pdf", "n-up-pdf", "watermark-pdf", "add-page-numbers", "pdf-header-footer", "bates-numbering", "edit-pdf-metadata", "pdf-bookmarks", "rename-pdf", "remove-pdf-annotations", "flatten-pdf", "compress-pdf", "grayscale-pdf", "repair-pdf", "protect-pdf", "unlock-pdf", "pdf-to-jpg", "pdf-to-text", "extract-images", "jpg-to-pdf", "word-to-pdf", "html-to-pdf", "ocr-pdf", "deskew-pdf"]);
+    expect(tools.filter((t) => t.status !== "planned" && !t.preview).map((t) => t.slug)).toEqual(["merge-pdf", "split-pdf", "extract-pdf-pages", "delete-pdf-pages", "rotate-pdf", "organize-pdf", "combine-reorder-pdf", "alternate-mix-pdf", "split-pdf-by-bookmarks", "split-pdf-by-size", "split-pdf-by-text", "split-pdf-in-half", "crop-pdf", "resize-pdf", "flip-pdf", "n-up-pdf", "watermark-pdf", "add-page-numbers", "pdf-header-footer", "bates-numbering", "edit-pdf-metadata", "pdf-bookmarks", "rename-pdf", "remove-pdf-annotations", "flatten-pdf", "compress-pdf", "grayscale-pdf", "repair-pdf", "protect-pdf", "unlock-pdf", "pdf-to-word", "pdf-to-excel", "pdf-to-ppt", "pdf-to-jpg", "pdf-to-text", "extract-images", "jpg-to-pdf", "word-to-pdf", "html-to-pdf", "ocr-pdf", "deskew-pdf"]);
     // Edit PDF is listed as a Beta preview: usable, its own page, noindex.
     expect(toolBySlug("edit-pdf")).toMatchObject({ status: "beta", preview: true });
   });
   it("offers the usable PDF tools to continue with a PDF output and nothing for a ZIP (F3 AC-43, F4 AC-412, F5)", async () => {
     const { continueTargets } = await import("./registry");
-    expect(continueTargets("application/pdf").map((t) => t.slug)).toEqual(["merge-pdf", "split-pdf", "extract-pdf-pages", "delete-pdf-pages", "rotate-pdf", "organize-pdf", "combine-reorder-pdf", "alternate-mix-pdf", "split-pdf-by-bookmarks", "split-pdf-by-size", "split-pdf-by-text", "split-pdf-in-half", "crop-pdf", "resize-pdf", "flip-pdf", "n-up-pdf", "watermark-pdf", "add-page-numbers", "pdf-header-footer", "bates-numbering", "edit-pdf-metadata", "pdf-bookmarks", "rename-pdf", "remove-pdf-annotations", "flatten-pdf", "compress-pdf", "grayscale-pdf", "repair-pdf", "protect-pdf", "unlock-pdf", "pdf-to-jpg", "pdf-to-text", "extract-images", "ocr-pdf", "deskew-pdf"]);
+    expect(continueTargets("application/pdf").map((t) => t.slug)).toEqual(["merge-pdf", "split-pdf", "extract-pdf-pages", "delete-pdf-pages", "rotate-pdf", "organize-pdf", "combine-reorder-pdf", "alternate-mix-pdf", "split-pdf-by-bookmarks", "split-pdf-by-size", "split-pdf-by-text", "split-pdf-in-half", "crop-pdf", "resize-pdf", "flip-pdf", "n-up-pdf", "watermark-pdf", "add-page-numbers", "pdf-header-footer", "bates-numbering", "edit-pdf-metadata", "pdf-bookmarks", "rename-pdf", "remove-pdf-annotations", "flatten-pdf", "compress-pdf", "grayscale-pdf", "repair-pdf", "protect-pdf", "unlock-pdf", "pdf-to-word", "pdf-to-excel", "pdf-to-ppt", "pdf-to-jpg", "pdf-to-text", "extract-images", "ocr-pdf", "deskew-pdf"]);
     expect(continueTargets("application/zip")).toEqual([]);
     // F12: an image result can go on to the tools that take images.
     expect(continueTargets("image/jpeg").map((t) => t.slug)).toEqual(["merge-pdf", "organize-pdf", "combine-reorder-pdf", "alternate-mix-pdf", "jpg-to-pdf"]);
@@ -149,8 +181,8 @@ describe("catalogue fields (F2)", () => {
       "split-pdf",
       "crop-pdf",
       "sign-pdf",
-      "extract-pdf-pages",
       "pdf-to-word",
+      "extract-pdf-pages",
     ]);
     const ranks = tools.filter((t) => t.popularRank !== undefined).map((t) => t.popularRank);
     expect(new Set(ranks).size).toBe(ranks.length);

@@ -7,7 +7,7 @@ import "@/components/berry/berry-loader.css";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { cloneElement, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
-import { handoffAction, setHandoff, takeHandoff } from "@/lib/pdf/handoff";
+import { asFile, handOver, takeHandoff } from "@/lib/pdf/handoff";
 import { openPdf, readPageSizes, type OpenedPdf } from "@/lib/pdf/pdfjs";
 import { LazyThumbnails } from "@/lib/pdf/thumbs-lazy";
 import { NOTHING_TO_DO, USER_ERROR } from "@/lib/pdf/user-error";
@@ -579,7 +579,7 @@ export function ToolFlow({
         if (result.reason === "corrupt") {
           if (flow.acceptDamaged) return takeDamaged();
           problems.push(copy.errorCorrupt(entry.name));
-          unopened.current.set(copy.errorCorrupt(entry.name), new File([entry.source], entry.name, { type: "application/pdf" }));
+          unopened.current.set(copy.errorCorrupt(entry.name), asFile(entry));
           removeFile(id);
           return "rejected";
         }
@@ -604,7 +604,7 @@ export function ToolFlow({
         void pdf.task.destroy();
         if (flow.acceptDamaged) return takeDamaged();
         problems.push(copy.errorCorrupt(entry.name));
-        unopened.current.set(copy.errorCorrupt(entry.name), new File([entry.source], entry.name, { type: "application/pdf" }));
+        unopened.current.set(copy.errorCorrupt(entry.name), asFile(entry));
         removeFile(id);
         return "rejected";
       }
@@ -632,11 +632,21 @@ export function ToolFlow({
       // One file that would not open: the notice offers the tool that may mend it.
       const mend = problems.length === 1 ? unopened.current.get(problems[0]) : undefined;
       const repair = mend && toolBySlug("repair-pdf");
-      const action = mend && repair && isUsable(repair) && handoffAction(repair, mend, router.push);
       unopened.current.clear();
       pushNotice(
         problems.length === 1
-          ? { tone: "danger", title: problems[0], ...(action ? { action } : {}) }
+          ? {
+              tone: "danger",
+              title: problems[0],
+              ...(mend && repair && isUsable(repair)
+                ? {
+                    action: {
+                      label: repair.flow?.title ?? repair.name,
+                      onClick: () => handOver(router, repair.slug, [mend]),
+                    },
+                  }
+                : {}),
+            }
           : { tone: "danger", title: copy.problemsTitle(problems.length), items: problems },
       );
     },
@@ -866,7 +876,7 @@ export function ToolFlow({
       setPhase("done");
       setPillDone(false);
       // What the result has to say is part of the result card (never a floating notice over its links); each is read out as it appears.
-      announce(copy.resultTitle(out.type));
+      announce(chrome?.slotCopy.resultTitle(out.type) ?? copy.done);
     } catch (error) {
       if (controller.signal.aborted) return;
       const message = error instanceof Error ? error.message : "unknown error";
@@ -988,21 +998,12 @@ export function ToolFlow({
       if (target.slug === tool.slug) {
         startOver();
         void intake([file], null);
-      } else {
-        setHandoff(target.slug, [file]);
-        router.push(`/${target.slug}`);
-      }
+      } else handOver(router, target.slug, [file]);
     },
     [intake, output, router, startOver, tool.slug],
   );
 
-  const continueWithFiles = (target: FlowTool) => {
-    setHandoff(
-      target.slug,
-      files.map((f) => new File([f.source], f.name, { type: f.source.type || "application/pdf" })),
-    );
-    router.push(`/${target.slug}`);
-  };
+  const continueWithFiles = (target: FlowTool) => handOver(router, target.slug, files.map(asFile));
 
   // Hand-off from another tool's result screen.
   useEffect(() => {
