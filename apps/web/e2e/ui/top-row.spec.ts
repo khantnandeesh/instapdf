@@ -72,22 +72,31 @@ test.describe("U3: one look for a choice of one", () => {
     });
   }
 
+  /** The row's options fit their box, end before what follows them, and the row does not scroll. */
+  async function fits(page: Page, slug: string, width: number) {
+    await page.setViewportSize({ width, height: 700 });
+    await open(page, slug);
+    const options = page.getByTestId("dock-options");
+    expect(await options.evaluate((d) => d.scrollWidth - d.clientWidth), `${slug} at ${width}: the options fit their box`).toBeLessThanOrEqual(0);
+    // What follows the options (More options, or the status and the main button) starts after their last control ends.
+    const end = await options.evaluate((d) => Math.max(...[...d.querySelectorAll("button, input, select")].filter((el) => el.getClientRects().length).map((el) => el.getBoundingClientRect().right)));
+    const next = await options.evaluate((d) => d.nextElementSibling!.getBoundingClientRect().left);
+    expect(end, `${slug} at ${width}: nothing is drawn over what follows`).toBeLessThanOrEqual(next);
+    expect(await page.locator("[data-ip-dock=row]").evaluate((d) => d.scrollWidth - d.clientWidth), `${slug} at ${width}: the row`).toBeLessThanOrEqual(0);
+  }
+
   test("AC-2020: at 1024, 1280 and 1440 the track pushes nothing out of the options' box, in any of the six tools", async ({ page }, info) => {
     test.skip(!isDesktop(info.project.name), "the top row is the desktop layout");
     test.setTimeout(120_000);
-    for (const width of [1024, 1280, 1440]) {
-      await page.setViewportSize({ width, height: 700 });
-      for (const slug of ["rotate-pdf", "extract-pdf-pages", "delete-pdf-pages", "split-pdf", "n-up-pdf", "crop-pdf"]) {
-        await open(page, slug);
-        const options = page.getByTestId("dock-options");
-        expect(await options.evaluate((d) => d.scrollWidth - d.clientWidth), `${slug} at ${width}: the options fit their box`).toBeLessThanOrEqual(0);
-        // What follows the options (More options, or the status and the main button) starts after their last control ends.
-        const end = await options.evaluate((d) => Math.max(...[...d.querySelectorAll("button, input, select")].filter((el) => el.getClientRects().length).map((el) => el.getBoundingClientRect().right)));
-        const next = await options.evaluate((d) => d.nextElementSibling!.getBoundingClientRect().left);
-        expect(end, `${slug} at ${width}: nothing is drawn over what follows`).toBeLessThanOrEqual(next);
-        expect(await page.locator("[data-ip-dock=row]").evaluate((d) => d.scrollWidth - d.clientWidth), `${slug} at ${width}: the row`).toBeLessThanOrEqual(0);
-      }
-    }
+    for (const width of [1024, 1280, 1440]) for (const slug of ["rotate-pdf", "extract-pdf-pages", "delete-pdf-pages", "split-pdf", "n-up-pdf", "crop-pdf"]) await fits(page, slug, width);
+  });
+
+  test("AC-2020: the four rows that moved to the track have room to spare: they still fit in the fallback font, which runs wider", async ({ page }, info) => {
+    test.skip(!isDesktop(info.project.name), "the top row is the desktop layout");
+    test.setTimeout(120_000);
+    // Our fonts never arrive: the page stays in the fallback, as it is for a moment on every first visit.
+    await page.route(/\.woff2?(\?|$)/, (route) => route.abort());
+    for (const width of [1024, 1280]) for (const slug of ["rotate-pdf", "extract-pdf-pages", "delete-pdf-pages", "split-pdf"]) await fits(page, slug, width);
   });
 
   test("AC-2020: Extract's and Delete's choices and list sit in one line at 1024 and 1280, and wrap nothing", async ({ page }, info) => {
@@ -416,28 +425,23 @@ test.describe("U3: Reset options", () => {
     await expect(line).toHaveValue("Confidential");
     await expect(body(page).locator("#hf-bottom-right-more")).toHaveValue("Page {n}");
     await expect(primary(page)).toBeEnabled();
-    await done(page).click();
-    // Merge at 1280: Contents page is the row's own choice there (it is not in the dialog).
+  });
+
+  test("AC-2026: what the row repeats is one value with More options: Merge's Contents page is counted, shown and reset in both", async ({ page }, info) => {
+    test.skip(!isDesktop(info.project.name), "the row's repeat is from 1280 px");
     await page.setViewportSize({ width: 1280, height: 700 });
     await open(page, "merge-pdf", "twelve.pdf", "three-pages.pdf");
-    const names = page.getByTestId("dock-row-options").getByRole("radio", { name: "Names" });
-    await names.click();
-    await expect(names).toBeChecked();
-    await expect(count(page), "the row's choice is not counted").toHaveCount(0);
-    await openMore(page);
-    await expect(reset(page)).toBeDisabled();
-    await body(page).locator("[role=switch]").first().click();
-    await reset(page).click();
-    await expect(count(page)).toHaveCount(0);
-    await expect(names).toBeChecked();
-    await done(page).click();
-    // Below 1280 the same choice is behind More options: counted, and reset with the rest.
-    await page.setViewportSize({ width: 1100, height: 700 });
+    const inRow = page.getByTestId("dock-row-options").getByRole("radiogroup", { name: "Contents page" });
+    await inRow.getByRole("radio", { name: "Names" }).click();
     await expect(count(page)).toHaveAttribute("data-count", "1");
     await openMore(page);
+    // The dialog shows what its count counts.
+    const inDialog = body(page).getByRole("radiogroup", { name: "Contents page" });
+    await expect(inDialog.getByRole("radio", { name: "Names" })).toBeChecked();
     await reset(page).click();
     await expect(count(page)).toHaveCount(0);
-    await expect(body(page).getByRole("radio", { name: "None" })).toBeChecked();
+    await expect(inDialog.getByRole("radio", { name: "None" })).toBeChecked();
+    await expect(inRow.getByRole("radio", { name: "None" })).toBeChecked();
   });
 
   test("AC-2026: a part renamed in Split, then reset, starts again from the name as it is", async ({ page }) => {

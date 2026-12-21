@@ -47,8 +47,8 @@ function SwitchRow({ id, label, description, checked, onChange }: { id: string; 
 }
 
 /**
- * Contents page in Merge's top row from 1280 px (F25 §3.4): "Contents page" None · Names · Titles. Below
- * 1280 it folds back into More options (MergeOptions with `tocInRow`).
+ * Contents page in Merge's top row from 1280 px (F25 §3.4): "Contents page" None · Names · Titles. The row
+ * repeats the choice; More options holds it at every width (spec U3), like every other option.
  */
 export function MergeTocRow({ value, onChange }: { value: Options; onChange: (next: Options) => void }) {
   return (
@@ -73,15 +73,14 @@ export function MergeTocRow({ value, onChange }: { value: Options; onChange: (ne
 
 /**
  * Merge's options (spec F3 M-5), behind the shared More options (spec U3): its groups under the shared
- * group heading (page-select/OptionGroup). `tocInRow`: the contents page choice is in the top row from 1280 px, so it is left out
- * here at that width.
+ * group heading (page-select/OptionGroup).
  */
-export function MergeOptions({ value, onChange, tocInRow }: { value: Options; onChange: (next: Options) => void; tocInRow?: boolean }) {
+export function MergeOptions({ value, onChange }: { value: Options; onChange: (next: Options) => void }) {
   const set = <K extends keyof Options>(key: K, v: Options[K]) => onChange({ ...value, [key]: v });
   return (
     <div className="flex flex-col gap-5" data-testid="merge-options">
       <Group title="Contents page">
-        <div title={tocDescriptions[value.toc]} className={tocInRow ? "xl:hidden" : undefined}>
+        <div title={tocDescriptions[value.toc]}>
           <SegmentedControl<TocMode>
             label="Contents page"
             look="tiles"

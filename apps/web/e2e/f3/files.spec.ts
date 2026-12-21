@@ -297,7 +297,9 @@ test("F1 AC-43 adapted: the result offers Merge and Rotate; Rotate opens with th
   await continueTo(page, "Rotate");
   await expect(page).toHaveURL(/\/rotate-pdf$/);
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
-  await expect(page.getByTestId("dock-status")).toContainText("5 pages");
+  // The merged file's five pages are there. Rotate's status says what a run would change (spec U3), not the page count.
+  await expect(page.getByTestId("page-tile")).toHaveCount(5);
+  await expect(page.getByTestId("dock-status")).toHaveText("No changes yet");
 });
 
 test("drop adds files at the end (F1 AC-3 / AC-8)", async ({ page }) => {

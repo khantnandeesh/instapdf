@@ -5,7 +5,6 @@ import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import { ChevronDownIcon } from "@/components/ui/icons";
 import type { MenuEntry } from "@/components/ui/Menu";
 import { reverseSegments, sortByName, sortPages, type SortKey } from "@/lib/page-list";
-import { useMedia } from "@/components/ui/useMedia";
 import { changedCount, defaultMergeOptions, MERGE_OPTIONS_KEY, parseMergeOptions, type MergeOptions as Options } from "@/lib/pdf/merge-options";
 import { mergedName } from "@/lib/pdf/naming";
 import { flowTool } from "@/tools/registry";
@@ -28,7 +27,7 @@ export function MergeTool({ slug = "merge-pdf" }: { slug?: MergeSlug }) {
   const ws = usePageWorkspace({ tool, history: fullHistory });
   usePrefetchEditing();
   const [options, setOptions] = useState<Options>(defaultMergeOptions);
-  // Merge's row carries Contents page from 1280 px (F25 §3.4); Combine keeps it behind More options.
+  // Merge's row repeats Contents page from 1280 px (F25 §3.4, spec U3); More options holds it at every width, in Combine too.
   const tocInRow = slug === "merge-pdf";
 
   // ---- options, remembered on this device (AC-42, AC-512) ----
@@ -53,9 +52,7 @@ export function MergeTool({ slug = "merge-pdf" }: { slug?: MergeSlug }) {
   const sortItem = (k: SortKey | "reverse") => ({ id: k, label: c.sortItems[k], disabled: idle, onSelect: () => sortBy(k) });
   const sortItems: MenuEntry[] = [...(idle ? [{ note: c.sortNeedsMore }] : []), ...(["name-asc", "name-desc", "date-asc", "date-desc"] as const).map(sortItem), { separator: true }, sortItem("reverse")];
 
-  // Where the row holds Contents page it is the row's own choice: More options does not count it or reset it.
-  const tocApart = useMedia("(min-width: 1280px)") && tocInRow;
-  const changed = changedCount(options) - Number(tocApart && options.toc !== defaultMergeOptions.toc);
+  const changed = changedCount(options);
   return (
     <>
       <ToolFlow
@@ -81,7 +78,7 @@ export function MergeTool({ slug = "merge-pdf" }: { slug?: MergeSlug }) {
         dockStart={ws.renderHistory}
         renderOptions={() => null}
         renderMore={(ctx) => (
-          <MoreOptions changed={changed} disabled={ctx.disabled} onReset={() => changeOptions(tocApart ? { ...defaultMergeOptions, toc: options.toc } : defaultMergeOptions)} content={{ extra: <MergeOptions value={options} onChange={changeOptions} tocInRow={tocInRow} /> }} />
+          <MoreOptions changed={changed} disabled={ctx.disabled} onReset={() => changeOptions(defaultMergeOptions)} content={{ extra: <MergeOptions value={options} onChange={changeOptions} /> }} />
         )}
         rowOptions={tocInRow ? () => <MergeTocRow value={options} onChange={changeOptions} /> : undefined}
       />

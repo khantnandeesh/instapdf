@@ -114,19 +114,17 @@ export function ImageToPdfTool() {
   const process: ProcessFn = async (ready, signal, onProgress, job) => {
     const pages = pagesRef.current;
     if (!optsLive.current.separate || pages.length < 2) return one(ready, signal, onProgress, job);
-    const { createZipWriter } = await import("@/lib/pdf/zip");
-    const made: { name: string; pageCount: number; bytes: Uint8Array }[] = [];
+    const made: { name: string; blob: Blob; pageCount: number }[] = [];
     const warnings: string[] = [];
     for (let i = 0; i < pages.length; i++) {
       const out = await ws.runList(() => [pages[i]], layout, (first) => pdfOutputName(first ?? "image.pdf"))(ready, signal, (f) => onProgress((i + f) / pages.length), job);
-      made.push({ name: out.name, pageCount: out.pageCount ?? 1, bytes: new Uint8Array(await out.blob.arrayBuffer()) });
+      made.push({ name: out.name, blob: out.blob, pageCount: out.pageCount ?? 1 });
       for (const w of out.warnings ?? []) if (!warnings.includes(w)) warnings.push(w);
     }
     const names = uniqueNames(made.map((m) => m.name));
-    const zip = createZipWriter();
-    made.forEach((m, i) => zip.add(names[i], m.bytes));
-    const blob = zip.finish();
-    return { name: c.zipName, type: "application/zip", blob, size: blob.size, entries: made.map((m, i) => ({ name: names[i], pageCount: m.pageCount })), wasEncrypted: false, warnings: warnings.length ? warnings : undefined };
+    // The shared packer for files built one at a time (lib/pdf/pack-built.ts).
+    const { packBuilt } = await import("@/lib/pdf/pack-built");
+    return packBuilt(made.map((m, i) => ({ ...m, name: names[i] })), c.zipName, signal, { wasEncrypted: false, warnings: warnings.length ? warnings : undefined });
   };
 
   return (

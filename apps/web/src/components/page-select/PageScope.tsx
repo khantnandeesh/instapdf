@@ -81,7 +81,7 @@ export const PageScope = forwardRef<
         onBlur={s.blur}
         onClear={s.clear}
         onEnter={onEnter}
-        className={all ? "min-w-0" : "min-w-0 flex-1 dock-bar:lg:max-xl:max-w-[190px] dock-bar:xl:flex-none dock-bar:xl:max-[1440px]:w-52 dock-bar:min-[1440px]:w-[300px] max-[399px]:basis-full"}
+        className={all ? "min-w-0" : "min-w-0 flex-1 dock-bar:lg:max-xl:max-w-[190px] dock-bar:xl:flex-none dock-bar:xl:max-[1440px]:w-[220px] dock-bar:min-[1440px]:w-[300px] max-[399px]:basis-full"}
       />
     </div>
   );

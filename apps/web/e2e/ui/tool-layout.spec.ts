@@ -509,7 +509,8 @@ test.describe("F25 structure", () => {
         expect(await shown(undo.getByText("Undo", { exact: true })), `${slug}: Undo label`).toBe(labels);
         expect((await undo.boundingBox())!.width, `${slug}: Undo width`).toBeLessThanOrEqual(labels ? 200 : 44.5);
       }
-      // Merge: Contents page in the row from 1280; behind More options (only) at 1024–1279.
+      // Merge: Contents page in the row from 1280, and behind More options at every width (spec U3: the
+      // row repeats what More options holds, so its count and Reset options match what the dialog shows).
       await open(page, "/merge-pdf");
       await load(page, "merge-pdf");
       await expect(flow(page)).toHaveAttribute("data-state", "ready", { timeout: 20_000 });
@@ -518,7 +519,7 @@ test.describe("F25 structure", () => {
       await page.getByTestId("more-options").click();
       const pop = page.getByTestId("options-popover");
       await expect(pop).toBeVisible();
-      expect(await shown(pop.getByRole("radiogroup", { name: "Contents page" })), "Contents page in the popover").toBe(!xl);
+      expect(await shown(pop.getByRole("radiogroup", { name: "Contents page" })), "Contents page in the popover").toBe(true);
       await closeMore(page);
       if (xl) {
         await toc.getByRole("radio", { name: "Names" }).click();
