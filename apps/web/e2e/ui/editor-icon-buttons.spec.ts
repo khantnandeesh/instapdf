@@ -110,6 +110,18 @@ test.describe("U7a: the editor's icon buttons are the shared one", () => {
     await expect.poll(() => look(hide), "Hide annotations, on and held down").toEqual({ bg: onBg, color: onInk });
     await page.keyboard.up("Space");
     await expect(hide).toHaveAttribute("aria-pressed", "false");
+    // And on what the editor still draws itself: the checked radio of a group (Pen, with the draw tool), held down.
+    await page.keyboard.press("Escape");
+    await page.getByTestId("canvas").focus();
+    await page.keyboard.press("p");
+    const pen = page.getByRole("radio", { name: "Pen", exact: true });
+    await expect(pen).toHaveAttribute("aria-checked", "true");
+    await expect(pen).toHaveClass(/\bed-ctl\b/);
+    await pen.focus();
+    await page.keyboard.down("Space");
+    await expect.poll(() => pen.evaluate((el) => el.matches(":active:not(:hover)"))).toBe(true);
+    await expect.poll(() => look(pen), "Pen, on and held down").toEqual({ bg: onBg, color: onInk });
+    await page.keyboard.up("Space");
   });
 
   test("AC-2049: a click at the edge of a field, a list or another button goes to it, not to the icon button beside it", async ({ page }) => {

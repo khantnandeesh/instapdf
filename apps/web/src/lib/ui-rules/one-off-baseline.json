@@ -14,9 +14,8 @@
     "tools/editor/DownloadCard.tsx": 1,
     "tools/editor/EditorShell.tsx": 2,
     "tools/editor/EngineProgress.tsx": 1,
-    "tools/editor/FontMenu.tsx": 3,
+    "tools/editor/FontMenu.tsx": 1,
     "tools/editor/LineEditBox.tsx": 2,
-    "tools/editor/Pop.tsx": 1,
     "tools/editor/Properties.tsx": 10,
     "tools/editor/RecentImages.tsx": 2,
     "tools/editor/SidePanel.tsx": 3,
@@ -31,7 +30,6 @@
   },
   "own-dialog-or-menu": {
     "components/cloud/CloudMenu.tsx": 2,
-    "tools/editor/Pop.tsx": 1,
     "tools/forms/FieldProps.tsx": 1
   },
   "inline-svg": {

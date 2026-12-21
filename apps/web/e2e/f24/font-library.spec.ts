@@ -275,7 +275,7 @@ test.describe("font library (desktop)", () => {
   });
 });
 
-test("on a phone the stand-in notice names both fonts in one compact row, with your own font inside Change", async ({ page, isMobile }) => {
+test("on a phone the stand-in notice names both fonts in full, with Change under them and your own font inside Change", async ({ page, isMobile }) => {
   test.skip(!isMobile, "phone layout");
   await open(page);
   await page.getByTestId("dock-more").click();
@@ -291,9 +291,11 @@ test("on a phone the stand-in notice names both fonts in one compact row, with y
   const notice = page.getByTestId("font-notice");
   // Both fonts are named in full (AC-286), never cut with an ellipsis.
   await expect(notice).toContainText("Liberation Serif isn’t complete. Using Tinos.", { timeout: 30_000 });
-  expect(await notice.locator("span").first().evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  expect(await notice.locator(".ed-toast__row > span").first().evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   const box = (await notice.boundingBox())!;
-  expect(box.height).toBeLessThanOrEqual(60);
+  // The shared notice (spec U7 §3.3): one line of words and the action's row under it, 88 px. It was the
+  // editor's own pill, 53 px with the action beside two short lines.
+  expect(box.height).toBeLessThanOrEqual(90);
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   // It sits clear of the tool dock.
   const dock = (await page.getByTestId("dock").boundingBox())!;

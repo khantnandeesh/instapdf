@@ -48,7 +48,7 @@ import {
   UnderlineBold,
   WarningBold,
 } from "./icons";
-import { Pop } from "./Pop";
+import { PopoverButton } from "@/components/ui/PopoverButton";
 import { shallowArray, useStore, type ToolDefaults } from "./store";
 
 export const INK = [
@@ -97,10 +97,10 @@ export function ColorButton({ label, value, onChange, palette = INK, allowNone, 
   };
   const eyedropper = typeof window !== "undefined" && "EyeDropper" in window;
   return (
-    <Pop
+    <PopoverButton
       label={label}
       testId={testId}
-      className="ed-ctl--icon"
+      className="ed-ctl ed-ctl--icon"
       trigger={<span className={cx("ed-dot", !value && "ed-dot--none")} style={value ? { background: value } : undefined} aria-hidden="true" />}
       panelClassName="w-[232px] p-3"
     >
@@ -169,7 +169,7 @@ export function ColorButton({ label, value, onChange, palette = INK, allowNone, 
           </div>
         </div>
       )}
-    </Pop>
+    </PopoverButton>
   );
 }
 
@@ -259,10 +259,10 @@ function useFontName(id: string): string {
 export function FontPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const label = useFontName(value);
   return (
-    <Pop
+    <PopoverButton
       label={`Font ${label}`}
       title={`Font: ${label}`}
-      className="ed-ctl--wide"
+      className="ed-ctl ed-ctl--wide"
       testId="font-picker"
       trigger={
         <>
@@ -283,13 +283,13 @@ export function FontPicker({ value, onChange }: { value: string; onChange: (id: 
           }}
         />
       )}
-    </Pop>
+    </PopoverButton>
   );
 }
 
 function WidthPicker({ value, onChange, label = "Line width" }: { value: number; onChange: (n: number) => void; label?: string }) {
   return (
-    <Pop label={`${label} ${value} pt`} title={`${label}: ${value} pt`} className="ed-ctl--wide" trigger={<span className="text-sm tabular-nums">{value} pt</span>} panelClassName="w-[120px] p-1.5">
+    <PopoverButton label={`${label} ${value} pt`} title={`${label}: ${value} pt`} className="ed-ctl ed-ctl--wide" trigger={<span className="text-sm tabular-nums">{value} pt</span>} panelClassName="w-[120px] p-1.5">
       {(close) => (
         <div role="listbox" aria-label={label} className="flex flex-col">
           {WIDTHS.map((w) => (
@@ -300,7 +300,7 @@ function WidthPicker({ value, onChange, label = "Line width" }: { value: number;
           ))}
         </div>
       )}
-    </Pop>
+    </PopoverButton>
   );
 }
 
@@ -407,12 +407,12 @@ function useSelectionControls(objs: EditorObject[]): { main: Control[]; more: Me
           {
             key: "op",
             node: (
-              <Pop label={`Opacity ${Math.round(first.opacity * 100)}%`} title={`Opacity ${Math.round(first.opacity * 100)}%`} className="ed-ctl--wide" trigger={<span className="text-sm tabular-nums">{Math.round(first.opacity * 100)}%</span>} panelClassName="w-[200px] p-3">
+              <PopoverButton label={`Opacity ${Math.round(first.opacity * 100)}%`} title={`Opacity ${Math.round(first.opacity * 100)}%`} className="ed-ctl ed-ctl--wide" trigger={<span className="text-sm tabular-nums">{Math.round(first.opacity * 100)}%</span>} panelClassName="w-[200px] p-3">
                 <label className="flex flex-col gap-2 text-sm">
                   Opacity
                   <input type="range" min={10} max={100} step={5} defaultValue={Math.round(first.opacity * 100)} onChange={(e) => set("image", { opacity: Number(e.target.value) / 100 }, "Change opacity")} />
                 </label>
-              </Pop>
+              </PopoverButton>
             ),
           },
           { key: "dup", node: <Act label="Duplicate" icon={<CopyBold size={18} />} onClick={() => ctl.duplicate(ids)} /> },
@@ -537,7 +537,7 @@ function Bar({ controls, more, compact, label }: { controls: Control[]; more: Me
       ))}
       {(more.length > 0 || overflow.length > 0) && (
         overflow.length ? (
-          <Pop label="More" className="ed-ctl--icon" trigger={<MoreBold size={18} />} panelClassName="p-2">
+          <PopoverButton label="More" className="ed-ctl ed-ctl--icon" trigger={<MoreBold size={18} />} panelClassName="p-2">
             <div className="ip-icon-row flex flex-wrap items-center gap-1">
               {overflow.map((c) => (
                 <span key={c.key} className="contents">
@@ -546,7 +546,7 @@ function Bar({ controls, more, compact, label }: { controls: Control[]; more: Me
               ))}
               {more.map((m) => "id" in m && <button key={m.id} type="button" className="ed-menurow" onClick={m.onSelect}>{m.icon}{m.label}</button>)}
             </div>
-          </Pop>
+          </PopoverButton>
         ) : (
           <MenuButton label="More" items={more} className="ed-ctl ed-ctl--icon" placement="bottom-end">
             <MoreBold size={18} />

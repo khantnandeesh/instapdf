@@ -26,7 +26,7 @@ const RULES: Rule[] = [
     id: "own-dialog-or-menu",
     pattern: /role="(dialog|alertdialog|menu)"|<dialog\b/g,
     allow: /^components\/ui\//,
-    use: "Dialog, Popover or Menu from components/ui",
+    use: "Dialog, PopoverButton, Popover or Menu from components/ui",
   },
   {
     id: "inline-svg",

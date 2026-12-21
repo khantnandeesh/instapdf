@@ -6,6 +6,7 @@
  */
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { popoverLeaving } from "@/lib/motion";
+import { placeBy } from "../ui/anchor";
 import { cx } from "../ui/cx";
 import { BackIcon, SubmenuIcon } from "./cloud-icons";
 
@@ -94,14 +95,7 @@ export const MenuButton = forwardRef<
       p.style.left = "";
       return;
     }
-    const h = p.offsetHeight;
-    const w = p.offsetWidth;
-    const below = window.innerHeight - t.bottom;
-    const top = below < h + 8 && t.top > below ? Math.max(8, t.top - h - 4) : Math.min(window.innerHeight - h - 8, t.bottom + 4);
-    let left = placement === "bottom-end" ? t.right - w : t.left;
-    left = Math.max(8, Math.min(window.innerWidth - w - 8, left));
-    p.style.top = `${Math.max(8, top)}px`;
-    p.style.left = `${left}px`;
+    placeBy(t, p, placement === "bottom-end" ? 1 : 0, 4);
   }, [placement]);
 
   const show = useCallback(
