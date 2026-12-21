@@ -12,6 +12,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
+import { IconButton } from "@/components/ui/IconButton";
 import type { MenuEntry } from "@/components/ui/Menu";
 import { cx } from "@/components/ui/cx";
 import { useLeaveGuard } from "@/components/tool-flow/useLeaveGuard";
@@ -1562,17 +1563,11 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
         </div>
       </Dialog>
       <Dialog open={sheet === "pages"} onClose={() => setSheet(null)} title="Pages" variant="sheet" onCloseButton={() => setSheet(null)}>
-        <div className="flex items-center justify-center gap-1 pb-2">
-          <button type="button" className="ed-ctl" aria-label="Zoom out" onClick={() => zoomTo("out")}>
-            <MinusBold size={18} />
-          </button>
+        <div className="ip-icon-row flex items-center justify-center gap-1 pb-2">
+          <IconButton size="sm" label="Zoom out" icon={<MinusBold size={18} />} tooltip={false} onClick={() => zoomTo("out")} />
           <span className="w-14 text-center text-sm tabular-nums">{Math.round(zoom * 100)}%</span>
-          <button type="button" className="ed-ctl" aria-label="Zoom in" onClick={() => zoomTo("in")}>
-            <PlusBold size={18} />
-          </button>
-          <button type="button" className="ed-ctl" aria-label="Fit width" aria-pressed={fit === "width"} onClick={() => fitTo("width")}>
-            <FitBold size={18} />
-          </button>
+          <IconButton size="sm" label="Zoom in" icon={<PlusBold size={18} />} tooltip={false} onClick={() => zoomTo("in")} />
+          <IconButton size="sm" label="Fit width" icon={<FitBold size={18} />} pressed={fit === "width"} tooltip={false} onClick={() => fitTo("width")} />
           <AnnotsToggle />
         </div>
         {sheet === "pages" && <SidePanel sheet onGo={goto} onPicked={() => setSheet(null)} />}

@@ -171,7 +171,11 @@ html[data-ed-box] .ed-wide {
   background-color: color-mix(in srgb, var(--color-ink) 40%, transparent);
 }
 
-/* ---- buttons ----------------------------------------------------------------------------- */
+/* ---- buttons -----------------------------------------------------------------------------
+   An icon button here is the shared `IconButton` (spec U7). `.ed-ctl` is the button another part of the
+   editor makes: a popover's or a menu's trigger, a radio in a group, the color field's label. Where that
+   shows only an icon it is `.ed-ctl--icon`: the shared button's look from the same tokens (34px, round,
+   the milk halo), until those parts move to the kit too. */
 .ed-ctl {
   position: relative;
   display: inline-grid;
@@ -195,6 +199,16 @@ html[data-ed-box] .ed-wide {
   opacity: 0.35;
   cursor: default;
 }
+.ed-ctl--icon {
+  min-width: 34px;
+  height: 34px;
+  border-radius: 99px;
+}
+.ed-ctl--icon:hover:not(:disabled),
+.ed-ctl--icon:active:not(:disabled) {
+  background: var(--milk);
+  color: var(--color-brand-strong);
+}
 .ed-ctl:focus-visible,
 .ed-tool:focus-visible,
 .ed-file:focus-visible,
@@ -213,21 +227,11 @@ html[data-ed-box] .ed-wide {
   outline: 2.5px solid var(--color-focus);
   outline-offset: 1px;
 }
-.ed-ctl--top {
-  min-width: 40px;
-  height: 40px;
-  border-radius: 99px;
-}
-.ed-ctl--sm {
-  min-width: 28px;
-  height: 28px;
-  border-radius: 8px;
-}
 .ed-ctl--on,
 .ed-ctl[aria-pressed="true"],
 .ed-ctl[aria-checked="true"] {
-  background: var(--color-brand-tint);
-  color: var(--color-brand-strong);
+  background: var(--tool-active-bg);
+  color: var(--tool-active-ink);
 }
 .ed-ctl--text,
 .ed-ctl--wide,
@@ -251,9 +255,6 @@ html[data-ed-box] .ed-wide {
 }
 .ed-zoom:hover {
   background: var(--color-hover);
-}
-.ed-ctl--danger {
-  color: var(--color-danger-strong);
 }
 
 /* Tooltips: name, key, one-line hint (AC-56). Fine pointers only; touch gets the mode hint. */
@@ -309,10 +310,7 @@ html[data-ed-box] .ed-wide {
   transform: translateX(-50%);
 }
 @media (hover: hover) and (pointer: fine) {
-  .ed-tool:hover + .ed-tip,
-  .ed-tool:focus-visible + .ed-tip,
-  .ed-ctl:hover + .ed-tip,
-  .ed-ctl:focus-visible + .ed-tip {
+  .ed-tool-slot > :is(:hover, :focus-visible) + .ed-tip {
     display: block;
   }
 }
@@ -1032,11 +1030,6 @@ html[data-ed-box] .ed-wide {
   gap: 2px;
   height: 44px;
   padding: 0 6px;
-  border-radius: 99px;
-}
-.ed-viewpill .ed-ctl {
-  min-width: 32px;
-  height: 32px;
   border-radius: 99px;
 }
 .ed-viewpill__sep {
