@@ -8,7 +8,10 @@
  * Also the inline notice shown when a document font lacks a typed character.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { cx } from "@/components/ui/cx";
+import { Notice } from "@/components/ui/Notice";
+import { PopoverButton } from "@/components/ui/PopoverButton";
 import { TEXT_FONTS, cssFamily } from "@/lib/editor/fonts";
 import { ensureFace } from "@/lib/editor/fonts-browser";
 import { foldName, searchFamilies } from "@/lib/font-library/client";
@@ -17,8 +20,6 @@ import { USER_FONT_ACCEPT, canListLocalFonts, listLocalFonts, type LocalFontData
 import { useCtl } from "./context";
 import { familyOfFont } from "./controller";
 import { addLocalFamily, addUserFontFile, fontLabel, getFontState, loadDocFonts, loadFontList, subscribeFontState, type DocFont } from "./font-service";
-import { CloseBold } from "./icons";
-import { Pop } from "./Pop";
 import { useStore } from "./store";
 
 export function useFontState() {
@@ -263,50 +264,52 @@ export function FontNotice() {
   if (!n) return null;
   // A font the PDF only names is not "incomplete": none of it is in the file.
   const why = n.embedded === false ? "isn’t" : "isn’t complete";
+  // The shared notice (spec U7 §3.2): its two actions are the kit's small buttons, after the words.
   return (
-    <div key={n.key} className="ed-toast ed-toast--font ed-glass" data-testid="font-notice">
-      <span title={`${n.original} ${why} in this file. Using ${n.standIn}.`}>
-        {message || (wide ? `${n.original} ${why} in this file. Using ${n.standIn}.` : `${n.original} ${n.embedded === false ? "isn’t in the file" : "isn’t complete"}. Using ${n.standIn}.`)}
-      </span>
-      <Pop label="Change font" title="Change font" className="ed-toast__act ed-toast__act--pop" testId="font-change" trigger="Change" panelClassName="ed-fonts-pop">
-        {(close) => (
-          <FontMenuBody
-            value={n.standInId}
-            reference={n.fontName}
-            ownLast={!wide}
-            onPick={(id) => {
-              close();
-              void ctl.changeStandIn(id);
-            }}
-          />
-        )}
-      </Pop>
-      {wide && (
-        <>
-          <button type="button" className="ed-toast__act" data-testid="font-own" onClick={() => file.current?.click()}>
-            Use your own font
-          </button>
-          <input
-            ref={file}
-            type="file"
-            accept={USER_FONT_ACCEPT}
-            hidden
-            data-testid="font-own-file"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (!f) return;
-              void addUserFontFile(f).then(
-                (out) => ("error" in out ? setMessage(out.error) : void ctl.changeStandIn(out.id)),
-                () => setMessage("That font couldn’t be read."),
-              );
-            }}
-          />
-        </>
-      )}
-      <button type="button" className="ed-toast__x" aria-label="Dismiss" onClick={() => ctl.store.set({ fontNotice: null })}>
-        <CloseBold size={14} />
-      </button>
+    <div key={n.key} className="ed-toast ed-toast--font" data-testid="font-notice">
+      <Notice tone={message ? "danger" : "info"} look="alert" onDismiss={() => ctl.store.set({ fontNotice: null })}>
+        <span className="ed-toast__row">
+          <span>{message || (wide ? `${n.original} ${why} in this file. Using ${n.standIn}.` : `${n.original} ${n.embedded === false ? "isn’t in the file" : "isn’t complete"}. Using ${n.standIn}.`)}</span>
+          <span className="ed-toast__picks">
+            <PopoverButton label="Change font" title="Change font" className={buttonClasses("outline", "sm")} testId="font-change" trigger="Change" panelClassName="ed-fonts-pop">
+              {(close) => (
+                <FontMenuBody
+                  value={n.standInId}
+                  reference={n.fontName}
+                  ownLast={!wide}
+                  onPick={(id) => {
+                    close();
+                    void ctl.changeStandIn(id);
+                  }}
+                />
+              )}
+            </PopoverButton>
+            {wide && (
+              <>
+                <Button size="sm" variant="outline" data-testid="font-own" onClick={() => file.current?.click()}>
+                  Use your own font
+                </Button>
+                <input
+                  ref={file}
+                  type="file"
+                  accept={USER_FONT_ACCEPT}
+                  hidden
+                  data-testid="font-own-file"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!f) return;
+                    void addUserFontFile(f).then(
+                      (out) => ("error" in out ? setMessage(out.error) : void ctl.changeStandIn(out.id)),
+                      () => setMessage("That font couldn’t be read."),
+                    );
+                  }}
+                />
+              </>
+            )}
+          </span>
+        </span>
+      </Notice>
     </div>
   );
 }

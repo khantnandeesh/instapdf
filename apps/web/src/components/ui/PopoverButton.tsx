@@ -1,14 +1,18 @@
 "use client";
 /**
- * Anchored popover (U-E12 `Popover`): native `popover="auto"` (top layer, light dismiss), opens
- * below its trigger or above when there is no room, clamped to the viewport. Escape closes and
- * returns focus to the trigger.
+ * A button and the small panel it opens (spec U7 §3; the editor's U-E12 `Popover`): a color picker, a
+ * list of fonts, a field or two. Beside `MenuButton` (a list of actions) it is the kit's other anchored
+ * panel, with the same surface and the same motion (`.mp-pop`, globals.css). Native `popover="auto"`:
+ * top layer, light dismiss. It opens centred below its trigger, or above when there is no room, and
+ * stays 8px inside the screen. Escape closes it and returns focus to the trigger. The trigger takes
+ * its look from `className` (a button class of the kit, or the editor's `.ed-ctl`).
  */
 import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { cx } from "@/components/ui/cx";
+import { placeBy } from "./anchor";
+import { cx } from "./cx";
 import { popoverLeaving } from "@/lib/motion";
 
-export function Pop({
+export function PopoverButton({
   label,
   trigger,
   children,
@@ -16,9 +20,7 @@ export function Pop({
   panelClassName,
   title,
   disabled,
-  pressed,
   testId,
-  onOpen,
 }: {
   label: string;
   trigger: ReactNode;
@@ -27,14 +29,12 @@ export function Pop({
   panelClassName?: string;
   title?: string;
   disabled?: boolean;
-  pressed?: boolean;
   testId?: string;
-  onOpen?: () => void;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  // The content stays while the panel fades out (editor.css, motion.md E3), inert and hidden.
+  // The content stays while the panel fades out (globals.css `.mp-pop`, motion.md S8), inert and hidden.
   const [leaving, setLeaving] = useState(false);
   // Each opening draws the content afresh, even when it reopens while the last one is fading.
   const [opened, setOpened] = useState(0);
@@ -47,13 +47,7 @@ export function Pop({
     const t = btn.current?.getBoundingClientRect();
     const p = panel.current;
     if (!t || !p) return;
-    const h = p.offsetHeight;
-    const w = p.offsetWidth;
-    const below = window.innerHeight - t.bottom;
-    const top = below < h + 8 && t.top > below ? t.top - h - 6 : t.bottom + 6;
-    const left = Math.max(8, Math.min(window.innerWidth - w - 8, t.left + t.width / 2 - w / 2));
-    p.style.top = `${Math.max(8, Math.min(window.innerHeight - h - 8, top))}px`;
-    p.style.left = `${left}px`;
+    placeBy(t, p, 0.5, 6);
   }, []);
 
   useEffect(() => {
@@ -69,7 +63,6 @@ export function Pop({
       if (fades) leaveTimer.current = setTimeout(() => !p.matches(":popover-open") && setLeaving(false), 160);
       if (isOpen) {
         place();
-        onOpen?.();
         // On a touch screen a focused text field would raise the keyboard over the panel: the
         // first control takes the focus instead.
         const touch = matchMedia("(pointer: coarse)").matches;
@@ -88,7 +81,7 @@ export function Pop({
       ro?.disconnect();
       clearTimeout(leaveTimer.current);
     };
-  }, [place, onOpen]);
+  }, [place]);
 
   const close = useCallback(() => {
     try {
@@ -108,11 +101,10 @@ export function Pop({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={id}
-        aria-pressed={pressed}
         title={title ?? label}
         disabled={disabled}
         data-testid={testId}
-        className={cx("ed-ctl", className)}
+        className={className}
         onClick={() => {
           const p = panel.current;
           if (!p) return;
@@ -136,7 +128,10 @@ export function Pop({
         aria-label={label}
         popover="auto"
         data-popover
-        className={cx("ed-pop", panelClassName)}
+        // A popover's button may sit in a notice (the editor's font notice), whose live region would
+        // otherwise say all of it again each time the panel opens or its content changes.
+        aria-live="off"
+        className={cx("mp-pop", panelClassName)}
         onKeyDown={(e) => {
           e.stopPropagation();
           if (e.key === "Escape") {

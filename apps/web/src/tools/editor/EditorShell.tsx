@@ -1782,7 +1782,7 @@ function Message({ toast, onDone }: { toast: Toast; onDone: (t: Toast) => void }
 function ToastView({ toast, onDone, children }: { toast: Toast | null; onDone: (t: Toast) => void; children?: ReactNode }) {
   return (
     <div className="ed-toasts">
-      {/* The font notice has controls and is announced once by the controller: it is no live region. */}
+      {/* The font notice (FontMenu.tsx): the shared notice too, with its own role, like a message below. */}
       {children}
       {/* On a phone the line-edit hint (a missing letter, fonts for it) is docked here, off the page. */}
       <div className="ed-hint-slot" data-line-hint-slot="dock" />

@@ -87,6 +87,9 @@ test.describe("U7a: the editor's icon buttons are the shared one", () => {
       }, name);
     const [halo, haloInk, onBg, onInk] = [await token("--milk"), await token("--brand-strong"), await token("--tool-active-bg"), await token("--tool-active-ink")];
     const look = async (l: Locator) => (({ bg, color }) => ({ bg, color }))(await box(l));
+    // A held-down button's colors once nothing on it is moving: a rule that lost to the press tint would
+    // still show the switched-on pair for the first frames of its 120 ms fade, so the fade must be over.
+    const held = (l: Locator) => l.evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, color: getComputedStyle(el).color, moving: el.getAnimations().filter((a) => a.playState === "running").length }));
     // Hover: the same halo and ink on the shared button and on the editor's own trigger.
     await bold.hover();
     await expect.poll(() => look(bold), "Bold, hovered").toEqual({ bg: halo, color: haloInk });
@@ -107,9 +110,21 @@ test.describe("U7a: the editor's icon buttons are the shared one", () => {
     await hide.focus();
     await page.keyboard.down("Space");
     await expect.poll(() => hide.evaluate((el) => el.matches(":active:not(:hover)"))).toBe(true);
-    await expect.poll(() => look(hide), "Hide annotations, on and held down").toEqual({ bg: onBg, color: onInk });
+    await expect.poll(() => held(hide), "Hide annotations, on and held down").toEqual({ bg: onBg, color: onInk, moving: 0 });
     await page.keyboard.up("Space");
     await expect(hide).toHaveAttribute("aria-pressed", "false");
+    // And on what the editor still draws itself: the checked radio of a group (Pen, with the draw tool), held down.
+    await page.keyboard.press("Escape");
+    await page.getByTestId("canvas").focus();
+    await page.keyboard.press("p");
+    const pen = page.getByRole("radio", { name: "Pen", exact: true });
+    await expect(pen).toHaveAttribute("aria-checked", "true");
+    await expect(pen).toHaveClass(/\bed-ctl\b/);
+    await pen.focus();
+    await page.keyboard.down("Space");
+    await expect.poll(() => pen.evaluate((el) => el.matches(":active:not(:hover)"))).toBe(true);
+    await expect.poll(() => held(pen), "Pen, on and held down").toEqual({ bg: onBg, color: onInk, moving: 0 });
+    await page.keyboard.up("Space");
   });
 
   test("AC-2049: a click at the edge of a field, a list or another button goes to it, not to the icon button beside it", async ({ page }) => {

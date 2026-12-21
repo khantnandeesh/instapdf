@@ -569,18 +569,29 @@
     padding: 8px 14px;
   }
 
-  /* ---- Menu --------------------------------------------------------------------------------- */
-  .mp-menu {
+  /* ---- Menu and popover: one surface, one motion ------------------------------------------- */
+  /* A panel a button opens over the page: a list of actions (`MenuButton`, `.mp-menu`) or a few
+     controls (`PopoverButton`, `.mp-pop`). White, a 1.5px sand line, radius 14, the menu shadow. */
+  .mp-menu,
+  .mp-pop {
     background: var(--surface);
     border: 1.5px solid var(--sand);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-menu);
   }
-  /* Menus (popover="auto", motion.md S8): open from the anchor corner, opacity + scale 0.96 + 4px in
+  /* The popover places itself (PopoverButton.tsx); the menu takes the same from its utilities. */
+  .mp-pop {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    color: var(--ink);
+  }
+  /* Both (popover="auto", motion.md S8): open from the anchor, opacity + scale 0.96 + 4px in
      200ms; every close (an item, Escape, a light dismiss) fades out in 120ms. A native popover's light
      dismiss can't be delayed from script, so this is CSS: the discrete display/overlay transition keeps
-     it in the top layer while it fades. It is closed (inert) from the first frame of the fade. */
-  .mp-menu[popover] {
+     it in the top layer while it fades. It is closed (inert) from the first frame of the fade. A menu
+     hangs from its trigger's corner, a popover from its middle. */
+  :is(.mp-menu, .mp-pop)[popover] {
     transform-origin: top left;
     opacity: 0;
     pointer-events: none;
@@ -589,7 +600,10 @@
       display var(--motion-micro) allow-discrete,
       overlay var(--motion-micro) allow-discrete;
   }
-  .mp-menu[popover]:popover-open {
+  .mp-pop[popover] {
+    transform-origin: top;
+  }
+  :is(.mp-menu, .mp-pop)[popover]:popover-open {
     opacity: 1;
     pointer-events: auto;
     transition:
@@ -597,7 +611,7 @@
       transform var(--motion-quick) var(--ease-out);
   }
   @starting-style {
-    .mp-menu[popover]:popover-open {
+    :is(.mp-menu, .mp-pop)[popover]:popover-open {
       opacity: 0;
       transform: translateY(calc(var(--motion-nudge) * -1)) scale(0.96);
     }
@@ -924,7 +938,8 @@
   }
   /* Phones: a notice that asks for it (`ip-notice-under` on the notice) puts its action under its
      words, so the words keep the row: a cloud notice's own action (cloud.css), the editor's messages.
-     12px between the rows is 8px above the kit's own button, whose row margins are -4px. */
+     12px between the rows is 8px above the kit's own button, whose row margins are -4px. For the alert
+     look only: the callout's own `display` comes after this in the layer and would win. */
   @media (max-width: 639px) {
     .ip-notice-under {
       display: grid;

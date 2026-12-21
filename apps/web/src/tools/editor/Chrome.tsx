@@ -53,7 +53,7 @@ import {
   EyeSlashBold,
 } from "./icons";
 import { TextFieldIcon } from "@/tools/forms/icons";
-import { Pop } from "./Pop";
+import { PopoverButton } from "@/components/ui/PopoverButton";
 import { useStore, type ToolId } from "./store";
 
 export type ToolDef = { id: ToolId; key: string; hint: string; icon: ReactNode };
@@ -256,7 +256,7 @@ export function UndoRedo() {
 /** "0 B uploaded" (AC-3) with how to check it. */
 export function PrivacyChip({ short }: { short?: boolean }) {
   return (
-    <Pop label={short ? "0 B uploaded" : "0 B uploaded"} title="Nothing leaves this device" className="ed-privacy" testId="privacy-chip" trigger={<><ShieldBold size={16} /><span>{short ? "0 B" : "0 B uploaded"}</span></>} panelClassName="w-[280px] p-4">
+    <PopoverButton label={short ? "0 B uploaded" : "0 B uploaded"} title="Nothing leaves this device" className="ed-ctl ed-privacy" testId="privacy-chip" trigger={<><ShieldBold size={16} /><span>{short ? "0 B" : "0 B uploaded"}</span></>} panelClassName="w-[280px] p-4">
       <div className="flex flex-col gap-2 text-sm text-ink">
         <p className="font-semibold">Nothing leaves this device</p>
         <p className="text-muted">Your PDF is read, edited and saved by your browser. This page is not allowed to send files anywhere.</p>
@@ -264,7 +264,7 @@ export function PrivacyChip({ short }: { short?: boolean }) {
           How to check
         </a>
       </div>
-    </Pop>
+    </PopoverButton>
   );
 }
 
@@ -347,7 +347,7 @@ export function DownloadButton({ compact }: { compact?: boolean }) {
             </Button>
             {!compact && (
               // Held with Download until the first page is drawn (G-5): Save as downloads too.
-              <Pop label="Save as" title="Save as" className="ed-download__more" trigger={<CaretDownBold size={14} />} panelClassName="w-[280px] p-4" disabled={!painted}>
+              <PopoverButton label="Save as" title="Save as" className="ed-ctl ed-download__more" trigger={<CaretDownBold size={14} />} panelClassName="w-[280px] p-4" disabled={!painted}>
                 {(close) => (
                   <form
                     className="flex flex-col gap-3"
@@ -377,7 +377,7 @@ export function DownloadButton({ compact }: { compact?: boolean }) {
                     </Button>
                   </form>
                 )}
-              </Pop>
+              </PopoverButton>
             )}
           </>
         )}
