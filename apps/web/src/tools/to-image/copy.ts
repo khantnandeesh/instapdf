@@ -12,7 +12,7 @@ export const toImageCopy = {
     220: { label: "Large", full: "Large · 220 dpi", title: "220 dpi: for zooming in" },
     300: { label: "Print", full: "Print · 300 dpi", title: "300 dpi: print quality" },
   },
-  grey: "Greyscale",
+  grey: "Grayscale",
   singleTiff: "One TIFF file with all pages",
   primary: (pages: number) => (pages === 1 ? "Convert 1 page" : `Convert ${n(pages)} pages`),
   gridHint: "Click pages to convert only those. With none picked, every page is converted.",

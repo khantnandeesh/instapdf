@@ -76,7 +76,7 @@ export function jpegPassthrough(doc: PDFDocument, ref: PDFRef): Uint8Array | nul
   return showsAsJpeg(doc, d, stream.contents) ? stream.contents : null;
 }
 
-const aborted = () => new DOMException("Cancelled", "AbortError");
+const aborted = () => new DOMException("Canceled", "AbortError");
 const toBlob = (canvas: HTMLCanvasElement, type: string) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type));
 
 async function pngOf(img: DecodedImage): Promise<Blob | null> {

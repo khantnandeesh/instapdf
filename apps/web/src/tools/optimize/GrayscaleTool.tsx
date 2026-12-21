@@ -58,7 +58,7 @@ export function GrayscaleTool() {
         void import("@/lib/pdf/grayscale-run");
         warmPlainImages();
       }}
-      renderMore={(ctx) => <MoreOptions changed={Number(opts.blackText) + Number(opts.smaller)} disabled={ctx.disabled} onReset={() => setOpts({ blackText: defaults.blackText, smaller: defaults.smaller })} content={{ togglesTitle: c.extras, toggles: extras("more") }} />}
+      renderMore={(ctx) => <MoreOptions changed={Number(opts.blackText) + Number(opts.smaller)} disabled={ctx.disabled} onReset={() => setOpts({ blackText: defaults.blackText, smaller: defaults.smaller })} content={{ toggles: extras("more") }} />}
       renderOptions={() => (
         <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
           <div className="min-w-0 dock-bar:flex-1">{what("bar")}</div>

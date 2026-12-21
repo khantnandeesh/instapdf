@@ -38,7 +38,7 @@ export type Objs = { get(id: string, callback: (value: unknown) => void): unknow
 /** The decoded image behind an operator's id (page-local, or "g_…" when several pages share it). */
 export function resolveImage(page: { objs: Objs; commonObjs: Objs }, id: string, signal: AbortSignal): Promise<DecodedImage | null> {
   return new Promise((resolve, reject) => {
-    const stop = () => reject(new DOMException("Cancelled", "AbortError"));
+    const stop = () => reject(new DOMException("Canceled", "AbortError"));
     signal.addEventListener("abort", stop, { once: true });
     const done = (value: unknown) => {
       signal.removeEventListener("abort", stop);

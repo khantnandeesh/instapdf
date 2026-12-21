@@ -8,7 +8,7 @@ export async function packBuilt(built: readonly BuiltPdf[], zipName: string, sig
   const { createZipWriter } = await import("./zip");
   const zip = createZipWriter();
   for (const b of built) {
-    if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
+    if (signal.aborted) throw new DOMException("Canceled", "AbortError");
     zip.add(b.name, new Uint8Array(await b.blob.arrayBuffer()));
   }
   const blob = zip.finish();

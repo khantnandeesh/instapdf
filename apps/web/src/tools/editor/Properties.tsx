@@ -119,7 +119,7 @@ export function ColorButton({ label, value, onChange, palette = INK, allowNone, 
               );
             })}
             {allowNone && (
-              <button type="button" role="radio" aria-checked={value == null} aria-label="No colour" title="No colour" className="ed-swatch ed-swatch--none" onClick={() => pick(null, close)}>
+              <button type="button" role="radio" aria-checked={value == null} aria-label="No color" title="No color" className="ed-swatch ed-swatch--none" onClick={() => pick(null, close)}>
                 {value == null && <CheckBold size={14} />}
               </button>
             )}
@@ -127,7 +127,7 @@ export function ColorButton({ label, value, onChange, palette = INK, allowNone, 
           <Recent onPick={(h) => pick(h, close)} />
           <div className="flex items-center gap-2">
             <label className="sr-only" htmlFor={`${label}-hex`}>
-              Hex colour
+              Hex color
             </label>
             <input
               id={`${label}-hex`}
@@ -141,8 +141,8 @@ export function ColorButton({ label, value, onChange, palette = INK, allowNone, 
                 if (e.key === "Enter" && /^#[0-9a-f]{6}$/i.test(hex)) pick(hex.toLowerCase(), close);
               }}
             />
-            <label className="ed-ctl relative overflow-hidden" title="Custom colour">
-              <span className="sr-only">Custom colour</span>
+            <label className="ed-ctl relative overflow-hidden" title="Custom color">
+              <span className="sr-only">Custom color</span>
               <span className="ed-dot ed-dot--rainbow" aria-hidden="true" />
               <input type="color" className="absolute inset-0 cursor-pointer opacity-0" value={value ?? "#000000"} onChange={(e) => pick(e.target.value)} />
             </label>
@@ -150,8 +150,8 @@ export function ColorButton({ label, value, onChange, palette = INK, allowNone, 
               <button
                 type="button"
                 className="ed-ctl"
-                aria-label="Pick a colour from the screen"
-                title="Pick a colour from the screen"
+                aria-label="Pick a color from the screen"
+                title="Pick a color from the screen"
                 onClick={async () => {
                   try {
                     const ED = (window as unknown as { EyeDropper: new () => { open: () => Promise<{ sRGBHex: string }> } }).EyeDropper;
@@ -176,7 +176,7 @@ function Recent({ onPick }: { onPick: (hex: string) => void }) {
   const [list] = useState(readRecent);
   if (!list.length) return null;
   return (
-    <div className="flex items-center gap-2" aria-label="Recent colours" role="group">
+    <div className="flex items-center gap-2" aria-label="Recent colors" role="group">
       {list.map((h) => (
         <button key={h} type="button" className="ed-swatch ed-swatch--sm" style={{ background: h }} aria-label={`Recent ${h}`} title={h} onClick={() => onPick(h)} />
       ))}
@@ -390,13 +390,13 @@ function useSelectionControls(objs: EditorObject[]): { main: Control[]; more: Me
           { key: "size", node: <SizeStepper value={t.size} onChange={(size) => (set("text", { size }, "Change size"), setDefaults((d) => ({ text: { ...d.text, size } })))} /> },
           { key: "b", node: <Toggle label="Bold" on={t.bold} icon={<BoldBold size={18} />} keys="Control+B" onClick={() => (set("text", { bold: !t.bold }, "Bold"), setDefaults((d) => ({ text: { ...d.text, bold: !t.bold } })))} /> },
           { key: "i", node: <Toggle label="Italic" on={t.italic} icon={<ItalicBold size={18} />} keys="Control+I" onClick={() => (set("text", { italic: !t.italic }, "Italic"), setDefaults((d) => ({ text: { ...d.text, italic: !t.italic } })))} /> },
-          { key: "c", node: <ColorButton label="Text colour" testId="text-colour" value={t.color} onChange={(c) => c && (set("text", { color: c }, "Change colour"), setDefaults((d) => ({ text: { ...d.text, color: c } })))} /> },
+          { key: "c", node: <ColorButton label="Text color" testId="text-colour" value={t.color} onChange={(c) => c && (set("text", { color: c }, "Change color"), setDefaults((d) => ({ text: { ...d.text, color: c } })))} /> },
           del,
         ],
         more: [
           { id: "u", label: t.underline ? "Remove underline" : "Underline", icon: <UnderlineBold size={16} />, onSelect: () => (set("text", { underline: !t.underline }, "Underline"), setDefaults((d) => ({ text: { ...d.text, underline: !t.underline } }))) },
           { id: "al", label: "Align left", icon: <AlignLeftBold size={16} />, onSelect: () => set("text", { align: "left" }, "Align left") },
-          { id: "ac", label: "Align centre", icon: <AlignCenterBold size={16} />, onSelect: () => set("text", { align: "center" }, "Align centre") },
+          { id: "ac", label: "Align center", icon: <AlignCenterBold size={16} />, onSelect: () => set("text", { align: "center" }, "Align center") },
           { id: "ar", label: "Align right", icon: <AlignRightBold size={16} />, onSelect: () => set("text", { align: "right" }, "Align right") },
           dup,
           ...z,
@@ -438,7 +438,7 @@ function useSelectionControls(objs: EditorObject[]): { main: Control[]; more: Me
     case "signature":
       return {
         main: [
-          ...(first.sig.type !== "image" ? [{ key: "c", node: <ColorButton label="Ink colour" value={first.color} onChange={(c) => c && set("signature", { color: c }, "Change colour")} /> }] : []),
+          ...(first.sig.type !== "image" ? [{ key: "c", node: <ColorButton label="Ink color" value={first.color} onChange={(c) => c && set("signature", { color: c }, "Change color")} /> }] : []),
           { key: "dup", node: <Act label="Duplicate" icon={<CopyBold size={18} />} onClick={() => ctl.duplicate(ids)} /> },
           del,
         ],
@@ -450,8 +450,8 @@ function useSelectionControls(objs: EditorObject[]): { main: Control[]; more: Me
       const stroke = first.kind === "shape" ? first.stroke : first.stroke;
       return {
         main: [
-          { key: "s", node: <ColorButton label="Line colour" value={stroke} allowNone={kind === "shape"} onChange={(c) => (ctl.update(ids, (o) => ({ ...o, stroke: c ?? (o.kind === "line" ? "#000000" : null) }) as EditorObject, "Change line colour"), setDefaults((d) => ({ shapes: { ...d.shapes, stroke: c ?? d.shapes.stroke } })))} /> },
-          ...(first.kind === "shape" ? [{ key: "f", node: <ColorButton label="Fill colour" palette={[...INK, ...MARKER]} value={first.fill} allowNone onChange={(c) => (set("shape", { fill: c }, "Change fill"), setDefaults((d) => ({ shapes: { ...d.shapes, fill: c } })))} /> }] : []),
+          { key: "s", node: <ColorButton label="Line color" value={stroke} allowNone={kind === "shape"} onChange={(c) => (ctl.update(ids, (o) => ({ ...o, stroke: c ?? (o.kind === "line" ? "#000000" : null) }) as EditorObject, "Change line color"), setDefaults((d) => ({ shapes: { ...d.shapes, stroke: c ?? d.shapes.stroke } })))} /> },
+          ...(first.kind === "shape" ? [{ key: "f", node: <ColorButton label="Fill color" palette={[...INK, ...MARKER]} value={first.fill} allowNone onChange={(c) => (set("shape", { fill: c }, "Change fill"), setDefaults((d) => ({ shapes: { ...d.shapes, fill: c } })))} /> }] : []),
           { key: "w", node: <WidthPicker value={first.width} onChange={(width) => (ctl.update(ids, (o) => ({ ...o, width }) as EditorObject, "Change width"), setDefaults((d) => ({ shapes: { ...d.shapes, width } })))} /> },
           del,
         ],
@@ -462,7 +462,7 @@ function useSelectionControls(objs: EditorObject[]): { main: Control[]; more: Me
       return {
         main: [
           { key: "k", node: <Seg label="Kind" value={first.type} options={MARK_OPTIONS} onChange={(type) => (set("markup", { type }, "Change mark"), setDefaults((d) => ({ mark: { ...d.mark, type } })))} /> },
-          { key: "c", node: <ColorButton label="Mark colour" palette={first.type === "highlight" ? MARKER : INK} value={first.color} onChange={(c) => c && (set("markup", { color: c }, "Change colour"), setDefaults((d) => ({ mark: { ...d.mark, color: c } })))} /> },
+          { key: "c", node: <ColorButton label="Mark color" palette={first.type === "highlight" ? MARKER : INK} value={first.color} onChange={(c) => c && (set("markup", { color: c }, "Change color"), setDefaults((d) => ({ mark: { ...d.mark, color: c } })))} /> },
           del,
         ],
         more: [],
@@ -470,7 +470,7 @@ function useSelectionControls(objs: EditorObject[]): { main: Control[]; more: Me
     case "ink":
       return {
         main: [
-          { key: "c", node: <ColorButton label="Ink colour" palette={first.marker ? MARKER : INK} value={first.color} onChange={(c) => c && set("ink", { color: c }, "Change colour")} /> },
+          { key: "c", node: <ColorButton label="Ink color" palette={first.marker ? MARKER : INK} value={first.color} onChange={(c) => c && set("ink", { color: c }, "Change color")} /> },
           { key: "w", node: <WidthPicker value={first.width} onChange={(width) => set("ink", { width }, "Change width")} /> },
           del,
         ],
@@ -479,8 +479,8 @@ function useSelectionControls(objs: EditorObject[]): { main: Control[]; more: Me
     case "whiteout":
       return {
         main: [
-          { key: "c", node: <ColorButton label="Fill colour" palette={[{ name: "White", hex: "#ffffff" }, ...INK]} value={first.fill} onChange={(c) => c && set("whiteout", { fill: c }, "Change fill")} /> },
-          { key: "bc", node: <ColorButton label="Border colour" value={first.border} allowNone onChange={(c) => set("whiteout", { border: c, borderWidth: c ? first.borderWidth || 1 : 0 }, "Change border")} /> },
+          { key: "c", node: <ColorButton label="Fill color" palette={[{ name: "White", hex: "#ffffff" }, ...INK]} value={first.fill} onChange={(c) => c && set("whiteout", { fill: c }, "Change fill")} /> },
+          { key: "bc", node: <ColorButton label="Border color" value={first.border} allowNone onChange={(c) => set("whiteout", { border: c, borderWidth: c ? first.borderWidth || 1 : 0 }, "Change border")} /> },
           { key: "bw", node: <WidthPicker label="Border width" value={first.borderWidth} onChange={(borderWidth) => set("whiteout", { borderWidth, border: first.border ?? "#000000" }, "Change border")} /> },
           del,
         ],
@@ -603,19 +603,19 @@ export function ToolOptions({ compact, kindOnly }: { compact?: boolean; kindOnly
         { key: "size", node: <SizeStepper value={d.text.size ?? 12} onChange={(size) => set({ text: { ...d.text, size } })} /> },
         { key: "b", node: <Toggle label="Bold" on={d.text.bold} icon={<BoldBold size={18} />} onClick={() => set({ text: { ...d.text, bold: !d.text.bold } })} /> },
         { key: "i", node: <Toggle label="Italic" on={d.text.italic} icon={<ItalicBold size={18} />} onClick={() => set({ text: { ...d.text, italic: !d.text.italic } })} /> },
-        { key: "c", node: <ColorButton label="Text colour" value={d.text.color} onChange={(c) => c && set({ text: { ...d.text, color: c } })} /> },
+        { key: "c", node: <ColorButton label="Text color" value={d.text.color} onChange={(c) => c && set({ text: { ...d.text, color: c } })} /> },
       ];
       break;
     case "mark":
       controls = [
         { key: "k", node: <Seg label="Mark" value={d.mark.type} options={MARK_OPTIONS} onChange={(type) => set({ mark: { type, color: type === "highlight" ? (MARKER.some((m) => m.hex === d.mark.color) ? d.mark.color : MARKER[0].hex) : INK.some((m) => m.hex === d.mark.color) ? d.mark.color : INK[2].hex } })} /> },
-        { key: "c", node: <ColorButton label="Mark colour" testId="mark-colour" palette={d.mark.type === "highlight" ? MARKER : INK} value={d.mark.color} onChange={(c) => c && set({ mark: { ...d.mark, color: c } })} /> },
+        { key: "c", node: <ColorButton label="Mark color" testId="mark-colour" palette={d.mark.type === "highlight" ? MARKER : INK} value={d.mark.color} onChange={(c) => c && set({ mark: { ...d.mark, color: c } })} /> },
       ];
       break;
     case "draw":
       controls = [
         { key: "k", node: <Seg label="Pen or marker" value={d.draw.marker ? "marker" : "pen"} options={[{ value: "pen", label: "Pen", icon: <PenBold size={18} /> }, { value: "marker", label: "Marker", icon: <MarkerBold size={18} /> }]} onChange={(v) => set({ draw: { ...d.draw, marker: v === "marker" } })} /> },
-        { key: "c", node: d.draw.marker ? <ColorButton label="Marker colour" palette={MARKER} value={d.draw.markerColor} onChange={(c) => c && set({ draw: { ...d.draw, markerColor: c } })} /> : <ColorButton label="Pen colour" value={d.draw.color} onChange={(c) => c && set({ draw: { ...d.draw, color: c } })} /> },
+        { key: "c", node: d.draw.marker ? <ColorButton label="Marker color" palette={MARKER} value={d.draw.markerColor} onChange={(c) => c && set({ draw: { ...d.draw, markerColor: c } })} /> : <ColorButton label="Pen color" value={d.draw.color} onChange={(c) => c && set({ draw: { ...d.draw, color: c } })} /> },
         ...(!d.draw.marker
           ? [{ key: "w", node: <Seg label="Width" value={d.draw.width} options={(["S", "M", "L"] as const).map((w) => ({ value: w, label: { S: "Thin", M: "Medium", L: "Thick" }[w], icon: <span className="ed-wdot" data-w={w} aria-hidden="true" /> }))} onChange={(width) => set({ draw: { ...d.draw, width } })} /> }]
           : []),
@@ -639,8 +639,8 @@ export function ToolOptions({ compact, kindOnly }: { compact?: boolean; kindOnly
             />
           ),
         },
-        { key: "s", node: <ColorButton label="Line colour" value={d.shapes.stroke} onChange={(c) => c && set({ shapes: { ...d.shapes, stroke: c } })} /> },
-        ...(d.shapes.shape === "rect" || d.shapes.shape === "ellipse" ? [{ key: "f", node: <ColorButton label="Fill colour" palette={[...INK, ...MARKER]} value={d.shapes.fill} allowNone onChange={(c) => set({ shapes: { ...d.shapes, fill: c } })} /> }] : []),
+        { key: "s", node: <ColorButton label="Line color" value={d.shapes.stroke} onChange={(c) => c && set({ shapes: { ...d.shapes, stroke: c } })} /> },
+        ...(d.shapes.shape === "rect" || d.shapes.shape === "ellipse" ? [{ key: "f", node: <ColorButton label="Fill color" palette={[...INK, ...MARKER]} value={d.shapes.fill} allowNone onChange={(c) => set({ shapes: { ...d.shapes, fill: c } })} /> }] : []),
         { key: "w", node: <WidthPicker value={d.shapes.width} onChange={(width) => set({ shapes: { ...d.shapes, width } })} /> },
       ];
       break;
@@ -650,10 +650,10 @@ export function ToolOptions({ compact, kindOnly }: { compact?: boolean; kindOnly
           key: "c",
           node: (
             <ColorButton
-              label="Whiteout colour"
+              label="Whiteout color"
               palette={[{ name: "White", hex: "#ffffff" }, ...INK]}
               value={d.whiteout.fill === "page" ? null : d.whiteout.fill}
-              extra={{ label: "Page colour", value: "page", active: d.whiteout.fill === "page", onPick: () => set({ whiteout: { fill: "page" } }) }}
+              extra={{ label: "Page color", value: "page", active: d.whiteout.fill === "page", onPick: () => set({ whiteout: { fill: "page" } }) }}
               onChange={(c) => c && set({ whiteout: { fill: c } })}
             />
           ),

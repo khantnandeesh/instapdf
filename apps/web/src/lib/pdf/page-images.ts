@@ -94,7 +94,7 @@ async function previewOf(canvas: HTMLCanvasElement): Promise<Blob | undefined> {
   }
 }
 
-const aborted = () => new DOMException("Cancelled", "AbortError");
+const aborted = () => new DOMException("Canceled", "AbortError");
 
 function toGrey(ctx: CanvasRenderingContext2D, w: number, h: number) {
   const img = ctx.getImageData(0, 0, w, h);

@@ -33,6 +33,5 @@ export const ocrCopy = {
   output: "What to make",
   outputs: { pdf: "Searchable PDF", text: "Text file", both: "Searchable PDF and text file" },
   replace: "Replace text from an earlier OCR",
-  resultNote: "The text found is laid over the pages, invisible, so it can be searched and copied. Pages that already have text are left as they are. Check the result: no recogniser reads every character right.",
-  more: "Options",
+  resultNote: "The text found is laid over the pages, invisible, so it can be searched and copied. Pages that already have text are left as they are. Check the result: no recognizer reads every character right.",
 };

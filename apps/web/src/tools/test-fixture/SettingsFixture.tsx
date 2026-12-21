@@ -43,7 +43,7 @@ export const fixtureTool: FlowTool = {
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     const t = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => (clearTimeout(t), reject(new DOMException("Cancelled", "AbortError"))), { once: true });
+    signal.addEventListener("abort", () => (clearTimeout(t), reject(new DOMException("Canceled", "AbortError"))), { once: true });
   });
 
 /** A slow stub: ten steps of 150ms, then the input unchanged. */

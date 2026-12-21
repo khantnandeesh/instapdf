@@ -278,18 +278,18 @@ const flowEntries: Record<string, FlowEntry> = {
   "bates-numbering": ["Bates numbering", "Add Bates numbers", "Numbering"],
   "watermark-pdf": ["Watermark PDF", "Add watermark", "Watermarking"],
   // F10. Document tools.
-  "remove-pdf-annotations": ["Clear annotations", "Clear annotations", "Removing"],
+  "remove-pdf-annotations": ["Clear annotations", "Clear annotations", "Clearing"],
   "flatten-pdf": ["Flatten PDF", "Flatten PDF", "Flattening"],
   // F6 (spec f6-compress.md): pictures are scaled and packed again in the tab; nothing is uploaded.
-  "compress-pdf": ["Compress PDF", "Compress", "Compressing"],
+  "compress-pdf": ["Compress PDF", "Compress PDF", "Compressing"],
   "grayscale-pdf": ["Grayscale PDF", "Convert to grayscale", "Converting"],
   "repair-pdf": ["Repair PDF", "Repair PDF", "Repairing", { defaultView: "files", acceptDamaged: true }],
   // F15 (spec f15-deskew-ocr.md): Deskew measures each page in the tab and turns its content in place.
-  "deskew-pdf": ["Deskew PDF", "Straighten", "Straightening"],
+  "deskew-pdf": ["Deskew PDF", "Straighten pages", "Straightening"],
   // OCR reads the pages in the tab (Tesseract as WebAssembly, served from this site) and lays the text over them.
   "ocr-pdf": ["OCR PDF", "Read text", "Reading"],
   "pdf-bookmarks": ["Edit PDF bookmarks", "Save bookmarks", "Saving", { multiFile: false, maxFiles: 1 }],
-  "rename-pdf": ["Rename PDF by content", "Rename", "Renaming"],
+  "rename-pdf": ["Rename PDF by content", "Rename PDF", "Renaming"],
   "edit-pdf-metadata": ["Edit PDF metadata", "Save metadata", "Saving"],
   "extract-pdf-pages": [
     "Extract PDF pages", "Extract pages", "Extracting",
@@ -319,7 +319,7 @@ const flowEntries: Record<string, FlowEntry> = {
   "word-to-pdf": serverPdf("Word to PDF", [".docx", ".doc", ".odt", ".rtf"], 100, { autoStart: true }),
   "html-to-pdf": serverPdf("HTML to PDF", [".html", ".htm"], 10),
   // PDF to text: one .txt per PDF, read in the browser; "copy" must be allowed by the file's permissions.
-  "pdf-to-text": ["PDF to text", "Extract text", "Reading", COPY_OUT],
+  "pdf-to-text": ["PDF to text", "Extract text", "Extracting", COPY_OUT],
   // F14 (spec f14-pdf-to-office.md): an Office file per PDF, written in the browser by our own converters (lib/office).
   "pdf-to-word": office("Word"),
   "pdf-to-excel": office("Excel"),

@@ -27,7 +27,7 @@ const READY = 0.04;
 /** Reading the pages is nearly all of the work; writing the files is the rest. */
 const READ = 0.94;
 const PREVIEW_CHARS = 1500;
-const aborted = () => new DOMException("Cancelled", "AbortError");
+const aborted = () => new DOMException("Canceled", "AbortError");
 
 export const hasText = (text: string) => (text.match(/[\p{L}\p{N}]/gu) ?? []).length >= HAS_TEXT;
 
@@ -89,7 +89,7 @@ async function startReaders(count: number, languages: readonly string[], signal:
   } catch (e) {
     await Promise.allSettled(made.map((w) => w.terminate()));
     if (signal.aborted) throw aborted();
-    throw new Error(`${USER_ERROR}The text recogniser could not start. Check your connection and try again.`, { cause: e });
+    throw new Error(`${USER_ERROR}The text recognizer could not start. Check your connection and try again.`, { cause: e });
   }
   return made;
 }
@@ -178,7 +178,7 @@ async function readFile(src: OcrSource, opts: OcrOptions, pool: Reader[], signal
     }
     await Promise.race([Promise.all(running), cancelled]);
     if (signal.aborted) throw aborted();
-    if (failed) throw new Error(`${USER_ERROR}${src.name} could not be read by the text recogniser.`, { cause: failed });
+    if (failed) throw new Error(`${USER_ERROR}${src.name} could not be read by the text recognizer.`, { cause: failed });
   } finally {
     signal.removeEventListener("abort", onAbort);
     void task.destroy();
@@ -242,7 +242,7 @@ export async function ocrPdfs(sources: readonly OcrSource[], opts: OcrOptions, z
   const notes: string[] = [];
   const warnings: string[] = [];
   if (!recognised) warnings.push(kept ? "Every page already has its text, so nothing was changed." : "No text was found on these pages.");
-  else if (recognised < total) notes.push(`Text was recognised on ${recognised} of ${total} pages. ${kept === total - recognised ? "The others already had their text." : kept ? "The others already had their text or had none to find." : "The others had none to find."}`);
+  else if (recognised < total) notes.push(`Text was recognized on ${recognised} of ${total} pages. ${kept === total - recognised ? "The others already had their text." : kept ? "The others already had their text or had none to find." : "The others had none to find."}`);
   const rest = { wasEncrypted, warnings: warnings.length ? warnings : undefined, notes: notes.length ? notes : undefined };
   onProgress(1);
   if (files.length === 1) {

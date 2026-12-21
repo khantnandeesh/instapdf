@@ -446,7 +446,7 @@ export function createController(store: Store, rt: Runtime, ui: { announce: Anno
       if (!ctl.pendingEdit) return;
       if (src !== undefined && line !== undefined && !ctl.pendingOn(src, line)) return;
       ctl.pendingEdit = null;
-      if (src === undefined) ui.announce("The edit waiting for this script is cancelled.");
+      if (src === undefined) ui.announce("The edit waiting for this script is canceled.");
     },
     async applyPendingEdit(edit: { src: number; at: [number, number]; text: string }) {
       await ctl.ensureText(edit.src);

@@ -166,7 +166,7 @@ export const countWords = (text: string) => (text.match(/\S+/g) ?? []).length;
 export type TextSource = { name: string; source: Blob; password?: string };
 
 const PREVIEW_CHARS = 1500;
-const aborted = () => new DOMException("Cancelled", "AbortError");
+const aborted = () => new DOMException("Canceled", "AbortError");
 
 export async function pdfsToText(sources: readonly TextSource[], signal: AbortSignal, onProgress: (fraction: number) => void): Promise<ToolOutput> {
   const outputs: { name: string; text: string; pages: number }[] = [];

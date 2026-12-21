@@ -474,7 +474,7 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
                       onBlur={() => setSplit((s) => (m ? m.blurParts(s, filesLive.current) : s))}
                       onClear={() => change(clearParts)}
                       onEnter={submit}
-                      className="min-w-0 flex-1 dock-bar:lg:max-xl:max-w-[190px] dock-bar:xl:flex-none dock-bar:xl:max-[1439px]:w-[180px] dock-bar:min-[1440px]:w-[300px]"
+                      className="min-w-0 flex-1 dock-bar:lg:max-xl:max-w-[190px] dock-bar:xl:flex-none dock-bar:xl:max-[1440px]:w-[180px] dock-bar:min-[1440px]:w-[300px]"
                     />
                   </>
                 )}

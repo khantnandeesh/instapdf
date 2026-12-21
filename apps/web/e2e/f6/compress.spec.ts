@@ -19,7 +19,7 @@ async function choose(page: Page, o: { quality?: string; ppi?: string; gray?: bo
   if (o.ppi === undefined && o.gray === undefined && o.fonts === undefined && o.media === undefined) return;
   await page.getByTestId("more-options").click();
   if (o.ppi) await page.locator(`#compress-ppi-more`).selectOption(o.ppi);
-  if (o.gray) await page.getByRole("switch", { name: "Pictures in grey" }).check({ force: true });
+  if (o.gray) await page.getByRole("switch", { name: "Pictures in gray" }).check({ force: true });
   if (o.fonts !== undefined) await page.getByRole("switch", { name: "Slimmer fonts" }).setChecked(o.fonts, { force: true });
   if (o.media !== undefined) await page.getByRole("switch", { name: "Remove video and sound" }).setChecked(o.media, { force: true });
   await page.keyboard.press("Escape");

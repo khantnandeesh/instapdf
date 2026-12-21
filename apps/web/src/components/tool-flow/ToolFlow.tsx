@@ -1315,6 +1315,7 @@ export function ToolFlow({
                 onContinue={continueWith}
                 onStartOver={startOver}
                 onBack={backToOptions}
+                plain={options == null && !renderMore && !rowOptions && !renderWorkspace && !renderPageActions}
                 announce={announce}
                 cloudLine={cloudLine}
               />

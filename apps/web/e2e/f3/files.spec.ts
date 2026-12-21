@@ -130,7 +130,7 @@ test("AC-76: a pointer drag announces its start and can be cancelled with Escape
   await expect(page.locator("[aria-live=polite]").first()).toContainText("Moving bravo.pdf. Press Escape to cancel.");
   await page.keyboard.press("Escape");
   await page.mouse.up();
-  await expect(page.locator("[aria-live=polite]").first()).toContainText("Move cancelled.");
+  await expect(page.locator("[aria-live=polite]").first()).toContainText("Move canceled.");
   expect(await cardNames(page)).toEqual(["alpha.pdf", "bravo.pdf"]);
 });
 

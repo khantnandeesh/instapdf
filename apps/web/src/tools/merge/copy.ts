@@ -32,7 +32,7 @@ export const mergeCopy = {
   alreadyLast: (what: string) => `${what} is already last.`,
   joined: " Joined with its other pages.",
   dragStart: (what: string) => `Moving ${what}. Press Escape to cancel.`,
-  dragCancel: "Move cancelled.",
+  dragCancel: "Move canceled.",
   removed: (what: string) => `Removed ${what}.`,
   removedPages: (count: number) => `Removed ${plural(count, "page")}.`,
   removedAnnounce: (what: string) => `${what} removed. Undo is available, press Ctrl+Z.`,

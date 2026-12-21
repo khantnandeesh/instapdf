@@ -72,14 +72,14 @@ function stopRequest(id: number): void {
   pending.delete(id);
   worker?.terminate();
   worker = null;
-  entry.reject(abortError("Cancelled"));
+  entry.reject(abortError("Canceled"));
   if (pending.size) {
     const w = getWorker();
     for (const [otherId, other] of pending) {
       if (other.body) w.postMessage({ id: otherId, ...other.body });
       else {
         pending.delete(otherId);
-        other.reject(abortError("Cancelled"));
+        other.reject(abortError("Canceled"));
       }
     }
   } else warmWhenIdle();
@@ -110,7 +110,7 @@ export function buildInWorker(input: BuildInput, opts: { signal?: AbortSignal } 
 }
 
 function request(body: Body, signal?: AbortSignal): Promise<Ok> {
-  if (signal?.aborted) return Promise.reject(abortError("Cancelled"));
+  if (signal?.aborted) return Promise.reject(abortError("Canceled"));
   return new Promise<Ok>((resolve, reject) => {
     const id = nextId++;
     const onAbort = () => stopRequest(id);

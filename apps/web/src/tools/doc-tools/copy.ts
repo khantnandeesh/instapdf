@@ -25,8 +25,8 @@ export const ANNOTATION_CHOICES: { id: AnnotationKind; label: string }[] = [
 /** Remove annotations copy (spec F10 §1). */
 export const annotationsCopy = {
   step: "Remove",
-  gridHint: "Click pages to clean only those. With none picked, every page is cleaned.",
-  primary: (k: number) => `Clean ${pages(k)}`,
+  gridHint: "Click the pages to clear. With none picked, annotations are cleared from every page.",
+  primary: (k: number) => `Clear from ${pages(k)}`,
   needs: "Choose something to remove",
   all: "All",
   none: "None",

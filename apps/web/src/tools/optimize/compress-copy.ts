@@ -7,8 +7,7 @@ export const compressCopy = {
   short: { low: "Low quality", regular: "Regular quality", good: "Good quality", best: "Best quality" },
   ppi: "Sharpness",
   ppis: { "72": "72 ppi, for screens", "100": "100 ppi", "150": "150 ppi, for printing", "220": "220 ppi", "300": "300 ppi, fine print", keep: "Keep every pixel" },
-  extras: "Extras",
-  gray: "Pictures in grey",
+  gray: "Pictures in gray",
   fonts: "Slimmer fonts",
   media: "Remove video and sound",
 };

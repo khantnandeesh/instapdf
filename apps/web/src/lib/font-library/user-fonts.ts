@@ -16,7 +16,7 @@ export type UserFontError = "not-a-font" | "collection" | "no-embedding" | "too-
 export const USER_FONT_ERROR: Record<UserFontError, string> = {
   "not-a-font": "That file isn’t a font we can read. Use a TTF, OTF, WOFF or WOFF2 file.",
   collection: "That file holds several fonts in one. Pick a single-font file.",
-  "no-embedding": "This font’s licence settings don’t allow putting it in a PDF.",
+  "no-embedding": "This font’s license settings don’t allow putting it in a PDF.",
   "too-large": "That font file is too large.",
 };
 

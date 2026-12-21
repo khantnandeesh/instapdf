@@ -163,9 +163,12 @@ export async function tabTo(page: Page, target: Locator, max = 60) {
 
 export const isDesktop = (projectName: string) => projectName === "desktop";
 
-/** "Back to editing" on the result screen, then waits for the ready state. */
+/** The result's way back, whatever the tool: "Back to editing", or "Back to file(s)" where the tool has nothing to choose (spec U4). */
+export const BACK = /^Back to (editing|files?)$/;
+
+/** The way back on the result screen, then waits for the ready state. */
 export async function backToOptions(page: Page) {
-  await page.getByRole("button", { name: "Back to editing" }).click();
+  await page.getByRole("button", { name: BACK }).click();
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
 }
 

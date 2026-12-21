@@ -105,7 +105,7 @@ export function RenameTool() {
     const last = Math.max(...boxes.map((b) => b.page + 1));
     const texts: string[][] = [];
     for (let i = 0; i < files.length; i++) {
-      if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
+      if (signal.aborted) throw new DOMException("Canceled", "AbortError");
       const f = files[i];
       const had = pointsLive.current[f.id];
       const pages = had && had.length >= Math.min(last, f.pageCount) ? had : await text.readPagePoints(f.source, f.password, last).catch(() => []);
@@ -121,7 +121,7 @@ export function RenameTool() {
     const { createZipWriter } = await import("@/lib/pdf/zip");
     const zip = createZipWriter();
     for (let i = 0; i < files.length; i++) {
-      if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
+      if (signal.aborted) throw new DOMException("Canceled", "AbortError");
       zip.add(names[i], new Uint8Array(await files[i].source.arrayBuffer()));
       onProgress(0.5 + ((i + 1) / files.length) * 0.5);
     }

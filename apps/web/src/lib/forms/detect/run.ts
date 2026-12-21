@@ -61,7 +61,7 @@ export async function detectFields(pdf: PDFDocumentProxy, opts: DetectOptions): 
   const work = opts.pages.filter((p) => p.src != null);
   let done = 0;
   for (const entry of work) {
-    if (opts.signal?.aborted) throw new DOMException("Detection cancelled", "AbortError");
+    if (opts.signal?.aborted) throw new DOMException("Detection canceled", "AbortError");
     const page = await pdf.getPage(entry.src! + 1);
     const turn = pageTurn(entry);
     const unit = page.getViewport({ scale: 1, rotation: turn });

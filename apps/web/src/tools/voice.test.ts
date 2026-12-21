@@ -1,0 +1,74 @@
+/**
+ * One voice (spec U4, docs/design/berrypdf.md "Voice"): the words on the main button and on the progress
+ * pill follow one rule in every tool, checked here on the tool list.
+ *
+ * 1. The button is a verb and what it works on, in sentence case: never a bare verb ("Compress").
+ * 2. A button that counts ("Flip 5 pages") uses the plain button's verb. The one exception is a button
+ *    that adds something ("Add watermark"): counted, it says what happens to the pages ("Watermark 5
+ *    pages", "Number 5 pages", "Add to 5 pages").
+ * 3. The progress word is the "-ing" of the verb on the button that was pressed.
+ */
+import { describe, expect, it } from "vitest";
+import { deleteCopy } from "./delete/copy";
+import { annotationsCopy } from "./doc-tools/copy";
+import { extractCopy } from "./extract/copy";
+import { flipCopy, resizeCopy } from "./page-shape/copy";
+import { tools } from "./registry";
+import { splitCopy, splitHalfCopy } from "./split/copy";
+import { batesCopy, headerCopy, numbersCopy, watermarkCopy } from "./stamp/copy";
+import { toImageCopy } from "./to-image/copy";
+
+/** The counted button of each tool that has one. */
+const COUNTED: Record<string, (n: number) => string> = {
+  "split-pdf": splitCopy.primary,
+  "split-pdf-in-half": splitHalfCopy.primary,
+  "extract-pdf-pages": extractCopy.primary,
+  "delete-pdf-pages": deleteCopy.primary,
+  "flip-pdf": flipCopy.primary,
+  "resize-pdf": resizeCopy.primary,
+  "watermark-pdf": watermarkCopy.primary,
+  "add-page-numbers": numbersCopy.primary,
+  "pdf-header-footer": headerCopy.primary,
+  "bates-numbering": batesCopy.primary,
+  "remove-pdf-annotations": annotationsCopy.primary,
+  "pdf-to-jpg": toImageCopy.primary,
+};
+
+const flows = tools.filter((t) => t.flow).map((t) => ({ slug: t.slug, ...t.flow! }));
+const verb = (label: string) => label.split(" ")[0];
+/** "Merge" and "Merging", "Flip" and "Flipping", "Save" and "Saving": the verb without a final e, then anything, then "ing". */
+const isIngOf = (word: string, v: string) => new RegExp(`^${v.replace(/e$/, "")}[a-z]?ing$`, "i").test(word);
+
+describe("U4: one voice on the tool list", () => {
+  it("AC-2028: every main button is a verb and what it works on, in sentence case", () => {
+    for (const f of flows) {
+      expect(f.actionLabel.split(" ").length, `${f.slug}: "${f.actionLabel}" names what it works on`).toBeGreaterThanOrEqual(2);
+      expect(f.actionLabel, `${f.slug}: starts with a capital`).toMatch(/^[A-Z][a-z]+ /);
+      // Sentence case: after the first word only names keep a capital (PDF, JPG, Word, Bates).
+      for (const word of f.actionLabel.split(" ").slice(1)) expect(word, `${f.slug}: "${f.actionLabel}" is in sentence case`).toMatch(/^([a-z&]+|PDFs?|JPG|Word|Excel|PowerPoint|Bates)$/);
+    }
+  });
+
+  it("AC-2029: a button that counts keeps the plain button's verb, unless the plain button adds something", () => {
+    for (const [slug, counted] of Object.entries(COUNTED)) {
+      const f = flows.find((x) => x.slug === slug)!;
+      expect(f, slug).toBeTruthy();
+      for (const n of [1, 2, 1200]) {
+        expect(counted(n), `${slug}: counts`).toMatch(/\d/);
+        if (verb(f.actionLabel) !== "Add") expect(verb(counted(n)), `${slug}: "${counted(n)}" beside "${f.actionLabel}"`).toBe(verb(f.actionLabel));
+      }
+    }
+  });
+
+  it("AC-2029: the progress word is the -ing of the verb on the button that was pressed", () => {
+    for (const f of flows) {
+      const pressed = [f.actionLabel, COUNTED[f.slug]?.(2)].filter((x): x is string => !!x).map(verb);
+      expect(pressed.some((v) => isIngOf(f.progressLabel, v)), `${f.slug}: "${f.progressLabel}" after ${pressed.map((v) => `"${v}"`).join(" or ")}`).toBe(true);
+    }
+  });
+
+  it("AC-2030: Clear annotations says Clear on its title, its button and its progress", () => {
+    const f = flows.find((x) => x.slug === "remove-pdf-annotations")!;
+    expect([f.title, f.actionLabel, annotationsCopy.primary(62), f.progressLabel]).toEqual(["Clear annotations", "Clear annotations", "Clear from 62 pages", "Clearing"]);
+  });
+});

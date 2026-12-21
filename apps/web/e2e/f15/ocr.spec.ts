@@ -47,7 +47,7 @@ test.describe("OCR", () => {
     await expectNoSeriousAxeViolations(page, "OCR, loaded");
     const before = await PDFDocument.load(await (await import("node:fs/promises")).readFile(fx("scan.pdf")));
     await run(page);
-    await expect(page.getByText("Text was recognised on 2 of 3 pages. The others already had their text.")).toBeVisible();
+    await expect(page.getByText("Text was recognized on 2 of 3 pages. The others already had their text.")).toBeVisible();
     const out = await downloadResult(page);
     expect(out.name).toBe("scan.pdf");
     const texts = await textsOf(out.bytes);
@@ -176,7 +176,7 @@ test.describe("OCR", () => {
     await load(page);
     await page.route(/\/ocr\/data-[^/]+\/eng\.traineddata\.gz$/, (route) => route.fulfill({ status: 404, body: "" }));
     await primary(page).click();
-    await expect(page.getByText("The text recogniser could not start. Check your connection and try again.")).toBeVisible();
+    await expect(page.getByText("The text recognizer could not start. Check your connection and try again.")).toBeVisible();
     await expect(flow(page)).toHaveAttribute("data-state", "error");
     await page.unroute(/\/ocr\/data-[^/]+\/eng\.traineddata\.gz$/);
     await page.getByTestId("action-slot").getByRole("button", { name: "Try again" }).click();

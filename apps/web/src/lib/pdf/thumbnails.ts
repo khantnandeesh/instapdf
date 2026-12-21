@@ -121,7 +121,7 @@ export function startRender(doc: PDFDocumentProxy, index: number, cssSize: numbe
   const promise = (async () => {
     const page = await doc.getPage(index + 1);
     try {
-      if (cancelled) throw new DOMException("Render cancelled", "AbortError");
+      if (cancelled) throw new DOMException("Render canceled", "AbortError");
       const base = page.getViewport({ scale: 1 });
       const dpr = Math.min(MAX_DPR, typeof window === "undefined" ? 1 : window.devicePixelRatio || 1);
       const scale = (cssSize * dpr) / Math.max(base.width, base.height);
@@ -208,7 +208,7 @@ export function startImageRender(fileId: string, entry: ImageEntry, index: numbe
     const frame = entry.frames[index] ?? entry.frames[0];
     const place = imagePlacement(frame.width, frame.height);
     const bitmap = await bitmapFor(fileId, entry, index);
-    if (cancelled) throw new DOMException("Render cancelled", "AbortError");
+    if (cancelled) throw new DOMException("Render canceled", "AbortError");
     const dpr = Math.min(MAX_DPR, typeof window === "undefined" ? 1 : window.devicePixelRatio || 1);
     const k = (cssSize * dpr) / Math.max(place.page.width, place.page.height);
     const canvas = document.createElement("canvas");

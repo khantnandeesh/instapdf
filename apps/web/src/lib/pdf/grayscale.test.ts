@@ -339,7 +339,7 @@ describe("pictures (spec F13 §1)", () => {
   it("AC-1432: a picture that was not handed over is named in the result", async () => {
     const { bytes: file } = await withPictures();
     const out = await grayscalePdf({ bytes: file, vector: true, images: [] });
-    expect(out.warnings).toEqual(["One picture could not be converted, so it keeps its colour."]);
+    expect(out.warnings).toEqual(["One picture could not be converted, so it keeps its color."]);
   });
 
   it("AC-1433: lossless packing gives back every pixel", () => {
