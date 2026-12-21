@@ -159,11 +159,11 @@ test.describe("U7d: the forms mode's buttons are the kit's", () => {
     expect(await auto.evaluate((el) => getComputedStyle(el).cursor)).toBe("pointer");
     await auto.click();
     await expect(auto).toHaveCount(0);
-    // AC-2065: what is left of the panel's own buttons is the choose-one radios and the stepper's two.
+    // AC-2065: what is left of the panel's own buttons is the stepper's two (the choose-one radios are the kit's track since U7f).
     await panel.getByRole("button", { name: "Larger text", exact: true }).click();
     await expect(auto).toBeVisible();
     // The only other button is the shared link (Auto), which carries no class of the forms mode or the editor.
-    expect(await panel.locator("button:not(.mp-btn, .bf-seg, .ip-stepper__btn)").evaluateAll((els) => els.map((el) => `${el.textContent}: ${/\b(bf|ed)-/.test(el.className) ? "own" : /\bunderline-offset-2\b/.test(el.className) ? "link" : "?"}`))).toEqual(["Auto: link"]);
+    expect(await panel.locator("button:not(.mp-btn, .mp-tab, .ip-stepper__btn)").evaluateAll((els) => els.map((el) => `${el.textContent}: ${/\b(bf|ed)-/.test(el.className) ? "own" : /\bunderline-offset-2\b/.test(el.className) ? "link" : "?"}`))).toEqual(["Auto: link"]);
     // Delete still deletes.
     await del.click();
     await expect(page.locator(".bf-field")).toHaveCount(6);

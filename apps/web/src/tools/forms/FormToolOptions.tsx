@@ -3,7 +3,8 @@
  * Form tool options (U-F2): the kind of field to draw, then Detect and Tab order. Sits in the
  * top bar's tool-options slot on wide screens and in the context strip below 1024 px.
  */
-import { memo, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useId, type ReactNode } from "react";
+import { IconRadios } from "@/components/ui/IconRadios";
 import { CheckboxIcon, DetectIcon, DropdownIcon, ListIcon, MultilineIcon, RadioIcon, SignatureIcon, TabOrderIcon, TextFieldIcon } from "./icons";
 import "./forms.css";
 
@@ -36,7 +37,7 @@ export const FormToolOptions = memo(function FormToolOptions({ kind, onKind, det
   const help = useId();
   return (
     <div className="bf-formopts" data-testid="form-tool-options">
-      <KindPicker kind={kind} onKind={onKind} />
+      <IconRadios label="Field to add" value={kind} options={DRAW_KINDS} onChange={onKind} className="ip-icon-row" />
       <span className="bf-divider" aria-hidden />
       <button type="button" className="bf-optbtn" aria-pressed={!!detecting} onClick={onDetect} data-tip="Detect fields" data-tip-hint={DETECT_HELP} aria-label="Detect fields" aria-describedby={help}>
         <DetectIcon />
@@ -52,43 +53,6 @@ export const FormToolOptions = memo(function FormToolOptions({ kind, onKind, det
     </div>
   );
 });
-
-/** Icon radio group with a roving tab stop; arrow keys move and pick. Names show as tooltips. */
-function KindPicker({ kind, onKind }: { kind: DrawKind; onKind: (k: DrawKind) => void }) {
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const current = Math.max(0, DRAW_KINDS.findIndex((k) => k.value === kind));
-  const onKeyDown = (e: KeyboardEvent) => {
-    const n = DRAW_KINDS.length;
-    const next =
-      e.key === "ArrowRight" || e.key === "ArrowDown" ? (current + 1) % n : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (current - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
-    if (next < 0) return;
-    e.preventDefault();
-    onKind(DRAW_KINDS[next].value);
-    refs.current[next]?.focus();
-  };
-  return (
-    <div role="radiogroup" aria-label="Field to add" className="bf-kinds" onKeyDown={onKeyDown}>
-      {DRAW_KINDS.map((k, i) => (
-        <button
-          key={k.value}
-          ref={(el) => {
-            refs.current[i] = el;
-          }}
-          type="button"
-          role="radio"
-          aria-checked={i === current}
-          aria-label={k.label}
-          data-tip={k.label}
-          tabIndex={i === current ? 0 : -1}
-          className="bf-kind"
-          onClick={() => onKind(k.value)}
-        >
-          {k.icon}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 export type FieldsChipProps = {
   /** Fields a user can fill (read-only ones excluded). */

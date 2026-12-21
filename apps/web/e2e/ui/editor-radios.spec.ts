@@ -1,0 +1,291 @@
+/**
+ * U7f (docs/specs/u7-editor-kit.md section 6): the editor's choose-one controls are the kit's.
+ * AC-2078: a tool's icon choices (Pen or marker, the pen's width, the shape) are the kit's small icon
+ *          button as radios: 34 px, the chosen one in the switched-on pair, also under the pointer;
+ *          a tooltip with the choice's name.
+ * AC-2079: such a group is one tab stop; the arrows, Home and End move and choose, and the arrows wrap
+ *          inside the group: the bar's own arrow keys do not move the focus a second time.
+ * AC-2080: the forms mode's "Field to add" is the same part: seven icon radios, one tab stop, the keys
+ *          choose, every one inside its panel or strip.
+ * AC-2081: the field panel's Align and the border's Width are the kit's track, the one look of a choice
+ *          of words, in its dense size (32 px, 40 px with a finger): one tab stop, the keys choose, and
+ *          the field takes the choice.
+ * AC-2082: the tab order's three sorts are the kit's tool button in its dense size, each inside the
+ *          panel with its whole word (they wrap where the panel is narrow); the one in force is on.
+ * AC-2083: none of these is a button of the editor's or the forms mode's own any more.
+ * (AC-2084, the keys' arithmetic, is a unit test: src/components/ui/radio-key.test.ts.)
+ */
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+const corpus = (name: string) => `../../tests/parity/editor/${name}`;
+
+async function open(page: Page) {
+  await page.goto("/edit-pdf");
+  await page.getByTestId("editor-input").setInputFiles(corpus("report-form-3p.pdf"));
+  await expect(page.getByTestId("editor")).toHaveAttribute("data-state", "open");
+  await expect(page.getByTestId("page-1")).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
+}
+
+const wide = (page: Page) => page.viewportSize()!.width >= 1024;
+
+async function formTool(page: Page) {
+  if (wide(page)) {
+    await page.getByTestId("canvas").focus();
+    await page.keyboard.press("f");
+  } else {
+    await page.getByTestId("dock-more").click();
+    await page.getByRole("button", { name: /^Form/ }).click();
+  }
+  await expect(page.getByTestId("form-tool-options")).toBeVisible();
+}
+
+/** Detect has run and every proposed field was added; the page has come to rest. */
+async function fields(page: Page) {
+  await formTool(page);
+  await page.getByRole("button", { name: "Detect fields" }).click();
+  await expect(page.locator(".bf-proposal").first()).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Add all", exact: true }).click();
+  await expect(page.locator(".bf-field")).toHaveCount(7);
+  await expect(page.locator(".bf-pill")).toHaveCount(0);
+  const canvas = page.getByTestId("canvas");
+  await expect
+    .poll(async () => {
+      const at = await canvas.evaluate((c) => c.scrollTop);
+      await page.waitForTimeout(200);
+      return (await canvas.evaluate((c) => c.scrollTop)) === at;
+    })
+    .toBe(true);
+}
+
+const facts = (l: Locator) =>
+  l.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return { cls: el.className, w: Math.round(r.width), h: Math.round(r.height), bg: cs.backgroundColor, color: cs.color, moving: el.getAnimations().filter((a) => a.playState === "running").length };
+  });
+
+/** A token's color as the browser writes it (a style tag is blocked by the CSP). */
+const token = (page: Page, name: string) =>
+  page.evaluate((n) => {
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.style.color = `var(${n})`;
+    const c = getComputedStyle(probe).color;
+    probe.remove();
+    return c;
+  }, name);
+
+/** The radios of a group that take the Tab key. */
+const stops = (group: Locator) => group.getByRole("radio").evaluateAll((els) => els.filter((el) => (el as HTMLElement).tabIndex === 0).map((el) => el.getAttribute("aria-label") ?? el.textContent));
+
+const TOUCH = () => matchMedia("(pointer: coarse)").matches;
+
+test.describe("U7f: the editor's choose-one controls are the kit's", () => {
+  test("AC-2078 AC-2079 AC-2083: a tool's icon choices are the kit's icon button as radios, one tab stop a group, and the arrows choose without the bar moving the focus again", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "the properties panel's bar and a keyboard");
+    await open(page);
+    await page.getByTestId("canvas").focus();
+    await page.keyboard.press("p");
+    const props = page.getByTestId("editor-props");
+    const kind = props.getByRole("radiogroup", { name: "Pen or marker", exact: true });
+    const width = props.getByRole("radiogroup", { name: "Width", exact: true });
+    const pen = kind.getByRole("radio", { name: "Pen", exact: true });
+    const marker = kind.getByRole("radio", { name: "Marker", exact: true });
+    await expect(pen).toHaveAttribute("aria-checked", "true");
+    const [onBg, onInk, milk] = [await token(page, "--tool-active-bg"), await token(page, "--tool-active-ink"), await token(page, "--milk")];
+    // The look: the kit's small icon button, the chosen one in the switched-on pair.
+    for (const r of [pen, marker, ...(await width.getByRole("radio").all())]) {
+      const f = await facts(r);
+      expect(f.cls).toMatch(/\bmp-iconbtn\b/);
+      expect(f.cls).not.toMatch(/\b(ed|bf)-/);
+      expect({ w: f.w, h: f.h }).toEqual({ w: 34, h: 34 });
+    }
+    expect(await facts(pen)).toMatchObject({ bg: onBg, color: onInk });
+    // Chosen outranks hover; one that is not chosen shows the kit's hover.
+    await pen.hover();
+    await expect.poll(() => facts(pen)).toMatchObject({ bg: onBg, color: onInk, moving: 0 });
+    await marker.hover();
+    await expect.poll(() => facts(marker)).toMatchObject({ bg: milk, moving: 0 });
+    // Its tooltip is the editor's one, with the choice's name.
+    await expect(page.getByTestId("tip")).toHaveText("Marker");
+    await page.mouse.move(5, 300);
+
+    // One tab stop a group: the chosen one.
+    expect(await stops(kind)).toEqual(["Pen"]);
+    expect(await stops(width)).toEqual(["Medium"]);
+    // The arrows move and choose, and wrap inside the group. Were the bar's own arrow keys to act as well,
+    // the focus would end one control further on.
+    const thin = width.getByRole("radio", { name: "Thin", exact: true });
+    const medium = width.getByRole("radio", { name: "Medium", exact: true });
+    const thick = width.getByRole("radio", { name: "Thick", exact: true });
+    await medium.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(thick).toBeFocused();
+    await expect(thick).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("ArrowRight");
+    await expect(thin).toBeFocused();
+    await expect(thin).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("ArrowLeft");
+    await expect(thick).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect(thin).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(thick).toBeFocused();
+    await expect(thick).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("ArrowUp");
+    await expect(medium).toBeFocused();
+    expect(await stops(width)).toEqual(["Medium"]);
+    // From a control beside the group the bar's arrows still walk the bar, radios included.
+    await props.getByRole("button", { name: /^Pen color/ }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(thin).toBeFocused();
+    await expect(medium).toHaveAttribute("aria-checked", "true");
+    // A choice still does its work: the marker has no width.
+    await marker.click();
+    await expect(marker).toHaveAttribute("aria-checked", "true");
+    await expect(width).toHaveCount(0);
+
+    // The shape's four are the same part.
+    await page.getByTestId("canvas").focus();
+    await page.keyboard.press("r");
+    const shape = props.getByRole("radiogroup", { name: "Shape", exact: true });
+    await expect(shape.getByRole("radio")).toHaveCount(4);
+    expect(await shape.locator("button:not(.mp-iconbtn)").count()).toBe(0);
+    expect(await stops(shape)).toEqual(["Rectangle"]);
+    // AC-2083: no radio of the editor's own is left in the panel.
+    expect(await props.locator("[role=radio].ed-ctl").count()).toBe(0);
+  });
+
+  test("AC-2080 AC-2083: the forms mode's Field to add is the same part, one tab stop, and every kind is inside its panel or strip", async ({ page }) => {
+    await open(page);
+    await formTool(page);
+    const strip = page.getByTestId("form-tool-options");
+    const group = strip.getByRole("radiogroup", { name: "Field to add", exact: true });
+    const radios = group.getByRole("radio");
+    await expect(radios).toHaveCount(7);
+    expect(await group.locator("button:not(.mp-iconbtn)").count()).toBe(0);
+    expect(await page.locator(".bf-kind, .bf-kinds").count()).toBe(0);
+    const text = group.getByRole("radio", { name: "Text field", exact: true });
+    await expect(text).toHaveAttribute("aria-checked", "true");
+    expect(await facts(text)).toMatchObject({ w: 34, h: 34, bg: await token(page, "--tool-active-bg"), color: await token(page, "--tool-active-ink") });
+    expect(await stops(group)).toEqual(["Text field"]);
+    // Each keeps the kit's 44 px hit area, behind its neighbours' own boxes (the row is the kit's icon row).
+    expect(await group.evaluate((el) => getComputedStyle(el).isolation)).toBe("isolate");
+    // Every kind is whole inside the box that holds the options (they wrap in the 280 px panel).
+    const box = (await strip.boundingBox())!;
+    for (const r of await radios.all()) {
+      const b = (await r.boundingBox())!;
+      expect(b.x).toBeGreaterThanOrEqual(box.x - 0.5);
+      expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+    }
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    // The keys choose.
+    await text.focus();
+    await page.keyboard.press("ArrowRight");
+    const multi = group.getByRole("radio", { name: "Multi-line text", exact: true });
+    await expect(multi).toBeFocused();
+    await expect(multi).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("End");
+    await expect(group.getByRole("radio", { name: "Signature field", exact: true })).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("ArrowRight");
+    await expect(text).toBeFocused();
+    await expect(text).toHaveAttribute("aria-checked", "true");
+    expect(await stops(group)).toEqual(["Text field"]);
+    // A click chooses too.
+    await group.getByRole("radio", { name: "Checkbox", exact: true }).click();
+    await expect(group.getByRole("radio", { name: "Checkbox", exact: true })).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("AC-2081 AC-2083: the field panel's Align and the border's Width are the kit's track in its dense size", async ({ page }) => {
+    await open(page);
+    await fields(page);
+    const panel = page.locator(".bf-props");
+    await page.locator('.bf-field[data-kind="text"]').first().click();
+    await expect(panel).toBeVisible();
+    await expect(panel).toHaveAccessibleName("Text field full_name");
+    await expect(page.locator(".bf-field")).toHaveCount(7);
+    await panel.getByRole("button", { name: "More", exact: true }).click();
+    const align = panel.getByRole("radiogroup", { name: "Align text", exact: true });
+    await expect(align).toBeVisible();
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll(".bf-popover")].flatMap((el) => el.getAnimations({ subtree: true })).filter((a) => a.playState === "running").length)).toBe(0);
+    const high = (await page.evaluate(TOUCH)) ? 40 : 32;
+    const [left, center, right] = ["Left", "Center", "Right"].map((name) => align.getByRole("radio", { name, exact: true }));
+    // The one look of a choice of words, the track (spec U3), in its dense size: as high as the dense buttons beside it.
+    expect(await align.evaluate((el) => el.className)).toMatch(/\bmp-tabs\b.*\bmp-tabs--xs\b/);
+    expect((await facts(align)).h).toBe(high);
+    for (const r of [left, center, right]) {
+      const f = await facts(r);
+      expect(f.cls).toMatch(/\bmp-tab\b/);
+      expect(f.cls).not.toMatch(/\b(bf|ed)-/);
+      expect(f.h).toBe(high - 4);
+    }
+    expect(await left.evaluate((el) => getComputedStyle(el).fontSize)).toBe("13px");
+    await expect(left).toHaveAttribute("aria-checked", "true");
+    // Chosen: the white pill with berry words.
+    await expect.poll(() => facts(left)).toMatchObject({ bg: "rgb(255, 255, 255)", color: await token(page, "--brand-strong"), moving: 0 });
+    expect((await facts(center)).bg).toBe("rgba(0, 0, 0, 0)");
+    // One tab stop; the keys choose, and the field takes the choice (the group shows the field's own value).
+    expect(await stops(align)).toEqual(["Left"]);
+    await left.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(center).toBeFocused();
+    await expect(center).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("End");
+    await expect(right).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("ArrowRight");
+    await expect(left).toBeFocused();
+    await expect(left).toHaveAttribute("aria-checked", "true");
+    await center.click();
+    await expect(center).toHaveAttribute("aria-checked", "true");
+    expect(await stops(align)).toEqual(["Center"]);
+
+    // The border's width shows once there is a border.
+    await expect(panel.getByRole("radiogroup", { name: "Border width", exact: true })).toHaveCount(0);
+    await panel.getByLabel("Border", { exact: true }).fill("#3147b8");
+    const bw = panel.getByRole("radiogroup", { name: "Border width", exact: true });
+    await expect(bw).toBeVisible();
+    await expect(bw.getByRole("radio")).toHaveText(["1 pt", "2 pt", "3 pt"]);
+    await expect(bw.getByRole("radio", { name: "1 pt", exact: true })).toHaveAttribute("aria-checked", "true");
+    expect((await facts(bw)).h).toBe(high);
+    await bw.getByRole("radio", { name: "3 pt", exact: true }).click();
+    await expect(bw.getByRole("radio", { name: "3 pt", exact: true })).toHaveAttribute("aria-checked", "true");
+    expect(await stops(bw)).toEqual(["3 pt"]);
+    // The group is inside the panel.
+    const p = (await panel.boundingBox())!;
+    const g = (await bw.boundingBox())!;
+    expect(g.x + g.width).toBeLessThanOrEqual(p.x + p.width);
+    // AC-2083: no radio of the forms mode's own is left.
+    expect(await panel.locator("[role=radio]:not(.mp-tab)").count()).toBe(0);
+    expect(await page.locator(".bf-seg").count()).toBe(0);
+  });
+
+  test("AC-2082 AC-2083: the tab order's three sorts are the kit's tool button in its dense size, each whole inside the panel, the one in force on", async ({ page }) => {
+    await open(page);
+    await fields(page);
+    await page.getByRole("button", { name: "Tab order", exact: true }).click();
+    const panel = page.locator(".bf-taborder");
+    await expect(panel).toBeVisible();
+    const sorts = panel.getByRole("group", { name: "Sort fields", exact: true });
+    const high = (await page.evaluate(TOUCH)) ? 40 : 32;
+    const box = (await panel.boundingBox())!;
+    for (const name of ["Rows", "Columns", "Original"]) {
+      const b = sorts.getByRole("button", { name, exact: true });
+      const f = await facts(b);
+      expect(f.cls, name).toMatch(/\bmp-btn--tool\b.*\bmp-btn--xs\b/);
+      expect(f.cls, name).not.toMatch(/\b(bf|ed)-/);
+      expect(f.h, name).toBe(high);
+      // Inside the panel, and its word inside it (before, the third ran out of the narrow rail).
+      const r = (await b.boundingBox())!;
+      expect(r.x, name).toBeGreaterThanOrEqual(box.x - 0.5);
+      expect(r.x + r.width, name).toBeLessThanOrEqual(box.x + box.width + 0.5);
+      expect(await b.evaluate((el) => el.scrollWidth <= el.clientWidth), name).toBe(true);
+    }
+    const pressed = () => sorts.getByRole("button").evaluateAll((els) => els.filter((el) => el.getAttribute("aria-pressed") === "true").map((el) => el.textContent));
+    expect(await pressed()).toEqual(["Original"]);
+    const rows = sorts.getByRole("button", { name: "Rows", exact: true });
+    await rows.click();
+    expect(await pressed()).toEqual(["Rows"]);
+    await page.mouse.move(5, 5);
+    await expect.poll(() => facts(rows)).toMatchObject({ bg: await token(page, "--tool-active-bg"), color: await token(page, "--tool-active-ink"), moving: 0 });
+    expect(await page.locator(".bf-sortbar").count()).toBe(0);
+  });
+});

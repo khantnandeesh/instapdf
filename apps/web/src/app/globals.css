@@ -415,8 +415,8 @@
   /* Switched on outranks hover and a press: under the pointer, while a key or the pointer holds it
      down, and on a touch screen after a tap (where hover stays on the last thing tapped), an on
      button still reads as on. */
-  .mp-iconbtn[aria-pressed="true"],
-  .mp-iconbtn[aria-pressed="true"]:is(:hover, :active):not(:disabled) {
+  .mp-iconbtn:is([aria-pressed="true"], [aria-checked="true"]),
+  .mp-iconbtn:is([aria-pressed="true"], [aria-checked="true"]):is(:hover, :active):not(:disabled) {
     background: var(--tool-active-bg);
     color: var(--tool-active-ink);
   }
@@ -688,6 +688,24 @@
   @media (max-width: 359px) {
     .mp-tab {
       padding-inline: 12px;
+    }
+  }
+  /* Dense track (`className="mp-tabs--xs"` on a SegmentedControl with the tabs look): for a panel
+     floating on the page, beside the dense buttons. 32px, and 40px where the pointer is a finger. */
+  .mp-tabs--xs {
+    padding: 2px;
+    gap: 2px;
+  }
+  .mp-tabs--xs > .mp-tab {
+    padding: 4px 12px;
+    font-size: 13px;
+    line-height: 20px;
+    /* Short words in a narrow panel: the track moves to the next row before a word breaks. */
+    white-space: nowrap;
+  }
+  @media (pointer: coarse) {
+    .mp-tabs--xs > .mp-tab {
+      padding-block: 8px;
     }
   }
   .mp-tab:hover {
@@ -1271,7 +1289,7 @@
     /* A border, not an outline: the checked choice is the one that takes focus, and its focus
        outline must stay free to show. */
     .ip-seg-checked,
-    .mp-iconbtn[aria-pressed="true"] {
+    .mp-iconbtn:is([aria-pressed="true"], [aria-checked="true"]) {
       border: 2px solid Highlight;
     }
     .mp-switch-track {

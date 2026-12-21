@@ -113,4 +113,12 @@ test("forced colors: a switched-on icon button has a Highlight border, and one t
   const b = await border(bold);
   expect({ style: b.style, width: b.width, color: b.color }).toEqual({ style: "solid", width: 2, color: b.highlight });
   expect((await border(page.getByRole("button", { name: "Italic", exact: true }))).width).toBe(0);
+  // The same for an icon button that is a radio (spec U7 section 6): the chosen one has the border.
+  await page.getByTestId("canvas").focus();
+  await page.keyboard.press("p");
+  const pen = page.getByRole("radio", { name: "Pen", exact: true });
+  await expect(pen).toHaveAttribute("aria-checked", "true");
+  const chosen = await border(pen);
+  expect({ style: chosen.style, width: chosen.width, color: chosen.color }).toEqual({ style: "solid", width: 2, color: chosen.highlight });
+  expect((await border(page.getByRole("radio", { name: "Marker", exact: true }))).width).toBe(0);
 });

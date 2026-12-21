@@ -113,13 +113,13 @@ test.describe("U7a: the editor's icon buttons are the shared one", () => {
     await expect.poll(() => held(hide), "Hide annotations, on and held down").toEqual({ bg: onBg, color: onInk, moving: 0 });
     await page.keyboard.up("Space");
     await expect(hide).toHaveAttribute("aria-pressed", "false");
-    // And on what the editor still draws itself: the checked radio of a group (Pen, with the draw tool), held down.
+    // And on the chosen radio of a group (Pen, with the draw tool), held down: the kit's icon button too since U7f.
     await page.keyboard.press("Escape");
     await page.getByTestId("canvas").focus();
     await page.keyboard.press("p");
     const pen = page.getByRole("radio", { name: "Pen", exact: true });
     await expect(pen).toHaveAttribute("aria-checked", "true");
-    await expect(pen).toHaveClass(/\bed-ctl\b/);
+    await expect(pen).toHaveClass(/\bmp-iconbtn\b/);
     await pen.focus();
     await page.keyboard.down("Space");
     await expect.poll(() => pen.evaluate((el) => el.matches(":active:not(:hover)"))).toBe(true);
