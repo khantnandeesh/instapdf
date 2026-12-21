@@ -3,8 +3,9 @@
  * AC-2047: the plain icon buttons of the bar, the view pill, a page's header and the properties panel are
  *          the shared button, with its size and its round shape.
  * AC-2048: what the editor still draws itself beside them (a popover's or a menu's trigger) measures the same,
- *          and a button that is switched on takes the shared pressed pair.
- * AC-2049: in the view pill the page field and the zoom list are not covered by a neighbour's 44 px hit area.
+ *          and a button that is switched on takes the shared pressed pair, under the pointer too.
+ * AC-2049: in the view pill the page field and the zoom list, and in the properties toolbar the color's trigger
+ *          and the size stepper, are not covered by a neighbour's 44 px hit area.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
@@ -94,6 +95,8 @@ test.describe("U7a: the editor's icon buttons are the shared one", () => {
     // Pressed: Bold in the panel and Hide annotations in the view pill are the same pair.
     await bold.click();
     await expect(bold).toHaveAttribute("aria-pressed", "true");
+    // Switched on outranks hover: the pointer is still on Bold.
+    await expect.poll(() => look(bold), "Bold, on and hovered").toEqual({ bg: onBg, color: onInk });
     const hide = page.getByTestId("hide-annots");
     await hide.click();
     await expect(hide).toHaveAttribute("aria-pressed", "true");
@@ -102,16 +105,27 @@ test.describe("U7a: the editor's icon buttons are the shared one", () => {
     await expect.poll(() => look(hide), "Hide annotations, on").toEqual({ bg: onBg, color: onInk });
   });
 
-  test("AC-2049: in the view pill a click at either edge of the page field or the zoom list goes to it, not to the button beside it", async ({ page }) => {
+  test("AC-2049: a click at the edge of a field, a list or another button goes to it, not to the icon button beside it", async ({ page }) => {
+    const owner = (x: number, y: number) => page.evaluate(([px, py]) => document.elementFromPoint(px, py)?.closest("button, input")?.getAttribute("aria-label") ?? "", [x, y]);
     const pill = page.locator('[data-region="view"]');
-    const field = pill.getByLabel("Page number");
-    const zoom = pill.getByRole("button", { name: /^Zoom \d+%$/ });
-    for (const [name, l] of [["the page field", field], ["the zoom list", zoom]] as const) {
+    for (const [name, l, want] of [
+      ["the page field", pill.getByLabel("Page number"), /^Page number$/],
+      ["the zoom list", pill.getByRole("button", { name: /^Zoom \d+%$/ }), /^Zoom \d+%$/],
+    ] as const) {
       const r = (await l.boundingBox())!;
-      for (const x of [r.x + 1, r.x + r.width - 1]) {
-        const hit = await page.evaluate(([px, py]) => document.elementFromPoint(px, py)?.closest("button, input")?.getAttribute("aria-label") ?? "", [x, r.y + r.height / 2]);
-        expect(hit, `${name} at x ${Math.round(x)}`).toMatch(name === "the page field" ? /^Page number$/ : /^Zoom \d+%$/);
-      }
+      for (const x of [r.x + 1, r.x + r.width - 1]) expect(await owner(x, r.y + r.height / 2), `${name} at x ${Math.round(x)}`).toMatch(want);
+    }
+    // The properties toolbar: the color's trigger sits before Delete, the size stepper's Larger before Bold.
+    await selectedText(page);
+    await page.mouse.move(10, 400);
+    const bar = page.getByRole("toolbar").filter({ has: page.getByRole("button", { name: "Bold", exact: true }) });
+    for (const [name, l] of [
+      ["the color", bar.locator(".ed-ctl:has(.ed-dot)")],
+      ["Larger", bar.getByRole("button", { name: "Larger", exact: true })],
+    ] as const) {
+      const r = (await l.boundingBox())!;
+      const mine = await l.getAttribute("aria-label");
+      expect(await owner(r.x + r.width - 1, r.y + r.height / 2), `${name}, its right edge`).toBe(mine);
     }
   });
 });

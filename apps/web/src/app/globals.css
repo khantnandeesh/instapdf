@@ -326,10 +326,13 @@
     height: 44px;
     transform: translate(-50%, -50%);
   }
-  /* Icon buttons side by side (a toolbar, a pill): each keeps its 44px hit area, but never over a
+  /* Icon buttons side by side (a toolbar, a pill): each keeps its 44px hit area, but not over a
      neighbour's own box. The row is a stacking context and the hit areas sit at its back, so a
-     button, a field or a list in the row is always in front of them. A disabled button is faded,
-     which makes it a layer of its own that the rule can't reach under, so it has no wider area. */
+     button, a field or a list in the row is in front of them. A button that is a layer of its own
+     is out of the rule's reach: a disabled one (faded) has no wider area in a row; one being pressed
+     (it shrinks, and for the 120ms it takes to grow back) keeps its area over its neighbours' edges.
+     Not for the `inherit` look, which is always faded. The button's own tooltip would be held
+     inside the row's layer, so a row's buttons bring another (`tooltip={false}`). */
   .ip-icon-row {
     isolation: isolate;
   }
@@ -381,7 +384,10 @@
     opacity: 1;
     background: rgba(0, 0, 0, 0.06);
   }
-  .mp-iconbtn[aria-pressed="true"] {
+  /* Switched on outranks hover: under the pointer, and on a touch screen after a tap (where hover
+     stays on the last thing tapped), an on button still reads as on. */
+  .mp-iconbtn[aria-pressed="true"],
+  .mp-iconbtn[aria-pressed="true"]:hover:not(:disabled) {
     background: var(--tool-active-bg);
     color: var(--tool-active-ink);
   }
@@ -1203,7 +1209,8 @@
   @media (forced-colors: active) {
     /* A border, not an outline: the checked choice is the one that takes focus, and its focus
        outline must stay free to show. */
-    .ip-seg-checked {
+    .ip-seg-checked,
+    .mp-iconbtn[aria-pressed="true"] {
       border: 2px solid Highlight;
     }
     .mp-switch-track {

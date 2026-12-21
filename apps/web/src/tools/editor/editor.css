@@ -227,9 +227,11 @@ html[data-ed-box] .ed-wide {
   outline: 2.5px solid var(--color-focus);
   outline-offset: 1px;
 }
+/* Switched on outranks the icon look's hover, as on the shared button. */
 .ed-ctl--on,
 .ed-ctl[aria-pressed="true"],
-.ed-ctl[aria-checked="true"] {
+.ed-ctl[aria-checked="true"],
+.ed-ctl--icon:is(.ed-ctl--on, [aria-pressed="true"], [aria-checked="true"]):hover:not(:disabled) {
   background: var(--tool-active-bg);
   color: var(--tool-active-ink);
 }
