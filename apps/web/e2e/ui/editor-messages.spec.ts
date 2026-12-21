@@ -226,7 +226,7 @@ test.describe("U7b: the editor's messages are the shared notice", () => {
   });
 });
 
-test("AC-2056: the shared stack's notice waits under the pointer and with focus inside, then leaves", async ({ page }, info) => {
+test("AC-2056: the shared stack's notice waits under the pointer, and leaves once the pointer has left", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "a pointer that rests on the notice");
   await page.clock.install();
   await openTool(page, "organize-pdf");
