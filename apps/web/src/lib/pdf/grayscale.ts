@@ -650,14 +650,14 @@ export async function grayscalePdf({ bytes, password, vector, blackText, images 
     const colour = walk.colourImages();
     const swapped = walk.swap(images);
     const left = colour.filter((i) => drawn.has(i.ref) && !swapped.has(i.ref)).length;
-    if (left > 0) warnings.push(plural(left, "One picture could not be converted, so it keeps its colour.", "{n} pictures could not be converted, so they keep their colour."));
+    if (left > 0) warnings.push(plural(left, "One picture could not be converted, so it keeps its color.", "{n} pictures could not be converted, so they keep their color."));
   }
   if (vector) {
     walk.run((f) => onProgress?.(0.2 + 0.5 * f));
-    if (walk.unread) warnings.push(plural(walk.unread, "One part of a page could not be read, so it keeps its colours.", "{n} parts of pages could not be read, so they keep their colours."));
-    if (walk.gradientsKept) warnings.push(plural(walk.gradientsKept, "One gradient is in a form this tool cannot convert, so it keeps its colours.", "{n} gradients are in a form this tool cannot convert, so they keep their colours."));
-    if (walk.unknownKept) warnings.push(plural(walk.unknownKept, "One colour is set in a way this tool cannot read, so it stays as it is.", "{n} colours are set in a way this tool cannot read, so they stay as they are."));
-    if (walk.inlineKept) warnings.push(plural(walk.inlineKept, "One small picture inside the page content keeps its colour.", "{n} small pictures inside the page content keep their colour."));
+    if (walk.unread) warnings.push(plural(walk.unread, "One part of a page could not be read, so it keeps its colors.", "{n} parts of pages could not be read, so they keep their colors."));
+    if (walk.gradientsKept) warnings.push(plural(walk.gradientsKept, "One gradient is in a form this tool cannot convert, so it keeps its colors.", "{n} gradients are in a form this tool cannot convert, so they keep their colors."));
+    if (walk.unknownKept) warnings.push(plural(walk.unknownKept, "One color is set in a way this tool cannot read, so it stays as it is.", "{n} colors are set in a way this tool cannot read, so they stay as they are."));
+    if (walk.inlineKept) warnings.push(plural(walk.inlineKept, "One small picture inside the page content keeps its color.", "{n} small pictures inside the page content keep their color."));
   }
   onProgress?.(0.7);
   const out = await saveCompact(doc);

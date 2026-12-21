@@ -6,7 +6,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page, type Route } from "@playwright/test";
 import { tools } from "../../src/tools/registry";
-import { flow, fx, toolFixtures } from "./flow";
+import { BACK, flow, fx, toolFixtures } from "./flow";
 
 /** The upload address a real job gets: the jobs bucket, which only a server tool's page may reach (CSP, AC-1808). */
 export const BUCKET_UPLOAD = "https://storage.googleapis.com/upload/storage/v1/b/test/o?upload_id=x";
@@ -151,7 +151,7 @@ export async function loadTool(page: Page, slug: string, pdf?: string) {
     await expect(flow(page), slug).toHaveAttribute("data-state", "done", { timeout: 30_000 });
     // Once the result has come in (a click on a card still moving makes Playwright scroll to reach it).
     await page.getByTestId("result").evaluate((r) => Promise.all(r.getAnimations({ subtree: true }).map((a) => a.finished)));
-    await page.getByRole("button", { name: "Back to editing" }).click();
+    await page.getByRole("button", { name: BACK }).click();
     // The loaded state as a first pick shows it: from the top of the page.
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   }

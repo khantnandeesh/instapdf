@@ -226,7 +226,7 @@ test.describe("HTML to PDF", () => {
       await expect(mm).toHaveCount(0);
       await page.locator("#h2p-margin").selectOption({ label: "Custom" });
       await expect(mm).toHaveValue("10");
-      await expect(mm).toHaveAccessibleName("Margin in millimetres");
+      await expect(mm).toHaveAccessibleName("Margin in millimeters");
       await expect(page.getByTestId("h2p-range")).toHaveText("0 to 50 mm");
       // Past 50: marked, and Convert waits with the reason. Nothing is clamped or rewritten.
       await mm.fill("75");
@@ -301,7 +301,7 @@ test.describe("HTML to PDF", () => {
     expect(line.whole, `a ${line.room} px slot`).toBe(line.room > 196);
 
     await pill.getByRole("button", { name: "Cancel" }).click();
-    const cancelled = notice(page).filter({ hasText: "Cancelled. Your upload was deleted." });
+    const cancelled = notice(page).filter({ hasText: "Canceled. Your upload was deleted." });
     await expect(cancelled).toHaveCount(1);
     await primary(page).click();
     await expect(page.getByTestId("queue-position")).toBeVisible();
@@ -616,7 +616,7 @@ test.describe("HTML to PDF: a web address as the source", () => {
     await expect(flow(page)).toHaveAttribute("data-state", "ready");
     await expect.poll(() => job.calls.del).toBe(1);
     // The job is deleted, and the address with it. Nothing was uploaded, so the words speak of the address and of no upload.
-    await expect(notice(page)).toHaveText(/Cancelled\. The address was deleted\./);
+    await expect(notice(page)).toHaveText(/Canceled\. The address was deleted\./);
     await expect(notice(page)).not.toContainText("upload");
     expect(job.calls.put).toBe(0);
     await expect(page.getByTestId("file-card")).toContainText("example.com-pricing");
@@ -753,7 +753,7 @@ test.describe("HTML to PDF: a web address as the source", () => {
     await page.route(/\/_next\/static\/chunks\/.*\.js(\?|$)/, async (route) => {
       const response = await route.fetch();
       const body = await response.text();
-      if (body.includes("Cancelled. The address was deleted.")) await held;
+      if (body.includes("Canceled. The address was deleted.")) await held;
       await route.fulfill({ response, body });
     });
     const job = await open(page);

@@ -41,7 +41,7 @@ function standIn<O extends Record<string, string>>(kind: OfficeKind<O>, shapeOf:
         onProgress((i + 1) / files.length);
         return { name: `${baseName(f.name)}${shape.extension}`, blob: shape.mime === CSV_MIME ? new Blob([asked], { type: CSV_MIME }) : new Blob([zip.finish()], { type: shape.mime }), pageCount: f.pageCount };
       });
-      if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
+      if (signal.aborted) throw new DOMException("Canceled", "AbortError");
       if (made.length === 1) return { name: made[0].name, type: shape.mime, blob: made[0].blob, size: made[0].blob.size, pageCount: made[0].pageCount, wasEncrypted: false };
       const zip = createZipWriter();
       for (const m of made) zip.add(m.name, new Uint8Array(await m.blob.arrayBuffer()));

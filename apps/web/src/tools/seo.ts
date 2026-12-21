@@ -291,7 +291,7 @@ export const toolSeo: Record<string, ToolSeo> = {
   "html-to-pdf": {
     keyword: "html to pdf",
     title: "HTML to PDF: Convert a Web Page or HTML File Free",
-    description: `Convert a web page or an HTML file to PDF with its styles and colours kept. Free, no sign-up. ${serverNote}`,
+    description: `Convert a web page or an HTML file to PDF with its styles and colors kept. Free, no sign-up. ${serverNote}`,
     also: ["convert html to pdf", "web page to pdf", "url to pdf", "html file to pdf", "save web page as pdf", "html code to pdf"],
   },
   "ocr-pdf": {
@@ -354,7 +354,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "Can I merge images with PDFs?",
-        a: "Yes. JPG, PNG, GIF, BMP, WebP and TIFF images become pages of the merged PDF, each centred on its own page.",
+        a: "Yes. JPG, PNG, GIF, BMP, WebP and TIFF images become pages of the merged PDF, each centered on its own page.",
       },
       {
         q: "Are my files uploaded?",
@@ -637,11 +637,11 @@ export const seoContent: Record<string, ToolSeoContent> = {
     related: ["protect-pdf", "merge-pdf", "edit-pdf", "pdf-to-text", "extract-images", "split-pdf"],
   },
   "extract-images": {
-    lead: "Extract images from PDF files when you need the photos or logos themselves, not a picture of the whole page. Each image stored in the file is saved on its own, at the pixel size the file holds, and several come together in one ZIP. Use it to save images from PDF catalogues or reports instead of taking screenshots and cropping them.",
+    lead: "Extract images from PDF files when you need the photos or logos themselves, not a picture of the whole page. Each image stored in the file is saved on its own, at the pixel size the file holds, and several come together in one ZIP. Use it to save images from PDF catalogs or reports instead of taking screenshots and cropping them.",
     featuresTitle: "Extract images from PDF files at full resolution",
     features: [
       { title: "The size stored, not the size shown", text: "A photo shrunk into a corner of the page is often stored much larger. You get the stored pixels, so the image can be far sharper than a screenshot, and the result shows each image's width and height in pixels." },
-      { title: "Print-colour photos fixed for screens", text: "A CMYK JPEG, made for printing, shows with wrong colours in many viewers. Images like that are decoded and saved as PNG instead, so they look on screen the way they look in the PDF." },
+      { title: "Print-color photos fixed for screens", text: "A CMYK JPEG, made for printing, shows with wrong colors in many viewers. Images like that are decoded and saved as PNG instead, so they look on screen the way they look in the PDF." },
       { title: "Dots and masks left out", text: "Images smaller than 2 pixels on a side, and the masks a PDF uses to cut out shapes, are not pictures, so they are skipped. The download holds the images you came for, not a pile of fragments." },
       { title: "Names that point to the page", text: "Each image is named after the PDF, the page it first appears on and its order there, such as report-p3-1.jpg. An image too large to save on the device is left out, and the result says how many were." },
     ],
@@ -742,7 +742,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     lead: "Convert PDF to Word when a document has to be edited and the file it was made from is gone, such as a contract that needs one clause changed or a report you want to reuse. Each PDF becomes a .docx with text you can type into, laid out like the PDF or as one flowing document. The conversion happens in your browser, so the file is never uploaded.",
     featuresTitle: "PDF to Word with the layout you choose",
     features: [
-      { title: "Same as the PDF holds every page in place", text: "Same as the PDF puts each paragraph in a text box at the spot it had on the page, with its size, weight, slant and colour. Pictures, lines and coloured areas sit behind the text, and each page keeps its own size and orientation." },
+      { title: "Same as the PDF holds every page in place", text: "Same as the PDF puts each paragraph in a text box at the spot it had on the page, with its size, weight, slant and color. Pictures, lines and colored areas sit behind the text, and each page keeps its own size and orientation." },
       { title: "Flowing text for heavy rewriting", text: "Flowing text builds one continuous document in reading order, down each column in turn. Larger type becomes headings, bullets and numbers become lists, and ruled or clearly aligned tables become Word tables. Headers, footers and page numbers that repeat move into the document's own header and footer." },
       { title: "A scan is named before you convert", text: "A scanned PDF holds pictures of pages, with no text to edit. This page says so as soon as the file is in and offers OCR PDF with the same file already loaded. You can still convert the scan as it is, and each page arrives in Word as a picture." },
       { title: "Several PDFs at once, with no hourly limit", text: "Add up to 20 PDFs and each becomes its own .docx, named after its PDF, in one ZIP. The work is done by your own device, so there is no queue and no count of conversions per hour or per day." },
@@ -794,9 +794,9 @@ export const seoContent: Record<string, ToolSeoContent> = {
     lead: "Convert PDF to PPT when slides reach you as a PDF and you need to present or rework them, such as a lecture handout, a pitch deck or a report to show on a screen. Each PDF becomes a PowerPoint file with one slide per page, the text in boxes you can type into and the pictures in place. The conversion happens in your browser, so the file is never uploaded.",
     featuresTitle: "PDF to PPT with every page as an editable slide",
     features: [
-      { title: "One slide per page, laid out as the page", text: "Each page of the PDF becomes one slide that looks as the page did. Every paragraph is a text box at its own spot, with its font, size, weight, slant and colour, so you can click into a line and retype it." },
-      { title: "Slides take the size of your pages", text: "The presentation takes the size and orientation of the first page of the PDF, so a widescreen deck stays widescreen and an A4 report stays A4. A page of another size is scaled to fit that slide and centred on it." },
-      { title: "Pictures and backgrounds stay in place", text: "Photos, charts and logos are placed where they stood, and a JPEG is carried over as it is, without being compressed again. The lines and coloured areas of a page sit behind its text as the background of that slide." },
+      { title: "One slide per page, laid out as the page", text: "Each page of the PDF becomes one slide that looks as the page did. Every paragraph is a text box at its own spot, with its font, size, weight, slant and color, so you can click into a line and retype it." },
+      { title: "Slides take the size of your pages", text: "The presentation takes the size and orientation of the first page of the PDF, so a widescreen deck stays widescreen and an A4 report stays A4. A page of another size is scaled to fit that slide and centered on it." },
+      { title: "Pictures and backgrounds stay in place", text: "Photos, charts and logos are placed where they stood, and a JPEG is carried over as it is, without being compressed again. The lines and colored areas of a page sit behind its text as the background of that slide." },
       { title: "Headings become slide titles", text: "The heading of a page is written as the title of its slide, at its place and with its look, so PowerPoint's outline view lists the slides by name. A page without a clear heading becomes a slide with no title." },
     ],
     howTo: "How to convert a PDF to PowerPoint",
@@ -888,7 +888,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "What does not carry over to Excel?",
-        a: "A PDF holds results, not formulas, so a total arrives as its value and not as a SUM. Pictures, charts and cell colours are not carried. Check the figures against the PDF before you rely on them.",
+        a: "A PDF holds results, not formulas, so a total arrives as its value and not as a SUM. Pictures, charts and cell colors are not carried. Check the figures against the PDF before you rely on them.",
       },
     ],
     related: ["pdf-to-word", "pdf-to-ppt", "ocr-pdf", "pdf-to-text", "extract-pdf-pages", "split-pdf"],
@@ -1102,7 +1102,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     featuresTitle: "Crop PDF pages by margin or by a box you draw",
     features: [
       { title: "Margins found from what is drawn", text: "Each page is measured from a small picture of itself, so text, photos and scanned pages are all seen the same way. Anything that is not near-white counts as content, a little room is kept around it, and a blank page stays whole." },
-      { title: "A box you can fit to the content", text: "Choose area opens the page in a dialog. Drag the box, or move it with the arrow keys and resize it with Shift and the arrows. Fit to content snaps it to what is printed, and the dialog shows the size you will get in millimetres." },
+      { title: "A box you can fit to the content", text: "Choose area opens the page in a dialog. Drag the box, or move it with the arrow keys and resize it with Shift and the arrows. Fit to content snaps it to what is printed, and the dialog shows the size you will get in millimeters." },
       { title: "A preview of every page first", text: "While the margins are measured, the status counts the pages done. Each tile then dims the part that will be cut, so you can check a page with a stamp or a page number near the edge before you select Crop PDF." },
       { title: "Turned pages and locked files", text: "A page that is stored on its side is cropped the way you see it on screen, so the box never lands on the wrong edge. A password-protected PDF opens once you enter its password, and the cropped copy is saved without one." },
     ],
@@ -1139,7 +1139,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "Why does it say there are no white margins to trim?",
-        a: "Trim margins only cuts paper that is close to white. A scan with a grey border or a page with a coloured background has content right up to the edge, so draw the box with Choose area instead.",
+        a: "Trim margins only cuts paper that is close to white. A scan with a gray border or a page with a colored background has content right up to the edge, so draw the box with Choose area instead.",
       },
       {
         q: "Can I crop several PDFs at once?",
@@ -1166,15 +1166,15 @@ export const seoContent: Record<string, ToolSeoContent> = {
     faq: [
       {
         q: "How do I change a PDF from Letter to A4?",
-        a: "Add the PDF, keep Page size and pick A4. Each page is scaled to fit the new paper and centred, so nothing is cut off.",
+        a: "Add the PDF, keep Page size and pick A4. Each page is scaled to fit the new paper and centered, so nothing is cut off.",
       },
       {
         q: "How do I add margins to a PDF?",
-        a: "Switch to Margins and type a size in millimetres or inches. The page grows by that much on every side and the content keeps its size. More options lets you set each side on its own.",
+        a: "Switch to Margins and type a size in millimeters or inches. The page grows by that much on every side and the content keeps its size. More options lets you set each side on its own.",
       },
       {
         q: "Does resizing stretch the page?",
-        a: "No. The content keeps its proportions. When the new paper has a different shape, the page is centred with space on two sides.",
+        a: "No. The content keeps its proportions. When the new paper has a different shape, the page is centered with space on two sides.",
       },
       {
         q: "What happens to pages that lie on their side?",
@@ -1256,7 +1256,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     features: [
       { title: "Totals count only numbered pages", text: "When you leave the cover out, it is not counted. Number the other nine pages of a ten-page file from 1 and Page 1 of 9 ends at Page 9 of 9, so the total matches what readers see." },
       { title: "Upright on turned pages", text: "A landscape page that the file stores on its side still gets its number along the edge you see, reading the right way up. Each number is placed for its own page's size, so a file with mixed sizes lines up too." },
-      { title: "Font, size and colour of the numbers", text: "Numbers come in a sans, serif or mono face, plain or bold, from 8 to 24 pt. Black, grey, red, blue, green and white are on offer, and white works well on pages with a dark footer band." },
+      { title: "Font, size and color of the numbers", text: "Numbers come in a sans, serif or mono face, plain or bold, from 8 to 24 pt. Black, gray, red, blue, green and white are on offer, and white works well on pages with a dark footer band." },
       { title: "Each file counted on its own", text: "Add up to 20 PDFs and each one is numbered from the first number you set, then they download together as a ZIP. If the count should run on from one file to the next, use Bates numbering instead." },
     ],
     howTo: "How to add page numbers to a PDF",
@@ -1313,7 +1313,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     howTo: "How to add Bates numbers to PDF files",
     steps: [
       { name: "Add your PDFs", text: "Drop one PDF or a whole set on the page, in the order they should be numbered. Nothing is uploaded." },
-      { name: "Set the number", text: "Choose the line, the digits, the text before the number and where the count starts, then the font, size and colour. The pages on screen show their numbers." },
+      { name: "Set the number", text: "Choose the line, the digits, the text before the number and where the count starts, then the font, size and color. The pages on screen show their numbers." },
       { name: "Download", text: "Select the Number pages button and download the files. The count runs on from each file to the next." },
     ],
     faq: [
@@ -1327,7 +1327,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "Can I pick up where an earlier set stopped?",
-        a: "Yes. Set Starts at to the next number in your sequence, and Files from if your line counts the files as exhibits.",
+        a: "Yes. Set First number to the next number in your sequence, and Files from if your line counts the files as exhibits.",
       },
       {
         q: "Can I write my own line?",
@@ -1356,7 +1356,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     lead: "Add header and footer to PDF pages when a document needs the same line on each page, for example a report title at the top and a confidentiality note at the bottom. Type into any of the six places along the two edges, and page numbers or the file name fill themselves in. It also covers the simple case of a PDF header with one line of text.",
     featuresTitle: "Add a header and footer to PDF pages in six places",
     features: [
-      { title: "Lines that share an edge never overlap", text: "A line alone on an edge may use its full width. Add a left and a right line and each takes half; add a centre line too and each gets a third. A line longer than its space is drawn smaller to fit." },
+      { title: "Lines that share an edge never overlap", text: "A line alone on an edge may use its full width. Add a left and a right line and each takes half; add a center line too and each gets a third. A line longer than its space is drawn smaller to fit." },
       { title: "Roman numerals and today's date", text: "Type {roman} for i, ii, iii or {ROMAN} for I, II, III. {date} prints today's date the way your browser writes dates, and {file} prints the file's name without .pdf, so each file in a batch gets its own." },
       { title: "Counting starts on the first chosen page", text: "When you click pages to leave a cover out, {n} counts only the pages that get the lines. The first of them shows 1, and {total} is the number of pages you picked." },
       { title: "Your lines are kept for next time", text: "The six lines, the font and the distance from the edge are saved in this browser, so a footer you use every month is ready when you come back. Each line holds up to 120 characters." },
@@ -1364,7 +1364,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     howTo: "How to add a header and footer to a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. Nothing is uploaded." },
-      { name: "Type your lines", text: "Fill in any of the six places: left, centre and right of the top and of the bottom edge. Use {n} for the page number, {total} for the last one, {file} for the file name and {date} for today." },
+      { name: "Type your lines", text: "Fill in any of the six places: left, center and right of the top and of the bottom edge. Use {n} for the page number, {total} for the last one, {file} for the file name and {date} for today." },
       { name: "Download", text: "Select Add header and footer and download the file. Click pages first to change only those." },
     ],
     faq: [
@@ -1394,7 +1394,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "Can I change the font and size of the header?",
-        a: "Yes. Choose Sans, Serif or Mono, each also in bold, and a text size between 8 and 24 pt. All six lines share that look and one of six colours.",
+        a: "Yes. Choose Sans, Serif or Mono, each also in bold, and a text size between 8 and 24 pt. All six lines share that look and one of six colors.",
       },
       {
         q: "What if the header covers text on my page?",
@@ -1408,7 +1408,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     featuresTitle: "Remove annotations from PDF pages by type",
     features: [
       { title: "Replies and pop-ups go with their note", text: "A note is removed together with its pop-up window and every reply in its thread, so nothing is left hanging. A pop-up is never removed on its own, which keeps the notes you chose to keep complete." },
-      { title: "Less common kinds included", text: "Squiggly underlines count with highlights, and carets with notes. Sound, video and 3D content sits under Stamps and attachments, together with any kind of annotation the tool does not recognise, so nothing slips through." },
+      { title: "Less common kinds included", text: "Squiggly underlines count with highlights, and carets with notes. Sound, video and 3D content sits under Stamps and attachments, together with any kind of annotation the tool does not recognize, so nothing slips through." },
       { title: "Gone from the file, not just hidden", text: "A removed annotation is deleted from the file, text and all, so another program cannot bring a comment back. When two pages share the same annotation, it is only taken off the pages you clean." },
       { title: "Batches report what they found", text: "Clean up to 20 PDFs in one go. A file with nothing of the chosen kinds is named in the result and comes back unchanged, and if none of the files has any, you get a message instead of an empty download." },
     ],
@@ -1416,7 +1416,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. Nothing is uploaded." },
       { name: "Choose what goes", text: "Highlights, drawings, notes and stamps are switched on. Switch off what you want to keep, and switch on Links if those should go too." },
-      { name: "Download", text: "Select Clean pages and download the clean file. Click pages first to clean only those." },
+      { name: "Download", text: "Select the Clear button and download the clean file. Click pages first to clear only those." },
     ],
     faq: [
       {
@@ -1449,7 +1449,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "How do I remove annotations from a PDF on my phone?",
-        a: "Open this page in your phone's browser and add the PDF. The switches are under More options: turn off what you want to keep, then tap the Clean button and download the file.",
+        a: "Open this page in your phone's browser and add the PDF. The switches are under More options: turn off what you want to keep, then tap the Clear button and download the file.",
       },
     ],
     related: ["flatten-pdf", "edit-pdf-metadata", "edit-pdf", "protect-pdf", "merge-pdf", "organize-pdf"],
@@ -1480,7 +1480,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "Does it keep the bookmarks the file already has?",
-        a: "Yes. They are listed when the file opens. The ones you leave alone keep their colour, bold or italic style and the exact place they jump to.",
+        a: "Yes. They are listed when the file opens. The ones you leave alone keep their color, bold or italic style and the exact place they jump to.",
       },
       {
         q: "Can I remove all bookmarks?",
@@ -1518,7 +1518,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     steps: [
       { name: "Add your PDFs", text: "Drop your PDFs on the page, or choose them from your device. Up to 20 at a time. Nothing is uploaded." },
       { name: "Mark the text", text: "Select Choose text area and drag a box around the text to use, such as a title or an invoice number. The first file's new name is shown at once." },
-      { name: "Download", text: "Select Rename and download the files under their new names, together in one ZIP." },
+      { name: "Download", text: "Select Rename PDF and download the files under their new names, together in one ZIP." },
     ],
     faq: [
       {
@@ -1614,13 +1614,13 @@ export const seoContent: Record<string, ToolSeoContent> = {
       { title: "Sharpness in pixels per inch", text: "Sharpness sets how many pixels a picture keeps for each inch it fills on the page: 72 ppi for screens, up to 300 ppi for fine print, or Keep every pixel. A photo shown 4 inches wide at 150 ppi keeps 600 pixels across." },
       { title: "Slimmer fonts, on by default", text: "TrueType fonts the file carries in full keep only the letters it actually uses. The pages are not rewritten, so nothing changes on screen or in print. Small fonts, and fonts a form field may type with, are left whole." },
       { title: "Remove video and sound", text: "Switch this on to take out embedded films, sound clips and the actions that play them. Attached files stay, and the result says how many clips were removed. It stays off unless you choose it." },
-      { title: "Print colours left alone", text: "Pictures in CMYK, spot colours or Lab are not packed again, so a print-ready file keeps the colours its printer expects. One-bit line art and pictures under 3 kB are skipped too, and see-through edges keep their transparency." },
+      { title: "Print colors left alone", text: "Pictures in CMYK, spot colors or Lab are not packed again, so a print-ready file keeps the colors its printer expects. One-bit line art and pictures under 3 kB are skipped too, and see-through edges keep their transparency." },
     ],
     howTo: "How to compress a PDF",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. You can add several. Nothing is uploaded." },
       { name: "Choose the picture quality", text: "Regular suits most files. Pick Low for the smallest file or Best to keep photos close to the original." },
-      { name: "Download", text: "Select Compress and download the smaller file. The result shows how much room you saved." },
+      { name: "Download", text: "Select Compress PDF and download the smaller file. The result shows how much room you saved." },
     ],
     faq: [
       {
@@ -1641,15 +1641,15 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "Which setting should I pick for email or a web form?",
-        a: "Start with Regular quality at 72 ppi. If the file is still over the limit, pick Low, or turn on Pictures in grey. For printing, pick 150 ppi or more.",
+        a: "Start with Regular quality at 72 ppi. If the file is still over the limit, pick Low, or turn on Pictures in gray. For printing, pick 150 ppi or more.",
       },
       {
         q: "How do I compress a PDF to 100 KB?",
-        a: "There is no box to type a target size into. Pick Low quality, set Sharpness to 72 ppi and turn on Pictures in grey, then check the size shown on the result. If it is still too large, the file may be mostly text and fonts, and Split PDF by size can cut it into parts that fit.",
+        a: "There is no box to type a target size into. Pick Low quality, set Sharpness to 72 ppi and turn on Pictures in gray, then check the size shown on the result. If it is still too large, the file may be mostly text and fonts, and Split PDF by size can cut it into parts that fit.",
       },
       {
         q: "Why did my PDF hardly get smaller?",
-        a: "It is probably mostly text and drawings, which are already compact, or its pictures were packed tightly before. Pictures in print colours are left as they are too. Lowering quality or sharpness only helps when the file has pictures to give.",
+        a: "It is probably mostly text and drawings, which are already compact, or its pictures were packed tightly before. Pictures in print colors are left as they are too. Lowering quality or sharpness only helps when the file has pictures to give.",
       },
       {
         q: "Can I compress several PDFs at once?",
@@ -1659,24 +1659,24 @@ export const seoContent: Record<string, ToolSeoContent> = {
     related: ["grayscale-pdf", "merge-pdf", "split-pdf", "pdf-to-jpg", "repair-pdf", "protect-pdf"],
   },
   "grayscale-pdf": {
-    lead: "Make a grayscale PDF from a colour file when it will be printed in black and white or a form asks for no colour. Every colour in the document, in text, lines and photos alike, becomes a shade of grey inside the file. Text is not turned into a picture, so it stays sharp and searchable. It is how to turn a PDF to black and white and keep the shades in photos.",
+    lead: "Make a grayscale PDF from a color file when it will be printed in black and white or a form asks for no color. Every color in the document, in text, lines and photos alike, becomes a shade of gray inside the file. Text is not turned into a picture, so it stays sharp and searchable. It is how to turn a PDF to black and white and keep the shades in photos.",
     featuresTitle: "Grayscale PDF files that stay sharp in print",
     features: [
-      { title: "Choose what loses its colour", text: "Convert everything, only text and drawings, or only pictures. With Pictures only, photos and scans turn grey while red headings and coloured charts drawn in the file keep their colour. Text and drawings only does the opposite." },
-      { title: "Make text black", text: "This extra switch writes dark text in pure black instead of dark grey, which prints crisper on office printers. Light text on a dark background keeps its grey so it stays readable, and drawings are never blackened." },
-      { title: "Smaller photos", text: "Turn on Smaller photos to pack the grey photos harder for a lighter file, useful when the converted PDF has to go by email. Text and drawings are not affected, and the switch is off unless you choose it." },
-      { title: "Every kind of colour converted", text: "Screen colours, print colours (CMYK), spot inks and gradients all become grey, and so do the colours of comments, form text and bookmarks. Anything that keeps its colour, such as a very large picture, is counted in the result." },
+      { title: "Choose what loses its color", text: "Convert everything, only text and drawings, or only pictures. With Pictures only, photos and scans turn gray while red headings and colored charts drawn in the file keep their color. Text and drawings only does the opposite." },
+      { title: "Make text black", text: "This extra switch writes dark text in pure black instead of dark gray, which prints crisper on office printers. Light text on a dark background keeps its gray so it stays readable, and drawings are never blackened." },
+      { title: "Smaller photos", text: "Turn on Smaller photos to pack the gray photos harder for a lighter file, useful when the converted PDF has to go by email. Text and drawings are not affected, and the switch is off unless you choose it." },
+      { title: "Every kind of color converted", text: "Screen colors, print colors (CMYK), spot inks and gradients all become gray, and so do the colors of comments, form text and bookmarks. Anything that keeps its color, such as a very large picture, is counted in the result." },
     ],
     howTo: "How to convert a PDF to grayscale",
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. You can add several. Nothing is uploaded." },
       { name: "Choose what to convert", text: "Everything, only text and drawings, or only pictures." },
-      { name: "Download", text: "Select Convert to grayscale and download the file. Every colour is now a shade of grey." },
+      { name: "Download", text: "Select Convert to grayscale and download the file. Every color is now a shade of gray." },
     ],
     faq: [
       {
         q: "Is the result a real grayscale PDF?",
-        a: "Yes. Colours are rewritten as grey values in the file itself, and pictures are saved as grey pictures. A printer needs only black ink for it.",
+        a: "Yes. Colors are rewritten as gray values in the file itself, and pictures are saved as gray pictures. A printer needs only black ink for it.",
       },
       {
         q: "Will the text still be selectable and sharp?",
@@ -1684,7 +1684,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "Does grayscale make a PDF smaller?",
-        a: "Often, when the file has photos or scans: a grey picture holds one value per dot where a colour picture holds three or four. Files with only text stay about the same size.",
+        a: "Often, when the file has photos or scans: a gray picture holds one value per dot where a color picture holds three or four. Files with only text stay about the same size.",
       },
       {
         q: "Is grayscale the same as black and white?",
@@ -1692,7 +1692,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "Are links, bookmarks and form fields kept?",
-        a: "Yes. Only colours change. Links, bookmarks, form fields and the text layer of a scan stay as they are.",
+        a: "Yes. Only colors change. Links, bookmarks, form fields and the text layer of a scan stay as they are.",
       },
       {
         q: "Are my files uploaded?",
@@ -1700,7 +1700,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "Can I convert a scanned PDF to grayscale?",
-        a: "Yes. A scan is stored as a picture of each page, and every picture is rewritten as a grey one. Choose Everything or Pictures only; both convert scans.",
+        a: "Yes. A scan is stored as a picture of each page, and every picture is rewritten as a gray one. Choose Everything or Pictures only; both convert scans.",
       },
       {
         q: "Can I convert several PDFs to grayscale at once?",
@@ -1722,7 +1722,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     steps: [
       { name: "Add your PDF", text: "Drop the scanned PDF on the page, or choose it from your device. Nothing is uploaded." },
       { name: "Check the pages", text: "Every page is measured and shown straightened. Click a page to set its turn by hand with a slider, a tenth of a degree at a time." },
-      { name: "Download", text: "Select Straighten and download the file. Pages that were already straight are left as they were." },
+      { name: "Download", text: "Select Straighten pages and download the file. Pages that were already straight are left as they were." },
     ],
     faq: [
       {
@@ -1802,11 +1802,11 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "Are my scans uploaded?",
-        a: "No. The recogniser and its language data are downloaded to your browser once, and the pages are read there. They never leave your device.",
+        a: "No. The recognizer and its language data are downloaded to your browser once, and the pages are read there. They never leave your device.",
       },
       {
         q: "Can OCR read handwriting?",
-        a: "No. It reads printed and typed text. Handwritten words are not recognised, so check any handwritten parts of a scan by eye.",
+        a: "No. It reads printed and typed text. Handwritten words are not recognized, so check any handwritten parts of a scan by eye.",
       },
     ],
     related: ["deskew-pdf", "pdf-to-text", "rotate-pdf", "grayscale-pdf", "compress-pdf", "extract-images"],
@@ -1917,10 +1917,10 @@ export const seoContent: Record<string, ToolSeoContent> = {
     lead: "Watermark PDF pages with a word such as DRAFT or CONFIDENTIAL, or with your logo, so anyone who opens or prints the file sees its status. It works like a PDF stamp you can place once in the middle, along the top or bottom edge, or repeated across the page. Every page on screen shows the mark at its real size and strength before you download.",
     featuresTitle: "Watermark PDF files with text or your logo",
     features: [
-      { title: "Angles and positions to choose from", text: "Lay the mark level, rising, falling or upright, and put it in the centre, at the top, at the bottom or repeated in rows. Strength goes from 10 to 100 percent. Out of the box you get a red, bold DRAFT at 30 percent, on a rising angle." },
-      { title: "Text that never runs off the page", text: "Pick a sans, serif or mono face, plain or bold, from 24 to 144 pt in one of six colours. If the words are too long for the page at the size you chose, they are made smaller so the whole watermark stays on the paper." },
+      { title: "Angles and positions to choose from", text: "Lay the mark level, rising, falling or upright, and put it in the center, at the top, at the bottom or repeated in rows. Strength goes from 10 to 100 percent. Out of the box you get a red, bold DRAFT at 30 percent, on a rising angle." },
+      { title: "Text that never runs off the page", text: "Pick a sans, serif or mono face, plain or bold, from 24 to 144 pt in one of six colors. If the words are too long for the page at the size you chose, they are made smaller so the whole watermark stays on the paper." },
       { title: "Pictures keep their shape", text: "A PNG or JPG goes into the file as it is, and other pictures your browser can open, such as WebP, are turned into PNG first. Choose Small, Medium or Large: the logo keeps its proportions and stays inside the page, even when turned." },
-      { title: "Joined and right-to-left scripts", text: "Watermark text is written with open fonts and shaped by the same engine as our editor, so Hindi, Arabic and other joined or right-to-left writing prints correctly. In those scripts a see-through mark is drawn in the lighter colour it would show on white paper." },
+      { title: "Joined and right-to-left scripts", text: "Watermark text is written with open fonts and shaped by the same engine as our editor, so Hindi, Arabic and other joined or right-to-left writing prints correctly. In those scripts a see-through mark is drawn in the lighter color it would show on white paper." },
     ],
     howTo: "How to add a watermark to a PDF",
     steps: [
@@ -1959,7 +1959,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "How do I add a CONFIDENTIAL watermark to a PDF?",
-        a: "Type CONFIDENTIAL as the text, keep it red and bold, and choose Centre or Repeated as the position. Select the Watermark button and every page you picked carries the word.",
+        a: "Type CONFIDENTIAL as the text, keep it red and bold, and choose Center or Repeated as the position. Select the Watermark button and every page you picked carries the word.",
       },
     ],
     related: ["add-page-numbers", "pdf-header-footer", "protect-pdf", "edit-pdf", "compress-pdf", "merge-pdf"],
@@ -1970,7 +1970,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     features: [
       { title: "The grid follows the page shape", text: "Upright pages sit side by side and wide pages stack, so the sheet stays close to the shape of a page. For upright pages, two make a 2 by 1 grid, four a 2 by 2, eight a 4 by 2 and sixteen a 4 by 4." },
       { title: "Sheet count before you run it", text: "The status line shows how many pages you added and how many sheets they will make, for example 37 pages and 10 sheets at 4 per sheet. A last sheet that is not full is fine." },
-      { title: "Turned and mixed-size pages", text: "A page that was turned in the original is placed the way you saw it. Every page is scaled to fit its own cell and centred there, so a file that mixes sizes still lines up. The sheet size comes from the first page." },
+      { title: "Turned and mixed-size pages", text: "A page that was turned in the original is placed the way you saw it. Every page is scaled to fit its own cell and centered there, so a file that mixes sizes still lines up. The sheet size comes from the first page." },
       { title: "A lean file that keeps its details", text: "Fonts and pictures that the pages share are stored once in the new file, not once per page. The title, author and subject of the original are carried over to the arranged PDF." },
     ],
     howTo: "How to put several PDF pages on one sheet",
@@ -2057,7 +2057,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "Will the two halves be the same size?",
-        a: "Yes. Every sheet is cut exactly through its middle, so each half is half the sheet. If a scan sits off centre, trim it first with Crop PDF.",
+        a: "Yes. Every sheet is cut exactly through its middle, so each half is half the sheet. If a scan sits off center, trim it first with Crop PDF.",
       },
       {
         q: "Is the other half of the page deleted?",
@@ -2174,7 +2174,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     features: [
       { title: "Select pages by their position", text: "The Select menu picks every page in an odd or an even position, inverts the current choice, or takes them all. The chosen pages can then be moved, turned or removed together." },
       { title: "Keep only the pages of one file", text: "With several files loaded, the Remove menu offers Keep only for each of them, which clears every page that came from the others in one step. Remove all empties the board when you want to start again." },
-      { title: "Blank pages that match their neighbour", text: "A blank page you insert takes the size of the page in front of it, so a notes page in a landscape deck comes out landscape too. Duplicate puts a copy of a page right after the original." },
+      { title: "Blank pages that match their neighbor", text: "A blank page you insert takes the size of the page in front of it, so a notes page in a landscape deck comes out landscape too. Duplicate puts a copy of a page right after the original." },
       { title: "Full control from the keyboard", text: "Arrow keys move between pages and Alt with an arrow key moves the page itself. Move to position sends a page, or a whole selection, to a numbered place, which helps in files of several hundred pages." },
     ],
     howTo: "How to organize PDF pages",
@@ -2223,7 +2223,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     lead: "Combine and reorder PDF pages when the finished document has to mix pages from several files, for example slides from one deck with appendix pages from another. Every page of every file sits on one board, so you can place them in any sequence before saving a single PDF. It suits anyone who wants to merge PDF pages in any order instead of file after file.",
     featuresTitle: "Combine and reorder PDF pages on a single board",
     features: [
-      { title: "Every page labelled by its file", text: "Each file gets a letter, and each page shows that letter with its page number, such as A3 or B12. After plenty of dragging you can still tell at a glance where every page came from." },
+      { title: "Every page labeled by its file", text: "Each file gets a letter, and each page shows that letter with its page number, such as A3 or B12. After plenty of dragging you can still tell at a glance where every page came from." },
       { title: "Dragging that works on touch screens", text: "On a phone or tablet, press and hold a page for a moment and it lifts, so ordinary swipes still scroll the board. Near the top or bottom edge, the board scrolls by itself while you drag." },
       { title: "All the merge settings included", text: "The options panel holds the same settings as Merge PDF: a clickable contents page, how bookmarks and form fields are handled, file names in the footer, equal page widths and padding for double-sided printing. Your choices are remembered on this device." },
       { title: "Pages copied as they are", text: "The result is saved under the first file's name with _merged added, and every page is copied rather than redrawn. Text stays selectable and pictures keep their resolution, however much you move them around." },
@@ -2328,7 +2328,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     features: [
       { title: "Clean edges on text and lines", text: "PNG stores every pixel exactly as it was drawn, so small type, thin table lines and chart labels keep clean edges. It is the format to use when a page goes into a slide, a wiki or a bug report." },
       { title: "Sharper than a screenshot", text: "A screenshot is limited to the size of your screen. Here each page is drawn from the PDF itself at up to 300 dpi, so an A4 page comes out at 2480 × 3508 pixels, with no window edges to crop away." },
-      { title: "Grey PNGs for documents", text: "Turn on Greyscale under More options and every page is saved in shades of grey. Text documents and scanned letters then carry no colour cast from the paper or the scanner." },
+      { title: "Gray PNGs for documents", text: "Turn on Grayscale under More options and every page is saved in shades of gray. Text documents and scanned letters then carry no color cast from the paper or the scanner." },
       { title: "Several PDFs in one go", text: "Add up to 20 PDFs at once. Every page becomes its own PNG, named after its file and page number, such as report-01.png, and all of them arrive together in one ZIP." },
     ],
     howTo: "How to convert a PDF to PNG",
@@ -2380,7 +2380,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       { title: "One multi-page TIFF per PDF", text: "Switch on One TIFF file with all pages and each PDF becomes a single TIFF, named after it, with its pages in order. Only the pages you clicked go in, so you can leave out a cover or blank backs." },
       { title: "Lossless compression", text: "Pages are packed with Deflate, a lossless method that common image viewers and editors read. Nothing is blurred or speckled, so a page kept for the record shows exactly what the PDF showed at that resolution." },
       { title: "Resolution saved in the file", text: "Each TIFF records its dots per inch, so a page made at 300 dpi prints at its real paper size in programs that read the setting. A very large page reduced to fit the limits records the resolution it really has." },
-      { title: "Grey pages, smaller files", text: "Greyscale under More options saves pages as 8-bit grey, with one value per pixel instead of three, so the files get smaller. It suits text documents and scanned letters that have no colour worth keeping." },
+      { title: "Gray pages, smaller files", text: "Grayscale under More options saves pages as 8-bit gray, with one value per pixel instead of three, so the files get smaller. It suits text documents and scanned letters that have no color worth keeping." },
     ],
     howTo: "How to convert a PDF to TIFF",
     steps: [
@@ -2404,11 +2404,11 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "Can I use the TIFF to send a fax?",
-        a: "Turn on Greyscale for grey pages. The files are 8-bit grey with Deflate compression, not 1-bit Group 4 fax files, so a fax service that asks for that exact format will need them converted.",
+        a: "Turn on Grayscale for gray pages. The files are 8-bit gray with Deflate compression, not 1-bit Group 4 fax files, so a fax service that asks for that exact format will need them converted.",
       },
       {
         q: "Why is the TIFF file so large?",
-        a: "TIFF keeps every pixel, so a colour page at 300 dpi can run to several megabytes even after compression. Turn on Greyscale, or pick a lower resolution, for smaller files.",
+        a: "TIFF keeps every pixel, so a color page at 300 dpi can run to several megabytes even after compression. Turn on Grayscale, or pick a lower resolution, for smaller files.",
       },
       {
         q: "Can I turn the TIFF back into a PDF?",
@@ -2478,9 +2478,9 @@ export const seoContent: Record<string, ToolSeoContent> = {
   },
   "html-to-pdf": {
     lead: "Convert HTML to PDF when a page has to become a document: a public web page you want to keep, an invoice from a template, a report or a receipt. Give the address of a web page, add one HTML file, or paste the code. It is printed to PDF on our server by Chromium, the open browser engine, on the page size you choose.",
-    featuresTitle: "HTML to PDF with your styles and colours kept",
+    featuresTitle: "HTML to PDF with your styles and colors kept",
     features: [
-      { title: "Drawn by a real browser engine", text: "The page is laid out by Chromium, so modern CSS works as it does on screen: flexbox, grid, web colours, tables and print rules such as page breaks. Background colours and pictures are printed too, which a browser's own print dialog leaves out unless you ask." },
+      { title: "Drawn by a real browser engine", text: "The page is laid out by Chromium, so modern CSS works as it does on screen: flexbox, grid, web colors, tables and print rules such as page breaks. Background colors and pictures are printed too, which a browser's own print dialog leaves out unless you ask." },
       { title: "A4, Letter, A3, A2 or Legal", text: "Choose the page size, the orientation and the margin. Auto orientation turns the paper when the layout is too wide for it. The margin is none, small, large or your own, up to 50 mm or 2 in. A CSS @page rule in the page wins for what it sets." },
       { title: "Print or screen styles, any screen width", text: "Print styles are the default; Screen prints the page as a browser window shows it. Screen width sets that window: Phone 390, Tablet 768, Laptop 1280, Desktop 1920 or your own, from 320 to 3840 px. One long page gives a single page as tall as the content." },
       { title: "A web address is loaded, a file is not", text: `A public web address is loaded with its pictures, fonts and scripts. ${pagesLoadFrom} Choose its language, skip common cookie notices, or print the address and date on every page. A file or pasted code is read as sent: nothing is fetched and its JavaScript is not run.` },

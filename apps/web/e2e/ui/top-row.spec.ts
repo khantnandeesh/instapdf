@@ -84,8 +84,12 @@ test.describe("U3: one look for a choice of one", () => {
     if (spare) await row.evaluate((d, px) => ((d as HTMLElement).style.paddingInlineEnd = `${px}px`), spare);
     const options = page.getByTestId("dock-options");
     const modes = options.getByRole("radiogroup").first().getByRole("radio");
-    for (let i = 0; i < Math.max(1, await modes.count()); i++) {
+    // Where the row is too narrow for the track the same choice is a list (Split below 1280): its choices are walked too.
+    const list = options.locator("select:visible").first();
+    const listed = (await modes.count()) ? 0 : await list.locator("option").count();
+    for (let i = 0; i < Math.max(1, await modes.count(), listed); i++) {
       if (await modes.count()) await modes.nth(i).click();
+      else if (listed) await list.selectOption({ index: i });
       const at = `${slug} at ${width}${spare ? ` less ${spare}` : ""}, mode ${i + 1}`;
       // 1: a half pixel of a tab's width, rounded up by scrollWidth.
       expect(await options.evaluate((d) => d.scrollWidth - d.clientWidth), `${at}: the options fit their box`).toBeLessThanOrEqual(1);

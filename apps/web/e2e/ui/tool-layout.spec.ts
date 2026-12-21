@@ -6,7 +6,7 @@
 import { mkdir } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { isUsable, tools } from "../../src/tools/registry";
-import { flow, fx, makeRunnable, primary } from "../support/flow";
+import { BACK, flow, fx, makeRunnable, primary } from "../support/flow";
 import { loadTool, mockServerRun } from "../support/jobs";
 import { FIXTURES_OFF, fixturesServed } from "../support/fixtures";
 
@@ -332,7 +332,7 @@ test.describe("F25 structure", () => {
       ["title", page.getByTestId("result").getByRole("heading", { level: 2 })],
       ["name", page.getByTestId("result-name")],
       ["Download", page.getByRole("link", { name: "Download" })],
-      ["Back to editing", page.getByRole("button", { name: "Back to editing" })],
+      ["the way back", page.getByRole("button", { name: BACK })],
       ["Start over", page.getByRole("button", { name: "Start over" })],
     ] as const)
       await inView(page, el, what);

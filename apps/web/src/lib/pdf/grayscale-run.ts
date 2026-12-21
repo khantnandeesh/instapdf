@@ -26,7 +26,7 @@ type Packed = { ref: string; width: number; height: number; jpeg: boolean; data:
 const MAX_PIXELS = 50_000_000;
 /** Reading the pictures is most of the work when there are any. */
 const DRAWN = 0.7;
-const aborted = () => new DOMException("Cancelled", "AbortError");
+const aborted = () => new DOMException("Canceled", "AbortError");
 const lum = (r: number, g: number, b: number) => (r * 77 + g * 150 + b * 29 + 128) >> 8;
 
 /** pdf.js hands a reference over as "12R" (or "12R1"), or as its {num, gen}. */

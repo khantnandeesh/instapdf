@@ -73,7 +73,7 @@ export const FieldProps = memo(function FieldProps({ form, fieldId, widgetId, pa
           </div>
         );
       case "color":
-        return <ColorInput key={k} label="Colour" value={f.style.color} onChange={(c) => style({ color: c ?? "#000000" }, "Change text colour")} />;
+        return <ColorInput key={k} label="Color" value={f.style.color} onChange={(c) => style({ color: c ?? "#000000" }, "Change text color")} />;
       case "border":
         return (
           <div key={k} className="bf-propgroup">
@@ -98,7 +98,7 @@ export const FieldProps = memo(function FieldProps({ form, fieldId, widgetId, pa
             <span className="bf-prop-label">Align</span>
             {(["left", "center", "right"] as const).map((a) => (
               <button key={a} type="button" role="radio" aria-checked={f.style.align === a} className="bf-seg" onClick={() => style({ align: a }, "Align text")}>
-                {a === "left" ? "Left" : a === "center" ? "Centre" : "Right"}
+                {a === "left" ? "Left" : a === "center" ? "Center" : "Right"}
               </button>
             ))}
           </div>

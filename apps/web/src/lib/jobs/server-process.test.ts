@@ -78,8 +78,8 @@ describe("serverProcess: what a server tool's run sends (F14, f14-html-to-pdf §
     await serverProcess("html-to-pdf", undefined, { api: () => api, pollMs: 0 })([loaded(addressFile("https://example.com/", "berrypdf.test") as File)], new AbortController().signal, () => {}, { onPhase: () => {}, onCancel: (hook) => void hooks.push(hook) });
     // The run's own hook first, then the job client's in its place.
     expect(hooks).toHaveLength(2);
-    expect(await hooks[0]()).toBe("Cancelled. Nothing was sent.");
-    expect(await hooks[1]()).toBe("Cancelled. The address was deleted.");
+    expect(await hooks[0]()).toBe("Canceled. Nothing was sent.");
+    expect(await hooks[1]()).toBe("Canceled. The address was deleted.");
   });
 
   it("an address is sent as the dialog made it, in its parsed form", async () => {

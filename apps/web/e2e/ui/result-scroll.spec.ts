@@ -6,7 +6,7 @@
  */
 import { expect, test } from "@playwright/test";
 import { isUsable, tools } from "../../src/tools/registry";
-import { makeRunnable } from "../support/flow";
+import { BACK, makeRunnable } from "../support/flow";
 import { loadTool, mockServerRun } from "../support/jobs";
 
 const usable = tools.filter((t) => isUsable(t) && t.flow);
@@ -43,7 +43,7 @@ for (const tool of usable) {
     // F25 §7: the new result fits the stage: the card and its actions are on the first screen.
     const result = (await page.getByTestId("result").boundingBox())!;
     expect(result.y + result.height, "the result fits the first screen").toBeLessThanOrEqual(657 + 1);
-    for (const name of ["Back to editing", "Start over"]) {
+    for (const name of [BACK, "Start over"]) {
       const b = (await page.getByRole("button", { name }).boundingBox())!;
       expect(b.y + b.height, `${name} is on screen`).toBeLessThanOrEqual(657);
     }

@@ -230,7 +230,7 @@ describe("Detect fields: every page, progress, speed (AC-240)", () => {
           await pdf.loadingTask.destroy();
         }
       })(),
-    ).rejects.toThrow(/cancelled/);
+    ).rejects.toThrow(/canceled/);
   });
 });
 

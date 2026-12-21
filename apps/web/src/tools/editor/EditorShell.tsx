@@ -897,7 +897,7 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
           if (controller.signal.aborted || isAbort(err) || !isPristine(doc, s.forms.original ?? undefined)) throw err;
           out = base;
         }
-        if (controller.signal.aborted) throw new DOMException("Cancelled", "AbortError");
+        if (controller.signal.aborted) throw new DOMException("Canceled", "AbortError");
         // One copy of the file: the Blob backs both the link and "Keep going" (no extra Uint8Array kept).
         const blob = new Blob([out as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
         const size = out.byteLength;
@@ -917,7 +917,7 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
         return "done";
       } catch (err) {
         if (controller.signal.aborted || isAbort(err)) {
-          if (!closed.current) ctl.announce("Cancelled");
+          if (!closed.current) ctl.announce("Canceled");
           return "cancelled";
         }
         ctl.toast({ text: "The PDF couldn’t be made. Your edits are still here; please try again.", tone: "danger" });

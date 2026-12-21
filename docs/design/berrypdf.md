@@ -186,6 +186,17 @@ Every one is a shared piece or a global rule, so a fix lands everywhere; `e2e/ui
 8. **All tools menu:** one group per column, never split (`lib/catalogue/menu-pack.ts`; a group too tall for the panel spans two columns under one heading), each on a card tinted with its category hue, headings 18px over 15px rows, names on one line.
 9. **Number steppers:** one joined control, `.ip-stepper` (`NumberStepper` for whole numbers; the editor's and forms' size fields use the same classes): field border and radius, square −/+ buttons the control's height, value centred in tabular figures and sized to its digits, disabled ends at min/max, arrows step.
 
+## Voice (spec U4, 2026-12-21)
+
+One rule for the words every tool shares. `src/tools/voice.test.ts` checks rules 2 to 4 on the tool list and `src/lib/ui-rules/one-spelling.test.ts` checks rule 6; a new tool that breaks one fails the build.
+
+1. **Title:** the tool's search name ("Rotate PDF", "PDF to Word"). It is the page's `h1` and comes from `docs/seo/`; it is not reworded to match a button.
+2. **Main button:** a verb and what it works on, in sentence case: "Rotate PDF", "Merge PDFs", "Convert to Word", "Straighten pages". Never a bare verb. Where the title is a term of art the button uses the plain word (OCR: "Read text"; N-up: "Arrange pages"; Deskew: "Straighten pages").
+3. **Counted button:** where the run takes the pages picked, the button counts them with the same verb: "Flip 5 pages", "Delete 1 page", "Split into 3 files". A button that adds something ("Add watermark") says, counted, what happens to the pages: "Watermark 5 pages", "Number 5 pages", "Add to 5 pages".
+4. **Progress word:** the "-ing" of the verb on the button that was pressed: "Flipping… 42%". One verb from button to pill.
+5. **One name per thing.** The number a stamp starts from is "First number" everywhere. A heading inside More options says what its group is about ("Look", "Where", "Pages"), never "Options" or "Extras". The result's way back is "Back to editing", or "Back to file" ("Back to files" after a run on several) where the tool has nothing to choose.
+6. **Spelling:** American, in everything a user reads (color, gray, center, millimeter, canceled, recognize, license, counterclockwise), because the tools' own names are ("Organize PDF", "Grayscale PDF"). Names in code are free; the search alias "greyscale" stays so that spelling still finds the tool.
+
 ## Shared components (owner, 2026-11-27)
 
 One component per repeated element. A tool composes these and never styles its own copy. The same holds for logic (`CLAUDE.md` rule 8); `ui-standards` checks both on every UI change (`docs/process/workflow.md` → "Standards pass").

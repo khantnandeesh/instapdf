@@ -37,7 +37,7 @@ describe("runServerJob (F25 §6 server phases)", () => {
     expect(phases[3]).toMatchObject({ position: 3, etaSeconds: 90 });
     expect(out.name).toBe("a-compressed.pdf");
     expect(onCancel).toHaveBeenCalledTimes(1);
-    expect(await onCancel.mock.calls[0][0]()).toBe("Cancelled. Your upload was deleted.");
+    expect(await onCancel.mock.calls[0][0]()).toBe("Canceled. Your upload was deleted.");
     expect(api.cancelled).toEqual(["j1"]);
   });
 
@@ -50,7 +50,7 @@ describe("runServerJob (F25 §6 server phases)", () => {
     const run = runServerJob(slow, input, { signal: new AbortController().signal, onPhase: () => {}, onCancel, pollMs: 0 });
     expect(onCancel).toHaveBeenCalledTimes(1);
     const cancel = onCancel.mock.calls[0][0];
-    expect(await cancel()).toBe("Cancelled. Anything sent is deleted within 2 hours.");
+    expect(await cancel()).toBe("Canceled. Anything sent is deleted within 2 hours.");
     expect(slow.cancelled).toEqual([]);
     // Once it exists, the same hook deletes it.
     made({ id: "j9" });
@@ -66,14 +66,14 @@ describe("runServerJob (F25 §6 server phases)", () => {
     const fromAddress = vi.fn<(cancel: () => Promise<string>) => void>();
     const address = fakeApi([{ state: "done", url: "/r", name: "a.pdf" }]);
     await runServerJob(address, { tool: "html-to-pdf", files: [], options: {}, address: "https://example.com/" }, { signal: new AbortController().signal, onPhase: () => {}, onCancel: fromAddress, pollMs: 0 });
-    expect(await fromAddress.mock.calls[0][0]()).toBe("Cancelled. The address was deleted.");
+    expect(await fromAddress.mock.calls[0][0]()).toBe("Canceled. The address was deleted.");
     expect(address.cancelled).toEqual(["j1"]);
     // None of them says that nothing is kept: the job's record holds the result's name for a day.
     expect([jobCopy.cancelledUnsent, jobCopy.cancelledUpload, jobCopy.cancelledAddress, jobCopy.cancelledLater]).toEqual([
-      "Cancelled. Nothing was sent.",
-      "Cancelled. Your upload was deleted.",
-      "Cancelled. The address was deleted.",
-      "Cancelled. Anything sent is deleted within 2 hours.",
+      "Canceled. Nothing was sent.",
+      "Canceled. Your upload was deleted.",
+      "Canceled. The address was deleted.",
+      "Canceled. Anything sent is deleted within 2 hours.",
     ]);
   });
 

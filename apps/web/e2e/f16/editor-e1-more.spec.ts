@@ -242,9 +242,9 @@ test("AC-60 AC-26 AC-69: colours have a palette, hex, no-colour fill and recents
   const fill = page.locator("[data-testid=editor-props], [data-testid=context-strip]").getByRole("button", { name: /^Fill/ }).first();
   await fill.click();
   const pop = page.locator("[data-popover]:popover-open");
-  await expect(pop.getByRole("radio", { name: "No colour" })).toBeVisible();
-  await pop.getByLabel("Hex colour").fill("#12805c");
-  await pop.getByLabel("Hex colour").press("Enter");
+  await expect(pop.getByRole("radio", { name: "No color" })).toBeVisible();
+  await pop.getByLabel("Hex color").fill("#12805c");
+  await pop.getByLabel("Hex color").press("Enter");
   await expect(page.locator('[data-kind="shape"] svg [fill="#12805c"]')).toHaveCount(1);
   await fill.click();
   await expect(page.locator("[data-popover]:popover-open").getByRole("button", { name: "Recent #12805c" })).toBeVisible();

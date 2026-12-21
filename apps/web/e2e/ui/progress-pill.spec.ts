@@ -193,7 +193,7 @@ test("AC-640: Escape on the pill cancels", async ({ page }, info) => {
   await expect(page.getByTestId("processing")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
-  await expect(page.getByTestId("notice")).toContainText("Cancelled. Your file is unchanged.");
+  await expect(page.getByTestId("notice")).toContainText("Canceled. Your file is unchanged.");
 });
 
 test("AC-641: reduced motion: the spinner pulses instead of turning, the glide stops, and nothing else runs 5s in", async ({ page }, info) => {
@@ -265,7 +265,7 @@ test("AC-637: an estimate shows 'About 2 min'; Cancel in the queue sends one DEL
   await expect(page.getByTestId("processing")).toContainText("About 2 min. Keep this tab open.");
   await page.getByTestId("processing").getByRole("button", { name: "Cancel" }).click();
   await expect(flow(page)).toHaveAttribute("data-state", "ready");
-  await expect(page.getByTestId("notice")).toContainText("Cancelled. Your upload was deleted.");
+  await expect(page.getByTestId("notice")).toContainText("Canceled. Your upload was deleted.");
   expect(job.calls.del).toBe(1);
   // Polling stopped at once.
   const gets = job.calls.get;
@@ -284,7 +284,7 @@ for (const deleteStatus of [500, 202]) test(`AC-637: when DELETE fails (${delete
   await primary(page).click();
   await expect(page.getByTestId("queue-position")).toHaveText("#25");
   await page.getByTestId("processing").getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByTestId("notice")).toContainText("Cancelled. Anything sent is deleted within 2 hours.");
+  await expect(page.getByTestId("notice")).toContainText("Canceled. Anything sent is deleted within 2 hours.");
   expect(job.calls.del).toBe(1);
 });
 
@@ -339,7 +339,7 @@ test("AC-637: Cancel before the job exists (no id yet, no DELETE to send) says a
   await expect(page.getByTestId("processing")).toHaveAttribute("data-progress", "upload");
   await expect.poll(() => job.calls.post).toBe(1);
   await page.getByTestId("processing").getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByTestId("notice")).toContainText("Cancelled. Anything sent is deleted within 2 hours.");
+  await expect(page.getByTestId("notice")).toContainText("Canceled. Anything sent is deleted within 2 hours.");
   await expect(page.getByTestId("notice")).not.toContainText("was deleted.");
   release();
   await page.waitForTimeout(400);
@@ -387,7 +387,7 @@ test("AC-637: a late DELETE reply never shows its notice during the next run", a
   await expect(page.getByTestId("queue-position")).toHaveText("#25");
   answer();
   await page.waitForTimeout(500);
-  await expect(page.getByTestId("notice").filter({ hasText: "Cancelled." })).toHaveCount(0);
+  await expect(page.getByTestId("notice").filter({ hasText: "Canceled." })).toHaveCount(0);
   await expect(page.getByTestId("processing")).toBeVisible();
 });
 

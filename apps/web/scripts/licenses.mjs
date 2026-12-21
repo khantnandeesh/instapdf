@@ -204,7 +204,7 @@ function fontEntries() {
       const file = join(lib, "licences", `${row.i}.txt`);
       const text = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
       if (!text) {
-        console.error(`licenses: font library family ${row.i} has no licence text`);
+        console.error(`licenses: font library family ${row.i} has no license text`);
         process.exit(1);
       }
       entries.push({
@@ -297,12 +297,12 @@ function assetEntries() {
       // tesseract.js-core's binary has Leptonica and the image readers it uses linked in; the package
       // ships only its own Apache text, so their notices are given here.
       kind: "asset",
-      name: "Leptonica and image readers (inside the text recogniser's binary)",
+      name: "Leptonica and image readers (inside the text recognizer's binary)",
       version: ocr.engine,
       license: "BSD-2-Clause",
       copyright: [
         "Copyright (C) 2001-2020 Leptonica. All rights reserved.",
-        "Also linked in: libpng (libpng licence), zlib (zlib licence), libjpeg (Independent JPEG Group licence), libtiff (libtiff licence), giflib (MIT), libwebp (BSD-3-Clause).",
+        "Also linked in: libpng (libpng license), zlib (zlib license), libjpeg (Independent JPEG Group license), libtiff (libtiff license), giflib (MIT), libwebp (BSD-3-Clause).",
         "This software is based in part on the work of the Independent JPEG Group.",
       ],
       author: null,

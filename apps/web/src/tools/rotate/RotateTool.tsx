@@ -106,7 +106,7 @@ export function RotateTool() {
         return false;
       }}
       renderOptions={(ctx) => (
-        // BerryPDF working mode: numbered steps, ChoiceTiles for the scope, the rotate actions as
+        // BerryPDF working mode: the track for the scope (spec U3), the rotate actions as
         // blueberry editing tools, Reset as a bare soft button (tint on hover); the berry primary sits below in the dock.
         // In the bottom bar (dock-bar) the same controls fold into one row; the rotate actions keep their words
         // from 1024 px, and Reset is its icon on a phone and in the row below 1280 px, where the track needs the room.

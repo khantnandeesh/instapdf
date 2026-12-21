@@ -45,8 +45,8 @@ export const copy = {
   errorPixels: (name: string) => `${name} is larger than 50 megapixels, the limit for images.`,
   preparingFonts: "Preparing fonts…",
   /** F25 §6: what the flow says when a run is cancelled or done (the pill's own words: slot-copy.ts). */
-  cancelled: "Cancelled",
-  cancelledBrowser: "Cancelled. Your file is unchanged.",
+  cancelled: "Canceled",
+  cancelledBrowser: "Canceled. Your file is unchanged.",
   // A server run's own words for a cancel (its job deleted, or left to the 2-hour rule) are the job client's: lib/jobs/server-job.ts `jobCopy`.
   done: "Done",
   startOver: "Start over",

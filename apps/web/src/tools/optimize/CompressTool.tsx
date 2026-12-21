@@ -63,7 +63,7 @@ export function CompressTool() {
         void import("@/lib/pdf/compress-run");
         warmPlainImages();
       }}
-      renderMore={(ctx) => <MoreOptions changed={Number(opts.ppi !== defaults.ppi) + Number(opts.gray) + Number(!opts.fonts) + Number(!opts.media)} disabled={ctx.disabled} onReset={() => setOpts({ ppi: defaults.ppi, gray: defaults.gray, fonts: defaults.fonts, media: defaults.media })} content={{ togglesTitle: c.extras, toggles: extras("more"), extra: ppi("more") }} />}
+      renderMore={(ctx) => <MoreOptions changed={Number(opts.ppi !== defaults.ppi) + Number(opts.gray) + Number(!opts.fonts) + Number(!opts.media)} disabled={ctx.disabled} onReset={() => setOpts({ ppi: defaults.ppi, gray: defaults.gray, fonts: defaults.fonts, media: defaults.media })} content={{ toggles: extras("more"), extra: ppi("more") }} />}
       renderOptions={() => (
         <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
           <div className="min-w-0 dock-bar:flex-1">{quality("bar")}</div>

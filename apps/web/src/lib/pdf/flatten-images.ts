@@ -20,7 +20,7 @@ export type PictureSource = { name: string; source: Blob; password?: string; pag
 const JPG_QUALITY = 0.85;
 /** Drawing is most of the work; building the files is the rest of the bar. */
 const DRAWN = 0.85;
-const aborted = () => new DOMException("Cancelled", "AbortError");
+const aborted = () => new DOMException("Canceled", "AbortError");
 
 export async function flattenToPictures(sources: readonly PictureSource[], dpi: PictureDpi, zipName: string, signal: AbortSignal, onProgress: (fraction: number) => void): Promise<ToolOutput> {
   const total = sources.reduce((n, s) => n + s.pageCount, 0) || 1;

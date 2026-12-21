@@ -65,10 +65,10 @@ export const jobCopy = {
    * or the web address it was made from; there was no job yet, or the delete did not get through, and what
    * was sent goes by the 2-hour rule.
    */
-  cancelledUnsent: "Cancelled. Nothing was sent.",
-  cancelledUpload: "Cancelled. Your upload was deleted.",
-  cancelledAddress: "Cancelled. The address was deleted.",
-  cancelledLater: "Cancelled. Anything sent is deleted within 2 hours.",
+  cancelledUnsent: "Canceled. Nothing was sent.",
+  cancelledUpload: "Canceled. Your upload was deleted.",
+  cancelledAddress: "Canceled. The address was deleted.",
+  cancelledLater: "Canceled. Anything sent is deleted within 2 hours.",
   gone: "This task is no longer on our server, so there is no file to fetch. Please try again.",
 };
 

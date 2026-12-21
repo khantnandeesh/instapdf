@@ -131,7 +131,7 @@ test("AC-635: Cancel mid-run (progress under way) stops the worker, the job neve
   const w = await workers(page);
   expect(w.terminated["instapdf-processing"], "the processing worker was terminated").toBe(1);
   expect(w.live["instapdf-processing"]).toBe(0);
-  await expect(page.getByTestId("notice")).toContainText("Cancelled. Your file is unchanged.");
+  await expect(page.getByTestId("notice")).toContainText("Canceled. Your file is unchanged.");
   // The work really stopped: well past when it would have finished, still at rest, no result, no download.
   await page.waitForTimeout(3000);
   await expect(flow(page)).toHaveAttribute("data-state", "ready");

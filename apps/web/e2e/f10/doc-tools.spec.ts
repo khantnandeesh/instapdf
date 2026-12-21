@@ -26,7 +26,7 @@ async function subtypes(bytes: Uint8Array, page: number) {
 test.describe("Remove annotations", () => {
   test("AC-1230: highlights, notes and drawings go; links and form fields stay", async ({ page }) => {
     await open(page, "remove-pdf-annotations", "annotated.pdf");
-    await expect(primary(page)).toHaveText("Clean 2 pages");
+    await expect(primary(page)).toHaveText("Clear from 2 pages");
     await expectNoSeriousAxeViolations(page, "Remove annotations, loaded");
     await run(page);
     const out = await downloadResult(page);
@@ -44,7 +44,7 @@ test.describe("Remove annotations", () => {
       await expect(kind(page, "Links")).toHaveAttribute("aria-pressed", "true");
     });
     await tiles(page).first().getByRole("button", { name: /^Page 1/ }).click();
-    await expect(primary(page)).toHaveText("Clean 1 page");
+    await expect(primary(page)).toHaveText("Clear from 1 page");
     await run(page);
     const out = await downloadResult(page);
     expect(await subtypes(out.bytes, 0)).toEqual(["/Widget", "/Text", "/Popup", "/Text"]);

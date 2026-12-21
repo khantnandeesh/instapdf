@@ -92,20 +92,21 @@ test.describe("Word to PDF", () => {
     expect(await pageCountOf(bytes)).toBe(3);
   });
 
-  test("AC-1827: only a new file starts a conversion: Back to editing and Start over start none, and Convert to PDF is there to press", async ({ page }) => {
+  test("AC-1827: only a new file starts a conversion: Back to file and Start over start none, and Convert to PDF is there to press", async ({ page }) => {
     const job = await open(page, { queue: [1] });
     await pickLetter(page);
     await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 15_000 });
     expect(job.calls.post).toBe(1);
 
-    await page.getByRole("button", { name: "Back to editing" }).click();
+    // Nothing to edit in this tool, so the way back names the file (spec U4, AC-2033).
+    await page.getByRole("button", { name: "Back to file", exact: true }).click();
     await expect(flow(page)).toHaveAttribute("data-state", "ready");
     await expect(page.getByTestId("file-card")).toContainText("letter.docx");
     await expect(primary(page)).toHaveText("Convert to PDF");
     await expect(primary(page)).toBeEnabled();
     await page.waitForTimeout(1200);
     await expect(flow(page)).toHaveAttribute("data-state", "ready");
-    expect(job.calls.post, "Back to editing does not send the file again").toBe(1);
+    expect(job.calls.post, "Back to file does not send the file again").toBe(1);
 
     // The button is how the same file is converted again.
     await primary(page).click();
@@ -245,7 +246,7 @@ test.describe("Word to PDF", () => {
     await expect(page.getByTestId("queue-position")).toHaveText("#3");
     await expect(pill(page)).toContainText("About 1 min. Keep this tab open.");
     await cancelRun(page);
-    await expect(notice(page)).toContainText("Cancelled. Your upload was deleted.");
+    await expect(notice(page)).toContainText("Canceled. Your upload was deleted.");
     // The file is still in, and the button to convert it is back, with the focus.
     await expect(page.getByTestId("file-card")).toContainText("letter.docx");
     await expect(primary(page)).toHaveText("Convert to PDF");

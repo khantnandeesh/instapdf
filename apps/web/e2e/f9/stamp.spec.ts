@@ -456,7 +456,7 @@ test.describe("Bates numbering", () => {
     const sizes = await panel.getByLabel("Text size", { exact: true }).locator("option").allTextContents();
     expect(sizes[0]).toBe("6");
     expect(sizes.at(-1)).toBe("60");
-    await panel.getByLabel("Colour", { exact: true }).selectOption({ label: "Red" });
+    await panel.getByLabel("Color", { exact: true }).selectOption({ label: "Red" });
     await panel.getByLabel("Line", { exact: true }).selectOption({ label: "Your own" });
     await panel.getByLabel("Your line", { exact: true }).fill("ACME {bates} Doc {doc} of {file}");
     await expect(panel.getByLabel("Files from", { exact: true })).toBeVisible();

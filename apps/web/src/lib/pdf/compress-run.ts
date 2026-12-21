@@ -31,7 +31,7 @@ const LARGER = 1.15;
 const JPEG_MAX_SIDE = 65535;
 /** A new picture must be this much smaller than the old one to be kept (the worker checks again). */
 const WORTH_IT = 0.9;
-const aborted = () => new DOMException("Cancelled", "AbortError");
+const aborted = () => new DOMException("Canceled", "AbortError");
 const times = (m: Matrix, n: Matrix): Matrix => [n[0] * m[0] + n[1] * m[2], n[0] * m[1] + n[1] * m[3], n[2] * m[0] + n[3] * m[2], n[2] * m[1] + n[3] * m[3], n[4] * m[0] + n[5] * m[2] + m[4], n[4] * m[1] + n[5] * m[3] + m[5]];
 // pdf.js hands a matrix over as a plain array or a typed one.
 const isMatrix = (v: unknown): v is Matrix => !!v && typeof v === "object" && (v as ArrayLike<unknown>).length === 6 && Array.prototype.every.call(v, (n: unknown) => typeof n === "number" && Number.isFinite(n));

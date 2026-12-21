@@ -51,7 +51,7 @@ const PNG_LIMIT = 1_500_000;
 /** Share of a file's work done once its pages are read (the rest: backdrops and writing). */
 const READ_SHARE = 0.7;
 
-const aborted = () => new DOMException("Cancelled", "AbortError");
+const aborted = () => new DOMException("Canceled", "AbortError");
 /**
  * Hands the page's thread back to the browser for a turn (input, a frame). A backdrop is drawn on
  * this thread: pdf.js draws to a canvas here, in slices of some 15 ms, as every tool that renders
