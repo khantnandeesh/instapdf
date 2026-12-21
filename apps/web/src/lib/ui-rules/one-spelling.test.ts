@@ -53,11 +53,14 @@ const NAME_CALL = /^(import|require|join|resolve)$|(getByTestId|querySelector|qu
 /** Object keys whose value is not shown: `also` holds the search terms a tool's page text answers (tools/seo.ts). */
 const NAME_KEY = /^(also|keywords|testId|id|slug|icon)$/;
 /**
- * A selector, or one token that is a path, a key or an id's start ("#stamp-colour-bar option",
- * "berrypdf:editor:recent-colours", "stamp-colour-"). One token only: a sentence that happens to hold a
- * bracket, a {token} or a file type is still a sentence.
+ * One token that is a selector's start, a path, a key or an id's start ("#stamp-colour-bar",
+ * "berrypdf:editor:recent-colours", "stamp-colour-"). One token only: a sentence that happens to start with
+ * a bracket, a "#" or a file type, or to hold a {token}, is still a sentence. Its closing full stops are
+ * not part of the token ("Recognising...").
  */
-const NOT_WORDS = /^[#.[][\w-]|^\S*[-:/#[=_.]\S+$|^\S+-$/;
+const NOT_WORDS = /^[#.[][\w-]\S*$|^\S*[-:/#[=_.]\S+$|^\S+-$/;
+/** A label in one hyphened word ("Auto-centre", "Full-colour") is a word, not a key: keys are lowercase. */
+const LABEL = /^[A-Z][A-Za-z]*(-[A-Za-z]+)+$/;
 /** Never a name, in one token or not. */
 const ALWAYS = /anti-?clockwise/i;
 
@@ -90,7 +93,8 @@ export function britishIn(file: string, text: string): string[] {
         (ts.isArrayLiteralExpression(p) && ts.isPropertyAssignment(p.parent) && NAME_KEY.test(p.parent.name.getText())) ||
         (ts.isCallExpression(p) && NAME_CALL.test(p.expression.getText().split(".").pop()!));
       const isData = CODE.has(s) && !ts.isJsxText(n) && !ts.isCallExpression(p);
-      if (!isName && !isData && (!NOT_WORDS.test(s) || ALWAYS.test(s))) {
+      const isKey = !ts.isJsxText(n) && !LABEL.test(s) && !ALWAYS.test(s) && NOT_WORDS.test(s.replace(/[.…!?]+$/, ""));
+      if (!isName && !isData && !isKey) {
         for (const [form, use] of BRITISH) {
           const m = form.exec(s);
           if (m) found.push(`${file}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}: "${m[0]}" (use ${use}): ${s.replace(/\s+/g, " ").slice(0, 80)}`);
@@ -129,4 +133,7 @@ it("AC-2031: the guard sees text, in one word or many, and leaves names alone", 
   expect(hits('const a = plural(n, "One picture keeps its colour.", "{n} pictures keep their colour.");')).toBe(2);
   expect(hits('const a = "Press ] to turn it clockwise or [ to turn it anticlockwise"; const b = "A grey page, saved with .pdf at the end.";')).toBe(2);
   expect(hits('const a = `${name}. Cancelled moves stay put.`; const b = "open-source licences"; const c = "anti-clockwise";')).toBe(3);
+  // Also when it starts like a selector or a file type, and when it is drawn as text.
+  expect(hits('const a = "[Esc] closes the colour picker"; const b = "#1 keeps its colour"; const c = `${name}.pdf was saved in colour`;')).toBe(3);
+  expect(hits('const a = <p>.pdf files keep their colour</p>; const b = <p>full-colour</p>; const c = { label: "Auto-centre", busy: "Recognising..." };')).toBe(4);
 });
