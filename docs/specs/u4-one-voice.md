@@ -9,7 +9,7 @@ The rule is in `docs/design/berrypdf.md` → "Voice". This spec says what change
 | Was | Now |
 |---|---|
 | **Bare verbs on the main button**: "Compress", "Rename", "Straighten". | A verb and what it works on, like every other tool: "Compress PDF", "Rename PDF", "Straighten pages". |
-| **Clear annotations used three verbs**: title "Clear annotations", button "Clean 62 pages", progress "Removing…". | Clear, three times: "Clear annotations", "Clear from 62 pages", "Clearing…". The hint over the pages says "Click the pages to clear. With none picked, annotations are cleared from every page." |
+| **Clear annotations used three verbs**: title "Clear annotations", button "Clean 62 pages", progress "Removing…". | Clear, three times: "Clear annotations", "Clear from 62 pages", "Clearing…". The hint over the pages says "Click pages to clear only those. With none picked, annotations are cleared from every page." |
 | **PDF to text** pressed "Extract text" and then said "Reading…". | "Extracting…". (OCR presses "Read text" and says "Reading…": unchanged.) |
 | **Two spellings.** Titles and the tool list were American ("Grayscale PDF", "Organize PDF"); options, messages and the page text under the tools were British ("Colour", "Pictures in grey", "Top centre", "Cancelled", "recogniser", "millimetres", "anticlockwise"): about 160 strings. | One: American, in everything a user reads. The tools' names are what people search for and cannot change, so the rest follows them. |
 | **"Starts at"** in Bates, **"First number"** in Page numbers and Header and footer. | "First number" in all three, and in Bates's page text. |
@@ -22,7 +22,8 @@ Not changed, and why:
 - **"Save PDF"** in Organize, "Save metadata", "Save bookmarks": the press saves an edited copy (spec F5, P-11 #10). The rule asks for a verb and a thing, not for the title's verb.
 - **A button that adds** ("Add watermark", "Add page numbers", "Add header and footer", "Add Bates numbers"): counted, it says what happens to the pages ("Watermark 5 pages", "Number 5 pages", "Add to 5 pages"), and the progress follows that.
 - **Names in code** (`colour` in remembered options, `ColourSwatch`, test ids, the job state `cancelled` on the wire) and the search terms "greyscale" (the registry alias and the page text's `also` list) are not text a user reads; stored options keep their keys, so nothing a visitor chose is lost.
-- **The words of licences** in `public/third-party-notices.txt` are quoted as their authors wrote them.
+- **The words of licences** in `public/third-party-notices.txt` are quoted as their authors wrote them; our own names and notes there are in the one spelling.
+- **Turns of phrase** ("straight away", "the right way round", "postcode") are wording, not spelling, and are not part of this pass.
 
 ## 2. How the result knows there is nothing to edit
 
@@ -33,7 +34,7 @@ Not changed, and why:
 - **AC-2028** Every main button in the tool list is a verb and what it works on (two words or more), in sentence case: after the first word only names keep a capital (PDF, JPG, Word, Excel, PowerPoint, Bates). Compress, Rename by content and Deskew show "Compress PDF", "Rename PDF" and "Straighten pages", whole, with no sideways scroll.
 - **AC-2029** A button that counts uses the plain button's verb ("Flip PDF", "Flip 5 pages"), unless the plain button adds something. The progress word is the "-ing" of the verb on the button that was pressed, in every tool: the counted button where the tool has one. PDF to Excel's other button ("Convert to CSV") keeps the tool's verb.
 - **AC-2030** Clear annotations: the title, the plain button, the counted button and the progress are "Clear annotations", "Clear annotations", "Clear from N pages", "Clearing"; the tool itself never says Clean.
-- **AC-2031** Nothing a user reads is in British spelling. `src/lib/ui-rules/one-spelling.test.ts` reads every string and every piece of JSX text in `src`, one word or many, and fails on a British form, also inside a longer word ("millimetres"). What is a name is left (paths, class names, ids, keys, compared values, selectors), with a short list of code values ("greyscale", "cancelled") and of names quoted as their owners write them ("Ubuntu Font Licence").
+- **AC-2031** Nothing a user reads is in British spelling. `src/lib/ui-rules/one-spelling.test.ts` reads every string and every piece of JSX text in `src`, and in `scripts/licenses.mjs` (whose names and notes are the licenses page), one word or many, and fails on a British form, also inside a longer word ("millimetres"). What is a name is left: import paths, class names, ids, keys, compared values, a selector, and one token that is a path or a key. A sentence is never a name, whatever it holds (a `{n}`, a bracket, a file type). A short list of code values ("greyscale", "cancelled") is left where they stand as data, and names quoted as their owners write them ("Ubuntu Font Licence").
 - **AC-2032** The number a stamp starts from is named "First number" in Page numbers, Header and footer and Bates.
 - **AC-2033** The result of Repair, Unlock, PDF to text, PDF to PowerPoint and Word to PDF offers "Back to file" after a run on one file and "Back to files" after a run on several, and never "Back to editing"; pressed, the files are there again and the main button waits. Rotate, Compress and Merge keep "Back to editing".
 - **AC-2034** In More options of Compress, Grayscale and OCR no heading reads "Extras" or "Options".
