@@ -3,7 +3,7 @@
  * Form tool options (U-F2): the kind of field to draw, then Detect and Tab order. Sits in the
  * top bar's tool-options slot on wide screens and in the context strip below 1024 px.
  */
-import { memo, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { CheckboxIcon, DetectIcon, DropdownIcon, ListIcon, MultilineIcon, RadioIcon, SignatureIcon, TabOrderIcon, TextFieldIcon } from "./icons";
 import "./forms.css";
 
@@ -30,15 +30,21 @@ export type FormToolOptionsProps = {
   onTabOrder: () => void;
 };
 
+const DETECT_HELP = "Find the blanks on every page and propose fields";
+
 export const FormToolOptions = memo(function FormToolOptions({ kind, onKind, detecting, onDetect, tabOrderOpen, onTabOrder }: FormToolOptionsProps) {
+  const help = useId();
   return (
     <div className="bf-formopts" data-testid="form-tool-options">
       <KindPicker kind={kind} onKind={onKind} />
       <span className="bf-divider" aria-hidden />
-      <button type="button" className="bf-optbtn" aria-pressed={!!detecting} onClick={onDetect} title="Find the blanks on every page and propose fields" aria-label="Detect fields">
+      <button type="button" className="bf-optbtn" aria-pressed={!!detecting} onClick={onDetect} data-tip="Detect fields" data-tip-hint={DETECT_HELP} aria-label="Detect fields" aria-describedby={help}>
         <DetectIcon />
         <span>Detect</span>
       </button>
+      <span id={help} hidden>
+        {DETECT_HELP}
+      </span>
       <button type="button" className="bf-optbtn" aria-pressed={!!tabOrderOpen} onClick={onTabOrder}>
         <TabOrderIcon />
         <span>Tab order</span>
@@ -72,7 +78,7 @@ function KindPicker({ kind, onKind }: { kind: DrawKind; onKind: (k: DrawKind) =>
           role="radio"
           aria-checked={i === current}
           aria-label={k.label}
-          title={k.label}
+          data-tip={k.label}
           tabIndex={i === current ? 0 : -1}
           className="bf-kind"
           onClick={() => onKind(k.value)}

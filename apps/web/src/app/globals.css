@@ -1300,7 +1300,10 @@
   .ip-fade-in {
     animation: ip-fade-in var(--motion-quick) var(--ease-out) both;
   }
-  .ip-tooltip {
+  /* `.ip-tip` is the top-layer tooltip (`TipLayer`): it stays open while the pointer goes from one
+     control straight to the next, so the next one's tooltip is there at once. */
+  .ip-tooltip,
+  .ip-tip:popover-open {
     /* 120ms fade after a 300ms hover delay (motion.md S9); the delay is a wait, not motion. */
     animation: ip-fade-in var(--motion-micro) var(--ease-out) var(--motion-wait) both;
   }
@@ -1310,7 +1313,22 @@
    It is not rendered until its control shows it on hover or focus (`group-hover/…:block`), so an off-screen
    tooltip never widens the page, and never on a touch screen. */
 @layer components {
+  /* The surface, also of the top-layer tooltip of a dense surface (`TipLayer`, `.ip-tip`: the editor). */
+  .ip-tooltip,
+  .ip-tip {
+    border-radius: var(--radius-sm);
+    background: var(--color-inverse);
+    padding: var(--spacing) calc(var(--spacing) * 2);
+    font-family: var(--font-ui);
+    font-size: var(--text-help);
+    line-height: var(--text-help--line-height);
+    color: var(--color-on-inverse);
+    /* Drawn only in forced colors, where the surface is the page's own color. */
+    outline: 1px solid transparent;
+    pointer-events: none;
+  }
   .ip-tooltip {
+    white-space: nowrap;
     position: absolute;
     bottom: 100%;
     left: 50%;
@@ -1318,20 +1336,33 @@
     display: none;
     margin-bottom: calc(var(--spacing) * 2);
     translate: -50% 0;
-    border-radius: var(--radius-sm);
-    background: var(--color-inverse);
-    padding: var(--spacing) calc(var(--spacing) * 2);
-    font-family: var(--font-ui);
-    font-size: var(--text-help);
-    line-height: var(--text-help--line-height);
-    white-space: nowrap;
-    color: var(--color-on-inverse);
-    pointer-events: none;
   }
   @media (hover: none) {
     .ip-tooltip {
       display: none !important;
     }
+  }
+  /* What the top-layer tooltip adds: a popover's own box, and its two extra parts (a key, a line of help).
+     Here and not in a file of its own: a stylesheet loaded with the editor would add its name to the
+     script every page loads. */
+  .ip-tip {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    border: 0;
+    width: max-content;
+    max-width: calc(var(--spacing) * 60);
+  }
+  .ip-tip kbd {
+    margin-left: calc(var(--spacing) * 1.5);
+    border-radius: calc(var(--radius-sm) / 2);
+    background: color-mix(in srgb, var(--color-on-inverse) 16%, transparent);
+    padding: 0 calc(var(--spacing) * 1.25);
+    font: inherit;
+  }
+  .ip-tip__hint {
+    display: block;
+    opacity: 0.8;
   }
 }
 

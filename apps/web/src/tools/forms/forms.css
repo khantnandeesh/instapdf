@@ -33,7 +33,6 @@ textarea.bf-input { padding: 0.15em 0.2em; white-space: pre-wrap; overflow: hidd
 .bf-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 6px 0 10px; background: #fff; border: 1.5px solid var(--sand); border-radius: 14px; box-shadow: 0 6px 20px rgb(58 42 46 / 0.12); font: 500 14px/1 Fredoka, sans-serif; color: var(--ink); animation: ip-scale-in var(--motion-micro) var(--ease-out) both; max-width: calc(100vw - 32px); }
 /* The count takes two lines where one will not fit (a 360px phone), so the buttons stay inside the pill. */
 .bf-pill-text { min-width: 0; line-height: 1.15; text-align: center; text-wrap: balance; }
-.bf-pill > :not(.bf-pill-text) { flex: none; }
 /* Its buttons are the kit's (spec U7 section 4): IconButton sm, and Button xs, 40px where the pointer is a finger. */
 @media (pointer: coarse) { .bf-pill { min-height: 48px; } }
 .bf-ring { width: 18px; height: 18px; border-radius: 50%; background: conic-gradient(var(--brand) var(--p), var(--brand-tint) 0); mask: radial-gradient(circle, transparent 5px, #000 6px); transition: background var(--motion-micro) var(--ease-out); }

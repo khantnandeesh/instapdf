@@ -31,16 +31,16 @@ export const ReviewPill = memo(function ReviewPill({ status, onCancel, onPrev, o
           <span className="bf-pill-text">
             Page {Math.min(status.total, status.done + 1)} of {status.total}
           </span>
-          <IconButton size="sm" tooltip={false} label="Stop detecting" icon={<CloseIcon size={16} />} onClick={onCancel} />
+          <IconButton size="sm" tooltip={false} data-tip="Stop detecting" label="Stop detecting" icon={<CloseIcon size={16} />} onClick={onCancel} />
         </>
       )}
       {status.phase === "review" && (
         <>
-          <IconButton size="sm" tooltip={false} label="Previous field" icon={<ChevronLeftIcon size={16} />} onClick={onPrev} />
+          <IconButton size="sm" tooltip={false} data-tip="Previous field" label="Previous field" icon={<ChevronLeftIcon size={16} />} onClick={onPrev} />
           <span className="bf-pill-text">
             {status.count} {status.count === 1 ? "field" : "fields"} on {status.pages} {status.pages === 1 ? "page" : "pages"}
           </span>
-          <IconButton size="sm" tooltip={false} label="Next field" icon={<ChevronRightIcon size={16} />} onClick={onNext} />
+          <IconButton size="sm" tooltip={false} data-tip="Next field" label="Next field" icon={<ChevronRightIcon size={16} />} onClick={onNext} />
           <Button variant="soft" size="xs" onClick={onDiscard}>
             Discard
           </Button>

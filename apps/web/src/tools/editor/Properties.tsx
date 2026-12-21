@@ -49,6 +49,7 @@ import {
   WarningBold,
 } from "./icons";
 import { PopoverButton } from "@/components/ui/PopoverButton";
+import { keysLabel } from "./keys";
 import { shallowArray, useStore, type ToolDefaults } from "./store";
 
 export const INK = [
@@ -115,13 +116,13 @@ export function ColorButton({ label, value, onChange, palette = INK, allowNone, 
             {palette.map((c) => {
               const on = !extra?.active && value?.toLowerCase() === c.hex;
               return (
-                <button key={c.hex} type="button" role="radio" aria-checked={on} aria-label={c.name} title={c.name} className="ed-swatch" style={{ background: c.hex }} onClick={() => pick(c.hex, close)}>
+                <button key={c.hex} type="button" role="radio" aria-checked={on} aria-label={c.name} data-tip={c.name} className="ed-swatch" style={{ background: c.hex }} onClick={() => pick(c.hex, close)}>
                   {on && <CheckBold size={14} />}
                 </button>
               );
             })}
             {allowNone && (
-              <button type="button" role="radio" aria-checked={value == null} aria-label="No color" title="No color" className="ed-swatch ed-swatch--none" onClick={() => pick(null, close)}>
+              <button type="button" role="radio" aria-checked={value == null} aria-label="No color" data-tip="No color" className="ed-swatch ed-swatch--none" onClick={() => pick(null, close)}>
                 {value == null && <CheckBold size={14} />}
               </button>
             )}
@@ -143,7 +144,7 @@ export function ColorButton({ label, value, onChange, palette = INK, allowNone, 
                 if (e.key === "Enter" && /^#[0-9a-f]{6}$/i.test(hex)) pick(hex.toLowerCase(), close);
               }}
             />
-            <label className="ed-ctl ed-ctl--icon relative overflow-hidden" title="Custom color">
+            <label className="ed-ctl ed-ctl--icon relative overflow-hidden" data-tip="Custom color">
               <span className="sr-only">Custom color</span>
               <span className="ed-dot ed-dot--rainbow" aria-hidden="true" />
               <input type="color" className="absolute inset-0 cursor-pointer opacity-0" value={value ?? "#000000"} onChange={(e) => pick(e.target.value)} />
@@ -154,7 +155,7 @@ export function ColorButton({ label, value, onChange, palette = INK, allowNone, 
                 label="Pick a color from the screen"
                 icon={<EyedropperBold size={18} />}
                 tooltip={false}
-                title="Pick a color from the screen"
+                data-tip="Pick a color from the screen"
                 onClick={async () => {
                   try {
                     const ED = (window as unknown as { EyeDropper: new () => { open: () => Promise<{ sRGBHex: string }> } }).EyeDropper;
@@ -179,7 +180,7 @@ function Recent({ onPick }: { onPick: (hex: string) => void }) {
   return (
     <div className="flex items-center gap-2" aria-label="Recent colors" role="group">
       {list.map((h) => (
-        <button key={h} type="button" className="ed-swatch ed-swatch--sm" style={{ background: h }} aria-label={`Recent ${h}`} title={h} onClick={() => onPick(h)} />
+        <button key={h} type="button" className="ed-swatch ed-swatch--sm" style={{ background: h }} aria-label={`Recent ${h}`} data-tip={h} onClick={() => onPick(h)} />
       ))}
     </div>
   );
@@ -196,7 +197,7 @@ export function SizeStepper({ value, onChange }: { value: number; onChange: (n: 
   };
   return (
     <span className="ed-stepper ip-stepper ip-stepper--sm">
-      <button type="button" className="ip-stepper__btn" aria-label="Smaller" title="Smaller" aria-disabled={value <= 4 || undefined} onClick={(e) => commit(value - (e.shiftKey ? 4 : 1))}>
+      <button type="button" className="ip-stepper__btn" aria-label="Smaller" data-tip="Smaller" aria-disabled={value <= 4 || undefined} onClick={(e) => commit(value - (e.shiftKey ? 4 : 1))}>
         <MinusBold size={14} />
       </button>
       {/* A number field: a spinbutton by its own role (a role on a text input is not allowed, axe). */}
@@ -230,7 +231,7 @@ export function SizeStepper({ value, onChange }: { value: number; onChange: (n: 
           <option key={s} value={s} />
         ))}
       </datalist>
-      <button type="button" className="ip-stepper__btn" aria-label="Larger" title="Larger" aria-disabled={value >= 400 || undefined} onClick={(e) => commit(value + (e.shiftKey ? 4 : 1))}>
+      <button type="button" className="ip-stepper__btn" aria-label="Larger" data-tip="Larger" aria-disabled={value >= 400 || undefined} onClick={(e) => commit(value + (e.shiftKey ? 4 : 1))}>
         <PlusBold size={14} />
       </button>
     </span>
@@ -261,7 +262,7 @@ export function FontPicker({ value, onChange }: { value: string; onChange: (id: 
   return (
     <PopoverButton
       label={`Font ${label}`}
-      title={`Font: ${label}`}
+      tip={`Font: ${label}`}
       className="ed-ctl ed-ctl--wide"
       testId="font-picker"
       trigger={
@@ -289,7 +290,7 @@ export function FontPicker({ value, onChange }: { value: string; onChange: (id: 
 
 function WidthPicker({ value, onChange, label = "Line width" }: { value: number; onChange: (n: number) => void; label?: string }) {
   return (
-    <PopoverButton label={`${label} ${value} pt`} title={`${label}: ${value} pt`} className="ed-ctl ed-ctl--wide" trigger={<span className="text-sm tabular-nums">{value} pt</span>} panelClassName="w-[120px] p-1.5">
+    <PopoverButton label={`${label} ${value} pt`} tip={`${label}: ${value} pt`} className="ed-ctl ed-ctl--wide" trigger={<span className="text-sm tabular-nums">{value} pt</span>} panelClassName="w-[120px] p-1.5">
       {(close) => (
         <div role="listbox" aria-label={label} className="flex flex-col">
           {WIDTHS.map((w) => (
@@ -304,15 +305,17 @@ function WidthPicker({ value, onChange, label = "Line width" }: { value: number;
   );
 }
 
+const WHITEOUT_WARNING = "Whiteout covers what is under it. The content is still in the file and can be recovered, so don't use it to remove private information.";
+
 export function Toggle({ label, on, onClick, icon, keys }: { label: string; on?: boolean; onClick: () => void; icon: ReactNode; keys?: string }) {
   return (
-    <IconButton size="sm" label={label} icon={icon} pressed={on} tooltip={false} aria-keyshortcuts={keys} title={keys ? `${label} · ${keys}` : label} onClick={onClick} />
+    <IconButton size="sm" label={label} icon={icon} pressed={on} tooltip={false} aria-keyshortcuts={keys} data-tip={label} data-tip-keys={keys && keysLabel(keys.replace("Control+", "Mod+"))} onClick={onClick} />
   );
 }
 
 function Act({ label, onClick, icon, danger }: { label: string; onClick: () => void; icon: ReactNode; danger?: boolean }) {
   return (
-    <IconButton size="sm" label={label} icon={icon} tooltip={false} title={label} className={danger ? "text-danger-strong" : undefined} onClick={onClick} />
+    <IconButton size="sm" label={label} icon={icon} tooltip={false} data-tip={label} className={danger ? "text-danger-strong" : undefined} onClick={onClick} />
   );
 }
 
@@ -326,7 +329,7 @@ function Seg<T extends string>({ label, value, options, onChange }: { label: str
           role="radio"
           aria-checked={o.value === value}
           aria-label={o.label}
-          title={o.label}
+          data-tip={o.label}
           className={cx("ed-ctl ed-ctl--icon", o.value === value && "ed-ctl--on")}
           onClick={() => onChange(o.value)}
           onKeyDown={(e) => {
@@ -407,7 +410,7 @@ function useSelectionControls(objs: EditorObject[]): { main: Control[]; more: Me
           {
             key: "op",
             node: (
-              <PopoverButton label={`Opacity ${Math.round(first.opacity * 100)}%`} title={`Opacity ${Math.round(first.opacity * 100)}%`} className="ed-ctl ed-ctl--wide" trigger={<span className="text-sm tabular-nums">{Math.round(first.opacity * 100)}%</span>} panelClassName="w-[200px] p-3">
+              <PopoverButton label={`Opacity ${Math.round(first.opacity * 100)}%`} className="ed-ctl ed-ctl--wide" trigger={<span className="text-sm tabular-nums">{Math.round(first.opacity * 100)}%</span>} panelClassName="w-[200px] p-3">
                 <label className="flex flex-col gap-2 text-sm">
                   Opacity
                   <input type="range" min={10} max={100} step={5} defaultValue={Math.round(first.opacity * 100)} onChange={(e) => set("image", { opacity: Number(e.target.value) / 100 }, "Change opacity")} />
@@ -548,7 +551,7 @@ function Bar({ controls, more, compact, label }: { controls: Control[]; more: Me
             </div>
           </PopoverButton>
         ) : (
-          <MenuButton label="More" items={more} className="ed-ctl ed-ctl--icon" placement="bottom-end">
+          <MenuButton label="More" items={more} className="ed-ctl ed-ctl--icon" placement="bottom-end" data-tip="More">
             <MoreBold size={18} />
           </MenuButton>
         )
@@ -658,9 +661,11 @@ export function ToolOptions({ compact, kindOnly }: { compact?: boolean; kindOnly
         {
           key: "warn",
           node: (
-            <span className="ed-warn" title="Whiteout covers what is under it. The content is still in the file and can be recovered, so don't use it to remove private information.">
+            <span className="ed-warn" data-tip={WHITEOUT_WARNING}>
               <WarningBold size={16} aria-hidden="true" />
               <span>Hides content; doesn&rsquo;t delete it</span>
+              {/* The tooltip is for the eye only: the same sentence for a screen reader. */}
+              <span className="sr-only">. {WHITEOUT_WARNING}</span>
             </span>
           ),
         },

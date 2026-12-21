@@ -15,6 +15,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { IconButton } from "@/components/ui/IconButton";
 import { Notice } from "@/components/ui/Notice";
 import type { MenuEntry } from "@/components/ui/Menu";
+import { TipLayer } from "@/components/ui/TipLayer";
 import { cx } from "@/components/ui/cx";
 import { useNoticeClock } from "@/components/tool-flow/NoticeStack";
 import { useLeaveGuard } from "@/components/tool-flow/useLeaveGuard";
@@ -1547,6 +1548,9 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
         </Suspense>
       )}
 
+      {/* The editor's one tooltip: every control with `data-tip` (spec U7 §5). */}
+      <TipLayer />
+
       <Dialog open={sheet === "more"} onClose={() => setSheet(null)} title="More tools" variant="sheet" onCloseButton={() => setSheet(null)}>
         <div className="flex flex-col gap-4 pb-2">
           <MoreTools onDone={() => setSheet(null)} />
@@ -1563,10 +1567,10 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
       </Dialog>
       <Dialog open={sheet === "pages"} onClose={() => setSheet(null)} title="Pages" variant="sheet" onCloseButton={() => setSheet(null)}>
         <div className="ip-icon-row flex items-center justify-center gap-1 pb-2">
-          <IconButton size="sm" label="Zoom out" icon={<MinusBold size={18} />} tooltip={false} onClick={() => zoomTo("out")} />
+          <IconButton size="sm" label="Zoom out" icon={<MinusBold size={18} />} tooltip={false} data-tip="Zoom out" onClick={() => zoomTo("out")} />
           <span className="w-14 text-center text-sm tabular-nums">{Math.round(zoom * 100)}%</span>
-          <IconButton size="sm" label="Zoom in" icon={<PlusBold size={18} />} tooltip={false} onClick={() => zoomTo("in")} />
-          <IconButton size="sm" label="Fit width" icon={<FitBold size={18} />} pressed={fit === "width"} tooltip={false} onClick={() => fitTo("width")} />
+          <IconButton size="sm" label="Zoom in" icon={<PlusBold size={18} />} tooltip={false} data-tip="Zoom in" onClick={() => zoomTo("in")} />
+          <IconButton size="sm" label="Fit width" icon={<FitBold size={18} />} pressed={fit === "width"} tooltip={false} data-tip="Fit width" onClick={() => fitTo("width")} />
           <AnnotsToggle />
         </div>
         {sheet === "pages" && <SidePanel sheet onGo={goto} onPicked={() => setSheet(null)} />}

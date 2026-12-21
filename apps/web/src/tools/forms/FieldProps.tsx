@@ -65,9 +65,9 @@ export const FieldProps = memo(function FieldProps({ form, fieldId, widgetId, pa
           <div key={k} className="bf-prop bf-prop--tight" role="group" aria-label="Text size">
             <span className="bf-prop-label">Size</span>
             <span className="ip-stepper ip-stepper--sm" style={{ "--ip-stepper-ch": 5 } as CSSProperties}>
-              <button type="button" className="ip-stepper__btn" aria-label="Smaller text" disabled={f.style.fontSize > 0 && f.style.fontSize <= 4} onClick={() => style({ fontSize: Math.max(4, (f.style.fontSize || 12) - 1) }, "Change text size")}><MinusIcon size={14} /></button>
+              <button type="button" className="ip-stepper__btn" aria-label="Smaller text" data-tip="Smaller text" disabled={f.style.fontSize > 0 && f.style.fontSize <= 4} onClick={() => style({ fontSize: Math.max(4, (f.style.fontSize || 12) - 1) }, "Change text size")}><MinusIcon size={14} /></button>
               <span className="ip-stepper__value grid place-items-center" aria-live="polite">{f.style.fontSize ? `${f.style.fontSize} pt` : "Auto"}</span>
-              <button type="button" className="ip-stepper__btn" aria-label="Larger text" disabled={f.style.fontSize >= 72} onClick={() => style({ fontSize: Math.min(72, (f.style.fontSize || 12) + 1) }, "Change text size")}><PlusIcon size={14} /></button>
+              <button type="button" className="ip-stepper__btn" aria-label="Larger text" data-tip="Larger text" disabled={f.style.fontSize >= 72} onClick={() => style({ fontSize: Math.min(72, (f.style.fontSize || 12) + 1) }, "Change text size")}><PlusIcon size={14} /></button>
             </span>
             {f.style.fontSize > 0 && (
               <LinkButton kind="inline" onClick={() => style({ fontSize: 0 }, "Fit text to field")}>Auto</LinkButton>

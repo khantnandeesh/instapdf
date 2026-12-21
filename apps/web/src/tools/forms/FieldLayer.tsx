@@ -82,7 +82,7 @@ export const FieldLayer = memo(function FieldLayer(p: FieldLayerProps) {
             <Control f={f} w={w} fontPx={fontPx(f, w, scale, turn)} widthPx={(turn === 90 || turn === 270 ? w.h : w.w) * scale} {...p} />
             {mode === "edit" && <span className="bf-tag">{f.name}</span>}
           </div>
-          {f.required && <span className="bf-req" title="Required" aria-hidden />}
+          {f.required && <span className="bf-req" data-tip="Required" aria-hidden />}
           {mode === "edit" && p.selected === w.id && <span className="bf-resize" data-resize aria-hidden />}
           {p.badges?.has(w.id) && (
             <button type="button" className="bf-badge" onClick={() => p.onBadgeClick?.(w.id)} aria-label={`${f.name}: tab position ${p.badges.get(w.id)}`}>
@@ -106,10 +106,10 @@ export const FieldLayer = memo(function FieldLayer(p: FieldLayerProps) {
           }}
         >
           <span className="bf-pchips">
-            <button type="button" className="bf-pchip bf-pchip--yes" onClick={() => p.onAccept?.(pr)} aria-label={`Add ${pr.field.name}`}>
+            <button type="button" className="bf-pchip bf-pchip--yes" onClick={() => p.onAccept?.(pr)} aria-label={`Add ${pr.field.name}`} data-tip={`Add ${pr.field.name}`}>
               <svg viewBox="0 0 16 16" aria-hidden><path d="M3 8.5l3 3 7-7" /></svg>
             </button>
-            <button type="button" className="bf-pchip" onClick={() => p.onReject?.(pr)} aria-label={`Skip ${pr.field.name}`}>
+            <button type="button" className="bf-pchip" onClick={() => p.onReject?.(pr)} aria-label={`Skip ${pr.field.name}`} data-tip={`Skip ${pr.field.name}`}>
               <svg viewBox="0 0 16 16" aria-hidden><path d="M4 4l8 8M12 4l-8 8" /></svg>
             </button>
           </span>
