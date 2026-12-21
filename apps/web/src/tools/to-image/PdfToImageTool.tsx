@@ -5,7 +5,7 @@ import { Select } from "@/components/ui/Select";
 import { PAGE_IMAGE_DPI, type PageImageDpi, type PageImageFormat, type PageImageOptions } from "@/lib/pdf/page-images";
 import { flowTool, type FlowTool } from "@/tools/registry";
 import { toImageCopy as c } from "./copy";
-import { PickPagesFlow } from "./PickPagesFlow";
+import { PickPagesFlow } from "@/components/page-select/PickPagesFlow";
 
 const parent = flowTool("pdf-to-jpg");
 

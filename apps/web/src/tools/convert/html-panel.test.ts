@@ -1,6 +1,6 @@
 /** HTML to PDF's panel part (spec f14-html-to-pdf.md §4.1, §4.2; AC-1886, AC-1887, AC-1900): what is sent, what holds Convert back, and what a remembered set becomes. */
 import { describe, expect, it } from "vitest";
-import { HTML_ADDRESS_OPTIONS, HTML_PAGE_OPTIONS } from "./html-options";
+import { HTML_ADDRESS_OPTIONS, HTML_PAGE_OPTIONS } from "@/lib/jobs/html-options";
 import { changed, inUnit, jobOptions, problem, tidy } from "./html-panel";
 
 const NOON = new Date(2026, 11, 7, 12);

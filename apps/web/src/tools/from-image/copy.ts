@@ -1,7 +1,9 @@
 /** Image to PDF copy (spec F12 §3). Our own wording; Merge's strings cover tiles, moves and removals. */
+import { pageSetupCopy } from "@/components/tool-flow/page-setup-copy";
 import { formatCount as n } from "@/lib/format-count";
 
 export const fromImageCopy = {
+  ...pageSetupCopy,
   pickerButton: "Choose images",
   pickerHint: "or drop them here",
   limits: "JPG, PNG and more, up to 50 images, 100 MB each",
@@ -12,8 +14,6 @@ export const fromImageCopy = {
   pagesLabel: "Images, in page order",
   filesLabel: "Image files",
   sort: "Sort",
-  size: "Page size",
-  sizes: { fit: "Fit to image", a4: "A4", a3: "A3", a5: "A5", a2: "A2", a1: "A1", letter: "Letter", legal: "Legal", tabloid: "Tabloid", executive: "Executive", custom: "Own size" },
   customWidth: "Page width in millimeters",
   customHeight: "Page height in millimeters",
   customUnitTitle: "Width × height, in millimeters",
@@ -25,8 +25,4 @@ export const fromImageCopy = {
   customNeeds: "10 to 5,080 mm",
   customRange: "Each side from 10 to 5,080 mm",
   customUnit: "mm",
-  orientation: "Orientation",
-  orientations: { auto: "Auto", portrait: "Portrait", landscape: "Landscape" },
-  margin: "Margin",
-  margins: { "0": "No margin", "36": "Small margin", "72": "Large margin" },
 };

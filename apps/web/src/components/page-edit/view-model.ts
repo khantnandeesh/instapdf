@@ -5,7 +5,7 @@
 import type { LoadedFile } from "@/components/tool-flow/types";
 import { describeSourcePages, isBlank, pageLabel, segmentsOf, type PageRef, type SourceInfo } from "@/lib/page-list";
 import { normalizeRotation } from "@/lib/pdf/rotation";
-import { editCopy as c } from "@/tools/merge/copy-edit";
+import { editCopy as c } from "@/components/page-edit/copy";
 import type { CardView } from "./SegmentGrid";
 import type { TileView } from "./EditablePageGrid";
 

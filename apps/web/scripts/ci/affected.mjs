@@ -101,7 +101,8 @@ export const ALWAYS = ["ui", "seo", "q1", "perf", "smoke.spec.ts"];
 export const CLOUD_SPECS = ["e2e/f23/", "e2e/q1/csp.spec.ts", "e2e/f1/", "e2e/f3/", "e2e/f5/", "e2e/ui/", "e2e/seo/"];
 
 const EXT = [".ts", ".tsx", ".mjs", ".js", ".json", ".css"];
-const IMPORT_RE = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*|\bnew URL\(\s*)["'`]([^"'`$\n]+)["'`]/g;
+/** Every way a file names another: `from`, `import "x"`, `import(`, `require(`, `new URL(`. Also read by src/lib/ui-rules/tool-borders.test.ts. */
+export const IMPORT_RE = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*|\bnew URL\(\s*)["'`]([^"'`$\n]+)["'`]/g;
 
 const isFile = (p) => existsSync(p) && statSync(p).isFile();
 const isDir = (p) => existsSync(p) && statSync(p).isDirectory();

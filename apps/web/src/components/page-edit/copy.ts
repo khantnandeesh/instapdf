@@ -1,12 +1,12 @@
-/** Merge copy used only by the lazily loaded grids and dialogs (spec F3 M-12). Our own wording. */
-import { mergeCopy } from "./copy";
+/** The words of the page grids and their dialogs, loaded with them (spec F3 M-12). Our own wording. */
+import { workspaceCopy } from "@/components/workspace/copy";
 import { formatCount } from "@/lib/format-count";
 
 const n = formatCount;
 const plural = (v: number, one: string, many = `${one}s`) => `${n(v)} ${v === 1 ? one : many}`;
 
 export const editCopy = {
-  ...mergeCopy,
+  ...workspaceCopy,
   filesHere: "Files here…",
   pagesHere: "Pages from a file here…",
   blankHere: "Blank page here",

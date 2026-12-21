@@ -1,9 +1,9 @@
-/** Merge copy (spec F3 M-12). Our own wording. */
+/** The words of the arranging workspace, first written for Merge (spec F3 M-12) and read by the five arranging tools. Our own wording. */
 import { formatCount } from "@/lib/format-count";
 const n = formatCount;
 const plural = (v: number, one: string, many = `${one}s`) => `${n(v)} ${v === 1 ? one : many}`;
 
-export const mergeCopy = {
+export const workspaceCopy = {
   pickerButton: "Choose files",
   pickerHint: "or drop them here",
   limits: "PDFs and images, up to 50 files, 100 MB each",

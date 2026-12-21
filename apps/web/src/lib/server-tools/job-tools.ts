@@ -1,5 +1,5 @@
 /** What the job API knows about each server tool, read from the one registry (no second list of limits). */
-import { HTML_ADDRESS_OPTIONS, HTML_DAY_OPTION, HTML_PAGE_OPTIONS } from "@/tools/convert/html-options";
+import { HTML_ADDRESS_OPTIONS, HTML_DAY_OPTION, HTML_PAGE_OPTIONS } from "@/lib/jobs/html-options";
 import { isUsable, toolBySlug } from "@/tools/registry";
 import type { ServerToolSpec } from "./jobs";
 

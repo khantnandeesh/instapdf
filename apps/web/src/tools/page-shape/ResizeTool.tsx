@@ -9,7 +9,7 @@ import type { ResizeOptions } from "@/lib/pdf/resize";
 import { USER_ERROR } from "@/lib/pdf/user-error";
 import { runInWorker } from "@/lib/pdf/worker-client";
 import { flowTool } from "@/tools/registry";
-import { PickPagesFlow } from "@/tools/to-image/PickPagesFlow";
+import { PickPagesFlow } from "@/components/page-select/PickPagesFlow";
 import { resizeCopy as c } from "./copy";
 
 const tool = flowTool("resize-pdf");

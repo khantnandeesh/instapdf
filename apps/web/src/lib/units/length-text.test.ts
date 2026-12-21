@@ -1,6 +1,6 @@
 /** The one rule for a typed length (docs/specs/f14-html-to-pdf.md §4.2, AC-1887), as a table. */
 import { describe, expect, it } from "vitest";
-import { HTML_LENGTHS } from "@/tools/convert/html-options";
+import { HTML_LENGTHS } from "@/lib/jobs/html-options";
 import { CUSTOM_PAGE_MM } from "@/lib/pdf/images";
 import { lengthOf, lengthsOf, lengthText, typedLength, type LengthRule } from "./length-text";
 

@@ -28,7 +28,7 @@ They are built **on** the existing code, not beside it. Nothing below is re-spec
 | `components/tool-flow/*` (`ToolFlow`, `FilePicker`, `DropOverlay`, `NoticeStack`, `PasswordDialog`, `PageGrid`/`PageTile`, `FileGrid`, `ControlDock`, `ResultCard`, `LeaveGuard`, intake validation) | all six | The F1 flow: pick → options → run → result, password prompts, caps, errors, Continue with, Start over, Back to options. |
 | F1 extension points (`decoratePage`, `renderPageActions`, `onPageKey`, `renderOptions`, `canRun`, `readyNote`, `readyStatus`) | F4 tools | Selection state, the removal mark (Delete), split marks and part bands (Split) are page decorations plus per-page actions on the F1 `PageGrid`. The grid gains a selection layer and, for Split, a focusable mark between two tiles (§3a). |
 | `lib/page-list.ts` (ordered page list, segments, `moveBlock`, `removePages`, `duplicatePages`, `insertPages`, `rotatePages`, `sortPages`, `reverseSegments`, labels) | F5 tools | The single page model behind every F5 view. F5 adds a few pure helpers to it (§0b). |
-| `components/page-edit/*` (`EditablePageGrid`, `SegmentGrid`, `view-model`, `dialogs`: page picker, move to position, remove-selected confirm; drag and keyboard moves) | Organize, Combine & reorder; `SegmentGrid` also for Alternate's file cards | As in Merge. Organize passes its own `labels` (the grids take a `labels` prop) instead of Merge's `copy-edit.ts` wording. |
+| `components/page-edit/*` (`EditablePageGrid`, `SegmentGrid`, `view-model`, `dialogs`: page picker, move to position, remove-selected confirm; drag and keyboard moves) | Organize, Combine & reorder; `SegmentGrid` also for Alternate's file cards | As in Merge. Organize passes its own `labels` (the grids take a `labels` prop) instead of the grids' own wording (`components/page-edit/copy.ts`, Merge's `copy-edit.ts` before U6). |
 | `tools/merge/*` and `lib/pdf/merge.ts` (`mergePdf`: sources + page list + options → one PDF, bookmarks mapping, blank pages, images) | all F5 tools | The F5 output engine. Organize and Alternate call it with fixed options (§3e, §3g). Combine & reorder **is** the Merge tool on another route (§3f). |
 | `lib/pdf/outline.ts` (`readOutline`, `mapBookmarks`, `writeOutline`), `lib/pdf/zip.ts`, `lib/pdf/naming.ts` (`baseName`, `uniqueNames`, `zipName`, `mergedName`) | F4 tools | Bookmarks carried into each output, ZIP for several outputs, file names. |
 | Cloud sources slot (F23) | all six | Nothing to do. The source dropdown already shows the cloud pickers when its flag is on, and these tools must not depend on it. |
@@ -1244,7 +1244,7 @@ The strings live in `tools/<slug>/copy.ts`, and the shared ones in `components/p
 | Status | {kept} of {n} pages kept · Pick pages to delete |
 | Live | Page {n} marked. {kept} of {total} pages kept · Page {n} kept |
 
-**Organize** (Merge's `copy-edit.ts` strings for tiles, picker, move and remove, through the `labels` prop)
+**Organize** (the strings of `components/page-edit/copy.ts`, Merge's `copy-edit.ts` before U6, for tiles, picker, move and remove, through the `labels` prop)
 
 | Key | Text |
 |---|---|

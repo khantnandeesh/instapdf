@@ -875,7 +875,7 @@ No-shift checklist additions: card height fixed (position row reserved); insert 
 8. **Tokens** in M-2 are mine to own; the engineer can add them to `tokens.css` in the feature PR, or I can add them in a follow-up `docs`/`style` commit before the build starts. Say which.
 9. **Bundle check:** report the `next build` first-load size for `/merge-pdf` in the PR; the fallback split in M-10 applies above 140 KB.
 
-### M-12. Copy (our own wording; keep strings in `tools/merge/copy.ts`)
+### M-12. Copy (our own wording; keep strings in `components/workspace/copy.ts`, moved from `tools/merge` by U6)
 
 | Key | Text |
 |---|---|

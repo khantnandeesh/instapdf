@@ -7,10 +7,10 @@ import type { MenuEntry } from "@/components/ui/Menu";
 import { reverseRange, sortPages, twoSidedScanPages, type PageRef, type SortKey } from "@/lib/page-list";
 import { ORGANIZE_OPTIONS } from "@/lib/pdf/merge-options";
 import { organizedName } from "@/lib/pdf/naming";
-import { mergeCopy } from "@/tools/merge/copy";
-import { fullHistory } from "@/tools/merge/full-history";
-import { PlainMenuButton, SortGlyph, toolbarButton, usePageWorkspace } from "@/tools/merge/workspace";
-import { AddMenus, EditorDialogs, EditWorkspace, usePrefetchEditing } from "@/tools/merge/editing";
+import { workspaceCopy } from "@/components/workspace/copy";
+import { fullHistory } from "@/components/workspace/full-history";
+import { PlainMenuButton, SortGlyph, toolbarButton, usePageWorkspace } from "@/components/workspace/workspace";
+import { AddMenus, EditorDialogs, EditWorkspace, usePrefetchEditing } from "@/components/workspace/editing";
 import { flowTool } from "@/tools/registry";
 import { organizeCopy as o } from "./copy";
 
@@ -47,7 +47,7 @@ export function OrganizeTool() {
   };
 
   // ---- Sort ▾ (AC-493 to AC-495, AC-547, AC-548) ----
-  const sortBy = (key: SortKey) => ws.reorder(sortPages(pagesRef.current, sourcesRef.current, key), "sort", mergeCopy.sorted[key]);
+  const sortBy = (key: SortKey) => ws.reorder(sortPages(pagesRef.current, sourcesRef.current, key), "sort", workspaceCopy.sorted[key]);
   /** Reverse and two-sided act on the selected positions, or on every page when nothing is selected. */
   const permute = (how: "reverse" | "two-sided") => {
     const sel = ws.selectionRef.current;
@@ -56,17 +56,17 @@ export function OrganizeTool() {
       return;
     }
     const list = pagesRef.current;
-    ws.reorder(how === "reverse" ? reverseRange(list, sel) : twoSidedScanPages(list, sel), how === "reverse" ? "reverse" : "sort", how === "reverse" ? mergeCopy.sorted.reverse : o.twoSidedDone);
+    ws.reorder(how === "reverse" ? reverseRange(list, sel) : twoSidedScanPages(list, sel), how === "reverse" ? "reverse" : "sort", how === "reverse" ? workspaceCopy.sorted.reverse : o.twoSidedDone);
   };
   const sortItems = (): MenuEntry[] => {
     const byName = ws.fileRuns >= 2;
     const reorderable = ws.readyPages.length >= 2;
     const keys = ["name-asc", "name-desc", "date-asc", "date-desc"] as const;
     return [
-      ...(byName ? [] : [{ note: mergeCopy.sortNeedsMore }]),
-      ...keys.map((k) => ({ id: k, label: mergeCopy.sortItems[k], disabled: !byName, onSelect: () => sortBy(k) })),
+      ...(byName ? [] : [{ note: workspaceCopy.sortNeedsMore }]),
+      ...keys.map((k) => ({ id: k, label: workspaceCopy.sortItems[k], disabled: !byName, onSelect: () => sortBy(k) })),
       { separator: true as const },
-      { id: "reverse", label: mergeCopy.sortItems.reverse, disabled: !reorderable, onSelect: () => permute("reverse") },
+      { id: "reverse", label: workspaceCopy.sortItems.reverse, disabled: !reorderable, onSelect: () => permute("reverse") },
       { id: "two-sided", label: o.twoSided, hint: o.twoSidedHint, disabled: !reorderable, onSelect: () => permute("two-sided") },
     ];
   };
@@ -115,7 +115,7 @@ export function OrganizeTool() {
           // files in load order, so moving, rotating or reversing pages never changes the name.
           (first, used) => organizedName(sourcesRef.current[Object.keys(sourcesRef.current).find((id) => used.includes(id)) ?? ""]?.name ?? first),
         )}
-        copyOverrides={{ pickerButton: mergeCopy.pickerButton, pickerHint: mergeCopy.pickerHint, limits: mergeCopy.limits, limitsFull: mergeCopy.limitsFull, statusEmpty: mergeCopy.statusEmpty, errorType: mergeCopy.errorType }}
+        copyOverrides={{ pickerButton: workspaceCopy.pickerButton, pickerHint: workspaceCopy.pickerHint, limits: workspaceCopy.limits, limitsFull: workspaceCopy.limitsFull, statusEmpty: workspaceCopy.statusEmpty, errorType: workspaceCopy.errorType }}
         readyStatus={() => o.status(ws.readyPages.length, ws.sourceCount)}
         renderWorkspace={(w) => <EditWorkspace ws={ws} w={w} labels={{ pages: { list: o.pagesLabel }, segments: { list: o.filesLabel } }} />}
         toolbarStart={(w) => (

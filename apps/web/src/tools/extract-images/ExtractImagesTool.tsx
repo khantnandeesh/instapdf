@@ -1,6 +1,6 @@
 "use client";
 import { flowTool } from "@/tools/registry";
-import { PickPagesFlow } from "@/tools/to-image/PickPagesFlow";
+import { PickPagesFlow } from "@/components/page-select/PickPagesFlow";
 
 const tool = flowTool("extract-images");
 

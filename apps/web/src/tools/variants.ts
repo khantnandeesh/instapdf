@@ -22,6 +22,9 @@ export const toolVariants: readonly ToolVariant[] = [
 
 export const variantBySlug = (slug: string) => toolVariants.find((v) => v.slug === slug);
 
+/** The slug a page's visit is recorded under for the recent tools: a variant's parent (it is the same tool), a tool's own. */
+export const visitSlug = (slug: string) => variantBySlug(slug)?.of ?? slug;
+
 /** Variants of a tool, for its guide's links. */
 export const variantsOf = (slug: string) => toolVariants.filter((v) => v.of === slug);
 

@@ -8,9 +8,9 @@ import { onIntent } from "@/components/tool-flow/intent";
 import { sourceFiles } from "@/components/tool-flow/source-file";
 import type { FlowContext } from "@/components/tool-flow/types";
 import { Select } from "@/components/ui/Select";
-import { fromImageCopy as pageCopy } from "@/tools/from-image/copy";
+import { pageSetupCopy as pageCopy } from "@/components/tool-flow/page-setup-copy";
 import { flowTool } from "@/tools/registry";
-import { HTML_ROW_OPTIONS } from "./html-row-options";
+import { HTML_ROW_OPTIONS } from "@/lib/jobs/html-row-options";
 import { ServerConvertTool, type ServerConvertCopy } from "./ServerConvertTool";
 
 // The file chooser lists what the registry lists, `.html` and `.htm`. A web address is a file to the flow

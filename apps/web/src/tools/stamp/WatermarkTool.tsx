@@ -12,7 +12,7 @@ import { Select } from "@/components/ui/Select";
 import { TextInput } from "@/components/ui/TextInput";
 import { stampObjects, type Stamp, type WatermarkLayout } from "@/lib/pdf/stamp";
 import { flowTool } from "@/tools/registry";
-import { PickPagesFlow } from "@/tools/to-image/PickPagesFlow";
+import { PickPagesFlow } from "@/components/page-select/PickPagesFlow";
 import { stampCopy as sc, watermarkCopy as c } from "./copy";
 import { markCopy as mc } from "./mark-copy";
 import { checkStyle, Group, stampFlow, StyleFields, textStyle, urlsOf, type StampImage, type StyleState } from "./shared";

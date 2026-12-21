@@ -37,7 +37,7 @@ import { FilePlusBold, FileUpBold } from "./icons-landing";
 import { prefetchEditorChunks } from "./idle-prefetch";
 import { OpeningBody } from "./Opening";
 import type { ShellProps } from "./EditorShell";
-import { EDITOR_MAX_BYTES } from "./limits";
+import { EDITOR_MAX_BYTES } from "@/lib/editor/limits";
 
 // Only a locked PDF needs it: its own chunk, fetched after hydration, out of the first load.
 const PasswordDialog = dynamic(() => import("@/components/tool-flow/PasswordDialog").then((m) => m.PasswordDialog), { ssr: false });

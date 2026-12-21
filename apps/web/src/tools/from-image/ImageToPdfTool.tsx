@@ -15,10 +15,10 @@ import type { ProcessFn } from "@/components/tool-flow/types";
 import { CUSTOM_PAGE_MM, IMAGE_PAGE_SIZES, setImagePreviewLayout, type ImageLayout, type ImagePageSizeName } from "@/lib/pdf/images";
 import { ORGANIZE_OPTIONS } from "@/lib/pdf/merge-options";
 import { pdfOutputName, uniqueNames } from "@/lib/pdf/naming";
-import { mergeCopy } from "@/tools/merge/copy";
-import { AddMenus, EditorDialogs, EditWorkspace, usePrefetchEditing } from "@/tools/merge/editing";
-import { fullHistory } from "@/tools/merge/full-history";
-import { PlainMenuButton, SortGlyph, toolbarButton, usePageWorkspace } from "@/tools/merge/workspace";
+import { workspaceCopy } from "@/components/workspace/copy";
+import { AddMenus, EditorDialogs, EditWorkspace, usePrefetchEditing } from "@/components/workspace/editing";
+import { fullHistory } from "@/components/workspace/full-history";
+import { PlainMenuButton, SortGlyph, toolbarButton, usePageWorkspace } from "@/components/workspace/workspace";
 import { flowTool } from "@/tools/registry";
 import { fromImageCopy as c } from "./copy";
 
@@ -65,10 +65,10 @@ export function ImageToPdfTool() {
     return () => setImagePreviewLayout(undefined);
   }, []);
 
-  const sortBy = (key: SortKey) => ws.reorder(sortPages(pagesRef.current, sourcesRef.current, key), "sort", mergeCopy.sorted[key]);
+  const sortBy = (key: SortKey) => ws.reorder(sortPages(pagesRef.current, sourcesRef.current, key), "sort", workspaceCopy.sorted[key]);
   const sortItems = (): MenuEntry[] => {
     const enough = ws.readyPages.length >= 2;
-    return (["name-asc", "name-desc", "date-asc", "date-desc"] as const).map((k) => ({ id: k, label: mergeCopy.sortItems[k], disabled: !enough, onSelect: () => sortBy(k) }));
+    return (["name-asc", "name-desc", "date-asc", "date-desc"] as const).map((k) => ({ id: k, label: workspaceCopy.sortItems[k], disabled: !enough, onSelect: () => sortBy(k) }));
   };
 
   const fixedShape = opts.size === "fit" || opts.size === "custom";

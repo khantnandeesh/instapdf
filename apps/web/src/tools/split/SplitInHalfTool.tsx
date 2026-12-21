@@ -6,7 +6,7 @@ import { Slider } from "@/components/ui/Slider";
 import { CUT_MAX, CUT_MIN, cutAt, HALF_DEFAULTS, oddPages, type HalfDirection, type HalfOptions } from "@/lib/pdf/split-half-options";
 import { runInWorker } from "@/lib/pdf/worker-client";
 import { flowTool } from "@/tools/registry";
-import { PickPagesFlow } from "@/tools/to-image/PickPagesFlow";
+import { PickPagesFlow } from "@/components/page-select/PickPagesFlow";
 import { splitHalfCopy as c } from "./copy";
 
 const tool = flowTool("split-pdf-in-half");

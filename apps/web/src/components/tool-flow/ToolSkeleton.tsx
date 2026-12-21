@@ -1,5 +1,6 @@
 "use client";
 import { isUsable, toolBySlug } from "@/tools/registry";
+import { TOOL_FRAME } from "../site/frame";
 import { Button } from "../ui/Button";
 import { UploadIcon } from "../ui/icons";
 import { copy } from "./copy";
@@ -19,7 +20,7 @@ export default function ToolSkeleton({ path }: { path: string }) {
   const flow = tool && isUsable(tool) ? tool.flow : undefined;
   if (!tool || !flow) return <PageBlank />;
   return (
-    <main id="main" tabIndex={-1} aria-busy="true" className="ip-skeleton mx-auto w-full max-w-[1280px] px-4 pb-12 outline-none sm:px-6 lg:px-8" data-testid="tool-skeleton">
+    <main id="main" tabIndex={-1} aria-busy="true" className={`ip-skeleton ${TOOL_FRAME}`} data-testid="tool-skeleton">
       <div className="mp-toolstage">
         <div className="ip-flow" data-state="empty">
           <ToolIntro title={flow.title} />
