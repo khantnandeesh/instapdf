@@ -227,11 +227,11 @@ html[data-ed-box] .ed-wide {
   outline: 2.5px solid var(--color-focus);
   outline-offset: 1px;
 }
-/* Switched on outranks hover, as on the shared button. */
+/* Switched on outranks hover and a press, as on the shared button. */
 .ed-ctl--on,
 .ed-ctl[aria-pressed="true"],
 .ed-ctl[aria-checked="true"],
-.ed-ctl:is(.ed-ctl--on, [aria-pressed="true"], [aria-checked="true"]):hover:not(:disabled) {
+.ed-ctl:is(.ed-ctl--on, [aria-pressed="true"], [aria-checked="true"]):is(:hover, :active):not(:disabled) {
   background: var(--tool-active-bg);
   color: var(--tool-active-ink);
 }
@@ -1121,19 +1121,16 @@ html[data-ed-box] .ed-wide {
   gap: 8px;
   pointer-events: none;
 }
-.ed-toasts__live {
-  display: contents;
-}
 /* The shared notice stack over an open document (another file that would not open, a cloud file that came
-   too late) sits bottom centre, one message row (44px and its 8px gap) above where the editor's own
+   too late) sits bottom centre, one message row (the notice's 56px and its 8px gap) above where the editor's own
    messages start, so one message of each never cover each other: clear of the zoom pill, and on a narrow
    screen clear of the dock and the options strip whichever of them shows. The landing's place is
    notice-stack.css's (`data-notices="low"`, which also gives the rise-from-below motion). */
 [data-testid="editor"][data-state="open"] {
-  --ip-notice-bottom: 122px;
+  --ip-notice-bottom: 134px;
 }
 [data-testid="editor"][data-state="open"]:has(.ed-narrow) {
-  --ip-notice-bottom: calc(242px + env(safe-area-inset-bottom));
+  --ip-notice-bottom: calc(254px + env(safe-area-inset-bottom));
 }
 .ed-narrow .ed-toasts {
   bottom: calc(134px + env(safe-area-inset-bottom));
@@ -1153,56 +1150,22 @@ html[data-ed-box] .ed-wide {
     bottom: max(calc(140px + env(safe-area-inset-bottom)), calc(var(--ed-keyboard, 0px) + 8px));
   }
   [data-testid="editor"][data-state="open"]:has(.ed-narrow) {
-    --ip-notice-bottom: calc(134px + env(safe-area-inset-bottom));
+    --ip-notice-bottom: calc(146px + env(safe-area-inset-bottom));
   }
   [data-testid="editor"][data-state="open"]:has(.ed-narrow.ed-has-strip:not(.ed-strip-empty)) {
-    --ip-notice-bottom: calc(192px + env(safe-area-inset-bottom));
+    --ip-notice-bottom: calc(204px + env(safe-area-inset-bottom));
   }
 }
+/* A message is the shared `Notice` (spec U7 §2); `.ed-toast` is its place in the column. Here it rises
+   from below, as in the shared stack at the bottom of a tool page. */
 .ed-toast {
-  display: flex;
-  align-items: center;
-  gap: 4px;
   max-width: min(520px, 100%);
-  min-height: 44px;
-  padding: 4px 4px 4px 16px;
-  border-radius: 22px;
-  font-size: 14px;
-  font-weight: 500;
   pointer-events: auto;
 }
-.ed-toast > span {
-  min-width: 0;
-  padding: 4px 0;
+.ed-toast .mp-alert {
+  animation-name: ip-fade-up;
 }
-.ed-toast--danger {
-  color: var(--color-danger-strong);
-}
-.ed-toast--success {
-  color: var(--color-ink-black);
-}
-.ed-toast__act {
-  flex: none;
-  white-space: nowrap;
-  height: 36px;
-  padding: 0 12px;
-  border-radius: 99px;
-  color: var(--color-brand-strong);
-  font-weight: 700;
-}
-/* Narrow screens: a long notice keeps the full width and its action goes under it (the font
-   notice is one short row of its own, F24). */
-.ed-narrow .ed-toast:not(.ed-toast--font):has(.ed-toast__act, .ed-toast__picks) {
-  flex-wrap: wrap;
-  padding-bottom: 8px;
-}
-.ed-narrow .ed-toast:not(.ed-toast--font):has(.ed-toast__act, .ed-toast__picks) > span {
-  flex: 1 1 calc(100% - 44px);
-}
-.ed-narrow .ed-toast:not(.ed-toast--font):has(.ed-toast__act, .ed-toast__picks) > .ed-toast__act {
-  order: 3;
-  margin-left: -12px;
-}
+/* A line's font picks, moved into the message while one shows (LineEditBox). */
 .ed-toast__slot {
   display: contents;
 }
@@ -1211,23 +1174,29 @@ html[data-ed-box] .ed-wide {
   flex: none;
   align-items: center;
   gap: 4px;
-}
-.ed-narrow .ed-toast:has(.ed-toast__picks) > .ed-toast__slot > .ed-toast__picks {
-  order: 3;
+  margin-inline-start: 8px;
+  vertical-align: middle;
 }
 .ed-toast__picks .ed-input__pick {
   padding: 5px 12px;
   font-size: 13px;
 }
-.ed-toast__act:hover,
-.ed-toast__x:hover {
-  background: var(--color-hover);
-}
-/* The font notice: one compact row, its actions beside the sentence. */
+/* The font notice: one compact row of its own (F24), its two actions beside the sentence. It keeps the
+   editor's pill until the popover it opens moves to the kit (spec U7, slice 7c). */
 .ed-toast--font {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   max-width: min(640px, 100%);
+  min-height: 44px;
+  padding: 4px 4px 4px 16px;
+  border-radius: 22px;
+  font-size: 14px;
+  font-weight: 500;
 }
 .ed-toast--font > span {
+  min-width: 0;
+  padding: 4px 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1239,6 +1208,19 @@ html[data-ed-box] .ed-wide {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-height: 1.25;
+}
+.ed-toast__act {
+  flex: none;
+  white-space: nowrap;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 99px;
+  color: var(--color-brand-strong);
+  font-weight: 700;
+}
+.ed-toast__act:hover,
+.ed-toast__x:hover {
+  background: var(--color-hover);
 }
 .ed-toast__act--pop {
   min-width: 0;
@@ -2252,7 +2234,7 @@ html[data-ed-box] .ed-wide {
   .ed-thumb__canvas {
     animation: ip-fade-in var(--motion-quick) var(--ease-out) both;
   }
-  .ed-toast,
+  .ed-toast--font,
   .ed-recover {
     animation: ip-fade-up var(--motion-quick) var(--ease-out) both;
   }

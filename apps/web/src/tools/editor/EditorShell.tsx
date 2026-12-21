@@ -13,8 +13,10 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { IconButton } from "@/components/ui/IconButton";
+import { Notice } from "@/components/ui/Notice";
 import type { MenuEntry } from "@/components/ui/Menu";
 import { cx } from "@/components/ui/cx";
+import { useNoticeClock } from "@/components/tool-flow/NoticeStack";
 import { useLeaveGuard } from "@/components/tool-flow/useLeaveGuard";
 import { buildInWorker, checkOwnerPassword, disposeBuild, warmBuild } from "@/lib/editor/build-client";
 import { earlyFetchAllowed } from "@/lib/editor/engine-load";
@@ -242,12 +244,6 @@ export function EditorShell(props: ShellProps) {
 
   const say = useCallback((msg: string) => setAnnounce((a) => (a === msg ? `${msg} ` : msg)), []);
   const showToast = useCallback((t: Omit<Toast, "key">) => setToast({ ...t, key: Date.now() }), []);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast((x) => (x === toast ? null : x)), toast.action ? 8000 : toast.tone === "danger" ? 7000 : 4000);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   // Open: page sizes, then the controller; the engine and the device store in the background.
   useEffect(() => {
@@ -1748,39 +1744,44 @@ function RecoveryNotice({ s, onRestore, onDiscard }: { s: LoadedSession; onResto
   );
 }
 
+/** One message: the shared notice in the editor's place, on the shared notice's clock (it waits while the pointer is on it or focus is in it). */
+function Message({ toast, onDone }: { toast: Toast; onDone: () => void }) {
+  const hold = useNoticeClock(toast.action ? 8000 : toast.tone === "danger" ? 7000 : 4000, onDone);
+  return (
+    // A line being edited keeps the caret: a press on the message never takes the focus, and its action
+    // decides what happens to the line.
+    <div className="ed-toast" data-testid="editor-notice" {...hold} onMouseDown={(e) => e.preventDefault()}>
+      <Notice
+        tone={toast.tone}
+        look="alert"
+        onDismiss={onDone}
+        action={
+          toast.action && {
+            label: toast.action.label,
+            onClick: () => {
+              toast.action!.run();
+              onDone();
+            },
+          }
+        }
+      >
+        {toast.text}
+        {/* While a message shows, the line-edit hint's fonts sit in it: one surface, not two. */}
+        <span className="ed-toast__slot" data-line-hint-slot="toast" />
+      </Notice>
+    </div>
+  );
+}
+
 function ToastView({ toast, onDone, children }: { toast: Toast | null; onDone: () => void; children?: ReactNode }) {
   return (
     <div className="ed-toasts">
-      {/* The font notice has controls and is announced once by the controller: not in the live region. */}
+      {/* The font notice has controls and is announced once by the controller: it is no live region. */}
       {children}
       {/* On a phone the line-edit hint (a missing letter, fonts for it) is docked here, off the page. */}
       <div className="ed-hint-slot" data-line-hint-slot="dock" />
-      <div className="ed-toasts__live" role="status" aria-live="polite">
-      {toast && (
-        <div key={toast.key} className={cx("ed-toast ed-glass", `ed-toast--${toast.tone}`)} data-testid="editor-notice">
-          <span>{toast.text}</span>
-          {/* While a message shows, the line-edit hint's fonts sit in it: one surface, not two. */}
-          <span className="ed-toast__slot" data-line-hint-slot="toast" />
-          {toast.action && (
-            <button
-              type="button"
-              className="ed-toast__act"
-              // A line being edited keeps the caret: the action decides what happens to it.
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                toast.action!.run();
-                onDone();
-              }}
-            >
-              {toast.action.label}
-            </button>
-          )}
-          <button type="button" className="ed-toast__x" aria-label="Dismiss" onClick={onDone}>
-            <CloseBold size={14} />
-          </button>
-        </div>
-      )}
-      </div>
+      {/* The shared notice announces itself (status, or alert for an error), as on every tool page. */}
+      {toast && <Message key={toast.key} toast={toast} onDone={onDone} />}
     </div>
   );
 }

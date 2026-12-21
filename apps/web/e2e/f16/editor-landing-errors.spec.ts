@@ -101,7 +101,7 @@ test("over an open document, a file that will not open says so above the editor'
   // Bottom centre, a message row above where the editor's own messages start (so one never covers the
   // other), and nowhere near the site header where the title and Download are.
   expect(Math.abs(place.centre - place.width / 2)).toBeLessThanOrEqual(1);
-  expect(place.bottom).toBeLessThanOrEqual(place.toasts - 44);
+  expect(place.bottom).toBeLessThanOrEqual(place.toasts - 56);
   expect(place.top).toBeGreaterThan(place.header + 100);
   await notice(page).getByRole("button", { name: /^Dismiss/ }).click();
   await expect(notice(page)).toHaveCount(0);

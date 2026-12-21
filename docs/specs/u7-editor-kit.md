@@ -6,8 +6,8 @@ The pass is done in slices, one pull request each, so that each can be looked at
 
 | Slice | What | State |
 |---|---|---|
-| 7a | Icon buttons | this section |
-| 7b | Messages (`.ed-toast`) on the shared notice | not started |
+| 7a | Icon buttons | §1, done (#161) |
+| 7b | Messages (`.ed-toast`) on the shared notice | §2 |
 | 7c | One popover (`Pop` beside the shared `Popover`) | not started |
 | 7d | The forms mode's buttons (`bf-*`) | not started |
 | later | One tooltip (the editor has its own `Tip`, the browser's `title` and the kit's `.ip-tooltip`); the `Seg` radios on the shared choose-one control | not started |
@@ -26,7 +26,7 @@ The pass is done in slices, one pull request each, so that each can be looked at
 ### 1.2 What changed
 
 - **Those 15 are `IconButton`** (`components/ui/IconButton.tsx`, the quiet look): 40 px in the editor bar (Undo, Redo), `size="sm"` (34 px) in the view pill, on a page's header, in the properties panel and in the Pages sheet. Their names, keys and what they do are unchanged.
-- **Switched on is the kit's pale blueberry pair** on every icon button of the editor that can be on (Bold, Italic, Hide annotations, Fit width in the Pages sheet) and on what `.ed-ctl` still draws (the `Seg` radios: a mark's kind, pen or marker, a line's width, a shape; and Signature and Initials). Two chips that can be on are not `.ed-ctl` and keep their berry pink until their slice: Page color in the whiteout's color popover (`.ed-chip--on`) and the font picks of a line being edited (`.ed-input__pick--on`). Switched on outranks hover, on the shared button and on `.ed-ctl`: under the pointer, and on a touch screen after a tap (where hover stays on the last thing tapped), an on button still reads as on. In forced colors a switched-on shared button has a `Highlight` border (the editor's own had an outline, which the swap would have lost). The selected tool keeps its berry pink: that is where you are, not something switched on.
+- **Switched on is the kit's pale blueberry pair** on every icon button of the editor that can be on (Bold, Italic, Hide annotations, Fit width in the Pages sheet) and on what `.ed-ctl` still draws (the `Seg` radios: a mark's kind, pen or marker, the pen's width, a shape; and Signature and Initials). Two chips that can be on are not `.ed-ctl` and keep their berry pink until their slice: Page color in the whiteout's color popover (`.ed-chip--on`) and the font picks of a line being edited (`.ed-input__pick--on`). Switched on outranks hover and a press, on the shared button and on `.ed-ctl`: under the pointer, while the pointer or a key holds it down (added in slice 7b), and on a touch screen after a tap (where hover stays on the last thing tapped), an on button still reads as on. In forced colors a switched-on shared button has a `Highlight` border (the editor's own had an outline, which the swap would have lost). The selected tool keeps its berry pink: that is where you are, not something switched on.
 - **`.ed-ctl` is what is left for a button another part makes**: a popover's trigger (`Pop`), a menu's trigger (`MenuButton`), a radio in a group (`Seg`), the label over the color field. Where such a button shows only an icon it also carries `.ed-ctl--icon`: 34 px, round, the milk halo with berry ink on hover, the same tokens as the shared button, so a row that mixes the two (Bold, Italic, the color, Delete, More) reads as one. Every other trigger keeps `.ed-ctl` as it was: one that shows words (a font's name, a line's or a border's width, an opacity, the privacy chip, the font message's Change) and Save as, the caret that is part of the Download button. The focus ring of `.ed-ctl` is also as it was (2.5 px, 1 px away), where the shared button's is 3 px, 3 px away. The sizes `.ed-ctl--top` and `.ed-ctl--sm` and the color `.ed-ctl--danger` are gone; Delete takes the danger ink from the token (`text-danger-strong`).
 - **Tooltips are unchanged in this slice.** Each button keeps the browser tooltip it had (`title`, with its key where it had one), and Undo and Redo keep the editor's own tooltip with the key. The kit's tooltip is off on these (`tooltip={false}`), so no button shows two. One tooltip for the editor is a later slice.
 - **New in the kit: `ip-icon-row`** (`app/globals.css`), for icon buttons side by side. An `IconButton` is 34 or 40 px with a 44 px hit area around it. Side by side with 2 to 4 px between them, each area lay over its neighbour: Delete took the last 3 px of the color button, and Previous page the first 2 px of the page field. In an `ip-icon-row` the row is a layer of its own (`isolation: isolate`) and the hit areas sit at its back (`z-index: -1`), so a button's, a field's or a list's own box is in front of a neighbour's area, and the areas only fill the gaps and the space around the row. Two cases are out of the rule's reach, because the button is then a layer of its own: a disabled button (faded) has no wider area in a row; a button being pressed (it shrinks to 0.92, and until it has grown back, 120 ms where motion is not reduced) keeps its area over its neighbours' edges. The class is not for the `inherit` look (faded at rest), and the button's own tooltip would be held inside the row's layer, so a row's buttons bring another. The editor's five rows carry the class: Undo and Redo, the view pill, a page's header, the properties toolbar (and its More popover), the Pages sheet's zoom row. Nothing checks that a row of icon buttons elsewhere carries it.
@@ -58,3 +58,51 @@ The count of hand-written buttons per file can only go down: `raw-button` in `sr
 
 - The buttons that stay hand-written in these three files are the shell's own or belong to a later slice: the tool buttons, More tools and the sheet's tool rows, the page chip (`Chrome.tsx`); the two rows of the file sheet and the message's action and Dismiss (`EditorShell.tsx`, slice 7b); the color chip, the swatches (three places), the size stepper's two ends (already the kit's `ip-stepper` classes), the width list's row, the More popover's row, the `Seg` radio and Signature/Initials (`Properties.tsx`, 10 in all).
 - With something selected, the properties panel floats over the right of page 1's top band and covers that page's header buttons. That was so before this slice and is not changed by it.
+
+## 2. Slice 7b: messages
+
+### 2.1 What was found
+
+| Found | What it is |
+|---|---|
+| **The editor drew its own message**: a frosted white pill (`.ed-toast.ed-glass`) with the words in ink, its action as bare berry words and a small grey cross, both hand-written `<button>`s. 32 calls raise one (`ctl.toast`: "Page 3 deleted" with Undo, a line that could not be saved, an image that could not be read, "Restored 4 changes"). | The kit's `Notice` (`look="alert"`) is that message: tinted, an icon and bold words, the action as the outline button, the round close. A second file that would not open is already said by it, over the same open document, one row higher. |
+| **Its tone was a color of the words only** (brick for an error, green for a success, on the same white pill). | The shared alert has its own tint and its own icon per tone, so color is never the only sign. |
+| **Its time ran while it was being read or reached for.** 4 s, 7 s for an error, 8 s with an action, whatever the pointer or the focus was doing. | The shared stack's notices wait while the pointer is on them or focus is inside (WCAG 2.2.1). |
+| **Every message was said politely.** One `role="status"` box around all of them. | A shared notice says itself: `status`, or `alert` for an error. |
+
+### 2.2 What changed
+
+- **A message is the shared `Notice`** (`components/ui/Notice.tsx`, `look="alert"`), in the editor's own place: the `.ed-toasts` column at the bottom centre of the canvas, over the view pill. Its action is the shared outline `Button`, its close the shared `IconButton` (named Dismiss, as before). The words, the 32 calls, one message at a time (a newer one takes the older one's place) and the three lengths of time are unchanged. The test id `editor-notice` stays on the message's box.
+- **The message's place stays the editor's, not the shared stack's**, for two reasons. While a line is being edited, the fonts offered for a letter the line's font lacks move into the message (`data-line-hint-slot="toast"`, `LineEditBox.tsx`), so that a phone shows one surface and not two; the slot is now a child of the notice's words. And a press on the message must leave the caret in the line: the box keeps its `mousedown` guard. The shared stack (`NoticeStack`, mounted by `EditorTool.tsx`) keeps saying what is not about the open document: a second file that would not open, a cloud file that came too late.
+- **It runs on the shared notice's clock.** The stack's timer is now a hook, `useNoticeClock` (exported from `tool-flow/NoticeStack.tsx`, used by the stack's own notices and by the editor's message): the time stands still while the pointer is on the message or focus is inside it, and goes on from where it stopped. The stack's own behaviour is unchanged.
+- **A message says itself, once.** The notice's own role is the only live region around it: `status` for information and success, `alert` for an error (an error used to be said politely). The `role="status"` box that wrapped the messages is gone, so no message sits in two live regions.
+- **The shared stack's notice sits one row higher over an open document than before**: the shared alert is 56 px high where the pill was 44, so `--ip-notice-bottom` is 134 px (was 122), and 12 px more in each of the narrow layouts. A one-row message of each kind still never touch.
+- **Carried from 7a's review: switched on outranks a press.** A switched-on button held down by a key with the pointer elsewhere took the press tint; the kit's rule and `.ed-ctl`'s now name `:active` beside `:hover` (§1.2). §1.2 also said "a line's width" for the `Seg` that is the pen's width.
+- **The font notice keeps the old pill** (`.ed-toast--font`, `FontMenu.tsx`): it has two actions and one of them opens a popover, which `Notice`'s one action cannot hold. It moves with the popover (slice 7c). The rules it needs moved from `.ed-toast` onto `.ed-toast--font`.
+
+What a user sees: "Page 1 deleted" is the pale blueberry alert with the info icon and an outline Undo, 56 px high where the white pill was 46; an error is the pale red alert with the error icon. Long words wrap inside 520 px as before.
+
+### 2.3 Acceptance criteria
+
+- **AC-2050** With a file open at 1280 px, deleting page 1 shows "Page 1 deleted" as one shared alert (`.mp-alert`, the info tint) inside `editor-notice`, with no frosted pill; its buttons are the shared button named Undo and the shared icon button named Dismiss; from the alert up to the document exactly one element is a live region, and it is a `status`. Undo brings the page back and closes the message; Dismiss closes it and leaves the page deleted.
+- **AC-2051** With a line being edited whose change would run into the text beside it, the message is one shared danger alert whose only live region is an `alert`, with the shared button "Replace with new text" and Dismiss, and the slot for the line's font picks inside the alert. A click on the message's words, and on Dismiss, leaves the focus in the line's box.
+- **AC-2052** At 1280 px, with a second file that would not open (the shared stack's notice) and "Page 1 deleted" both showing: the message is centred in its column to 1 px, its bottom edge is at or above the view pill's top, and the stack's notice ends at least 8 px above the message's top.
+- **AC-2053** "Page 1 deleted" is still shown after 30 s with the pointer on it, and is gone within 9 s of the pointer leaving; the same with focus on its Undo and the pointer away. (The page's clock is driven by the test.)
+
+The count of hand-written buttons in `EditorShell.tsx` is 2 (was 4): the two rows of the file sheet.
+
+### 2.4 Tests
+
+- `e2e/ui/editor-messages.spec.ts`: AC-2050 to AC-2053 (the desktop project; the test sets the width).
+- `e2e/ui/editor-icon-buttons.spec.ts` (AC-2048, one more step): Hide annotations, switched on, with Space held down on it and the pointer away, shows `--tool-active-bg` with `--tool-active-ink`.
+- `e2e/f16/editor-landing-errors.spec.ts`: the stack's notice over an open document ends at least 56 px above the bottom of the editor's column (was 44).
+- The specs that read a message by `editor-notice` pass unchanged: `e2e/f16/editor-beta`, `editor-e1`, `editor-shaping`, `editor-verify-errors`, `e2e/f24/font-library`, `line-edit-font` (AC-313 among them: on a phone the message takes the line's font action in).
+- `src/lib/ui-rules/one-off-guard.test.ts`: the lowered baseline.
+
+### 2.5 Not in this slice
+
+- **An error still leaves by itself after 7 s** (8 s with an action), where the shared stack keeps an error until it is dismissed. Many of the editor's errors are about the line being edited and end with the line (Escape, another change); whether the rest should stay is not decided here.
+- **A message of several rows and the stack's notice can overlap.** The stack's place is a fixed distance above the editor's column, one row's worth. Three rows of words (a long error at 1280 px, most messages on a phone) reach into it when both show. That was so with the pill as well.
+- The font notice (slice 7c, above).
+- Nothing was tried with a screen reader: that an error is now said at once, and each message once, follows from the roles and is not measured.
+

@@ -12,7 +12,7 @@
     "components/workspace/HistoryButtons.tsx": 2,
     "tools/editor/Chrome.tsx": 4,
     "tools/editor/DownloadCard.tsx": 1,
-    "tools/editor/EditorShell.tsx": 4,
+    "tools/editor/EditorShell.tsx": 2,
     "tools/editor/EngineProgress.tsx": 1,
     "tools/editor/FontMenu.tsx": 3,
     "tools/editor/LineEditBox.tsx": 2,

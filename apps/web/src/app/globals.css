@@ -384,10 +384,11 @@
     opacity: 1;
     background: rgba(0, 0, 0, 0.06);
   }
-  /* Switched on outranks hover: under the pointer, and on a touch screen after a tap (where hover
-     stays on the last thing tapped), an on button still reads as on. */
+  /* Switched on outranks hover and a press: under the pointer, while a key or the pointer holds it
+     down, and on a touch screen after a tap (where hover stays on the last thing tapped), an on
+     button still reads as on. */
   .mp-iconbtn[aria-pressed="true"],
-  .mp-iconbtn[aria-pressed="true"]:hover:not(:disabled) {
+  .mp-iconbtn[aria-pressed="true"]:is(:hover, :active):not(:disabled) {
     background: var(--tool-active-bg);
     color: var(--tool-active-ink);
   }

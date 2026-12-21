@@ -103,6 +103,13 @@ test.describe("U7a: the editor's icon buttons are the shared one", () => {
     await page.mouse.move(10, 400);
     await expect.poll(() => look(bold), "Bold, on").toEqual({ bg: onBg, color: onInk });
     await expect.poll(() => look(hide), "Hide annotations, on").toEqual({ bg: onBg, color: onInk });
+    // Switched on outranks a press too: Space held down on it, the pointer away.
+    await hide.focus();
+    await page.keyboard.down("Space");
+    await expect.poll(() => hide.evaluate((el) => el.matches(":active:not(:hover)"))).toBe(true);
+    await expect.poll(() => look(hide), "Hide annotations, on and held down").toEqual({ bg: onBg, color: onInk });
+    await page.keyboard.up("Space");
+    await expect(hide).toHaveAttribute("aria-pressed", "false");
   });
 
   test("AC-2049: a click at the edge of a field, a list or another button goes to it, not to the icon button beside it", async ({ page }) => {
