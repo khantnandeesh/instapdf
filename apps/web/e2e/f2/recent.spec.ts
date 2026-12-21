@@ -33,19 +33,12 @@ test("AC-41: client-side navigation back to / shows the new entry at once", asyn
   await expect(homeRecent(page).getByRole("link").first()).toHaveAttribute("href", "/rotate-pdf");
 });
 
-test("AC-2040: a variant page records its parent, and the editor's pages record nothing", async ({ page }) => {
+test("AC-2040: a variant page records its parent's visit", async ({ page }) => {
   for (const path of ["/pdf-to-png", "/pdf-to-tiff"]) {
     await page.goto("/");
     await page.evaluate((key) => localStorage.removeItem(key), RECENT_KEY);
     await openHydrated(page, path);
     await expect.poll(async () => JSON.parse((await storedRecent(page)) ?? "[]"), path).toEqual(["pdf-to-jpg"]);
-  }
-  await page.evaluate((key) => localStorage.removeItem(key), RECENT_KEY);
-  for (const path of ["/edit-pdf", "/sign-pdf"]) {
-    await page.goto(path);
-    await page.locator("[data-testid=editor][data-hydrated]").waitFor();
-    await page.waitForTimeout(200);
-    expect(await storedRecent(page), path).toBeNull();
   }
 });
 
