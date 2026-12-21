@@ -81,3 +81,11 @@ The built screens, in `docs/specs/assets/u3/`: `merge-more-1280.png`, `jpg-row-1
 ## 9. Page size
 
 No budget was raised. The older build left the shared flow, which every tool page loads; the four moved tools now carry the shared button instead. JPG to PDF fits its budget after two moves that follow the house rule (share first): the button's two words live in the button and not in the page-select copy (a tool without a page field no longer loads that copy), and the count's look is one CSS rule (`.ip-more-count`) in place of a class list in every tool's script.
+
+## 10. After the fact: the tooltip rule and big files (21 Dec 2026)
+
+AC-2027's tooltip was shown by a rule that hung on the row's `:has([data-page-setup])` and ended in `.ip-tooltip`. A browser tests such a rule against every element its last part names, on each style pass, and every page tile has two tooltips. In Organize with 250 pages that made each scroll step's style work a third longer (1.6 s to 2.2 s over the test's twelve steps with the processor slowed 3x; measured before and after U3, and with the rule taken out), enough to put `e2e/ui/thumb-sharpness.spec.ts`'s 200 ms limit in doubt on CI. Found in U6's review.
+
+- The rule now ends in the More options tooltip's own class (`.ip-more-tip`). Nothing a user sees changes; the style work is back where it was before U3.
+- **AC-2044** With 250 pages loaded in Organize, no rule that hangs on an ancestor's `:has()` ends in something more than 20 elements are (the last compound, without its pseudo-classes). `e2e/ui/thumb-sharpness.spec.ts`, by count, with no clock.
+- The 200 ms test itself is tagged `@serial`: it is a wall-clock limit, and now runs in the one-worker rows like the others.

@@ -763,7 +763,10 @@
   [data-ip-dock="row"]:has([data-page-setup]) .ip-more-label {
     display: none;
   }
-  [data-ip-dock="row"]:has([data-page-setup]) .ip-more-trigger:is(:hover, :focus-visible) .ip-tooltip {
+  /* Ends in the tooltip's own class, not `.ip-tooltip`: under an ancestor's `:has()` the browser tests a rule
+     against every element its last part names, and every page tile has two tooltips. With 250 pages that
+     was a third more style work on each scroll step (e2e/ui/thumb-sharpness.spec.ts, AC-2044). */
+  [data-ip-dock="row"]:has([data-page-setup]) .ip-more-trigger:is(:hover, :focus-visible) .ip-more-tip {
     display: block;
   }
 }
