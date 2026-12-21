@@ -1,5 +1,7 @@
 # Key checks: F14-O PDF to Word, PDF to PowerPoint, PDF to Excel (Beta)
 
+**Verdict (after the Office on the web check, 2026-12-21, build `a2953748`): PASS for all three, as Beta.** Run 2 left one thing open for each tool: its files had not been opened in a real Microsoft Office program. The owner told the lead to make that check in his Chrome instead of asking him (owner, 21 Dec: "In the extension you can open Chrome, then open the Word, and then open that file. Everything you can do."). It is recorded at the end under "Opened in Office on the web (21 Dec)". What that check is and is not: it was made by the thread lead, not by the evaluator; in Word, PowerPoint and Excel **on the web** through Microsoft's own viewer (`view.officeapps.live.com`), not in the desktop programs; the `.csv` was not opened (the viewer takes no CSV). Run 2's verdict follows as the evaluator wrote it.
+
 **Verdict (run 2, 2026-12-20, build `a2953748`): FAIL for all three, meaning not yet PASS. No known product defect blocks any of them; one check that cannot be made here does.**
 
 | Tool | Verdict | Why |
@@ -315,3 +317,20 @@ Per tool:
 - **PDF to Excel:** the real-Excel check (`tables.xlsx`, `statement.csv`) or the owner's waiver.
 
 Left to the lead: the reference's error wording (M9) was not exercised; I recorded M9 as a win on the limits that the reference states on its pages and on our own messages meeting the spec, and I do not hold it as blocking. Closing it would take about three tasks per tool. D5, D7, D8 and D9 stay open by the builders' decision; D5 is the one a keyboard user will feel.
+
+## Opened in Office on the web (2026-12-21)
+
+By the thread lead, on the owner's instruction, in the owner's Chrome (not signed in to a Microsoft account, so through Microsoft's viewer `view.officeapps.live.com`, which opens a file from a web address in Word, PowerPoint or Excel on the web). The files are run 2's own outputs from staging `a2953748` (`berry-run2/dl/`), served for the check from a temporary folder on the work branch, removed afterwards. Screenshots: `/mnt/project-files/pdf-to-office/office-on-the-web/`.
+
+| File | Program | Result |
+|---|---|---|
+| `w-report-exact/report.docx` (Same as the PDF) | Word | Opens with no repair or conversion prompt. 3 pages. Title, headings, justified text, link, bold, italic, raised and lowered text, bullets, numbers, picture with its caption, ruled table and "Signed on behalf of the board" all at their place. |
+| `w-report-flow/report.docx` (Flowing text) | Word | Opens with no prompt. 3 pages. Real bullet and numbered lists, running header, footer "Page 1" on one line with a live number. Seen: the list numbers and the footer's page number are drawn in the body's serif face, not the sans face of the PDF (O1, low); the caption "Figure 1" starts page 2 (N1, known). |
+| `w-statement-flow/statement.docx` (Flowing text) | Word | Opens with no prompt. 3 pages, one table, the header row said again by Word on pages 2 and 3, "Page n of 3" counts, amounts right-aligned in their columns. |
+| `p-slides/slides.pptx` | PowerPoint | Opens with no prompt. 4 slides at 16:9; title slide, bullets with the picture, bar chart with its labels, footer text and slide numbers at their place (slides 1, 2 and 4 looked at). |
+| `p-report/report.pptx` | PowerPoint | Opens with no prompt. 3 portrait slides; slide 2 looked at: headings, text, the ruled table and footer at their place. |
+| `x-tables/tables.xlsx` | Excel | Opens with no prompt. Two sheets. Table 1: borders, dates right-aligned as dates, `$` amounts, merged total rows. Table 2: 6 columns, dates, 12-digit references kept whole as text, amounts in the Withdrawal, Deposit and Balance columns. |
+| `x-statement-csv/statement.csv` | Excel | Not opened: the viewer takes no CSV. |
+
+Not covered by this check: the desktop programs, editing a file (the viewer shows it; "Edit a copy" needs an account), and the CSV. New: O1 (low).
+
