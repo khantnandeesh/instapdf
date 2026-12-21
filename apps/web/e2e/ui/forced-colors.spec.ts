@@ -94,3 +94,23 @@ test("forced colors: the password dialog's apply-to-all checkbox shows its check
   const after = await box.screenshot({ animations: "disabled" });
   expect(after.equals(before), "checked and unchecked must look different").toBe(false);
 });
+
+test("forced colors: a switched-on icon button has a Highlight border, and one that is off has none (the editor's Bold and Italic, spec U7)", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "the same rule at every width");
+  await page.goto("/edit-pdf");
+  await page.getByTestId("editor-input").setInputFiles("../../tests/parity/editor/report-form-3p.pdf");
+  await expect(page.getByTestId("page-1")).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
+  await page.getByTestId("canvas").focus();
+  await page.keyboard.press("t");
+  const p1 = (await page.getByTestId("page-1").boundingBox())!;
+  await page.mouse.click(p1.x + p1.width * 0.3, p1.y + 160);
+  await expect(page.getByTestId("text-input")).toBeFocused();
+  await page.keyboard.type("Hello");
+  await page.getByTestId("text-input").press("Escape");
+  const bold = page.getByRole("button", { name: "Bold", exact: true });
+  await bold.click();
+  await expect(bold).toHaveAttribute("aria-pressed", "true");
+  const b = await border(bold);
+  expect({ style: b.style, width: b.width, color: b.color }).toEqual({ style: "solid", width: 2, color: b.highlight });
+  expect((await border(page.getByRole("button", { name: "Italic", exact: true }))).width).toBe(0);
+});

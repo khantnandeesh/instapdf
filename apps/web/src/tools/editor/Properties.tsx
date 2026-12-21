@@ -9,6 +9,7 @@
  */
 import { FormsToolOptions } from "@/tools/forms/lazy";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { IconButton } from "@/components/ui/IconButton";
 import { MenuButton, type MenuEntry } from "@/components/ui/Menu";
 import { cx } from "@/components/ui/cx";
 import { cssFamily } from "@/lib/editor/fonts";
@@ -99,6 +100,7 @@ export function ColorButton({ label, value, onChange, palette = INK, allowNone, 
     <Pop
       label={label}
       testId={testId}
+      className="ed-ctl--icon"
       trigger={<span className={cx("ed-dot", !value && "ed-dot--none")} style={value ? { background: value } : undefined} aria-hidden="true" />}
       panelClassName="w-[232px] p-3"
     >
@@ -141,16 +143,17 @@ export function ColorButton({ label, value, onChange, palette = INK, allowNone, 
                 if (e.key === "Enter" && /^#[0-9a-f]{6}$/i.test(hex)) pick(hex.toLowerCase(), close);
               }}
             />
-            <label className="ed-ctl relative overflow-hidden" title="Custom color">
+            <label className="ed-ctl ed-ctl--icon relative overflow-hidden" title="Custom color">
               <span className="sr-only">Custom color</span>
               <span className="ed-dot ed-dot--rainbow" aria-hidden="true" />
               <input type="color" className="absolute inset-0 cursor-pointer opacity-0" value={value ?? "#000000"} onChange={(e) => pick(e.target.value)} />
             </label>
             {eyedropper && (
-              <button
-                type="button"
-                className="ed-ctl"
-                aria-label="Pick a color from the screen"
+              <IconButton
+                size="sm"
+                label="Pick a color from the screen"
+                icon={<EyedropperBold size={18} />}
+                tooltip={false}
                 title="Pick a color from the screen"
                 onClick={async () => {
                   try {
@@ -161,9 +164,7 @@ export function ColorButton({ label, value, onChange, palette = INK, allowNone, 
                     // cancelled
                   }
                 }}
-              >
-                <EyedropperBold size={18} />
-              </button>
+              />
             )}
           </div>
         </div>
@@ -305,17 +306,13 @@ function WidthPicker({ value, onChange, label = "Line width" }: { value: number;
 
 export function Toggle({ label, on, onClick, icon, keys }: { label: string; on?: boolean; onClick: () => void; icon: ReactNode; keys?: string }) {
   return (
-    <button type="button" className={cx("ed-ctl", on && "ed-ctl--on")} aria-label={label} aria-pressed={on} aria-keyshortcuts={keys} title={keys ? `${label} · ${keys}` : label} onClick={onClick}>
-      {icon}
-    </button>
+    <IconButton size="sm" label={label} icon={icon} pressed={on} tooltip={false} aria-keyshortcuts={keys} title={keys ? `${label} · ${keys}` : label} onClick={onClick} />
   );
 }
 
 function Act({ label, onClick, icon, danger }: { label: string; onClick: () => void; icon: ReactNode; danger?: boolean }) {
   return (
-    <button type="button" className={cx("ed-ctl", danger && "ed-ctl--danger")} aria-label={label} title={label} onClick={onClick}>
-      {icon}
-    </button>
+    <IconButton size="sm" label={label} icon={icon} tooltip={false} title={label} className={danger ? "text-danger-strong" : undefined} onClick={onClick} />
   );
 }
 
@@ -330,7 +327,7 @@ function Seg<T extends string>({ label, value, options, onChange }: { label: str
           aria-checked={o.value === value}
           aria-label={o.label}
           title={o.label}
-          className={cx("ed-ctl", o.value === value && "ed-ctl--on")}
+          className={cx("ed-ctl ed-ctl--icon", o.value === value && "ed-ctl--on")}
           onClick={() => onChange(o.value)}
           onKeyDown={(e) => {
             const i = options.findIndex((x) => x.value === value);
@@ -532,7 +529,7 @@ function Bar({ controls, more, compact, label }: { controls: Control[]; more: Me
     items[(i + (e.key === "ArrowRight" ? 1 : -1) + items.length) % items.length]?.focus();
   };
   return (
-    <div ref={ref} role="toolbar" aria-label={label} className="ed-bar" onKeyDown={onKey}>
+    <div ref={ref} role="toolbar" aria-label={label} className="ed-bar ip-icon-row" onKeyDown={onKey}>
       {shown.map((c) => (
         <span key={c.key} className="contents">
           {c.node}
@@ -540,8 +537,8 @@ function Bar({ controls, more, compact, label }: { controls: Control[]; more: Me
       ))}
       {(more.length > 0 || overflow.length > 0) && (
         overflow.length ? (
-          <Pop label="More" trigger={<MoreBold size={18} />} panelClassName="p-2">
-            <div className="flex flex-wrap items-center gap-1">
+          <Pop label="More" className="ed-ctl--icon" trigger={<MoreBold size={18} />} panelClassName="p-2">
+            <div className="ip-icon-row flex flex-wrap items-center gap-1">
               {overflow.map((c) => (
                 <span key={c.key} className="contents">
                   {c.node}
@@ -551,7 +548,7 @@ function Bar({ controls, more, compact, label }: { controls: Control[]; more: Me
             </div>
           </Pop>
         ) : (
-          <MenuButton label="More" items={more} className="ed-ctl" placement="bottom-end">
+          <MenuButton label="More" items={more} className="ed-ctl ed-ctl--icon" placement="bottom-end">
             <MoreBold size={18} />
           </MenuButton>
         )

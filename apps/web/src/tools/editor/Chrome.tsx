@@ -9,6 +9,7 @@ import { FieldsChipSlot } from "@/tools/forms/lazy";
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { ActionSlot, ProgressPill, SlotError } from "@/components/tool-flow/ActionSlot";
 import { MenuButton, type MenuEntry } from "@/components/ui/Menu";
 import { cx } from "@/components/ui/cx";
@@ -235,19 +236,15 @@ export function UndoRedo() {
   const mod = mac ? "⌘" : "Ctrl+";
   const tips = useId();
   return (
-    <span className="flex items-center">
+    <span className="ip-icon-row flex items-center">
       <span className="ed-tool-slot">
-        <button type="button" className="ed-ctl ed-ctl--top group/tt" aria-label="Undo" aria-describedby={`${tips}-undo`} aria-keyshortcuts="Control+Z Meta+Z" disabled={!u || !!busy} onClick={() => void ctl.undo()}>
-          <UndoBold size={20} />
-        </button>
+        <IconButton label="Undo" icon={<UndoBold size={20} />} tooltip={false} aria-describedby={`${tips}-undo`} aria-keyshortcuts="Control+Z Meta+Z" disabled={!u || !!busy} onClick={() => void ctl.undo()} />
         <Tip id={`${tips}-undo`} className="ed-tip--bottom">
           {u ? `Undo ${u.label.toLowerCase()}` : "Undo"} <kbd>{mod}Z</kbd>
         </Tip>
       </span>
       <span className="ed-tool-slot">
-        <button type="button" className="ed-ctl ed-ctl--top group/tt" aria-label="Redo" aria-describedby={`${tips}-redo`} aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled={!r || !!busy} onClick={() => void ctl.redo()}>
-          <RedoBold size={20} />
-        </button>
+        <IconButton label="Redo" icon={<RedoBold size={20} />} tooltip={false} aria-describedby={`${tips}-redo`} aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled={!r || !!busy} onClick={() => void ctl.redo()} />
         <Tip id={`${tips}-redo`} className="ed-tip--bottom">
           {r ? `Redo ${r.label.toLowerCase()}` : "Redo"} <kbd>{mac ? "⇧⌘Z" : "Ctrl+Y"}</kbd>
         </Tip>
@@ -455,31 +452,21 @@ export function ViewPill({ pageCount, onZoom, onFit, onGo }: { pageCount: number
     ...[50, 75, 100, 125, 150, 200, 300].map((z) => ({ id: `z${z}`, label: `${z}%`, onSelect: () => onZoom(z / 100) })),
   ];
   return (
-    <div className="ed-viewpill ed-glass" role="group" aria-label="View" data-region="view">
-      <button type="button" className="ed-ctl" aria-label="Previous page" title="Previous page" disabled={current <= 0} onClick={() => onGo(current - 1)}>
-        <CaretLeftBold size={16} />
-      </button>
+    <div className="ed-viewpill ed-glass ip-icon-row" role="group" aria-label="View" data-region="view">
+      <IconButton size="sm" label="Previous page" icon={<CaretLeftBold size={16} />} tooltip={false} title="Previous page" disabled={current <= 0} onClick={() => onGo(current - 1)} />
       <span className="flex items-center gap-1 text-sm tabular-nums">
         <input aria-label="Page number" className="ed-field ed-field--page" value={text} inputMode="numeric" onChange={(e) => setText(e.target.value)} onBlur={go} onKeyDown={(e) => (e.stopPropagation(), e.key === "Enter" && go())} />
         <span aria-hidden="true">/ {pageCount}</span>
         <span className="sr-only">of {pageCount}</span>
       </span>
-      <button type="button" className="ed-ctl" aria-label="Next page" title="Next page" disabled={current >= pageCount - 1} onClick={() => onGo(current + 1)}>
-        <CaretRightBold size={16} />
-      </button>
+      <IconButton size="sm" label="Next page" icon={<CaretRightBold size={16} />} tooltip={false} title="Next page" disabled={current >= pageCount - 1} onClick={() => onGo(current + 1)} />
       <span className="ed-viewpill__sep" aria-hidden="true" />
-      <button type="button" className="ed-ctl" aria-label="Zoom out" title="Zoom out · Ctrl+−" onClick={() => onZoom("out")}>
-        <MinusBold size={16} />
-      </button>
+      <IconButton size="sm" label="Zoom out" icon={<MinusBold size={16} />} tooltip={false} title="Zoom out · Ctrl+−" onClick={() => onZoom("out")} />
       <MenuButton label={`Zoom ${Math.round(zoom * 100)}%`} items={zoomItems} className="ed-zoom" placement="bottom-start">
         <span className="tabular-nums">{Math.round(zoom * 100)}%</span>
       </MenuButton>
-      <button type="button" className="ed-ctl" aria-label="Zoom in" title="Zoom in · Ctrl++" onClick={() => onZoom("in")}>
-        <PlusBold size={16} />
-      </button>
-      <button type="button" className="ed-ctl" aria-label="Fit width" title="Fit width" onClick={() => onFit("width")}>
-        <FitBold size={16} />
-      </button>
+      <IconButton size="sm" label="Zoom in" icon={<PlusBold size={16} />} tooltip={false} title="Zoom in · Ctrl++" onClick={() => onZoom("in")} />
+      <IconButton size="sm" label="Fit width" icon={<FitBold size={16} />} tooltip={false} title="Fit width" onClick={() => onFit("width")} />
       <span className="ed-viewpill__sep" aria-hidden="true" />
       <AnnotsToggle />
     </div>
@@ -503,16 +490,14 @@ export function PageHeader({ pageId, index, total }: { pageId: string; index: nu
   const ctl = useCtl();
   const current = useStore(ctl.store, (s) => s.current === index);
   const btn = (label: string, icon: ReactNode, run: () => void, disabled = false) => (
-    <button type="button" className="ed-ctl ed-ctl--sm" aria-label={`${label}, page ${index + 1}`} title={label} disabled={disabled} onClick={run}>
-      {icon}
-    </button>
+    <IconButton size="sm" label={`${label}, page ${index + 1}`} icon={icon} tooltip={false} title={label} disabled={disabled} onClick={run} />
   );
   return (
     <div className={cx("ed-pagehead", current && "ed-pagehead--current")}>
       <span className="ed-pagehead__n" aria-hidden="true">
         {index + 1}
       </span>
-      <div className="ed-pagehead__acts" role="group" aria-label={`Page ${index + 1} actions`}>
+      <div className="ed-pagehead__acts ip-icon-row" role="group" aria-label={`Page ${index + 1} actions`}>
         {btn("Rotate left", <RotateLeftBold size={16} />, () => ctl.rotatePage(pageId, -90))}
         {btn("Rotate right", <RotateRightBold size={16} />, () => ctl.rotatePage(pageId, 90))}
         {btn("Duplicate page", <CopyBold size={16} />, () => ctl.duplicatePage(pageId))}
@@ -542,19 +527,18 @@ export function AnnotsToggle() {
   const ctl = useCtl();
   const hide = useStore(ctl.store, (s) => s.hideAnnots);
   return (
-    <button
-      type="button"
-      className="ed-ctl"
-      aria-label="Hide annotations"
-      aria-pressed={hide}
+    <IconButton
+      size="sm"
+      label="Hide annotations"
+      pressed={hide}
+      tooltip={false}
       title={hide ? "Show annotations" : "Hide annotations"}
       data-testid="hide-annots"
+      icon={hide ? <EyeSlashBold size={16} /> : <EyeBold size={16} />}
       onClick={() => {
         ctl.store.set({ hideAnnots: !hide });
         ctl.announce(hide ? "Annotations shown" : "Annotations hidden. They are still saved.");
       }}
-    >
-      {hide ? <EyeSlashBold size={16} /> : <EyeBold size={16} />}
-    </button>
+    />
   );
 }
