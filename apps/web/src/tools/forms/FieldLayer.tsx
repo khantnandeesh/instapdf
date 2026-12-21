@@ -82,7 +82,7 @@ export const FieldLayer = memo(function FieldLayer(p: FieldLayerProps) {
             <Control f={f} w={w} fontPx={fontPx(f, w, scale, turn)} widthPx={(turn === 90 || turn === 270 ? w.h : w.w) * scale} {...p} />
             {mode === "edit" && <span className="bf-tag">{f.name}</span>}
           </div>
-          {f.required && <span className="bf-req" title="Required" aria-hidden />}
+          {f.required && <span className="bf-req" data-tip="Required" aria-hidden />}
           {mode === "edit" && p.selected === w.id && <span className="bf-resize" data-resize aria-hidden />}
           {p.badges?.has(w.id) && (
             <button type="button" className="bf-badge" onClick={() => p.onBadgeClick?.(w.id)} aria-label={`${f.name}: tab position ${p.badges.get(w.id)}`}>

@@ -155,6 +155,8 @@ test.describe("U7d: the forms mode's buttons are the kit's", () => {
     expect(link.cls).not.toMatch(/\b(bf|mp|ed)-/);
     expect(link.cls).toMatch(/\bunderline-offset-2\b/);
     expect({ line: link.line, color: link.color }).toEqual({ line: "underline", color: ink });
+    // The shared link shows the hand, as every button of the kit does.
+    expect(await auto.evaluate((el) => getComputedStyle(el).cursor)).toBe("pointer");
     await auto.click();
     await expect(auto).toHaveCount(0);
     // AC-2065: what is left of the panel's own buttons is the choose-one radios and the stepper's two.
@@ -179,6 +181,8 @@ test.describe("U7d: the forms mode's buttons are the kit's", () => {
       for (const name of ["Previous field", "Next field"]) expect(Math.round((await pill.getByRole("button", { name, exact: true }).boundingBox())!.width), `${width}: ${name}`).toBe(34);
       const lines = Math.round((await pill.locator(".bf-pill-text").boundingBox())!.height / 16.1);
       expect(lines, `${width}: lines of count`).toBe(width === 390 ? 1 : width === 360 ? 2 : 3);
+      // The pill grows with the count: 48 px while it is one or two lines, 50 px with three.
+      expect(Math.round(p.height), `${width}: the pill's height`).toBe(width === 320 ? 50 : 48);
       expect(p.x, `${width}: the pill's left edge`).toBeGreaterThanOrEqual(8);
       expect(p.x + p.width, `${width}: the pill's right edge`).toBeLessThanOrEqual(width - 8);
       for (const el of await pill.locator("button, .bf-pill-text").all()) {

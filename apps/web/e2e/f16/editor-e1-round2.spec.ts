@@ -116,9 +116,11 @@ test("gap 5: a tool's tooltip is beside its button, describes it, and the active
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowUp");
   await expect(mark).toBeFocused();
-  const tip = page.locator(`#${await mark.getAttribute("aria-describedby")}`);
+  // The tip is the editor's one tooltip (spec U7 §5): decoration that says what the description says.
+  const tip = page.getByTestId("tip");
   await expect(tip).toBeVisible();
-  await expect(tip).toHaveAttribute("role", "tooltip");
+  await expect(tip).toHaveText(/Mark\s*H\s*Drag across words to mark them/);
+  await expect(tip).toHaveAttribute("aria-hidden", "true");
   await expectNoSeriousAxeViolations(page, "active tool focused, its tooltip showing");
 });
 

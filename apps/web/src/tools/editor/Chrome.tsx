@@ -54,6 +54,7 @@ import {
 } from "./icons";
 import { TextFieldIcon } from "@/tools/forms/icons";
 import { PopoverButton } from "@/components/ui/PopoverButton";
+import { keysLabel, onMac } from "./keys";
 import { useStore, type ToolId } from "./store";
 
 export type ToolDef = { id: ToolId; key: string; hint: string; icon: ReactNode };
@@ -89,21 +90,15 @@ function useTool() {
 }
 
 /**
- * A tooltip next to its button, not inside it: the button's name stays exactly what it shows (its
- * icon, so the name), and the tip is its description (aria-describedby). A tip inside the button
- * made the active tool's visible text "Mark H Drag across…" against the name "Mark" (WCAG 2.5.3).
+ * A tool's button. Its name stays exactly what it shows (its icon, so the name): a tip inside the button
+ * made the active tool's visible text "Mark H Drag across…" against the name "Mark" (WCAG 2.5.3). What
+ * the tooltip says (`data-tip`, drawn by the shell's `TipLayer`) is also the button's description, in
+ * a hidden span beside it (aria-describedby).
  */
-function Tip({ id, className, children }: { id: string; className: string; children: ReactNode }) {
-  return (
-    <span id={id} role="tooltip" className={cx("ed-tip", className)}>
-      {children}
-    </span>
-  );
-}
-
-function ToolButton({ t, active, locked, disabled, onPick, tabIndex, side, label }: { t: ToolDef; active: boolean; locked: boolean; disabled: boolean; onPick: (lock: boolean) => void; tabIndex: number; side: "right" | "top" | "bottom"; label?: string }) {
+function ToolButton({ t, active, locked, disabled, onPick, tabIndex, label }: { t: ToolDef; active: boolean; locked: boolean; disabled: boolean; onPick: (lock: boolean) => void; tabIndex: number; label?: string }) {
   const name = TOOL_NAMES[t.id];
   const tip = useId();
+  const hint = disabled ? "Locked by the file’s owner" : t.hint;
   return (
     <span className="ed-tool-slot">
       <button
@@ -116,6 +111,9 @@ function ToolButton({ t, active, locked, disabled, onPick, tabIndex, side, label
         aria-disabled={disabled || undefined}
         tabIndex={tabIndex}
         data-tool={t.id}
+        data-tip={name}
+        data-tip-keys={t.key}
+        data-tip-hint={hint}
         onClick={() => !disabled && onPick(false)}
         onDoubleClick={() => !disabled && onPick(true)}
       >
@@ -128,10 +126,9 @@ function ToolButton({ t, active, locked, disabled, onPick, tabIndex, side, label
           </span>
         )}
       </button>
-      <Tip id={tip} className={`ed-tip--${side}`}>
-        <b>{name}</b> <kbd>{t.key}</kbd>
-        <span className="ed-tip__hint">{disabled ? "Locked by the file’s owner" : t.hint}</span>
-      </Tip>
+      <span id={tip} hidden>
+        {name} {t.key} {hint}
+      </span>
     </span>
   );
 }
@@ -157,7 +154,7 @@ export function ToolBar() {
   return (
     <div role="toolbar" aria-label="Tools" aria-orientation="horizontal" className="ed-tools" onKeyDown={(e) => roving(e, false)} data-region="tools" data-testid="editor-tools">
       {TOOLS.filter((t) => has(t.id)).map((t) => (
-        <ToolButton key={t.id} t={t} active={tool === t.id} locked={locked} disabled={readOnly && t.id !== "select"} onPick={(l) => pick(t.id, l)} tabIndex={tool === t.id ? 0 : -1} side="bottom" />
+        <ToolButton key={t.id} t={t} active={tool === t.id} locked={locked} disabled={readOnly && t.id !== "select"} onPick={(l) => pick(t.id, l)} tabIndex={tool === t.id ? 0 : -1} />
       ))}
     </div>
   );
@@ -181,7 +178,7 @@ export function ToolDock({ onMore }: { onMore: () => void }) {
   return (
     <div role="toolbar" aria-label="Tools" aria-orientation="horizontal" className="ed-dock ed-glass" onKeyDown={(e) => roving(e, false)} data-region="tools" data-testid="dock">
       {shown.map((t) => (
-        <ToolButton key={t.id} t={t} active={tool === t.id} locked={locked} disabled={readOnly && t.id !== "select"} onPick={(l) => pick(t.id, l)} tabIndex={tool === t.id || (!all.some((x) => x.id === tool) && t === shown[0]) ? 0 : -1} side="top" />
+        <ToolButton key={t.id} t={t} active={tool === t.id} locked={locked} disabled={readOnly && t.id !== "select"} onPick={(l) => pick(t.id, l)} tabIndex={tool === t.id || (!all.some((x) => x.id === tool) && t === shown[0]) ? 0 : -1} />
       ))}
       {hidden.length > 0 && (
         <button type="button" className={cx("ed-tool", hiddenActive && "ed-tool--on")} aria-label={hiddenActive ? `More tools (${TOOL_NAMES[hiddenActive.id]} active)` : "More tools"} aria-haspopup="dialog" tabIndex={hiddenActive ? 0 : -1} onClick={onMore} data-testid="dock-more">
@@ -232,22 +229,22 @@ export function UndoRedo() {
   const busy = useStore(ctl.store, (s) => s.busy);
   const u = H.undoEntry(history);
   const r = H.redoEntry(history);
-  const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
-  const mod = mac ? "⌘" : "Ctrl+";
+  const undo = u ? `Undo ${u.label.toLowerCase()}` : "Undo";
+  const redo = r ? `Redo ${r.label.toLowerCase()}` : "Redo";
   const tips = useId();
   return (
     <span className="ip-icon-row flex items-center">
       <span className="ed-tool-slot">
-        <IconButton label="Undo" icon={<UndoBold size={20} />} tooltip={false} aria-describedby={`${tips}-undo`} aria-keyshortcuts="Control+Z Meta+Z" disabled={!u || !!busy} onClick={() => void ctl.undo()} />
-        <Tip id={`${tips}-undo`} className="ed-tip--bottom">
-          {u ? `Undo ${u.label.toLowerCase()}` : "Undo"} <kbd>{mod}Z</kbd>
-        </Tip>
+        <IconButton label="Undo" icon={<UndoBold size={20} />} tooltip={false} data-tip={undo} data-tip-keys={keysLabel("Mod+Z")} aria-describedby={`${tips}-undo`} aria-keyshortcuts="Control+Z Meta+Z" disabled={!u || !!busy} onClick={() => void ctl.undo()} />
+        <span id={`${tips}-undo`} hidden>
+          {undo}
+        </span>
       </span>
       <span className="ed-tool-slot">
-        <IconButton label="Redo" icon={<RedoBold size={20} />} tooltip={false} aria-describedby={`${tips}-redo`} aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled={!r || !!busy} onClick={() => void ctl.redo()} />
-        <Tip id={`${tips}-redo`} className="ed-tip--bottom">
-          {r ? `Redo ${r.label.toLowerCase()}` : "Redo"} <kbd>{mac ? "⇧⌘Z" : "Ctrl+Y"}</kbd>
-        </Tip>
+        <IconButton label="Redo" icon={<RedoBold size={20} />} tooltip={false} data-tip={redo} data-tip-keys={onMac() ? "⇧⌘Z" : "Ctrl+Y"} aria-describedby={`${tips}-redo`} aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled={!r || !!busy} onClick={() => void ctl.redo()} />
+        <span id={`${tips}-redo`} hidden>
+          {redo}
+        </span>
       </span>
     </span>
   );
@@ -256,7 +253,7 @@ export function UndoRedo() {
 /** "0 B uploaded" (AC-3) with how to check it. */
 export function PrivacyChip({ short }: { short?: boolean }) {
   return (
-    <PopoverButton label={short ? "0 B uploaded" : "0 B uploaded"} title="Nothing leaves this device" className="ed-ctl ed-privacy" testId="privacy-chip" trigger={<><ShieldBold size={16} /><span>{short ? "0 B" : "0 B uploaded"}</span></>} panelClassName="w-[280px] p-4">
+    <PopoverButton label={short ? "0 B uploaded" : "0 B uploaded"} tip="Nothing leaves this device" className="ed-ctl ed-privacy" testId="privacy-chip" trigger={<><ShieldBold size={16} /><span>{short ? "0 B" : "0 B uploaded"}</span></>} panelClassName="w-[280px] p-4">
       <div className="flex flex-col gap-2 text-sm text-ink">
         <p className="font-semibold">Nothing leaves this device</p>
         <p className="text-muted">Your PDF is read, edited and saved by your browser. This page is not allowed to send files anywhere.</p>
@@ -347,7 +344,7 @@ export function DownloadButton({ compact }: { compact?: boolean }) {
             </Button>
             {!compact && (
               // Held with Download until the first page is drawn (G-5): Save as downloads too.
-              <PopoverButton label="Save as" title="Save as" className="ed-ctl ed-download__more" trigger={<CaretDownBold size={14} />} panelClassName="w-[280px] p-4" disabled={!painted}>
+              <PopoverButton label="Save as" className="ed-ctl ed-download__more" trigger={<CaretDownBold size={14} />} panelClassName="w-[280px] p-4" disabled={!painted}>
                 {(close) => (
                   <form
                     className="flex flex-col gap-3"
@@ -427,7 +424,7 @@ export function SaveChip() {
   const save = useStore(ctl.store, (s) => s.save);
   if (save === "idle") return null;
   return (
-    <div className={cx("ed-chip ed-glass ed-savechip", save === "off" && "ed-savechip--off")} title={save === "off" ? "Changes aren’t kept on this device for this file" : "Changes are kept on this device"} data-testid="save-chip" role="status">
+    <div className={cx("ed-chip ed-glass ed-savechip", save === "off" && "ed-savechip--off")} data-tip={save === "off" ? "Changes aren’t kept on this device for this file" : "Changes are kept on this device"} data-testid="save-chip" role="status">
       {save === "off" ? <WarningBold size={16} aria-hidden="true" /> : <SavedBold size={16} aria-hidden="true" />}
       <span>{save === "saving" ? "Saving…" : save === "off" ? "Not saved on device" : "Saved"}</span>
     </div>
@@ -453,20 +450,20 @@ export function ViewPill({ pageCount, onZoom, onFit, onGo }: { pageCount: number
   ];
   return (
     <div className="ed-viewpill ed-glass ip-icon-row" role="group" aria-label="View" data-region="view">
-      <IconButton size="sm" label="Previous page" icon={<CaretLeftBold size={16} />} tooltip={false} title="Previous page" disabled={current <= 0} onClick={() => onGo(current - 1)} />
+      <IconButton size="sm" label="Previous page" icon={<CaretLeftBold size={16} />} tooltip={false} data-tip="Previous page" disabled={current <= 0} onClick={() => onGo(current - 1)} />
       <span className="flex items-center gap-1 text-sm tabular-nums">
         <input aria-label="Page number" className="ed-field ed-field--page" value={text} inputMode="numeric" onChange={(e) => setText(e.target.value)} onBlur={go} onKeyDown={(e) => (e.stopPropagation(), e.key === "Enter" && go())} />
         <span aria-hidden="true">/ {pageCount}</span>
         <span className="sr-only">of {pageCount}</span>
       </span>
-      <IconButton size="sm" label="Next page" icon={<CaretRightBold size={16} />} tooltip={false} title="Next page" disabled={current >= pageCount - 1} onClick={() => onGo(current + 1)} />
+      <IconButton size="sm" label="Next page" icon={<CaretRightBold size={16} />} tooltip={false} data-tip="Next page" disabled={current >= pageCount - 1} onClick={() => onGo(current + 1)} />
       <span className="ed-viewpill__sep" aria-hidden="true" />
-      <IconButton size="sm" label="Zoom out" icon={<MinusBold size={16} />} tooltip={false} title="Zoom out · Ctrl+−" onClick={() => onZoom("out")} />
+      <IconButton size="sm" label="Zoom out" icon={<MinusBold size={16} />} tooltip={false} data-tip="Zoom out" data-tip-keys={keysLabel("Mod+−")} onClick={() => onZoom("out")} />
       <MenuButton label={`Zoom ${Math.round(zoom * 100)}%`} items={zoomItems} className="ed-zoom" placement="bottom-start">
         <span className="tabular-nums">{Math.round(zoom * 100)}%</span>
       </MenuButton>
-      <IconButton size="sm" label="Zoom in" icon={<PlusBold size={16} />} tooltip={false} title="Zoom in · Ctrl++" onClick={() => onZoom("in")} />
-      <IconButton size="sm" label="Fit width" icon={<FitBold size={16} />} tooltip={false} title="Fit width" onClick={() => onFit("width")} />
+      <IconButton size="sm" label="Zoom in" icon={<PlusBold size={16} />} tooltip={false} data-tip="Zoom in" data-tip-keys={keysLabel("Mod++")} onClick={() => onZoom("in")} />
+      <IconButton size="sm" label="Fit width" icon={<FitBold size={16} />} tooltip={false} data-tip="Fit width" onClick={() => onFit("width")} />
       <span className="ed-viewpill__sep" aria-hidden="true" />
       <AnnotsToggle />
     </div>
@@ -490,7 +487,7 @@ export function PageHeader({ pageId, index, total }: { pageId: string; index: nu
   const ctl = useCtl();
   const current = useStore(ctl.store, (s) => s.current === index);
   const btn = (label: string, icon: ReactNode, run: () => void, disabled = false) => (
-    <IconButton size="sm" label={`${label}, page ${index + 1}`} icon={icon} tooltip={false} title={label} disabled={disabled} onClick={run} />
+    <IconButton size="sm" label={`${label}, page ${index + 1}`} icon={icon} tooltip={false} data-tip={label} disabled={disabled} onClick={run} />
   );
   return (
     <div className={cx("ed-pagehead", current && "ed-pagehead--current")}>
@@ -532,7 +529,7 @@ export function AnnotsToggle() {
       label="Hide annotations"
       pressed={hide}
       tooltip={false}
-      title={hide ? "Show annotations" : "Hide annotations"}
+      data-tip={hide ? "Show annotations" : "Hide annotations"}
       data-testid="hide-annots"
       icon={hide ? <EyeSlashBold size={16} /> : <EyeBold size={16} />}
       onClick={() => {

@@ -259,62 +259,12 @@ html[data-ed-box] .ed-wide {
   background: var(--color-hover);
 }
 
-/* Tooltips: name, key, one-line hint (AC-56). Fine pointers only; touch gets the mode hint. */
-/* A button and its tooltip (a sibling, so the button's name is only its own label). */
+/* A tool's button and its description (a hidden sibling, so the button's name is only its own label).
+   The tooltip (name, key, one-line hint: AC-56) is the shell's one `TipLayer` (spec U7 §5). */
 .ed-tool-slot {
   position: relative;
   display: flex;
   flex: none;
-}
-.ed-tip {
-  position: absolute;
-  pointer-events: none;
-  z-index: 20;
-  display: none;
-  max-width: 240px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--color-ink);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.35;
-  text-align: left;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.ed-tip kbd {
-  margin-left: 4px;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: rgb(255 255 255 / 0.16);
-  font-family: var(--font-ui);
-  font-size: 12px;
-}
-.ed-tip__hint {
-  display: block;
-  color: rgb(255 255 255 / 0.75);
-  font-weight: 400;
-}
-.ed-tip--right {
-  top: 50%;
-  left: calc(100% + 12px);
-  transform: translateY(-50%);
-}
-.ed-tip--top {
-  bottom: calc(100% + 12px);
-  left: 50%;
-  transform: translateX(-50%);
-}
-.ed-tip--bottom {
-  top: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-}
-@media (hover: hover) and (pointer: fine) {
-  .ed-tool-slot > :is(:hover, :focus-visible) + .ed-tip {
-    display: block;
-  }
 }
 
 /* ---- the editor bar (F25 E1): 56px, white, a sand hairline under it -------------------------- */

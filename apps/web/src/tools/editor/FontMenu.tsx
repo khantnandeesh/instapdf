@@ -271,7 +271,7 @@ export function FontNotice() {
         <span className="ed-toast__row">
           <span>{message || (wide ? `${n.original} ${why} in this file. Using ${n.standIn}.` : `${n.original} ${n.embedded === false ? "isn’t in the file" : "isn’t complete"}. Using ${n.standIn}.`)}</span>
           <span className="ed-toast__picks">
-            <PopoverButton label="Change font" title="Change font" className={buttonClasses("outline", "sm")} testId="font-change" trigger="Change" panelClassName="ed-fonts-pop">
+            <PopoverButton label="Change font" className={buttonClasses("outline", "sm")} testId="font-change" trigger="Change" panelClassName="ed-fonts-pop">
               {(close) => (
                 <FontMenuBody
                   value={n.standInId}

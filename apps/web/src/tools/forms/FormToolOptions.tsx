@@ -35,7 +35,7 @@ export const FormToolOptions = memo(function FormToolOptions({ kind, onKind, det
     <div className="bf-formopts" data-testid="form-tool-options">
       <KindPicker kind={kind} onKind={onKind} />
       <span className="bf-divider" aria-hidden />
-      <button type="button" className="bf-optbtn" aria-pressed={!!detecting} onClick={onDetect} title="Find the blanks on every page and propose fields" aria-label="Detect fields">
+      <button type="button" className="bf-optbtn" aria-pressed={!!detecting} onClick={onDetect} data-tip="Detect fields" data-tip-hint="Find the blanks on every page and propose fields" aria-label="Detect fields">
         <DetectIcon />
         <span>Detect</span>
       </button>
@@ -72,7 +72,7 @@ function KindPicker({ kind, onKind }: { kind: DrawKind; onKind: (k: DrawKind) =>
           role="radio"
           aria-checked={i === current}
           aria-label={k.label}
-          title={k.label}
+          data-tip={k.label}
           tabIndex={i === current ? 0 : -1}
           className="bf-kind"
           onClick={() => onKind(k.value)}

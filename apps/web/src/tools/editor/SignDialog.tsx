@@ -333,7 +333,7 @@ export function SignDialog({ open, role: initialRole, onClose, onPlace }: { open
         {mode !== "upload" && (
           <div role="radiogroup" aria-label="Ink" className="flex justify-center gap-2">
             {INK.map((c) => (
-              <button key={c.hex} type="button" role="radio" aria-checked={color === c.hex} aria-label={c.name} title={c.name} className={cx("ed-swatch", color === c.hex && "ed-swatch--on")} style={{ background: c.hex }} onClick={() => setColor(c.hex)} />
+              <button key={c.hex} type="button" role="radio" aria-checked={color === c.hex} aria-label={c.name} data-tip={c.name} className={cx("ed-swatch", color === c.hex && "ed-swatch--on")} style={{ background: c.hex }} onClick={() => setColor(c.hex)} />
             ))}
           </div>
         )}

@@ -48,7 +48,7 @@ export function SidePanel({ onGo, onPicked, sheet }: { onGo: (i: number) => void
             aria-selected={tab === t.id}
             aria-controls={`ed-tabpanel-${t.id}`}
             tabIndex={tab === t.id ? 0 : -1}
-            title={t.label}
+            data-tip={t.label}
             className={cx("ed-tab", tab === t.id && "ed-tab--on")}
             onClick={() => ctl.store.set({ panelTab: t.id })}
             onKeyDown={(e) => {
@@ -224,7 +224,7 @@ const Thumb = memo(function Thumb({
           {index + 1}
         </span>
       </button>
-      <MenuButton label={`Page ${index + 1} actions`} items={pageActions(ctl, entry.id, total, index)} className="ed-thumb__more" placement="bottom-end">
+      <MenuButton label={`Page ${index + 1} actions`} items={pageActions(ctl, entry.id, total, index)} className="ed-thumb__more" placement="bottom-end" data-tip="Page actions">
         <MoreBold size={16} />
       </MenuButton>
     </li>

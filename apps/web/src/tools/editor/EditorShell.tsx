@@ -15,6 +15,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { IconButton } from "@/components/ui/IconButton";
 import { Notice } from "@/components/ui/Notice";
 import type { MenuEntry } from "@/components/ui/Menu";
+import { TipLayer } from "@/components/ui/TipLayer";
 import { cx } from "@/components/ui/cx";
 import { useNoticeClock } from "@/components/tool-flow/NoticeStack";
 import { useLeaveGuard } from "@/components/tool-flow/useLeaveGuard";
@@ -1546,6 +1547,9 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
           />
         </Suspense>
       )}
+
+      {/* The editor's one tooltip: every control with `data-tip` (spec U7 §5). */}
+      <TipLayer />
 
       <Dialog open={sheet === "more"} onClose={() => setSheet(null)} title="More tools" variant="sheet" onCloseButton={() => setSheet(null)}>
         <div className="flex flex-col gap-4 pb-2">

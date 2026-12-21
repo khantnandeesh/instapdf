@@ -52,8 +52,10 @@ export const MenuButton = forwardRef<
     /** Below 640 px the menu is a bottom sheet (full width, capped height, scrolls inside): for long menus. */
     sheet?: boolean;
     "data-testid"?: string;
+    /** The trigger's tooltip on a surface with a `TipLayer` (the editor). */
+    "data-tip"?: string;
   }
->(function MenuButton({ label, children, items, className, placement = "bottom-start", tabIndex, disabled, title, onOpenChange, onFocus, onKeyDown, sheet, ...rest }, ref) {
+>(function MenuButton({ label, children, items, className, placement = "bottom-start", disabled, onOpenChange, onFocus, onKeyDown, sheet, ...rest }, ref) {
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const menuId = useId();
@@ -193,9 +195,7 @@ export const MenuButton = forwardRef<
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
-        tabIndex={tabIndex}
         disabled={disabled}
-        title={title}
         className={className}
         onFocus={onFocus}
         onClick={() => (open ? hide(false) : show("first"))}
@@ -208,7 +208,8 @@ export const MenuButton = forwardRef<
           }
           onKeyDown?.(e);
         }}
-        data-testid={rest["data-testid"]}
+        // `tabIndex`, `title`, `data-testid`, `data-tip`.
+        {...rest}
       >
         {children ?? label}
       </button>
