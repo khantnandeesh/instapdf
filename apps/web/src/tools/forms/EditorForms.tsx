@@ -9,6 +9,7 @@
  * in the top bar and `TabOrderTab` in the side panel.
  */
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import * as H from "@/lib/editor/history";
 import { addObjects, clampDelta, newId, pageSize, totalRotation, type EditorObject, type PageEntry } from "@/lib/editor/model";
@@ -443,9 +444,9 @@ function FillPeek() {
     <div className="bf-peek" ref={bar}>
       <span className="bf-peek-name">{f.tooltip || f.name}</span>
       <span className="bf-peek-value">{String(f.value) || "\u00a0"}</span>
-      <button
-        type="button"
-        className="bf-act"
+      <Button
+        variant="soft"
+        className="min-h-(--ip-tap-min)"
         onPointerDown={(e) => e.preventDefault()}
         onClick={() => {
           const el = document.querySelector<HTMLElement>(`.bf-field[data-w="${at.widget}"] :is(input, textarea)`);
@@ -453,7 +454,7 @@ function FillPeek() {
         }}
       >
         Next
-      </button>
+      </Button>
     </div>
   );
 }

@@ -8,7 +8,9 @@ import { memo, useEffect, useId, useRef, useState, type CSSProperties, type Reac
 import { checkFieldName, propsFor, renameField, setCheckboxOn, setDefaultValue, setOptions, suggestsMultiline, type PropKey } from "@/lib/forms/edit";
 import { addRadioButton, deleteField, duplicateField, repeatOnAllPages, setMaxLen, setRadioValue, updateField } from "@/lib/forms/model";
 import type { FieldStyle, FormField, FormPage, FormState } from "@/lib/forms/types";
+import { Button } from "@/components/ui/Button";
 import { MinusIcon, PlusIcon } from "@/components/ui/icons";
+import { LinkButton } from "@/components/ui/LinkButton";
 import "./forms.css";
 
 export type FieldPropsProps = {
@@ -68,7 +70,7 @@ export const FieldProps = memo(function FieldProps({ form, fieldId, widgetId, pa
               <button type="button" className="ip-stepper__btn" aria-label="Larger text" disabled={f.style.fontSize >= 72} onClick={() => style({ fontSize: Math.min(72, (f.style.fontSize || 12) + 1) }, "Change text size")}><PlusIcon size={14} /></button>
             </span>
             {f.style.fontSize > 0 && (
-              <button type="button" className="bf-link" onClick={() => style({ fontSize: 0 }, "Fit text to field")}>Auto</button>
+              <LinkButton kind="inline" onClick={() => style({ fontSize: 0 }, "Fit text to field")}>Auto</LinkButton>
             )}
           </div>
         );
@@ -126,23 +128,23 @@ export const FieldProps = memo(function FieldProps({ form, fieldId, widgetId, pa
         ) : null;
       case "addButton":
         return (
-          <button key={k} type="button" className="bf-act" onClick={() => onChange(addRadioButton(form, f.id), "Add radio button")}>
+          <Button key={k} variant="soft" size="xs" onClick={() => onChange(addRadioButton(form, f.id), "Add radio button")}>
             Add button
-          </button>
+          </Button>
         );
       case "options":
         return <OptionsEditor key={k} id={`${uid}-opts`} field={f} onCommit={(lines) => onChange(setOptions(form, f.id, lines), "Change options")} />;
       case "repeat":
         return pages.length > 1 ? (
-          <button key={k} type="button" className="bf-act" onClick={() => onChange(repeatOnAllPages(form, f.id, pages), "Repeat field on all pages")}>
+          <Button key={k} variant="soft" size="xs" onClick={() => onChange(repeatOnAllPages(form, f.id, pages), "Repeat field on all pages")}>
             Repeat on all pages
-          </button>
+          </Button>
         ) : null;
       case "duplicate":
         return (
-          <button key={k} type="button" className="bf-act" onClick={() => onChange(duplicateField(form, f.id).state, "Duplicate field")}>
+          <Button key={k} variant="soft" size="xs" onClick={() => onChange(duplicateField(form, f.id).state, "Duplicate field")}>
             Duplicate
-          </button>
+          </Button>
         );
     }
   };
@@ -162,25 +164,25 @@ export const FieldProps = memo(function FieldProps({ form, fieldId, widgetId, pa
       <div className="bf-props-row">
         {main.map(control)}
         <div className="bf-props-actions">
-          <button type="button" className="bf-act" aria-expanded={more} aria-controls={`${uid}-more`} onClick={() => setMore(!more)}>
+          <Button variant="soft" size="xs" aria-expanded={more} aria-controls={`${uid}-more`} onClick={() => setMore(!more)}>
             More
-          </button>
-          <button
-            type="button"
-            className="bf-act bf-act--danger"
+          </Button>
+          <Button
+            variant="soft"
+            size="xs"
             onClick={() => {
               onChange(deleteField(form, f.id), "Delete field");
               onClose();
             }}
           >
             Delete
-          </button>
+          </Button>
         </div>
       </div>
       {suggestsMultiline(f, widget) && (
-        <button type="button" className="bf-hint" onClick={() => patch({ multiline: true }, "Make field multi-line")}>
+        <LinkButton kind="inline" className="self-start" onClick={() => patch({ multiline: true }, "Make field multi-line")}>
           Make multi-line
-        </button>
+        </LinkButton>
       )}
       {more && (
         <div id={`${uid}-more`} className="bf-props-more">
@@ -233,16 +235,15 @@ function NameInput({ id, form, field, label, onChange }: { id: string; form: For
       {!check.ok && (
         <p id={`${id}-note`} className="bf-note">
           <span aria-hidden>⚠</span> {check.reason === "empty" ? "A name is needed." : check.reason === "dot" ? "Names cannot have a dot." : "Another field has this name."}{" "}
-          <button
-            type="button"
-            className="bf-link"
+          <LinkButton
+            kind="inline"
             onClick={() => {
               setDraft(check.suggestion);
               commit(check.suggestion);
             }}
           >
             Use {check.suggestion}
-          </button>
+          </LinkButton>
         </p>
       )}
     </div>
@@ -284,9 +285,9 @@ function ColorInput({ label, value, allowNone, onChange }: { label: string; valu
       <label htmlFor={id} className="bf-prop-label">{label}</label>
       <input id={id} type="color" className="bf-color" value={value ?? "#ffffff"} data-none={value == null || undefined} onChange={(e) => onChange(e.target.value)} />
       {allowNone && value != null && (
-        <button type="button" className="bf-link" onClick={() => onChange(null)}>
+        <LinkButton kind="inline" onClick={() => onChange(null)}>
           None
-        </button>
+        </LinkButton>
       )}
     </div>
   );
