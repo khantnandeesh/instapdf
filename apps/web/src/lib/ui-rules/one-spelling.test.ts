@@ -93,7 +93,8 @@ export function britishIn(file: string, text: string): string[] {
         (ts.isArrayLiteralExpression(p) && ts.isPropertyAssignment(p.parent) && NAME_KEY.test(p.parent.name.getText())) ||
         (ts.isCallExpression(p) && NAME_CALL.test(p.expression.getText().split(".").pop()!));
       const isData = CODE.has(s) && !ts.isJsxText(n) && !ts.isCallExpression(p);
-      const isKey = !ts.isJsxText(n) && !LABEL.test(s) && !ALWAYS.test(s) && NOT_WORDS.test(s.replace(/[.…!?]+$/, ""));
+      const token = s.replace(/[.…!?,:;]+$/, "");
+      const isKey = !ts.isJsxText(n) && !LABEL.test(token) && !ALWAYS.test(s) && NOT_WORDS.test(token);
       if (!isName && !isData && !isKey) {
         for (const [form, use] of BRITISH) {
           const m = form.exec(s);
@@ -136,4 +137,5 @@ it("AC-2031: the guard sees text, in one word or many, and leaves names alone", 
   // Also when it starts like a selector or a file type, and when it is drawn as text.
   expect(hits('const a = "[Esc] closes the colour picker"; const b = "#1 keeps its colour"; const c = `${name}.pdf was saved in colour`;')).toBe(3);
   expect(hits('const a = <p>.pdf files keep their colour</p>; const b = <p>full-colour</p>; const c = { label: "Auto-centre", busy: "Recognising..." };')).toBe(4);
+  expect(hits('const a = { busy: "Re-colouring...", ask: "Full-colour?" }; const b = `Auto-centre: ${on}`;')).toBe(3);
 });
