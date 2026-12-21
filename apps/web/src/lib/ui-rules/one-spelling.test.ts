@@ -4,7 +4,7 @@
  *
  * Reads every string and every piece of JSX text in src, and in the script that writes the licenses
  * page, and fails on a British form. Left alone: what is a name, not text (import paths, class names,
- * ids, test ids, object keys, type literals, compared values, a selector, one token that is a path or a
+ * ids, test ids, object keys, type literals, compared values, a selector handed to a selector call, one token that is a path or a
  * key); the code values in CODE where they are data (an option's stored value, a search alias); and the
  * quoted names in QUOTED.
  */

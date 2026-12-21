@@ -299,7 +299,7 @@ export function EditorTool({ mode = "edit" }: { mode?: EditorMode }) {
                   multiple={false}
                   label={copy.pickerButton(false)}
                   disabled={busy}
-                  icon={<FileUpBold size={20} />}
+                  icon={<FileUpBold size={24} />}
                   onFiles={(files) => void openFile(files[0])}
                   inputTestId="editor-input"
                   sources={process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1" ? <EditorCloudCaret cloud={cloud!} /> : undefined}

@@ -95,6 +95,15 @@
     border-color: var(--color-danger);
   }
 
+  /* In the top row (from 1024 px) a stepper's error is a plain line under it, as under a field: beside the
+     stepper it lay over the next control (Split's More options, spec U5). Absolute, so the row never moves. */
+  :where([data-ip-dock="row"]) .ip-stepper + .ip-fb {
+    position: absolute;
+    top: calc(100% + 2px);
+    left: 0;
+    white-space: nowrap;
+  }
+
   /* A NumberStepper outside the dock (data-fb-under, Alternate's cards): the error is a plain line under the
      stepper, in the flow, so it covers nothing (visual review 2026-11-26). */
   /* The stepper is a three-column grid there (NumberStepper), so the buttons never wrap; the error line

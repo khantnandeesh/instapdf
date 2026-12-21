@@ -51,14 +51,14 @@ export const PasswordInput = forwardRef<
           spellCheck={false}
           aria-invalid={invalid ? true : undefined}
           aria-describedby={describedBy}
-          className="ip-field h-12 w-full ps-[14px] pe-12"
+          className="ip-field h-11 w-full ps-3.5 pe-12"
         />
         <IconButton
           label="Show password"
           pressed={visible}
           size="sm"
           tooltip={false}
-          className="absolute top-[7px] right-[7px]"
+          className="absolute top-[5px] right-[5px]"
           icon={<EyeIcon size={18} />}
           onClick={() => {
             const el = input.current;

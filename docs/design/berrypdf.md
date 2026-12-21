@@ -197,6 +197,17 @@ One rule for the words every tool shares. `src/tools/voice.test.ts` checks rules
 5. **One name per thing.** The number a stamp starts from is "First number" everywhere. A heading inside More options says what its group is about ("Look", "Where", "Pages"), never "Options" or "Extras". The result's way back is "Back to editing", or "Back to file" ("Back to files" after a run on several) where the tool has nothing to choose.
 6. **Spelling:** American, in everything a user reads (color, gray, center, millimeter, canceled, recognize, license, counterclockwise), because the tools' own names are ("Organize PDF", "Grayscale PDF"). Names in code are free; the search alias "greyscale" stays so that spelling still finds the tool.
 
+## The bottom bar (spec U5, 2026-12-21)
+
+Below 1024 px a tool's controls are one bar at the bottom of the screen (`ControlDock`, `data-ip-dock="bar"`). What is in it, in every tool:
+
+1. **Order, from the left:** the tool's compact options on a row of their own where it has any; then More options (44 px icon), Add files (44 px "+"), Undo│Redo in the arranging tools, and the main button.
+2. **The main button takes the room the icons leave.** Its right edge, its 48 px height and its place never move; the progress pill and Download have its box. So in one tool the button is one width from the first file to the result.
+3. **Add files has one home in a tool,** with one file or many: the bar, in every tool with no tools of its own in the row over the pages; that row's Add menu in the five arranging tools (Merge, Combine and reorder, Organize, Alternate and mix, JPG to PDF), where it also adds pages and blanks. It never moves between the two when a file is added.
+4. **A choice shrinks one way:** a track (`SegmentedControl look="tabs"`) where its row has room for every choice, a list (`Select`) where it has not. The room decides, not the screen: PDF to JPG's resolution is a track on a phone, where the bar gives it a row, and a list from 800 px, where it shares one.
+5. **Cancel in the pill is the word.** It is the × only in the narrowest pill, beside More options and Undo│Redo from 390 to 639 px (`.ip-slot--beside`).
+6. **Sizes:** a field or list is 44 px high, the password field too; the picker on a landing is 56 px with a 24 px icon, the editor's too.
+
 ## Shared components (owner, 2026-11-27)
 
 One component per repeated element. A tool composes these and never styles its own copy. The same holds for logic (`CLAUDE.md` rule 8); `ui-standards` checks both on every UI change (`docs/process/workflow.md` → "Standards pass").
