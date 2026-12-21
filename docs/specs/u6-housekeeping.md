@@ -17,7 +17,7 @@ The rule is in `docs/design/berrypdf.md` → "Shared components". This spec says
 
 ## 2. What changed
 
-- **One tool page.** `components/site/ToolPage.tsx` draws the page of a tool on the shared flow; a route file names its tool and its component and nothing else. A variant page says which tool's visit it records (`visit="pdf-to-jpg"`). The editor's two pages use `ToolFrame` alone (the landmark, the cloud marks, the stage): they show no page text, and what a page imports is in its first load.
+- **One tool page.** `components/site/ToolPage.tsx` draws the page of a tool on the shared flow; 43 route files name their tool and their component and nothing else. A variant page records its parent's visit, read from the variants table (`visitSlug` in `tools/variants.ts`), so the route does not say it. The editor's two pages use `ToolFrame` alone (the landmark, the cloud marks, the stage): they show no page text, and what a page imports is in its first load. The four pages for tests use it too. The frame's width and padding are one string (`components/site/frame.ts`), read by the frame and by the skeleton shown while a tool's code is on the way.
 - **Shared parts are in shared folders.**
 
   | Was | Is |
@@ -36,13 +36,13 @@ Not in this pass: six stamp and document tools lay out their option rows with th
 
 ## 3. Acceptance criteria
 
-- **AC-2040** A route file that shows a tool hands it to `ToolPage` (or `ToolFrame`) and draws no landmark, stage, visit or page text of its own. The pages for tests under `app/test-fixtures` are not tool pages.
-- **AC-2041** A tool's folder imports no other tool's folder, and code in `src/components` and `src/lib` imports no tool's folder. Both may read the tool list at the root of `src/tools`. The editor and Fill and sign are one tool in two folders. A test in shared code may build a tool's data.
-- **AC-2042** Every `SegmentedControl` outside `components/ui` names its look, and it is the track; tiles only in Merge's options dialog.
+- **AC-2040** A route file that shows a tool, at any depth under `src/app`, hands it to `ToolPage` and draws no landmark, stage, visit or page text of its own. `ToolFrame` alone is for the routes the guard lists (`FRAME_ONLY`): `edit-pdf`, `sign-pdf` and the pages for tests under `app/test-fixtures`; any other route on it fails. A variant page records its parent's visit and a tool its own (`src/tools/variants.test.ts`).
+- **AC-2041** A tool's folder imports no other tool's folder, and code in `src/components` and `src/lib` imports no tool's folder: by `from`, a bare `import`, `import()`, `require()` or `new URL()`, by the folder's own name (its index) or a file in it. The guard's exceptions, all of them: both may read the files at the root of `src/tools` (the tool list); the editor and Fill and sign are one tool in two folders (`ONE_TOOL`); `tools/test-fixture` is the pages for tests and shows other tools' parts on purpose (`NOT_A_TOOL`); a test file in shared code may build a tool's data. The guard reads `src/tools`, `src/components` and `src/lib`; a path through a folder it does not read (`src/types`, `src/app`) is not seen.
+- **AC-2042** Every `SegmentedControl` outside `components/ui` names its look, and it is the track. Tiles are allowed by file, in the two the guard lists (`TILES`): `tools/merge/MergeOptions.tsx`, whose dialog lists a choice with a line of help each, and the settings page for tests. The guard reads the tag by its name: one imported under another name, or a look overridden by a spread, is not seen.
 - **AC-2043** No visible change: on the build before and the build after, the HTML of all 45 tool routes is the same (scripts, asset names and the build id aside), and so are 90 pictures of 18 tools at 1280 and 390 px (landing, with a file, More options open).
 
 ## 4. Tests
 
-- `src/lib/ui-rules/tool-borders.test.ts`: AC-2040 to AC-2042, each with a line-by-line self-test of what the guard must see and what it must leave alone.
+- `src/lib/ui-rules/tool-borders.test.ts`: AC-2040 to AC-2042, each with a line-by-line self-test of what the guard must see and what it must leave alone. It reads imports with the CI script's own pattern (`IMPORT_RE` in `scripts/ci/affected.mjs`). `src/tools/variants.test.ts`: the visit a variant records.
 - AC-2043 was checked once, by hand, for this PR (numbers in the PR). It is not a test that stays: the next change to a tool page is meant to change its HTML.
 - The specs that already cover what moved stay as they are and pass: the recent tools (`e2e/f2/recent.spec.ts`), page titles and text (`e2e/seo/seo.spec.ts`), the arranging tools (`e2e/f3`, `e2e/f5`), the stamps (`e2e/f9`), Images to PDF and PDF to JPG (`e2e/f12`), HTML to PDF (`e2e/f14`), the editor's landing (`e2e/f16`).

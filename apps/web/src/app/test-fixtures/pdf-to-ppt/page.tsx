@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { ToolFrame } from "@/components/site/ToolFrame";
 import { PowerPointFixture } from "@/tools/test-fixture/OfficeFixture";
 
 /**
@@ -13,10 +14,8 @@ export const metadata: Metadata = { title: "PDF to PowerPoint fixture", robots: 
 export default function PowerPointFixturePage() {
   if (process.env.IP_DEPLOY_BUILD === "1") notFound();
   return (
-    <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1280px] px-4 pb-12 outline-none sm:px-6 lg:px-8">
-      <div className="mp-toolstage">
-        <PowerPointFixture />
-      </div>
-    </main>
+    <ToolFrame>
+      <PowerPointFixture />
+    </ToolFrame>
   );
 }

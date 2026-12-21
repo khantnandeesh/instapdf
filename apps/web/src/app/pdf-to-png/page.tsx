@@ -11,7 +11,7 @@ export const metadata: Metadata = toolMetadata(tool);
 
 export default function PdfToPngPage() {
   return (
-    <ToolPage tool={tool} visit="pdf-to-jpg">
+    <ToolPage tool={tool}>
       <PdfToImageTool tool={tool} format="png" />
     </ToolPage>
   );

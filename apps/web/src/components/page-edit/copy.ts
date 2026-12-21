@@ -1,4 +1,4 @@
-/** Merge copy used only by the lazily loaded grids and dialogs (spec F3 M-12). Our own wording. */
+/** The words of the page grids and their dialogs, loaded with them (spec F3 M-12). Our own wording. */
 import { workspaceCopy } from "@/components/workspace/copy";
 import { formatCount } from "@/lib/format-count";
 

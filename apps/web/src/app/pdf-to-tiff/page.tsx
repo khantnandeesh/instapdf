@@ -11,7 +11,7 @@ export const metadata: Metadata = toolMetadata(tool);
 
 export default function PdfToTiffPage() {
   return (
-    <ToolPage tool={tool} visit="pdf-to-jpg">
+    <ToolPage tool={tool}>
       <PdfToImageTool tool={tool} format="tiff" />
     </ToolPage>
   );

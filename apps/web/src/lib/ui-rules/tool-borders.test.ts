@@ -5,16 +5,17 @@
  * src/tools (registry.ts, variants.ts, seo.ts and the like). A builder can then tell what is shared by
  * where it is, and does not copy what looks like one tool's own.
  *
- * A tool's route file hands its tool to the one shared page (`ToolPage`, or `ToolFrame` alone for the editor)
- * and draws no frame of its own.
+ * A tool's route file hands its tool to the one shared page (`ToolPage`; `ToolFrame` alone only on the routes
+ * listed in FRAME_ONLY) and draws no frame of its own.
  *
  * And one look per slot (spec U3): a choice of one is the track (`look="tabs"`), or tiles where a dialog
  * lists them; never the old chips, which are the default look.
  */
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, posix, relative } from "node:path";
 import ts from "typescript";
 import { expect, it } from "vitest";
+import { IMPORT_RE } from "../../../scripts/ci/affected.mjs";
 
 const SRC = join(__dirname, "../..");
 
@@ -25,8 +26,13 @@ const SRC = join(__dirname, "../..");
 const ONE_TOOL = [["editor", "forms"]];
 /** A page for tests only: it shows other tools' parts on purpose. */
 const NOT_A_TOOL = new Set(["test-fixture"]);
-/** Tiles, where a dialog lists a choice with a picture or a line of help each. */
+/** Files that may show tiles: Merge's options, where the dialog lists a choice with a line of help each, and the page for tests. */
 const TILES = new Set(["tools/merge/MergeOptions.tsx", "tools/test-fixture/SettingsFixture.tsx"]);
+/**
+ * Routes that take the frame alone, with no visit recorded and no page text: the editor's two pages (what a
+ * page imports is in its first load, and they show no page text) and the pages for tests.
+ */
+const FRAME_ONLY = (file: string) => file === "app/edit-pdf/page.tsx" || file === "app/sign-pdf/page.tsx" || file.startsWith("app/test-fixtures/");
 
 function sources(dir: string, out: string[] = []): string[] {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -38,16 +44,33 @@ function sources(dir: string, out: string[] = []): string[] {
 }
 const files = sources(SRC).map((p) => ({ file: relative(SRC, p).replaceAll("\\", "/"), text: readFileSync(p, "utf8") }));
 
-/** The tool folder a module path is in ("tools/merge/MergeTool" gives "merge"), or null at the root of src/tools and elsewhere. */
-const toolOf = (path: string) => /^tools\/([^/]+)\//.exec(path)?.[1] ?? null;
+const TOOL_FOLDERS = new Set(
+  readdirSync(join(SRC, "tools"), { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name),
+);
+/**
+ * The tool folder a module path is in ("tools/merge/MergeTool" and the folder itself, "tools/merge", give
+ * "merge"), or null for a file at the root of src/tools and elsewhere.
+ */
+const toolOf = (path: string) => {
+  const name = /^tools\/([^/]+)(?:\/|$)/.exec(path)?.[1];
+  return name && TOOL_FOLDERS.has(name) ? name : null;
+};
 
-/** Every module a file imports, as a path from src ("tools/merge/copy"), static or lazy. */
+/** A lazy import whose path is put together: its fixed start says which folder it reaches into. */
+const TEMPLATE_RE = /\b(?:import|require)\s*\(\s*`([^`$\n]+)\$\{/g;
+
+/**
+ * Every module a file names, as a path from src ("tools/merge/copy"): `from`, a bare `import "x"`, `import(`,
+ * `require(` and `new URL(` (the CI script's own pattern), and the fixed start of a path put together.
+ */
 export function importsOf(file: string, text: string): string[] {
   const out: string[] = [];
-  for (const m of text.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) {
+  for (const m of [...text.matchAll(IMPORT_RE), ...text.matchAll(TEMPLATE_RE)]) {
     const spec = m[1];
-    if (spec.startsWith("@/")) out.push(spec.slice(2));
-    else if (spec.startsWith(".")) out.push(join(file, "..", spec).replaceAll("\\", "/"));
+    if (spec.startsWith("@/")) out.push(posix.normalize(spec.slice(2)));
+    else if (spec.startsWith(".")) out.push(posix.join(posix.dirname(file), spec));
   }
   return out;
 }
@@ -66,7 +89,7 @@ export function crossings(file: string, text: string): string[] {
 }
 
 it("AC-2041: a tool's folder imports no other tool's folder, and shared code imports none", () => {
-  const found = files.filter((f) => f.file.startsWith("tools/") || f.file.startsWith("components/") || f.file.startsWith("lib/") || f.file.startsWith("app/")).flatMap((f) => (f.file.startsWith("app/") ? [] : crossings(f.file, f.text)));
+  const found = files.filter((f) => /^(tools|components|lib)\//.test(f.file)).flatMap((f) => crossings(f.file, f.text));
   expect(found, `Move what two tools share to src/components or src/lib:\n${found.join("\n")}`).toEqual([]);
 });
 
@@ -80,20 +103,35 @@ it("AC-2041: the guard sees static, lazy and relative imports, and leaves the to
   expect(crossings("tools/editor/EditorTool.tsx", 'const load = () => import("../forms/lazy");')).toEqual([]);
   expect(crossings("tools/test-fixture/OfficeFixture.tsx", 'import { OfficeTool } from "@/tools/office/OfficeTool";')).toEqual([]);
   expect(crossings("lib/units/length-text.test.ts", 'import { c } from "@/tools/stamp/copy";')).toEqual([]);
+  // The folder itself (its index), from a tool and from shared code.
+  expect(crossings("tools/organize/OrganizeTool.tsx", 'import { c } from "@/tools/merge";')).toHaveLength(1);
+  expect(crossings("tools/organize/OrganizeTool.tsx", 'import { c } from "../merge";')).toHaveLength(1);
+  expect(crossings("components/workspace/workspace.tsx", 'import { c } from "@/tools/merge";')).toHaveLength(1);
+  // Other ways to name a module, and a path that goes round.
+  expect(crossings("tools/organize/OrganizeTool.tsx", 'const c = require("../merge/copy");')).toHaveLength(1);
+  expect(crossings("tools/organize/OrganizeTool.tsx", 'const w = new Worker(new URL("../merge/worker.ts", import.meta.url));')).toHaveLength(1);
+  expect(crossings("tools/organize/OrganizeTool.tsx", "const load = (n: string) => import(`../merge/${n}`);")).toHaveLength(1);
+  expect(crossings("tools/organize/OrganizeTool.tsx", 'import "../merge/merge.css";')).toHaveLength(1);
+  expect(crossings("tools/organize/OrganizeTool.tsx", 'import { c } from "@/components/../tools/merge/copy";')).toHaveLength(1);
+  expect(crossings("tools/organize/OrganizeTool.tsx", 'export { c } from "@/tools/merge/copy"; import type { T } from "@/tools/merge/types";')).toHaveLength(2);
+  // A file at the root of src/tools is the tool list, whatever its name.
+  expect(crossings("tools/organize/OrganizeTool.tsx", 'import { variantTool } from "@/tools/variants";')).toEqual([]);
 });
 
 /** What is wrong with a route file that shows a tool: it must hand its tool to the shared page and draw no frame of its own. */
+const showsTool = (file: string, text: string) => /^app\/.*\bpage\.tsx$/.test(file) && importsOf(file, text).some((path) => toolOf(path));
+
 export function ownFrame(file: string, text: string): string[] {
-  if (!/^app\/[^/]+\/page\.tsx$/.test(file) || !importsOf(file, text).some((path) => toolOf(path))) return [];
+  if (!showsTool(file, text)) return [];
   const out: string[] = [];
-  if (!/<Tool(Page|Frame)[\s>]/.test(text)) out.push(`${file} does not use ToolPage`);
+  if (!(FRAME_ONLY(file) ? /<ToolFrame[\s>]/ : /<ToolPage[\s>]/).test(text)) out.push(`${file} does not use ${FRAME_ONLY(file) ? "ToolFrame" : "ToolPage"}`);
   if (/<main[\s>]|mp-toolstage|<RecordVisit|<ToolSeo/.test(text)) out.push(`${file} draws part of the page itself`);
   return out;
 }
 
 it("AC-2040: a tool's route file hands its tool to the shared page and draws no frame of its own", () => {
-  const routes = files.filter((f) => /^app\/[^/]+\/page\.tsx$/.test(f.file) && importsOf(f.file, f.text).some((path) => toolOf(path)));
-  expect(routes.length).toBeGreaterThanOrEqual(45);
+  const routes = files.filter((f) => showsTool(f.file, f.text));
+  expect(routes.length).toBeGreaterThanOrEqual(49);
   const found = routes.flatMap((f) => ownFrame(f.file, f.text));
   expect(found, `Use ToolPage (components/site/ToolPage.tsx):\n${found.join("\n")}`).toEqual([]);
 });
@@ -106,7 +144,12 @@ it("AC-2040: the guard sees a route with its own frame, and leaves pages that sh
   expect(ownFrame("app/merge-pdf/page.tsx", `${tool} export default () => <ToolPage tool={tool}><RecordVisit slug="x" /><MergeTool /></ToolPage>;`)).toHaveLength(1);
   expect(ownFrame("app/merge-pdf/page.tsx", `${tool} export default () => <ToolPageLike><MergeTool /></ToolPageLike>;`)).toHaveLength(1);
   expect(ownFrame("app/privacy/page.tsx", 'import { tools } from "@/tools/registry"; export default () => <main id="main" />;')).toEqual([]);
-  expect(ownFrame("app/test-fixtures/pdf-to-word/page.tsx", `${tool} export default () => <main />;`)).toEqual([]);
+  // The frame alone is for the routes listed, and a nested route is a route.
+  expect(ownFrame("app/flip-pdf/page.tsx", 'import { FlipTool } from "@/tools/page-shape/FlipTool"; export default () => <ToolFrame><FlipTool /></ToolFrame>;')).toHaveLength(1);
+  expect(ownFrame("app/sign-pdf/page.tsx", 'import { EditorTool } from "@/tools/editor/EditorTool"; export default () => <ToolFrame><EditorTool /></ToolFrame>;')).toEqual([]);
+  expect(ownFrame("app/(tools)/flip-two/page.tsx", `${tool} export default () => <main id="main"><div className="mp-toolstage"><MergeTool /></div></main>;`)).toHaveLength(2);
+  expect(ownFrame("app/test-fixtures/pdf-to-word/page.tsx", 'import { OfficeFixture } from "@/tools/test-fixture/OfficeFixture"; export default () => <ToolFrame><OfficeFixture /></ToolFrame>;')).toEqual([]);
+  expect(ownFrame("app/test-fixtures/pdf-to-word/page.tsx", 'import { OfficeFixture } from "@/tools/test-fixture/OfficeFixture"; export default () => <main />;')).toHaveLength(2);
 });
 
 /** Each `SegmentedControl` in a file, as its `look` ("toolbar" when it has none: the default). */
