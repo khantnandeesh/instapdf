@@ -114,6 +114,9 @@ export function ImageToPdfTool() {
   const process: ProcessFn = async (ready, signal, onProgress, job) => {
     const pages = pagesRef.current;
     if (!optsLive.current.separate || pages.length < 2) return one(ready, signal, onProgress, job);
+    // The shared packer for files built one at a time (lib/pdf/pack-built.ts), fetched before the work, so a
+    // part that cannot be loaded says so at once.
+    const { packBuilt } = await import("@/lib/pdf/pack-built");
     const made: { name: string; blob: Blob; pageCount: number }[] = [];
     const warnings: string[] = [];
     for (let i = 0; i < pages.length; i++) {
@@ -122,8 +125,6 @@ export function ImageToPdfTool() {
       for (const w of out.warnings ?? []) if (!warnings.includes(w)) warnings.push(w);
     }
     const names = uniqueNames(made.map((m) => m.name));
-    // The shared packer for files built one at a time (lib/pdf/pack-built.ts).
-    const { packBuilt } = await import("@/lib/pdf/pack-built");
     return packBuilt(made.map((m, i) => ({ ...m, name: names[i] })), c.zipName, signal, { wasEncrypted: false, warnings: warnings.length ? warnings : undefined });
   };
 

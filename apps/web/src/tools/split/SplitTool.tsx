@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { selectCopy } from "@/components/page-select/copy";
 import { planFiles, useDebouncedAnnounce, useLazyModule, useLiveState, useRemembered } from "@/components/page-select/hooks";
 import { MoreOptions } from "@/components/page-select/MoreOptions";
+import { ROW_TABS } from "@/components/page-select/scopes";
 import { RangeField, type RangeFieldHandle } from "@/components/page-select/RangeField";
 import type { SelFile } from "@/components/page-select/selection";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
@@ -425,7 +426,7 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
                   value={split.kind}
                   options={modes}
                   onChange={setKind}
-                  className="max-lg:hidden dock-bar:max-xl:hidden"
+                  className={`${ROW_TABS} max-lg:hidden dock-bar:max-xl:hidden`}
                 />
                 {/* Where the four pills don't fit beside a field (below 1024 px, and the row at 1024–1279, F25
                     §3.4): a native select "Split" (one tap on touch). */}
@@ -440,7 +441,7 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
                 {split.kind === "everyN" && (
                   <>
                     <div className="flex shrink-0 items-center gap-2.5">
-                      <span aria-hidden="true" className="hidden text-sm font-semibold whitespace-nowrap text-ink xl:dock-bar:inline">
+                      <span aria-hidden="true" className="hidden text-sm font-semibold whitespace-nowrap text-ink min-[1440px]:dock-bar:inline">
                         {c.perFile}
                       </span>
                       <NumberStepper

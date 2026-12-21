@@ -4,7 +4,7 @@ import { cx } from "../ui/cx";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { selectCopy } from "./copy";
 import { RangeField, type RangeFieldHandle } from "./RangeField";
-import { SCOPE_TABS, SCOPES, type Scope } from "./scopes";
+import { ROW_TABS, SCOPES, type Scope } from "./scopes";
 import type { usePageSelection } from "./usePageSelection";
 
 const PICKS = SCOPES.slice(1);
@@ -65,7 +65,7 @@ export const PageScope = forwardRef<
           if (all && v === "custom" && byPointer.current) field.current?.focus();
         }}
         // In the top row below 1280 px the tabs sit closer, so the list beside them keeps its width.
-        className={all ? undefined : SCOPE_TABS}
+        className={all ? undefined : ROW_TABS}
       />
       <RangeField
         ref={field}

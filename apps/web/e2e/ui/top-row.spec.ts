@@ -72,31 +72,55 @@ test.describe("U3: one look for a choice of one", () => {
     });
   }
 
-  /** The row's options fit their box, end before what follows them, and the row does not scroll. */
-  async function fits(page: Page, slug: string, width: number) {
+  /**
+   * In every mode of the row's first choice: the options fit their box, end before what follows them, the
+   * row does not scroll, and every control in the row is the thing under its own centre (nothing is drawn
+   * over it). `spare` takes that many px from the row first: the room a row keeps for wider text.
+   */
+  async function fits(page: Page, slug: string, width: number, spare = 0) {
     await page.setViewportSize({ width, height: 700 });
     await open(page, slug);
+    const row = page.locator("[data-ip-dock=row]");
+    if (spare) await row.evaluate((d, px) => ((d as HTMLElement).style.paddingInlineEnd = `${px}px`), spare);
     const options = page.getByTestId("dock-options");
-    expect(await options.evaluate((d) => d.scrollWidth - d.clientWidth), `${slug} at ${width}: the options fit their box`).toBeLessThanOrEqual(0);
-    // What follows the options (More options, or the status and the main button) starts after their last control ends.
-    const end = await options.evaluate((d) => Math.max(...[...d.querySelectorAll("button, input, select")].filter((el) => el.getClientRects().length).map((el) => el.getBoundingClientRect().right)));
-    const next = await options.evaluate((d) => d.nextElementSibling!.getBoundingClientRect().left);
-    expect(end, `${slug} at ${width}: nothing is drawn over what follows`).toBeLessThanOrEqual(next);
-    expect(await page.locator("[data-ip-dock=row]").evaluate((d) => d.scrollWidth - d.clientWidth), `${slug} at ${width}: the row`).toBeLessThanOrEqual(0);
+    const modes = options.getByRole("radiogroup").first().getByRole("radio");
+    for (let i = 0; i < Math.max(1, await modes.count()); i++) {
+      if (await modes.count()) await modes.nth(i).click();
+      const at = `${slug} at ${width}${spare ? ` less ${spare}` : ""}, mode ${i + 1}`;
+      // 1: a half pixel of a tab's width, rounded up by scrollWidth.
+      expect(await options.evaluate((d) => d.scrollWidth - d.clientWidth), `${at}: the options fit their box`).toBeLessThanOrEqual(1);
+      // What follows the options (More options, or the status and the main button) starts after their last control ends.
+      const end = await options.evaluate((d) => Math.max(...[...d.querySelectorAll("button, input, select")].filter((el) => el.getClientRects().length).map((el) => el.getBoundingClientRect().right)));
+      const next = await options.evaluate((d) => d.nextElementSibling!.getBoundingClientRect().left);
+      expect(end, `${at}: nothing is drawn over what follows`).toBeLessThanOrEqual(next);
+      expect(await row.evaluate((d) => d.scrollWidth - d.clientWidth), `${at}: the row`).toBeLessThanOrEqual(0);
+      const covered = await row.evaluate((d) =>
+        [...d.querySelectorAll<HTMLElement>("button, input, select")]
+          .filter((el) => el.getClientRects().length)
+          .filter((el) => {
+            const b = el.getBoundingClientRect();
+            const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+            return !!top && !el.contains(top) && !top.contains(el);
+          })
+          .map((el) => el.getAttribute("aria-label") ?? el.textContent ?? el.id),
+      );
+      expect(covered, `${at}: controls with something drawn over their centre`).toEqual([]);
+    }
+  }
+  const TRACKS = ["rotate-pdf", "extract-pdf-pages", "delete-pdf-pages", "split-pdf", "n-up-pdf", "crop-pdf"];
+
+  for (const width of [1024, 1280, 1366, 1440]) {
+    test(`AC-2020: at ${width} the track pushes nothing out of the options' box or under another control, in any mode of the six tools`, async ({ page }, info) => {
+      test.skip(!isDesktop(info.project.name), "the top row is the desktop layout");
+      test.setTimeout(120_000);
+      for (const slug of TRACKS) await fits(page, slug, width);
+    });
   }
 
-  test("AC-2020: at 1024, 1280 and 1440 the track pushes nothing out of the options' box, in any of the six tools", async ({ page }, info) => {
+  test("AC-2020: the four rows that moved to the track keep 12 px to spare at 1024 and 1280, for text that runs wider on another machine", async ({ page }, info) => {
     test.skip(!isDesktop(info.project.name), "the top row is the desktop layout");
     test.setTimeout(120_000);
-    for (const width of [1024, 1280, 1440]) for (const slug of ["rotate-pdf", "extract-pdf-pages", "delete-pdf-pages", "split-pdf", "n-up-pdf", "crop-pdf"]) await fits(page, slug, width);
-  });
-
-  test("AC-2020: the four rows that moved to the track have room to spare: they still fit in the fallback font, which runs wider", async ({ page }, info) => {
-    test.skip(!isDesktop(info.project.name), "the top row is the desktop layout");
-    test.setTimeout(120_000);
-    // Our fonts never arrive: the page stays in the fallback, as it is for a moment on every first visit.
-    await page.route(/\.woff2?(\?|$)/, (route) => route.abort());
-    for (const width of [1024, 1280]) for (const slug of ["rotate-pdf", "extract-pdf-pages", "delete-pdf-pages", "split-pdf"]) await fits(page, slug, width);
+    for (const width of [1024, 1280]) for (const slug of TRACKS.slice(0, 4)) await fits(page, slug, width, 12);
   });
 
   test("AC-2020: Extract's and Delete's choices and list sit in one line at 1024 and 1280, and wrap nothing", async ({ page }, info) => {
@@ -213,6 +237,22 @@ test.describe("U3: one More options", () => {
       }
     }
   });
+
+  test("AC-2020: on a 320 px phone every control of Rotate's bar is on the screen", async ({ page }, info) => {
+    test.skip(isDesktop(info.project.name), "the bottom bar is the phone layout");
+    for (const width of [360, 320]) {
+      await page.setViewportSize({ width, height: 640 });
+      await open(page, "rotate-pdf", "three-pages.pdf");
+      const out = await page.locator("[data-ip-dock] [data-testid=dock-options]").first().evaluate((box) =>
+        [...box.querySelectorAll<HTMLElement>("button, [role=radio]")]
+          .filter((el) => el.getClientRects().length)
+          .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5 || el.getBoundingClientRect().left < -0.5)
+          .map((el) => `${el.getAttribute("aria-label") ?? el.textContent} ends at ${Math.round(el.getBoundingClientRect().right)}`),
+      );
+      expect(out, `at ${width}`).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `at ${width}: no sideways scroll`).toBe(true);
+    }
+  });
 });
 
 test.describe("U3: one page setup", () => {
@@ -228,8 +268,13 @@ test.describe("U3: one page setup", () => {
         // One by one, and waited for: HTML to PDF's margin field is drawn again when the part behind More options arrives.
         await expect(setup.getByRole("combobox")).toHaveCount(3);
         for (const [i, name] of NAMES.entries()) await expect(setup.getByRole("combobox").nth(i)).toHaveAccessibleName(name);
-        const xs = await setup.getByRole("combobox").evaluateAll((all) => all.map((el) => el.getBoundingClientRect().left));
-        expect([...xs].sort((a, b) => a - b)).toEqual(xs);
+        // Polled for the same reason: a field measured while it is being drawn again has no place yet.
+        await expect
+          .poll(async () => {
+            const xs = await setup.getByRole("combobox").evaluateAll((all) => all.map((el) => el.getBoundingClientRect().left));
+            return xs.length === 3 && xs.every((x, i) => x > 0 && (i === 0 || x > xs[i - 1]));
+          }, { message: "the three lists stand left to right" })
+          .toBe(true);
         expect(await page.locator("[data-ip-dock=row]").evaluate((d) => d.scrollWidth - d.clientWidth), "the row does not scroll sideways").toBeLessThanOrEqual(0);
         // Nothing in the row is drawn over anything else.
         const edges = [await box(page, "[data-testid=dock-row-options]"), await box(page, "[data-testid=dock-more]"), await box(page, "[data-testid=action-slot]")];
@@ -406,24 +451,27 @@ test.describe("U3: Reset options", () => {
     await expect(count(page)).toHaveCount(0);
     await expect(place).toHaveValue(at);
     await done(page).click();
-    // Header and footer: the lines are what the tool writes, the first of them in the row. They are not
-    // counted and Reset leaves them; the look is More options'.
+    // Header and footer: the header's middle line is the row's own field. The other five lines are in More
+    // options only, so they are counted and reset with the look.
     await open(page, "pdf-header-footer");
     const line = page.locator("#hf-top-center-bar");
     await line.fill("Confidential");
-    await expect(count(page), "a line is not an option").toHaveCount(0);
+    await expect(count(page), "the row's line is not counted").toHaveCount(0);
     await openMore(page);
-    await body(page).locator("#hf-bottom-right-more").fill("Page {n}");
-    await expect(reset(page), "nor is a line typed in the dialog").toBeDisabled();
+    await expect(reset(page), "nor does it turn Reset on").toBeDisabled();
+    const footer = body(page).locator("#hf-bottom-right-more");
+    await footer.fill("Page {n}");
+    await expect(count(page), "a line that is only here is counted").toHaveAttribute("data-count", "1");
     const margin = body(page).locator("#hf-margin-more");
     const edge = await margin.inputValue();
     await margin.selectOption({ index: (await margin.evaluate((el: HTMLSelectElement) => el.selectedIndex)) === 0 ? 1 : 0 });
-    await expect(count(page)).toHaveAttribute("data-count", "1");
+    await expect(count(page)).toHaveAttribute("data-count", "2");
     await reset(page).click();
     await expect(count(page)).toHaveCount(0);
     await expect(margin).toHaveValue(edge);
+    await expect(footer).toHaveValue("");
     await expect(line).toHaveValue("Confidential");
-    await expect(body(page).locator("#hf-bottom-right-more")).toHaveValue("Page {n}");
+    await expect(body(page).locator("#hf-top-center-more"), "the dialog shows the row's line, kept").toHaveValue("Confidential");
     await expect(primary(page)).toBeEnabled();
   });
 

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useState } from "react";
-import { SCOPE_TABS, SCOPES } from "@/components/page-select/scopes";
+import { ROW_TABS, SCOPES } from "@/components/page-select/scopes";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { FlowContext, LoadedFile, ProcessFn } from "@/components/tool-flow/types";
 import { Button } from "@/components/ui/Button";
@@ -110,10 +110,10 @@ export function RotateTool() {
         // blueberry editing tools, Reset as a bare soft button (tint on hover); the berry primary sits below in the dock.
         // In the bottom bar (dock-bar) the same controls fold into one row; the rotate actions keep their words
         // from 1024 px, and Reset is its icon on a phone and in the row below 1280 px, where the track needs the room.
-        <div className="flex items-center gap-3">
-          <SegmentedControl look="tabs" label="Apply to" value={scope} options={scopes} onChange={setScope} className={SCOPE_TABS} />
+        <div className="flex items-center gap-3 max-[359px]:gap-2">
+          <SegmentedControl look="tabs" label="Apply to" value={scope} options={scopes} onChange={setScope} className={ROW_TABS} />
           <div className="flex flex-col gap-3.5">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 max-[359px]:gap-2">
               <div className="mp-toolbar">
                 <Button variant="tool" className="max-lg:size-11 max-lg:px-0" iconStart={<RotateLeftIcon size={18} />} aria-label="Rotate left" title="Rotate left" onClick={() => rotateAll(ctx, -90)}>
                   <span className="hidden lg:inline">Rotate left</span>
