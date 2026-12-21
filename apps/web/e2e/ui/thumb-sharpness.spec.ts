@@ -134,8 +134,8 @@ test.describe("big files stay responsive", () => {
     await load(page, { slug: "organize-pdf", files: ["big-250.pdf"] });
     await expect(page.getByTestId("page-tile")).toHaveCount(250);
     const wide = await page.evaluate(() => {
-      /** A selector cut at its top-level combinators: the compounds, left to right. */
-      const compounds = (sel: string) => {
+      /** A selector cut at the top level (outside brackets) wherever `at` says so. */
+      const cut = (sel: string, at: (c: string) => boolean) => {
         const out: string[] = [];
         let depth = 0;
         let cur = "";
@@ -147,47 +147,34 @@ test.describe("big files stay responsive", () => {
           }
           if (c === "(" || c === "[") depth++;
           if (c === ")" || c === "]") depth--;
-          if (depth === 0 && /[\s>+~]/.test(c)) {
-            if (cur) out.push(cur);
+          if (depth === 0 && at(c)) {
+            if (cur.trim()) out.push(cur.trim());
             cur = "";
           } else cur += c;
         }
-        if (cur) out.push(cur);
+        if (cur.trim()) out.push(cur.trim());
         return out;
       };
-      /** A compound without its pseudo-classes and pseudo-elements: what an element must be, whatever its state. */
-      const plain = (compound: string) => {
-        let out = "";
-        let depth = 0;
-        let skip = false;
-        for (let i = 0; i < compound.length; i++) {
-          const c = compound[i];
-          if (c === "\\") {
-            if (!skip) out += c + (compound[i + 1] ?? "");
-            i++;
-            continue;
-          }
-          if (depth === 0 && c === ":") skip = true;
-          else if (depth === 0 && skip && /[.#[]/.test(c)) skip = false;
-          if (c === "(" || c === "[") depth++;
-          if (!skip) out += c;
-          if (c === ")" || c === "]") depth--;
-        }
-        return out || "*";
-      };
+      /** What an element must be for a compound, whatever its state: states match anything, generated boxes go. */
+      const whatever = (compound: string) =>
+        compound.replace(/::[a-z-]+(\([^)]*\))?/g, "").replace(/:(hover|focus-visible|focus-within|focus|active|disabled|enabled|checked|target|visited|link|placeholder-shown)\b/g, ":is(*)") || "*";
       const found: string[] = [];
       const walk = (rules: CSSRuleList) => {
         for (const rule of rules) {
           const text = (rule as CSSStyleRule).selectorText;
           if (!text && (rule as CSSGroupingRule).cssRules) walk((rule as CSSGroupingRule).cssRules);
           if (!text || !text.includes(":has(")) continue;
-          // One selector of a list at a time: a comma inside brackets is not a break.
-          for (const sel of text.split(/,(?![^()[\]]*[)\]])/)) {
-            const parts = compounds(sel.trim());
+          for (const sel of cut(text, (c) => c === ",")) {
+            const parts = cut(sel, (c) => /[\s>+~]/.test(c));
             if (parts.length < 2 || !parts.slice(0, -1).some((part) => part.includes(":has("))) continue;
-            const last = plain(parts[parts.length - 1]);
-            const n = document.querySelectorAll(last).length;
-            if (n > 20) found.push(`${sel.trim()} ends in ${last}: ${n} elements`);
+            const last = whatever(parts[parts.length - 1]);
+            let n: number;
+            try {
+              n = document.querySelectorAll(last).length;
+            } catch {
+              n = Infinity; // not read: say so, do not pass it
+            }
+            if (n > 20) found.push(`${sel} ends in ${last}: ${n} elements`);
           }
         }
       };
