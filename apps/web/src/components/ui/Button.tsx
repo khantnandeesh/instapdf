@@ -14,7 +14,7 @@ import { Spinner } from "./Spinner";
  * - plain: a berry text action
  */
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "soft" | "line" | "outline" | "tool" | "plain";
-/** "xs" is the dense size (30px; 40px on a touch screen) for a panel floating on the page: the forms mode's field panel and review pill. */
+/** "xs" is the dense size (30px, 32px for `tool`; 40px on a touch screen) for a panel floating on the page: the forms mode's field panel and review pill. */
 export type ButtonSize = "xs" | "sm" | "md" | "lg";
 
 const variants: Record<ButtonVariant, string> = {

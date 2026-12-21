@@ -4,7 +4,7 @@
  *          `Button` in its dense size (30 px with a mouse, 40 px with a finger).
  * AC-2063: the field panel's actions (More, Delete, Repeat on all pages, Duplicate) are the shared soft
  *          button in the dense size, as tall as the panel's fields; More holds the soft button's hover
- *          tint while its part is open; Auto and None are the shared link.
+ *          tint while its part is open; Auto is the shared link.
  * AC-2064: on a narrow phone (390, 360, 320 px) the review pill stays inside the page and every one of
  *          its buttons stays inside the pill: the count takes more lines instead.
  * AC-2065: nothing in the pill or the panel is a button of the forms mode's own any more, but for the
@@ -12,8 +12,10 @@
  * AC-2066: the kit rule behind More: any soft button that has opened something holds its hover tint (the
  *          result card's More tools while its menu is open); the page tools' More options, bare at rest,
  *          keeps its own open look.
+ * AC-2067: on a phone, the fill bar's Next is the shared soft button, 44 px high, and moves to the next field.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { PDFDocument } from "pdf-lib";
 import { makeRunnable } from "../support/flow";
 import { loadTool } from "../support/jobs";
 
@@ -49,7 +51,7 @@ const facts = (l: Locator) =>
   l.evaluate((el) => {
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
-    return { cls: el.className, w: Math.round(r.width), h: Math.round(r.height), bg: cs.backgroundColor, color: cs.color, line: cs.textDecorationLine };
+    return { cls: el.className, w: Math.round(r.width), h: Math.round(r.height), bg: cs.backgroundColor, color: cs.color, line: cs.textDecorationLine, shadow: cs.boxShadow };
   });
 
 /** A token's color as the browser writes it (a style tag is blocked by the CSP). */
@@ -83,6 +85,8 @@ test.describe("U7d: the forms mode's buttons are the kit's", () => {
     expect(add.cls).not.toMatch(/mp-btn--(soft|outline|ghost|line|tool|plain)/);
     expect([discard.h, add.h]).toEqual(touch ? [40, 40] : [30, 30]);
     expect(add.bg).toBe(await token(page, "--brand"));
+    // The dense berry button sits on a 2 px lip and has no glow to spill out of the pill.
+    expect(add.shadow).toBe(`${await token(page, "--brand-strong")} 0px 2px 0px 0px`);
     expect(discard).toMatchObject({ bg: await token(page, "--brand-tint"), color: await token(page, "--brand-strong") });
     // AC-2065: every button in the pill is the kit's.
     expect(await pill.locator("button:not(.mp-btn, .mp-iconbtn)").count()).toBe(0);
@@ -92,18 +96,30 @@ test.describe("U7d: the forms mode's buttons are the kit's", () => {
     await expect(page.locator(".bf-field")).toHaveCount(7);
   });
 
-  test("AC-2063 AC-2065: the field panel's actions are the shared soft button, as tall as its fields; More holds its hover tint while open; Auto and None are the shared link", async ({ page }) => {
+  test("AC-2063 AC-2065: the field panel's actions are the shared soft button, as tall as its fields; More holds its hover tint while open; Auto is the shared link", async ({ page }) => {
     await open(page);
     await review(page);
     await page.getByRole("button", { name: "Add all", exact: true }).click();
     await expect(page.locator(".bf-field")).toHaveCount(7);
     await expect(page.locator(".bf-pill")).toHaveCount(0);
     const panel = page.locator(".bf-props");
-    // The fields are still settling for a moment after Add all: a click that lands too early selects nothing.
-    await expect(async () => {
-      if (!(await panel.isVisible())) await page.locator(".bf-field").first().click({ force: true });
-      await expect(panel).toBeVisible({ timeout: 1_000 });
-    }).toPass({ timeout: 10_000 });
+    // The page is still scrolling to the proposals for a moment after Detect, and a press that lands beside a
+    // field draws a new one. So: wait until the page rests, then a plain click on the field (Playwright checks
+    // that the field itself gets it), and make sure it is that field's panel and nothing was drawn.
+    const canvas = page.getByTestId("canvas");
+    await expect
+      .poll(async () => {
+        const at = await canvas.evaluate((c) => c.scrollTop);
+        await page.waitForTimeout(200);
+        return (await canvas.evaluate((c) => c.scrollTop)) === at;
+      })
+      .toBe(true);
+    await page.locator('.bf-field[data-kind="text"]').first().click();
+    await expect(panel).toBeVisible();
+    await expect(panel).toHaveAccessibleName("Text field full_name");
+    await expect(page.locator(".bf-field")).toHaveCount(7);
+    // The panel scales in over 120 ms: sizes are read once nothing in it is moving.
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll(".bf-popover")].flatMap((el) => el.getAnimations({ subtree: true })).filter((a) => a.playState === "running").length)).toBe(0);
     const touch = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
     const high = touch ? 40 : 30;
     const [tint, hover, ink] = [await token(page, "--brand-tint"), await token(page, "--mp-pink-hover"), await token(page, "--brand-strong")];
@@ -136,12 +152,16 @@ test.describe("U7d: the forms mode's buttons are the kit's", () => {
     const auto = panel.getByRole("button", { name: "Auto", exact: true });
     await expect(auto).toBeVisible();
     const link = await facts(auto);
-    expect(link.cls).not.toMatch(/\bbf-/);
+    expect(link.cls).not.toMatch(/\b(bf|mp|ed)-/);
+    expect(link.cls).toMatch(/\bunderline-offset-2\b/);
     expect({ line: link.line, color: link.color }).toEqual({ line: "underline", color: ink });
     await auto.click();
     await expect(auto).toHaveCount(0);
     // AC-2065: what is left of the panel's own buttons is the choose-one radios and the stepper's two.
-    expect(await panel.locator("button:not(.mp-btn, .bf-seg, .ip-stepper__btn)").evaluateAll((els) => els.filter((el) => !/\bunderline\b/.test(el.className)).length)).toBe(0);
+    await panel.getByRole("button", { name: "Larger text", exact: true }).click();
+    await expect(auto).toBeVisible();
+    // The only other button is the shared link (Auto), which carries no class of the forms mode or the editor.
+    expect(await panel.locator("button:not(.mp-btn, .bf-seg, .ip-stepper__btn)").evaluateAll((els) => els.map((el) => `${el.textContent}: ${/\b(bf|ed)-/.test(el.className) ? "own" : /\bunderline-offset-2\b/.test(el.className) ? "link" : "?"}`))).toEqual(["Auto: link"]);
     // Delete still deletes.
     await del.click();
     await expect(page.locator(".bf-field")).toHaveCount(6);
@@ -155,6 +175,10 @@ test.describe("U7d: the forms mode's buttons are the kit's", () => {
       await review(page);
       const pill = page.locator(".bf-pill");
       const p = (await pill.boundingBox())!;
+      // The arrows keep their size, and the count is one line while it fits (390), two at 360, more below.
+      for (const name of ["Previous field", "Next field"]) expect(Math.round((await pill.getByRole("button", { name, exact: true }).boundingBox())!.width), `${width}: ${name}`).toBe(34);
+      const lines = Math.round((await pill.locator(".bf-pill-text").boundingBox())!.height / 16.1);
+      expect(lines, `${width}: lines of count`).toBe(width === 390 ? 1 : width === 360 ? 2 : 3);
       expect(p.x, `${width}: the pill's left edge`).toBeGreaterThanOrEqual(8);
       expect(p.x + p.width, `${width}: the pill's right edge`).toBeLessThanOrEqual(width - 8);
       for (const el of await pill.locator("button, .bf-pill-text").all()) {
@@ -162,8 +186,8 @@ test.describe("U7d: the forms mode's buttons are the kit's", () => {
         const what = `${width}: ${((await el.textContent()) || (await el.getAttribute("aria-label")) || "").trim()}`;
         expect(b.x, what).toBeGreaterThanOrEqual(p.x);
         expect(b.x + b.width, what).toBeLessThanOrEqual(p.x + p.width + 0.5);
-        expect(b.y, what).toBeGreaterThanOrEqual(p.y - 0.5);
-        expect(b.y + b.height, what).toBeLessThanOrEqual(p.y + p.height + 0.5);
+        expect(b.y, what).toBeGreaterThanOrEqual(p.y);
+        expect(b.y + b.height, what).toBeLessThanOrEqual(p.y + p.height);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}: no sideways scroll`).toBeLessThanOrEqual(width);
     }
@@ -203,5 +227,27 @@ test.describe("U7d: the forms mode's buttons are the kit's", () => {
     await expect(options).toHaveAttribute("aria-expanded", "true");
     await page.mouse.move(4, 4);
     await expect.poll(() => settled(options), "More options, open").toEqual({ bg: tint, moving: 0 });
+  });
+
+  test("AC-2067: on a phone the fill bar's Next is the shared soft button, 44 px high, and moves to the next field", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile", "the fill bar is for phones");
+    const doc = await PDFDocument.create();
+    const form = doc.getForm();
+    const sheet = doc.addPage([612, 792]);
+    form.createTextField("full_name").addToPage(sheet, { x: 150, y: 682, width: 300, height: 22 });
+    form.createTextField("email").addToPage(sheet, { x: 150, y: 642, width: 300, height: 22 });
+    await page.goto("/edit-pdf");
+    await page.getByTestId("editor-input").setInputFiles({ name: "peek.pdf", mimeType: "application/pdf", buffer: Buffer.from(await doc.save()) });
+    await expect(page.getByTestId("page-1")).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
+    await page.getByRole("textbox", { name: "full_name" }).focus();
+    const next = page.locator(".bf-peek").getByRole("button", { name: "Next", exact: true });
+    await expect(next).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.querySelector(".bf-peek")!.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
+    const f = await facts(next);
+    expect(f.cls).toMatch(/\bmp-btn--soft\b/);
+    expect(f.cls).not.toMatch(/\bbf-/);
+    expect(f.h).toBe(44);
+    await next.tap();
+    await expect(page.getByRole("textbox", { name: "email" })).toBeFocused();
   });
 });

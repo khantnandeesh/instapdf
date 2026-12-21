@@ -180,7 +180,7 @@ export const FieldProps = memo(function FieldProps({ form, fieldId, widgetId, pa
         </div>
       </div>
       {suggestsMultiline(f, widget) && (
-        <LinkButton kind="inline" className="self-start" onClick={() => patch({ multiline: true }, "Make field multi-line")}>
+        <LinkButton kind="inline" className="self-start py-1" onClick={() => patch({ multiline: true }, "Make field multi-line")}>
           Make multi-line
         </LinkButton>
       )}
