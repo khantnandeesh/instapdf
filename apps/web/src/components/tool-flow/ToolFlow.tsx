@@ -449,10 +449,13 @@ export function ToolFlow({
   const flowCanRun = (state === "ready" || state === "error") && readyFiles.length > 0 && ownerBlocked.length === 0;
   const canPrimary = flowCanRun && runCheck === true;
   const showViewToggle = files.length > 1 || (!!viewToggleFromOneFile && files.length > 0);
-  // Screen fit on phones (F25, F4/F5 eval G-9): with one file and no tool controls the tools row holds
-  // only the picker, so below 1024 px the picker sits in the bottom bar (icon only) and the row keeps
-  // just the size slider (640-1023 px); below 640 px the row is gone and the pages start under the title.
-  const solo = !wide && !showViewToggle && !toolbarStart && !toolbarEnd;
+  // Below 1024 px a tool with no controls of its own in the tools row keeps its picker in the bottom bar
+  // (icon only), with one file or many: one home, so the button never jumps from under the thumb to the
+  // top of the screen when a second file comes in (spec U5). Screen fit on phones (F25, F4/F5 eval G-9):
+  // with one file the row would then be empty, so it keeps just the size slider (640-1023 px), and below
+  // 640 px the row is gone and the pages start under the title.
+  const barPicker = !wide && !toolbarStart && !toolbarEnd;
+  const solo = barPicker && !showViewToggle;
   const view = flow.pageless ? "files" : showViewToggle ? (viewChoice ?? flow.defaultView) : "pages";
   const optionsDisabled = !(state === "ready" || state === "error");
   const loaded = state !== "empty";
@@ -1219,13 +1222,13 @@ export function ToolFlow({
       size="sm"
       // Without an Add menu, a multi-file tool's picker drops its word below 400 px (a 44 px icon button,
       // its name kept for assistive tech) so the tools row stays one row (F4/F5 P-3, Alternate & mix).
-      className={phoneAddMenu ? "shadow-tool-lift max-lg:hidden" : solo ? "size-11 px-0" : flow.multiFile ? "shadow-tool-lift max-[399px]:size-11 max-[399px]:px-0" : "shadow-tool-lift"}
+      className={phoneAddMenu ? "shadow-tool-lift max-lg:hidden" : barPicker ? "size-11 px-0" : flow.multiFile ? "shadow-tool-lift max-[399px]:size-11 max-[399px]:px-0" : "shadow-tool-lift"}
       // Its halves hide below 1024 px (the Add menu takes over); the split's glow goes with them, or it stays
       // behind as a stray dot beside the Add menu.
       // While the slot's main button is "Replace file" (it opens this picker), this one steps out of sight: one
       // button with that name on screen, and its place kept so nothing in the row moves.
       wrapperClassName={state === "error" && otherFile.current ? "invisible" : phoneAddMenu ? "max-lg:shadow-none" : undefined}
-      labelClassName={solo ? "sr-only" : !phoneAddMenu && flow.multiFile ? "max-[399px]:sr-only" : undefined}
+      labelClassName={barPicker ? "sr-only" : !phoneAddMenu && flow.multiFile ? "max-[399px]:sr-only" : undefined}
       icon={<PlusIcon size={16} />}
       disabled={state === "processing"}
       onFiles={(f, t) => void intake(f, t, { replace: !flow.multiFile })}
@@ -1267,7 +1270,7 @@ export function ToolFlow({
       optionsDisabled={optionsDisabled}
       options={options}
       more={renderMore?.(ctx)}
-      add={solo && rowPicker}
+      add={barPicker && rowPicker}
       dimmed={working}
       bare={state === "done"}
       slot={slot}
@@ -1359,7 +1362,7 @@ export function ToolFlow({
                     valueText={(v) => `Thumbnail size ${v} pixels`}
                   />
                 )}
-                {!solo && <span className="ms-auto">{rowPicker}</span>}
+                {!barPicker && <span className="ms-auto">{rowPicker}</span>}
                 {toolbarEnd?.(wctx)}
               </div>
               <div

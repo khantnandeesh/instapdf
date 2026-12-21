@@ -140,7 +140,7 @@ export async function mockServerRun(page: Page, tool: { runtime: "client" | "ser
 /**
  * For the guards that run every registry tool: the tool's fixtures are added and the tool is left in its
  * loaded state at rest ("ready"), the main button waiting. A server tool with no options starts on the
- * file (F14 §1, Word to PDF): its mocked run goes through, and "Back to editing" brings the loaded state
+ * file (F14 §1, Word to PDF): its mocked run goes through, and the way back ("Back to file") brings the loaded state
  * back with the file still in. Every other tool is at rest as soon as its files are read.
  */
 export async function loadTool(page: Page, slug: string, pdf?: string) {
