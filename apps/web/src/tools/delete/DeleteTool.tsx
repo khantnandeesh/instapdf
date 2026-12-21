@@ -100,6 +100,7 @@ export function DeleteTool() {
         <MoreOptions
           changed={opts.removeBookmarks ? 1 : 0}
           disabled={ctx.disabled}
+          onReset={() => setOpts(defaults)}
           content={{ bookmarks: { value: opts.removeBookmarks, onChange: (removeBookmarks) => setOpts({ removeBookmarks }) } }}
         />
       )}

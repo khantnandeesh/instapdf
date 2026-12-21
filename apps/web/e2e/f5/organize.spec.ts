@@ -46,7 +46,7 @@ test("AC-490: pick order, pages view, A1–A12 then B1–B3; no Merge options; S
   await expect(page.getByTestId("page-grid")).toBeVisible();
   expect(await tileLabels(page)).toEqual([...A(1, 12), "B1", "B2", "B3"]);
   await expect(page.getByTestId("dock-options")).toHaveCount(0);
-  await expect(page.getByTestId("options-button")).toHaveCount(0);
+  await expect(page.getByTestId("more-options")).toHaveCount(0);
   await expect(page.getByText("Contents page")).toHaveCount(0);
   await expect(primary(page)).toHaveText("Save PDF");
   await expect(page.getByTestId("dock-status")).toHaveText("15 pages · 2 files");

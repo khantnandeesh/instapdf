@@ -27,9 +27,8 @@ export function ActionSlot({ kind = "tool", children, className }: { kind?: "too
  * (a wrapped line never starts or ends with a separator; owner polish rule). `reason` marks a line that says
  * why the primary waits: the bottom bar (below 1024px) shows it as a small bubble over the button.
  */
-export function SlotStatus({ id, text, extra, reason }: { id: string; text: string; extra?: string; reason?: boolean }) {
-  const full = extra ? `${text} · ${extra}` : text;
-  const parts = full.split(" · ");
+export function SlotStatus({ id, text, reason }: { id: string; text: string; reason?: boolean }) {
+  const parts = text.split(" · ");
   const ref = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -44,9 +43,9 @@ export function SlotStatus({ id, text, extra, reason }: { id: string; text: stri
     const ro = new ResizeObserver(fit);
     ro.observe(el.parentElement ?? el);
     return () => ro.disconnect();
-  }, [full, parts.length]);
+  }, [text, parts.length]);
   return (
-    <p ref={ref} id={id} className="ip-slot__status" title={full} data-testid="dock-status" data-reason={reason ? "" : undefined}>
+    <p ref={ref} id={id} className="ip-slot__status" title={text} data-testid="dock-status" data-reason={reason ? "" : undefined}>
       {parts.map((part, i) => (
         <Fragment key={i}>
           {i > 0 && <span className="ip-slot__sep"> · </span>}

@@ -77,7 +77,7 @@ Merge turns several documents into one. The visitor adds PDFs and pictures, puts
 
 | Control | Type | Default | Allowed values | Effect |
 |---|---|---|---|---|
-| View toggle | 2-way segmented control | **Files** | Files · Pages | Switches the workspace between file cards and page tiles. On Merge it is shown as soon as **one** file is loaded (F1 hides it for one file), because the pages view is where blank pages and extra pages are added. |
+| View toggle | 2-way segmented control | **Files** | Pages · Files (one order in every tool, spec U3) | Switches the workspace between file cards and page tiles. On Merge it is shown as soon as **one** file is loaded (F1 hides it for one file), because the pages view is where blank pages and extra pages are added. |
 | Add files | split button with menu | – | Local files (cloud entries hidden, F1 D-5) | Appends whole files (all pages). |
 | Add pages | split button with menu | – | From a file (opens the picker, one file at a time) · Blank page | "From a file" opens the page picker (§3d). "Blank page" inserts one blank page (§3c). |
 | Sort | menu button | – | Name A–Z · Name Z–A · Last modified, oldest first · Last modified, newest first · **Reverse order** (AC-78, improvement I-1) | Files view: reorders file cards. Pages view: stable-sorts pages by their source file's name or date, keeping page order inside each file. Name sort is natural and case-insensitive (reference uses natural sort on the lower-cased name). Date sort uses the `File.lastModified` of each source. Blank pages the user inserted travel with the page in front of them. **Reverse order** reverses the order of the segments (§3e) in both views and keeps the page order inside each segment; choosing it twice restores the previous order. |
@@ -146,6 +146,8 @@ BerryPDF keeps **one ordered page list**. Both views render it:
 When nothing has been edited at page level, segments are exactly the files and the behavior equals the reference's files view.
 
 ### 3f. Merge options (options panel)
+
+> Since spec U3 (`u3-top-row.md`) the panel opens from the shared More options that every tool uses: the button is "More options" at every width, the sheet is titled "More options", its footer is Reset options and Done (no repeat of the main button), and the groups use the shared heading in place of numbered steps. The options themselves, their defaults and what they do are unchanged. Where the sections below say "Options", "Merge options", `MergeOptionsSheet` or a numbered step, U3 is what is built.
 
 All options are remembered on this device (`localStorage["berrypdf:merge-options"]`) and restored on the next visit. The reference does the same per option (`settings.merge-pdf.*` keys observed). Labels below are our own.
 
@@ -490,7 +492,7 @@ The shared skeleton is F1 U-3: `ToolIntro`, the workspace (`section aria-label="
 ```
 
 - Two columns as F1 (workspace `minmax(0,1fr)`, dock 320, gap 24). Grid columns `repeat(auto-fill, var(--ip-thumb-size))`, gap 16: 5 cards per row at 160 px.
-- **Toolbar** (left to right): `ViewToggle` (Files · Pages, shown from **one** file, §3a) → `SortMenu` (icon + "Sort" + chevron) → spacer → `Add files` (secondary sm, + icon; a plain button, since cloud sources are hidden, F1 D-5) → `Add pages` (secondary sm menu button: "From a file…", "Blank page"). The thumbnail size slider is shown in the pages view only (F1), between Sort and the spacer.
+- **Toolbar** (left to right): `ViewToggle` (Pages · Files, shown from **one** file, §3a) → `SortMenu` (icon + "Sort" + chevron) → spacer → `Add files` (secondary sm, + icon; a plain button, since cloud sources are hidden, F1 D-5) → `Add pages` (secondary sm menu button: "From a file…", "Blank page"). The thumbnail size slider is shown in the pages view only (F1), between Sort and the spacer.
 - **File card** (`SegmentCard`, M-4): box, name line, meta line, then a 44 px **position row**: `[← Move earlier]  [Move later →]` (the "1 of 3" text is gone *(changed 2026-11-23 per owner: minimal text)*). Every card has the same height (box + 20 + 16 + 44 + gaps), so cards never jump. Top-start of the box: source letter badge; top-end: Remove (F1). Bottom of the box: floating action bar (Rotate left, Rotate right, Enlarge), shown on hover, focus-within and always on touch.
 - **End tile**: the last grid cell is a dashed "Add files" tile the same size as a card box. It opens the file picker directly (one click). Its position is always last, so adding files moves it once (user-initiated).
 - Options column scrolls inside the dock when taller than the dock (at 900 px viewport height it fits without scrolling).

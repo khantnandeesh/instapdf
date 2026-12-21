@@ -67,7 +67,11 @@ export function ProtectTool() {
         setAllow(ALLOW_ALL);
         setStrength("aes256");
       }}
-      renderMore={(ctx) => <MoreOptions changed={changed} disabled={ctx.disabled} content={{
+      renderMore={(ctx) => <MoreOptions changed={changed} disabled={ctx.disabled} onReset={() => {
+            setAllow(ALLOW_ALL);
+            setStrength("aes256");
+            setOwnerPassword("");
+          }} content={{
             togglesTitle: c.stepAllow,
             toggles: [copying("more")],
             extra: (

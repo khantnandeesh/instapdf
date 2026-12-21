@@ -44,7 +44,6 @@ describe("flow config", () => {
     expect(merge.flow.maxTotalBytes).toBe(500 * 1024 * 1024);
     expect(merge.flow.maxTotalPages).toBe(1000);
     expect(merge.flow.defaultView).toBe("files");
-    expect(merge.flow.optionsDensity).toBe("full");
     expect(merge.flow.requiredPermissions).toEqual([]);
     expect(merge.flow.actionLabel).toBe("Merge PDFs");
     expect(merge.flow.outputName!(["alpha.pdf", "bravo.pdf"])).toBe("alpha_merged.pdf");
@@ -52,9 +51,9 @@ describe("flow config", () => {
   it("runs the F5 page tools on the shared flow (F4/F5 §0d)", async () => {
     const { flowTool } = await import("./registry");
     const expected = {
-      "organize-pdf": { view: "pages", density: "compact", action: "Save PDF", progress: "Saving", out: "alpha_organized.pdf" },
-      "combine-reorder-pdf": { view: "pages", density: "full", action: "Combine PDF", progress: "Combining", out: "alpha_merged.pdf" },
-      "alternate-mix-pdf": { view: "files", density: "compact", action: "Mix PDFs", progress: "Mixing", out: "alpha_mixed.pdf" },
+      "organize-pdf": { view: "pages", action: "Save PDF", progress: "Saving", out: "alpha_organized.pdf" },
+      "combine-reorder-pdf": { view: "pages", action: "Combine PDF", progress: "Combining", out: "alpha_merged.pdf" },
+      "alternate-mix-pdf": { view: "files", action: "Mix PDFs", progress: "Mixing", out: "alpha_mixed.pdf" },
     } as const;
     for (const [slug, e] of Object.entries(expected)) {
       const t = flowTool(slug);
@@ -67,7 +66,6 @@ describe("flow config", () => {
       expect(t.flow.maxTotalBytes, slug).toBe(500 * 1024 * 1024);
       expect(t.flow.maxTotalPages, slug).toBe(1000);
       expect(t.flow.defaultView, slug).toBe(e.view);
-      expect(t.flow.optionsDensity, slug).toBe(e.density);
       expect(t.flow.requiredPermissions, slug).toEqual([]);
       expect(t.flow.actionLabel, slug).toBe(e.action);
       expect(t.flow.progressLabel, slug).toBe(e.progress);
@@ -94,7 +92,7 @@ describe("flow config", () => {
       const tool = flowTool(slug);
       expect(tool, slug).toMatchObject({ status: "beta", runtime: "client", name });
       expect(tool.preview, slug).toBeUndefined();
-      expect(tool.flow, slug).toMatchObject({ title: name, actionLabel: `Convert to ${app}`, progressLabel: "Converting", multiFile: true, maxFiles: 20, defaultView: "pages", optionsDensity: "compact", requiredPermissions: ["copy"] });
+      expect(tool.flow, slug).toMatchObject({ title: name, actionLabel: `Convert to ${app}`, progressLabel: "Converting", multiFile: true, maxFiles: 20, defaultView: "pages", requiredPermissions: ["copy"] });
       expect(tool.flow.accept, slug).toEqual({ mime: ["application/pdf"], extensions: [".pdf"] });
       // The converter names its own output (.pptx, .xlsx, .csv, or a ZIP of them).
       expect(tool.flow.outputName, slug).toBeUndefined();

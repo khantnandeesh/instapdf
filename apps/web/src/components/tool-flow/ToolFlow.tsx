@@ -109,6 +109,10 @@ const THUMB_MIN = 80;
 const THUMB_MAX = 400;
 /** Same as --ip-thumb-size in tokens.css, so the server HTML needs no style attribute (strict CSP style-src). */
 const THUMB_DEFAULT = 160;
+const VIEWS: { value: "pages" | "files"; label: string }[] = [
+  { value: "pages", label: "Pages" },
+  { value: "files", label: "Files" },
+];
 
 let fileSeq = 0;
 
@@ -124,8 +128,6 @@ export type ToolFlowProps = {
   renderPageActions?: PageActionsRenderer;
   /** Tile keyboard shortcuts; return true when handled. */
   onPageKey?: PageKeyHandler;
-  /** Extra status text when ready (e.g. "No changes yet"). */
-  readyNote?: string;
   /** Reason the primary is disabled in the ready state, if any. */
   canRun?: () => true | string;
   /**
@@ -171,12 +173,10 @@ export type ToolFlowProps = {
   /** Controls in the top row (or the bottom dock) after the options (F5 Undo│Redo). */
   dockStart?: (ctx: FlowContext) => ReactNode;
   /**
-   * For `optionsDensity: "full"`: a compact control shown in the top row itself from 1280 px, before More
-   * options (Merge's Contents page, F25 §3.4); below 1280 it lives only behind More options.
+   * Compact controls shown in the top row itself from 1280 px, before More options (Merge's Contents page,
+   * the page setup of JPG to PDF and HTML to PDF; F25 §3.4); below 1280 they live only behind More options.
    */
   rowOptions?: (ctx: FlowContext) => ReactNode;
-  /** `rowOptions` holds every option, so the row needs no More options trigger from 1280 px. */
-  rowOptionsComplete?: boolean;
   /** Merge's own wording for the empty state and the wrong-type error. */
   copyOverrides?: { pickerButton?: string; pickerHint?: string; limits?: string; limitsFull?: string; statusEmpty?: string; errorType?: (name: string) => string };
   /** Another way in, under the picker on the empty card (PasteSource: text that becomes a file). It hands its file to `apiRef.intake`. */
@@ -187,8 +187,6 @@ export type ToolFlowProps = {
    * `hidden`: the error's main button already carries these words, so this one steps out of sight.
    */
   replaceButton?: (ctx: FlowContext, hidden: boolean) => ReactNode;
-  /** Chip on the Options button below 1024 px ("2 changed"), for `optionsDensity: "full"`. */
-  optionsBadge?: string | ((ctx: FlowContext) => string | undefined);
   /** Receives the flow API (for keyboard handlers outside render). */
   apiRef?: { current: FlowApi | null };
   /** Called after every change to the file list (status, pages, removal). */
@@ -239,7 +237,6 @@ export function ToolFlow({
   decoratePage,
   renderPageActions,
   onPageKey,
-  readyNote,
   canRun,
   warm,
   process: processFiles, // renamed: `process.env` checks below must reach the real global
@@ -256,12 +253,10 @@ export function ToolFlow({
   viewToggleFromOneFile,
   phoneAddMenu,
   dockStart,
-  rowOptionsComplete,
   rowOptions,
   copyOverrides,
   pickerExtra,
   replaceButton,
-  optionsBadge,
   apiRef,
   onFilesChange,
   inspectPdf,
@@ -1196,7 +1191,6 @@ export function ToolFlow({
       <C.SlotStatus
         id={statusId}
         text={statusText}
-        extra={state === "ready" && runCheck === true ? readyNote : undefined}
         reason={state === "ready" && !ownerBlocked.length && typeof runCheck === "string"}
       />
       {primary}
@@ -1271,40 +1265,12 @@ export function ToolFlow({
       layout={wide ? "row" : "bar"}
       start={dockStart?.(ctx)}
       rowOptions={wide ? rowOptions?.(ctx) : undefined}
-      rowOptionsComplete={rowOptionsComplete}
       optionsDisabled={optionsDisabled}
       options={options}
       more={renderMore?.(ctx)}
       add={solo && rowPicker}
-      density={flow.optionsDensity}
       dimmed={working}
       bare={state === "done"}
-      sheet={{
-        title: wide ? "More options" : `${tool.name} options`,
-        badge: typeof optionsBadge === "function" ? optionsBadge(ctx) : optionsBadge,
-        footer: (close) => (
-          <>
-            <Button variant="secondary" className="flex-1 lg:flex-none" onClick={close}>
-              Done
-            </Button>
-            {/* The phone sheet covers the dock, so it repeats the primary; the popover (>= 1024) does not:
-                the primary lives only in the slot there (eval G-7). */}
-            {!wide && (
-              <Button
-                variant="primary"
-                className="flex-1"
-                disabled={!canPrimary}
-                onClick={() => {
-                  close();
-                  void run();
-                }}
-              >
-                {actionText}
-              </Button>
-            )}
-          </>
-        ),
-      }}
       slot={slot}
     />
   );
@@ -1375,17 +1341,8 @@ export function ToolFlow({
                     className="shrink-0 max-[359px]:[&_.mp-tab]:px-2"
                     value={view}
                     onChange={setViewChoice}
-                    options={
-                      flow.defaultView === "files" || viewToggleFromOneFile
-                        ? [
-                            { value: "files", label: "Files" },
-                            { value: "pages", label: "Pages" },
-                          ]
-                        : [
-                            { value: "pages", label: "Pages" },
-                            { value: "files", label: "Files" },
-                          ]
-                    }
+                    // One order in every tool (UI consistency pass 3): Pages, then Files, whichever is shown first.
+                    options={VIEWS}
                   />
                 )}
                 {toolbarStart?.(wctx)}

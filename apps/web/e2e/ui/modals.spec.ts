@@ -447,10 +447,10 @@ for (const size of SIZES) {
       await expectEscapeCloses(page, "move to position");
     });
 
-    test("More options (F25 §3.3): a popover under its trigger from 1024 px, the sheet below; Escape closes it and focus returns", async ({ page }) => {
+    test("More options (F25 §3.3, U3): a popover under its trigger from 1024 px, the sheet below; Escape closes it and focus returns", async ({ page }) => {
       await openTool(page, "merge-pdf", ["alpha.pdf", "bravo.pdf"]);
       await ready(page);
-      const trigger = page.getByTestId("options-button");
+      const trigger = page.getByTestId("more-options");
       await trigger.click();
       if (size.project === "desktop") {
         const pop = page.getByTestId("options-popover");
@@ -487,7 +487,8 @@ for (const size of SIZES) {
         await page.keyboard.press("Escape");
       } else {
         const dialog = openDialog(page);
-        await expect(dialog.getByTestId("options-sheet")).toBeVisible();
+        await expect(dialog.getByTestId("more-options-dialog")).toBeVisible();
+        await expect(dialog.getByTestId("merge-options")).toBeVisible();
         await expectNormalButtons(dialog, "options sheet", false);
         await expectEscapeCloses(page, "options sheet");
       }

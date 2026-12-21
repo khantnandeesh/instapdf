@@ -1,20 +1,21 @@
 "use client";
 import { useCallback, useState } from "react";
-import { SCOPES } from "@/components/page-select/scopes";
+import { SCOPE_TABS, SCOPES } from "@/components/page-select/scopes";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { FlowContext, LoadedFile, ProcessFn } from "@/components/tool-flow/types";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { ResetIcon, RotateLeftIcon, RotateRightIcon } from "@/components/ui/icons";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { describeDelta, hasPendingRotation, isInScope, normalizeRotation, rotatePage, rotateScope, type RotateScope } from "@/lib/pdf/rotation";
+import { describeDelta, isInScope, normalizeRotation, rotatePage, rotateScope, type RotateScope } from "@/lib/pdf/rotation";
+import { plural } from "@/lib/format-count";
 import { runInWorker } from "@/lib/pdf/worker-client";
 import { flowTool } from "@/tools/registry";
 
 const tool = flowTool("rotate-pdf");
 
 /** "Apply to": the first three shared page scopes (spec U2), under their full names. A single page is turned by its own buttons. */
-const scopes = SCOPES.slice(0, 3).map((s) => ({ value: s.value as RotateScope, label: s.long, shortLabel: s.label, icon: s.icon }));
+const scopes = SCOPES.slice(0, 3).map((s) => ({ value: s.value as RotateScope, label: s.long, shortLabel: s.label }));
 
 /** Pending rotation per file id: unbounded display degrees per page. */
 type Deltas = Record<string, number[]>;
@@ -74,13 +75,15 @@ export function RotateTool() {
     setDeltas((prev) => ({ ...prev, [file.id]: rotatePage(prev[file.id] ?? [], file.pageCount, index, step) }));
   }, []);
 
-  const pending = Object.values(deltas).some(hasPendingRotation);
+  // Pages whose turn is not a full circle: the status line counts them (one line, as in every tool).
+  const turned = Object.values(deltas).reduce((n, d) => n + d.filter((x) => normalizeRotation(x)).length, 0);
+  const pending = turned > 0;
 
   return (
     <ToolFlow
       tool={tool}
       process={process(deltas)}
-      readyNote={pending ? undefined : "No changes yet"}
+      readyStatus={() => (pending ? `${plural(turned, "page")} turned` : "No changes yet")}
       onReset={() => {
         setDeltas({});
         setScope("all");
@@ -102,11 +105,10 @@ export function RotateTool() {
       renderOptions={(ctx) => (
         // BerryPDF working mode: numbered steps, ChoiceTiles for the scope, the rotate actions as
         // blueberry editing tools, Reset as a bare soft button (tint on hover); the berry primary sits below in the dock.
-        // In the bottom bar (dock-bar) the same controls fold into one row; labels stay from 1024 px.
+        // In the bottom bar (dock-bar) the same controls fold into one row; the rotate actions keep their words
+        // from 1024 px, and Reset is its icon on a phone and in the row below 1280 px, where the track needs the room.
         <div className="flex items-center gap-3">
-          <div className="flex min-w-0 flex-col gap-3.5 dock-bar:flex-1 lg:dock-bar:max-w-[420px]">
-            <SegmentedControl look="tiles" label="Apply to" value={scope} options={scopes} onChange={setScope} fullWidth />
-          </div>
+          <SegmentedControl look="tabs" label="Apply to" value={scope} options={scopes} onChange={setScope} className={SCOPE_TABS} />
           <div className="flex flex-col gap-3.5">
             <div className="flex items-center gap-3">
               <div className="mp-toolbar">
@@ -119,7 +121,7 @@ export function RotateTool() {
               </div>
               <Button
                 variant="soft"
-                className="ip-bare max-sm:size-11 max-sm:px-0"
+                className="ip-bare max-sm:size-11 max-sm:px-0 lg:max-xl:size-11 lg:max-xl:px-0"
                 iconStart={<ResetIcon size={16} />}
                 aria-label="Reset rotation"
                 title="Reset rotation"
@@ -129,7 +131,7 @@ export function RotateTool() {
                   ctx.announce("Rotation reset");
                 }}
               >
-                <span className="max-sm:hidden" aria-hidden="true">
+                <span className="max-sm:hidden lg:max-xl:hidden" aria-hidden="true">
                   Reset
                 </span>
               </Button>

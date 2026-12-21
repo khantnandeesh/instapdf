@@ -70,5 +70,4 @@ export const editCopy = {
   onlyThis: "Only this page",
   removeAll: (count: number) => `Remove all ${n(count)} selected`,
   shortcuts: "Keyboard shortcuts",
-  optionsTitle: "Merge options",
 };

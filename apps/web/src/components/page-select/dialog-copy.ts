@@ -7,5 +7,7 @@ export const dialogCopy = {
   namePatternTip: "{name} file name · {pages} page range · {n} file number · {first} · {last} · {date}",
   removeBookmarks: "Remove bookmarks",
   done: "Done",
+  reset: "Reset options",
+  resetDone: "Options reset",
   rename: (name: string) => `Rename ${name}`,
 };

@@ -4,7 +4,7 @@ import { cx } from "../ui/cx";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { selectCopy } from "./copy";
 import { RangeField, type RangeFieldHandle } from "./RangeField";
-import { SCOPES, type Scope } from "./scopes";
+import { SCOPE_TABS, SCOPES, type Scope } from "./scopes";
 import type { usePageSelection } from "./usePageSelection";
 
 const PICKS = SCOPES.slice(1);
@@ -52,7 +52,7 @@ export const PageScope = forwardRef<
       }}
     >
       <SegmentedControl
-        look={all ? "tabs" : "tiles"}
+        look="tabs"
         label={label}
         value={value}
         options={all ? SCOPES : PICKS}
@@ -64,8 +64,8 @@ export const PageScope = forwardRef<
           setTyping(v === "custom");
           if (all && v === "custom" && byPointer.current) field.current?.focus();
         }}
-        fullWidth
-        className={all ? undefined : "shrink-0 dock-bar:w-auto dock-bar:gap-2.5 max-sm:dock-bar:[&>button]:px-2"}
+        // In the top row below 1280 px the tabs sit closer, so the list beside them keeps its width.
+        className={all ? undefined : SCOPE_TABS}
       />
       <RangeField
         ref={field}
@@ -81,7 +81,7 @@ export const PageScope = forwardRef<
         onBlur={s.blur}
         onClear={s.clear}
         onEnter={onEnter}
-        className={all ? "min-w-0" : "min-w-0 flex-1 dock-bar:lg:max-xl:max-w-[190px] dock-bar:xl:flex-none dock-bar:xl:max-[1440px]:w-[220px] dock-bar:min-[1440px]:w-[300px] max-[399px]:basis-full"}
+        className={all ? "min-w-0" : "min-w-0 flex-1 dock-bar:lg:max-xl:max-w-[190px] dock-bar:xl:flex-none dock-bar:xl:max-[1440px]:w-52 dock-bar:min-[1440px]:w-[300px] max-[399px]:basis-full"}
       />
     </div>
   );

@@ -48,9 +48,6 @@ export const mergeCopy = {
   after: (label: string) => `after ${label}`,
   atStart: "at the start",
   atEnd: "at the end",
-  changed: (count: number) => `${count} changed`,
-  reset: "Reset options",
-  resetDone: "Options reset",
   overPages: (max: number) => `That would take this merge past ${n(max)} pages, so nothing was added.`,
   // Undo / redo (F4/F5 I-10, P-13).
 };

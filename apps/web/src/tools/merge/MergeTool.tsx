@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { MoreOptions } from "@/components/page-select/MoreOptions";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import { ChevronDownIcon } from "@/components/ui/icons";
 import type { MenuEntry } from "@/components/ui/Menu";
@@ -63,7 +64,6 @@ export function MergeTool({ slug = "merge-pdf" }: { slug?: MergeSlug }) {
           mergedName,
         )}
         sortIntake={(list) => sortByName(list)}
-        optionsBadge={changed ? c.changed(changed) : undefined}
         copyOverrides={{ pickerButton: c.pickerButton, pickerHint: c.pickerHint, limits: c.limits, limitsFull: c.limitsFull, statusEmpty: c.statusEmpty, errorType: c.errorType }}
         readyStatus={() => c.status(ws.readyPages.length, ws.sourceCount)}
         renderWorkspace={(w) => <EditWorkspace ws={ws} w={w} />}
@@ -76,7 +76,10 @@ export function MergeTool({ slug = "merge-pdf" }: { slug?: MergeSlug }) {
         )}
         toolbarEnd={(w) => <AddMenus ws={ws} w={w} />}
         dockStart={ws.renderHistory}
-        renderOptions={(ctx) => <MergeOptions value={options} onChange={changeOptions} announce={ctx.announce} tocInRow={tocInRow} />}
+        renderOptions={() => null}
+        renderMore={(ctx) => (
+          <MoreOptions changed={changed} disabled={ctx.disabled} onReset={() => changeOptions(defaultMergeOptions)} content={{ extra: <MergeOptions value={options} onChange={changeOptions} tocInRow={tocInRow} /> }} />
+        )}
         rowOptions={tocInRow ? () => <MergeTocRow value={options} onChange={changeOptions} /> : undefined}
       />
       <EditorDialogs ws={ws} />

@@ -515,7 +515,7 @@ test.describe("F25 structure", () => {
       await expect(flow(page)).toHaveAttribute("data-state", "ready", { timeout: 20_000 });
       const toc = page.getByTestId("dock-row-options").getByRole("radiogroup", { name: "Contents page" });
       expect((await toc.count()) > 0 && (await shown(toc)), "Contents page in the row").toBe(xl);
-      await page.getByTestId("options-button").click();
+      await page.getByTestId("more-options").click();
       const pop = page.getByTestId("options-popover");
       await expect(pop).toBeVisible();
       expect(await shown(pop.getByRole("radiogroup", { name: "Contents page" })), "Contents page in the popover").toBe(!xl);
@@ -599,19 +599,15 @@ async function shot(page: Page, name: string, [w, h]: [number, number]) {
 }
 
 async function moreOptions(page: Page) {
-  for (const id of ["more-options", "options-button"]) {
-    const b = page.getByTestId(id);
-    if ((await b.count()) && (await b.first().isVisible())) {
-      await b.first().click();
-      await expect(page.getByTestId("more-options-dialog").or(page.getByTestId("options-popover")).or(page.getByTestId("options-sheet")).first()).toBeVisible();
-      return true;
-    }
-  }
-  return false;
+  const b = page.getByTestId("more-options");
+  if (!(await b.count()) || !(await b.first().isVisible())) return false;
+  await b.first().click();
+  await expect(page.getByTestId("more-options-dialog")).toBeVisible();
+  return true;
 }
 async function closeMore(page: Page) {
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("more-options-dialog").or(page.getByTestId("options-popover")).or(page.getByTestId("options-sheet"))).toHaveCount(0);
+  await expect(page.getByTestId("more-options-dialog")).toHaveCount(0);
 }
 
 const SHOT_TOOLS: { name: string; path: string; files: string[] }[] = [

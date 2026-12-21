@@ -68,6 +68,7 @@ export function OcrTool() {
         <MoreOptions
           changed={changed}
           disabled={ctx.disabled}
+          onReset={() => setOpts({ second: defaults.second, output: defaults.output, replace: defaults.replace })}
           content={{
             togglesTitle: c.more,
             toggles: [skip("more")],

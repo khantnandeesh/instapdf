@@ -49,7 +49,8 @@ export function HeaderFooterTool() {
       return roomFor(o.margin, o.size, { top: at("top"), bottom: at("bottom") });
     },
   );
-  const filled = PLACES.filter((p) => opts[p].trim()).length;
+  // Every line that is filled, and every choice of the look that is off its default: all of it is behind More options.
+  const changed = (Object.keys(defaults) as (keyof Remembered)[]).filter((k) => (typeof opts[k] === "string" ? (opts[k] as string).trim() : opts[k]) !== defaults[k]).length;
   const field = (where: string, place: Place) => {
     const [edge, side] = place.split("-") as ["top" | "bottom", Side];
     return (
@@ -101,7 +102,7 @@ export function HeaderFooterTool() {
       canRun={() => (typeof status === "string" ? status : true)}
       decorate={flow.decorate}
       run={flow.run}
-      more={() => ({ changed: filled, content: { extra: rest("more") } })}
+      more={() => ({ changed, reset: () => setOpts(defaults), content: { extra: rest("more") } })}
       renderOptions={() => (
         <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
           {/* The bar holds the line most headers are; the panel lists all six. */}

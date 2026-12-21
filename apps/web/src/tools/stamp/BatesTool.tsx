@@ -129,6 +129,7 @@ export function BatesTool() {
       run={flow.run}
       more={() => ({
         changed,
+        reset: () => setOpts({ ...defaults, place: opts.place }),
         content: {
           extra: (
             <>

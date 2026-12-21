@@ -35,7 +35,8 @@ describe("F25 layout grep tests", () => {
   });
 
   it("AC-652: every test id §8 keeps is still rendered somewhere in src", () => {
-    const kept = ["drop-card", "tool-intro", "primary-action", "dock-status", "dock-options", "options-button", "pages-scroll", "options-sheet", "options-popover", "processing", "process-error", "result", "result-name", "save-main", "editor-shell", "tool-flow", "editor"];
+    // U3 (one More options): `options-button` and `options-sheet` went with the older build; the one trigger is `more-options` and its body `more-options-dialog`.
+    const kept = ["drop-card", "tool-intro", "primary-action", "dock-status", "dock-options", "more-options", "pages-scroll", "more-options-dialog", "options-popover", "processing", "process-error", "result", "result-name", "save-main", "editor-shell", "tool-flow", "editor"];
     const text = all.map((f) => f.text).join("\n");
     for (const id of kept) expect(text.includes(`"${id}"`), id).toBe(true);
   });

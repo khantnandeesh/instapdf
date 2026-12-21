@@ -9,8 +9,6 @@ export const selectCopy = {
   hintSr: "For example 1-3, 5, 8-last. You can also type odd, even or last.",
   clearSelection: "Clear selection",
   clearParts: "Clear parts",
-  more: "More options",
-  moreChanged: (count: number) => `${count} changed`,
   statusEmpty: "Add a PDF to start",
   keepOne: (file?: string) => (file ? `Keep at least one page of ${file}` : "Keep at least one page"),
   skipped: (file: string) => `${file} has none of these pages, so it's skipped.`,

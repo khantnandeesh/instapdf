@@ -219,6 +219,7 @@ export function CropTool() {
           <MoreOptions
             changed={opts.sameSize ? 0 : 1}
             disabled={ctx.disabled || opts.mode === "area"}
+            onReset={() => setOpts({ sameSize: defaults.sameSize })}
             content={{ toggles: [{ id: "same", label: c.sameSize, value: opts.sameSize, onChange: (sameSize) => setOpts({ sameSize }) }] }}
           />
         )}

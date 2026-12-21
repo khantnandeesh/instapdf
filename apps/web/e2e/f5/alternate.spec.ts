@@ -231,7 +231,7 @@ test("P-3: empty state is the drop card only, no side panel; no options after fi
   await expect(page.locator("[data-ip-dock]")).toHaveCount(0);
   await expect(page.locator("[data-ip-options=side]")).toHaveCount(0);
   await pickF5(page, "odd.pdf", "even.pdf");
-  await expect(page.getByTestId("options-button")).toHaveCount(0);
+  await expect(page.getByTestId("more-options")).toHaveCount(0);
   await expect(page.getByTestId("history")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });

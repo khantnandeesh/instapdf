@@ -29,6 +29,7 @@ const MAX_MARKS = 3;
 const IDS = ["mark", "mark-2", "mark-3"];
 const first: Mark = { id: IDS[0], kind: "text", text: "DRAFT", layout: "center", angle: "45", opacity: "30", imageSize: "50", x: "50", y: "50", font: "arimo", size: "72", colour: "#c0392b", bold: true };
 /** A mark added to the first: small, level and in a corner, so the two do not sit on each other. */
+const LOOK = ["layout", "angle", "opacity", "imageSize", "x", "y", "font", "size", "colour", "bold"] as const;
 const another: Omit<Mark, "id"> = { ...first, text: "", layout: "bottom-right", angle: "0", opacity: "60", imageSize: "25", size: "18" };
 const defaults: Remembered = { marks: [first] };
 
@@ -156,7 +157,9 @@ export function WatermarkTool() {
   // The pages show the marks that are ready, whatever the run still waits for.
   const shown = stampFlow(tool, () => readyOf(optsLive.current.marks, imagesLive.current), () => 1, () => inUse(optsLive.current.marks, imagesLive.current));
   const status = stampsOf(marks, images, now);
-  const changed = (["layout", "angle", "opacity", "imageSize", "x", "y", "font", "size", "colour", "bold"] as const).filter((k) => mark[k] !== (now ? another : first)[k]).length;
+  // What More options holds for the mark in hand, counted against that mark's own start (the first mark's, or a later one's).
+  const start = now ? another : first;
+  const changed = LOOK.filter((k) => mark[k] !== start[k]).length;
   const pick = async (file: File | undefined) => {
     if (!file) return;
     // The mark it was picked for: the reader may switch or remove marks while the picture is read.
@@ -243,7 +246,7 @@ export function WatermarkTool() {
         run={flow.run}
         more={(ctx) => {
           const size = ctx.readyFiles[0]?.pages?.[0];
-          return { changed, content: { extra: rest("more", size ? { w: size.width, h: size.height } : { w: 595, h: 842 }) } };
+          return { changed, reset: () => set(Object.fromEntries(LOOK.map((k) => [k, start[k]]))), content: { extra: rest("more", size ? { w: size.width, h: size.height } : { w: 595, h: 842 }) } };
         }}
         renderOptions={() => (
           <div className="flex min-w-0 items-center gap-x-3 gap-y-2 max-sm:flex-wrap dock-bar:flex-1">

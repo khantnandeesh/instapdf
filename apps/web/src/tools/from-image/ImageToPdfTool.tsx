@@ -1,15 +1,15 @@
 "use client";
 import { useEffect } from "react";
 import { useRemembered } from "@/components/page-select/hooks";
+import { MoreOptions } from "@/components/page-select/MoreOptions";
 import { MmField, MmSlot } from "@/components/tool-flow/MmFields";
-import { OptionFields } from "@/components/tool-flow/OptionFields";
+import { OptionFields, PageSetup } from "@/components/tool-flow/OptionFields";
 import { lengthOf, typedLength } from "@/lib/units/length-text";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import { ChevronDownIcon } from "@/components/ui/icons";
 import type { MenuEntry } from "@/components/ui/Menu";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
-import { cx } from "@/components/ui/cx";
 import { sortPages, type SortKey } from "@/lib/page-list";
 import type { ProcessFn } from "@/components/tool-flow/types";
 import { CUSTOM_PAGE_MM, IMAGE_PAGE_SIZES, setImagePreviewLayout, type ImageLayout, type ImagePageSizeName } from "@/lib/pdf/images";
@@ -78,28 +78,31 @@ export function ImageToPdfTool() {
   const side = (id: string, key: "customW" | "customH", compact: boolean, say: (words: string) => void) => (
     <MmField id={`${id}-${key}`} label={compact ? (key === "customW" ? c.customWidth : c.customHeight) : key === "customW" ? c.width : c.height} compact={compact} value={opts[key]} maxLength={SIDE_LENGTH} valid={mm(opts[key]) !== null} describedBy={`${id}-range`} onChange={(v) => setOpts({ [key]: v } as Partial<Remembered>)} onRefused={() => say(c.customRange)} className="flex-1" />
   );
-  // The same three fields twice: one compact row from 1280 px, labelled and stacked behind Options below it.
-  const selects = (id: string, compact: boolean, say: (words: string) => void) => (
-    <>
-      <Select id={`${id}-size`} label={c.size} hideLabel={compact} value={opts.size} options={SIZES} onChange={(size) => setOpts({ size })} />
-      <Select id={`${id}-margin`} label={c.margin} hideLabel={compact} value={opts.margin} options={MARGINS} onChange={(margin) => setOpts({ margin })} />
-      {/* The third slot: the orientation, or the two sides of a page of the maker's own. A page that fits its
-          image has neither; the slot stays so nothing shifts. */}
-      {/* In the sheet a line under the slot says what a side may be (MmSlot). */}
-      <MmSlot id={id} compact={compact} on={custom} valid={customOk} range={c.customRange} title={c.customUnitTitle} unit={compact && c.customUnit}>
-        {custom ? (
-          <>
-            {side(id, "customW", compact, say)}
-            <span className="pb-2.5 text-muted" aria-hidden="true">×</span>
-            {side(id, "customH", compact, say)}
-          </>
-        ) : (
-          <div className={cx("min-w-0 flex-1", opts.size === "fit" && "invisible")} aria-hidden={opts.size === "fit" || undefined} inert={opts.size === "fit"}>
-            <Select id={`${id}-orientation`} label={c.orientation} hideLabel={compact} value={opts.orientation} options={ORIENTATIONS} onChange={(orientation) => setOpts({ orientation })} />
-          </div>
-        )}
-      </MmSlot>
-    </>
+  // The page's three fields twice, in the shared order (PageSetup): one compact row from 1280 px, labelled and stacked behind More options.
+  const setup = (id: string, compact: boolean, say: (words: string) => void) => (
+    <PageSetup
+      row={compact}
+      size={<Select id={`${id}-size`} label={c.size} hideLabel={compact} value={opts.size} options={SIZES} onChange={(size) => setOpts({ size })} />}
+      // The second slot: the orientation, or the two sides of a page of the maker's own. A page that fits its
+      // image takes the image's own way up: the choice reads Auto and is off, and the slot stays, so nothing shifts.
+      // Behind More options a line under the slot says what a side may be (MmSlot).
+      orientation={
+        <MmSlot id={id} compact={compact} on={custom} valid={customOk} range={c.customRange} title={c.customUnitTitle} unit={compact && c.customUnit}>
+          {custom ? (
+            <>
+              {side(id, "customW", compact, say)}
+              <span className="pb-2.5 text-muted" aria-hidden="true">×</span>
+              {side(id, "customH", compact, say)}
+            </>
+          ) : (
+            <div className="min-w-0 flex-1">
+              <Select id={`${id}-orientation`} label={c.orientation} hideLabel={compact} value={opts.size === "fit" ? "auto" : opts.orientation} options={ORIENTATIONS} disabled={opts.size === "fit"} onChange={(orientation) => setOpts({ orientation })} />
+            </div>
+          )}
+        </MmSlot>
+      }
+      margin={<Select id={`${id}-margin`} label={c.margin} hideLabel={compact} value={opts.margin} options={MARGINS} onChange={(margin) => setOpts({ margin })} />}
+    />
   );
 
   const layout = () => {
@@ -145,14 +148,23 @@ export function ImageToPdfTool() {
         )}
         toolbarEnd={(w) => <AddMenus ws={ws} w={w} loaded={[]} />}
         dockStart={ws.renderHistory}
-        optionsBadge={changed ? mergeCopy.changed(changed) : undefined}
-        rowOptions={(ctx) => <OptionFields row>{selects("i2p-row", true, ctx.announce)}</OptionFields>}
-        renderOptions={(ctx) => (
-          <OptionFields>
-            {selects("i2p", false, ctx.announce)}
-            <Switch id="i2p-separate" label={c.separate} checked={opts.separate} onChange={(separate) => setOpts({ separate })} spread describedBy="i2p-separate-help" />
-            <p id="i2p-separate-help" className="-mt-2.5 text-[14px] text-muted">{c.separateHelp}</p>
-          </OptionFields>
+        rowOptions={(ctx) => setup("i2p-row", true, ctx.announce)}
+        renderOptions={() => null}
+        renderMore={(ctx) => (
+          <MoreOptions
+            changed={changed}
+            disabled={ctx.disabled}
+            onReset={() => setOpts(defaults)}
+            content={{
+              extra: (
+                <OptionFields>
+                  {setup("i2p", false, ctx.announce)}
+                  <Switch id="i2p-separate" label={c.separate} checked={opts.separate} onChange={(separate) => setOpts({ separate })} spread describedBy="i2p-separate-help" />
+                  <p id="i2p-separate-help" className="-mt-2.5 text-[14px] text-muted">{c.separateHelp}</p>
+                </OptionFields>
+              ),
+            }}
+          />
         )}
       />
       <EditorDialogs ws={ws} />

@@ -1,5 +1,5 @@
 /**
- * Everything of HTML to PDF's that sits behind Options and More options (spec f14-html-to-pdf.md §4.1,
+ * Everything of HTML to PDF's that sits behind More options (spec f14-html-to-pdf.md §4.1,
  * §4.5, §4.6): the panel's body, each field's words, value list and check, the language tags, the row's
  * own margin length, and the job's `options` as they are put together from what is chosen. One lazy part,
  * asked for at the flow's first sign of intent (HtmlToPdfTool.tsx): none of it is in the page's first
@@ -8,7 +8,7 @@
 import type { ReactNode } from "react";
 import { pagesLoadFrom } from "@/components/legal/facts";
 import { MmField, MmSlot } from "@/components/tool-flow/MmFields";
-import { OptionColumn, OptionFields, OptionPair } from "@/components/tool-flow/OptionFields";
+import { OptionColumn, OptionFields, OptionPair, PageSetup } from "@/components/tool-flow/OptionFields";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { ToggleChip } from "@/components/ui/ToggleChip";
@@ -97,10 +97,18 @@ export function problem(opts: HtmlOptions): string | undefined {
   return !marginOk(o) ? UNITS[unitOf(o)].needs : !widthOk(o) ? words.widthNeeds : undefined;
 }
 
-/** How many of the fields shown for this source are not at their default: the chip on the Options button. */
+/** The fields shown for this source: a file or pasted code stops before the web address's own three. */
+const shown = (address: boolean) => FIELDS.slice(0, address ? FIELDS.length : FOR_ALL);
+
+/** How many of the fields shown for this source are not at their default: the count on More options. */
 export function changed(opts: HtmlOptions, address: boolean): number {
   const o = whole(opts);
-  return FIELDS.slice(0, address ? FIELDS.length : FOR_ALL).filter((key) => o[key] !== HTML_PAGE_DEFAULTS[key]).length;
+  return shown(address).filter((key) => o[key] !== HTML_PAGE_DEFAULTS[key]).length;
+}
+
+/** Reset options: the fields shown for this source at their defaults, and the lengths of the maker's own with their unit. What is not shown is left as it is. */
+export function fresh(address: boolean): HtmlOptions {
+  return Object.fromEntries([...shown(address), ...LENGTHS, "marginUnit"].map((key) => [key, (HTML_PAGE_DEFAULTS as HtmlOptions)[key]]));
 }
 
 const two = (n: number) => String(n).padStart(2, "0");
@@ -117,7 +125,7 @@ export function jobOptions(opts: HtmlOptions, address: boolean, now = new Date()
   const o = whole(opts);
   const pick = (key: keyof HtmlPageOptions) => (listed(key, o[key]) ? o[key] : HTML_PAGE_DEFAULTS[key]);
   const length = (key: keyof typeof HTML_LENGTHS) => sent(key, o[key]) ?? HTML_PAGE_DEFAULTS[key];
-  const out: HtmlOptions = Object.fromEntries(FIELDS.slice(0, address ? FIELDS.length : FOR_ALL).map((key) => [key, pick(key)]));
+  const out: HtmlOptions = Object.fromEntries(shown(address).map((key) => [key, pick(key)]));
   if (out.margin === "custom") {
     const unit = UNITS[unitOf(o)];
     out.marginUnit = unitOf(o);
@@ -146,7 +154,7 @@ const select = ({ id, opts, set }: Fields, compact: boolean, key: Chosen): React
 
 /**
  * The margin's slot: its select, and beside it the length of a margin of the maker's own, with its unit
- * behind Options. The row has no room for the unit beside the number: it is in the field's name and the
+ * behind More options. The row has no room for the unit beside the number: it is in the field's name and the
  * slot's tooltip. There the length's field is the narrower one, so the select beside it shows "Custom" whole.
  */
 function margin(f: Fields, compact: boolean) {
@@ -180,7 +188,7 @@ export function RowMargin(f: Fields) {
 let languages: ReturnType<typeof languageChoices<string>> | undefined;
 
 /**
- * The body behind Options (the phone's sheet) and More options (the desktop's popover), in the order of
+ * The body behind More options (the phone's sheet, the tablet's dialog, the desktop's popover), in the order of
  * spec §4.6, which is the Tab order too. For a web address it ends with the address's own three fields
  * and the line that says where pages load from; a file or pasted code stops at Screen width. The range
  * lines sit at the end of their label's line, so choosing Custom changes no height.
@@ -199,11 +207,7 @@ export function Panel({ address, ...f }: Fields & { address: boolean }) {
   return (
     <OptionFields columns>
       <OptionColumn>
-        <OptionPair>
-          {select(f, false, "size")}
-          {select(f, false, "orientation")}
-        </OptionPair>
-        {margin(f, false)}
+        <PageSetup pair size={select(f, false, "size")} orientation={select(f, false, "orientation")} margin={margin(f, false)} />
       </OptionColumn>
       <OptionColumn>
         <OptionPair>

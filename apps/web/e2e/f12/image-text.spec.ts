@@ -154,7 +154,7 @@ test.describe("Image to PDF", () => {
     await openReady(page, "jpg-to-pdf", "delta.jpg");
     const spots = () =>
       page.evaluate(() =>
-        ["#i2p-row-size", "#i2p-row-margin", "[data-testid=options-button]", "[data-testid=primary-action]"].map((q) => {
+        ["#i2p-row-size", "#i2p-row-margin", "[data-testid=more-options]", "[data-testid=primary-action]"].map((q) => {
           const b = document.querySelector(q)?.getBoundingClientRect();
           return b ? [Math.round(b.x), Math.round(b.width)] : null;
         }),
@@ -190,7 +190,7 @@ test.describe("Image to PDF", () => {
     const stored = await readFile(fx("delta.jpg"));
     await page.locator('input[type="file"]').first().setInputFiles({ name: "phone.jpg", mimeType: "image/jpeg", buffer: await turnedJpeg(6) });
     await expect(flow(page)).toHaveAttribute("data-state", "ready");
-    if (info.project.name !== "desktop") await page.getByTestId("options-button").click();
+    if (info.project.name !== "desktop") await page.getByTestId("more-options").click();
     await page.getByLabel("Page size").locator("visible=true").selectOption("fit");
     if (info.project.name !== "desktop") await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
     await run(page);
@@ -207,7 +207,7 @@ test.describe("Image to PDF", () => {
 
   test("AC-715, AC-716: a page size of your own in millimetres; a PDF for each image comes as a ZIP", async ({ page }, info) => {
     await openReady(page, "jpg-to-pdf", "delta.jpg", "charlie.png");
-    await page.getByTestId("options-button").click();
+    await page.getByTestId("more-options").click();
     const sheet = page.getByRole("dialog");
     await sheet.getByLabel("Page size").selectOption("custom");
     await sheet.getByLabel("Width").fill("100");
@@ -216,7 +216,7 @@ test.describe("Image to PDF", () => {
     await sheet.getByRole("button", { name: "Done" }).click();
     if (info.project.name === "desktop") await expect(page.getByTestId("i2p-row-custom")).toBeVisible();
     // A side no page can have: the reason shows under the fields, and the button waits.
-    await page.getByTestId("options-button").click();
+    await page.getByTestId("more-options").click();
     await sheet.getByLabel("Width").fill("5");
     await expect(sheet.getByTestId("i2p-range")).toHaveText("Each side from 10 to 5,080 mm");
     await expect(sheet.getByLabel("Width")).toHaveAttribute("aria-invalid", "true");
@@ -252,8 +252,8 @@ test.describe("Image to PDF", () => {
 
   test("AC-712: Fit to image makes each page the size of its picture", async ({ page }, info) => {
     await openReady(page, "jpg-to-pdf", "delta.jpg", "charlie.png");
-    // Below 1280 px the three fields sit behind Options.
-    if (info.project.name !== "desktop") await page.getByTestId("options-button").click();
+    // Below 1280 px the three fields sit behind More options.
+    if (info.project.name !== "desktop") await page.getByTestId("more-options").click();
     await page.getByLabel("Page size").locator("visible=true").selectOption("fit");
     if (info.project.name !== "desktop") await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
     await run(page);

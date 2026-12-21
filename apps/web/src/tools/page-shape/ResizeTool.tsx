@@ -102,6 +102,7 @@ export function ResizeTool() {
         opts.mode === "margins"
           ? {
               changed: sidesSet,
+              reset: () => setOpts({ top: defaults.top, right: defaults.right, bottom: defaults.bottom, left: defaults.left }),
               content: {
                   extra: (
                     <fieldset className="flex flex-col gap-2.5">

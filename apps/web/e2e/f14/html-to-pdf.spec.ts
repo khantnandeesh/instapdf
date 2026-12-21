@@ -12,16 +12,16 @@ import { expectNoSeriousAxeViolations } from "../support/axe";
 import { downloadResult, flow, fx, isDesktop, primary } from "../support/flow";
 import { ADDRESS, addAddress, addressBox, addressButton, addressField, DEFAULTS, notice, open, pasteBox, pasteButton, pickPage, RENDER_WAKE, WORDS } from "../support/html-to-pdf";
 
-/** The option's select: in the row on a wide screen, behind Options below 1280 px. */
+/** The option's select: in the row on a wide screen, behind More options below 1280 px. */
 async function choose(page: Page, wide: boolean, key: string, label: string) {
-  if (!wide) await page.getByTestId("options-button").click();
+  if (!wide) await page.getByTestId("more-options").click();
   await page.locator(`#${wide ? "h2p-row" : "h2p"}-${key}`).selectOption({ label });
   if (!wide) await page.keyboard.press("Escape");
 }
 
-/** Every option, labelled: behind the Options button at every width (the sheet on a phone, More options beside the row from 1024 px). */
+/** Every option, labelled: behind More options at every width (the sheet on a phone, the popover beside the row from 1024 px). */
 async function inOptions(page: Page, change: () => Promise<void>) {
-  await page.getByTestId("options-button").click();
+  await page.getByTestId("more-options").click();
   await expect(page.locator("#h2p-size")).toBeVisible();
   await change();
   await page.keyboard.press("Escape");

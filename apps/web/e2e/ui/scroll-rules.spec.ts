@@ -203,16 +203,7 @@ for (const [project, sizes] of [
             await expect(page.getByRole("dialog")).toBeHidden();
           }
 
-          const optionsButton = page.getByTestId("options-button");
-          if (await optionsButton.isVisible()) {
-            await optionsButton.click();
-            await expect(page.getByRole("dialog")).toBeVisible();
-            // From 1024 px the More options popover (F25 §3.3): its body is the only scroller in it.
-            await expectClean(page, width >= 1024 ? "More options popover open" : "options sheet open");
-            await page.keyboard.press("Escape");
-            await expect(page.getByRole("dialog")).toBeHidden();
-          }
-          // Page tools' own More options (Split, Extract, Delete): a popover from 1024 px, a sheet below.
+          // More options (the one build, spec U3): a popover from 1024 px, a dialog to 640, a sheet below.
           const more = page.getByTestId("more-options");
           if ((await more.count()) && (await more.first().isVisible())) {
             await more.first().click();

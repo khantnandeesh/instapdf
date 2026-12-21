@@ -11,6 +11,7 @@ import {
 } from "react";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
+import { ResetIcon } from "../ui/icons";
 import { Popover } from "../ui/Popover";
 import { Switch } from "../ui/Switch";
 import { useMedia } from "../ui/useMedia";
@@ -46,18 +47,57 @@ export function MoreOptionsDialog({
   onClose,
   returnFocusRef,
   content,
+  reset,
 }: {
   open: boolean;
   onClose: () => void;
   returnFocusRef: RefObject<HTMLElement | null>;
   content: MoreOptionsContent;
+  /** Puts every option here back to its default; absent while all of them are at their defaults. */
+  reset?: () => void;
 }) {
   // Below 640 px the dialog is a bottom sheet.
   const phone = useMedia("(max-width: 639px)");
   const wide = useMedia("(min-width: 1024px)");
   const id = useId();
   const tipId = `${id}-tip`;
-  const body = <MoreOptionsBody id={id} tipId={tipId} content={content} />;
+  const done = useRef<HTMLButtonElement>(null);
+  // Said once the options are back at their defaults; cleared when the dialog closes, so it is said again next time.
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    if (!open) setSaid("");
+  }, [open]);
+  const body = (
+    <>
+      <MoreOptionsBody id={id} tipId={tipId} content={content} />
+      <p role="status" className="sr-only">
+        {said}
+      </p>
+    </>
+  );
+  // One footer in every tool: Reset options at the start (off while nothing is changed), a filled Done at
+  // the end. Reset turns itself off, so focus goes to Done before it does.
+  const footer = (close: () => void) => (
+    <>
+      <Button
+        variant="soft"
+        className="me-auto"
+        iconStart={<ResetIcon size={18} />}
+        disabled={!reset}
+        data-testid="more-options-reset"
+        onClick={() => {
+          done.current?.focus();
+          reset?.();
+          setSaid(dialogCopy.resetDone);
+        }}
+      >
+        {dialogCopy.reset}
+      </Button>
+      <Button ref={done} variant="primary" className={phone ? "flex-1" : undefined} onClick={close}>
+        {dialogCopy.done}
+      </Button>
+    </>
+  );
   if (wide)
     return (
       <Popover
@@ -66,17 +106,10 @@ export function MoreOptionsDialog({
         trigger={returnFocusRef}
         label={dialogCopy.title}
         testId="options-popover"
-        footer={
-          <Button
-            variant="primary"
-            onClick={() => {
-              onClose();
-              returnFocusRef.current?.focus();
-            }}
-          >
-            {dialogCopy.done}
-          </Button>
-        }
+        footer={footer(() => {
+          onClose();
+          returnFocusRef.current?.focus();
+        })}
       >
         {body}
       </Popover>
@@ -92,15 +125,7 @@ export function MoreOptionsDialog({
       onCloseButton={onClose}
       closeOnBackdrop
       returnFocusRef={returnFocusRef}
-      footer={
-        <Button
-          variant="primary"
-          className={phone ? "flex-1" : undefined}
-          onClick={onClose}
-        >
-          {dialogCopy.done}
-        </Button>
-      }
+      footer={footer(onClose)}
     >
       {body}
     </Dialog>

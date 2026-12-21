@@ -34,7 +34,6 @@ export const fixtureTool: FlowTool = {
     maxTotalPages: 1000,
     defaultView: "pages",
     requiredPermissions: [],
-    optionsDensity: "compact",
     actionLabel: "Compress PDF",
     progressLabel: "Compressing",
     outputName: (inputs) => inputs[0]?.replace(/\.pdf$/i, "") + "-compressed.pdf",
