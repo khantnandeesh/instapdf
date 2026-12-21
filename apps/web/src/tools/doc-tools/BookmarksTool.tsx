@@ -93,7 +93,7 @@ export function BookmarksTool() {
     </Button>
   );
   const count = (
-    <p className="ip-doc-note ip-doc-line" data-testid="bm-count">
+    <p className="ip-opt-note ip-doc-line" data-testid="bm-count">
       {read === "ready" ? c.count(rows.length) : c[read]}
     </p>
   );

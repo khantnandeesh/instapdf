@@ -94,21 +94,21 @@ export function BatesTool() {
   const number = (where: string) => (
     <Group title={c.stepNumber}>
       {/* Your own line takes a row, so the first row holds three and the panel still ends above the fold. */}
-      <div className={own ? "ip-bates-own" : "grid grid-cols-2 gap-2.5"}>
+      <div className={own ? "ip-opt-trio ip-opt-trio--lead" : "ip-opt-pair"}>
         <Select id={`bates-style-${where}`} label={c.style} value={opts.style} options={STYLE_OPTIONS} onChange={(style) => setOpts({ style })} />
         <Select id={`bates-digits-${where}`} label={c.digits} value={opts.digits} options={own ? DIGIT_COUNTS : DIGIT_OPTIONS} onChange={(digits) => setOpts({ digits })} />
         {own && start(where)}
       </div>
       {own ? (
         <div className="flex flex-col gap-1">
-          <div className={counts ? "ip-bates-line" : undefined}>
+          <div className={counts ? "ip-opt-pair ip-opt-pair--lead" : undefined}>
             <TextInput id={`bates-custom-${where}`} label={c.custom} value={opts.custom} maxLength={120} onChange={(custom) => setOpts({ custom })} />
             {counts && doc(where)}
           </div>
-          <p className="ip-stamp-hint">{c.tokens}</p>
+          <p className="ip-opt-note">{c.tokens}</p>
         </div>
       ) : (
-        <div className={counts ? "ip-bates-three" : "grid grid-cols-2 gap-2.5"}>
+        <div className={counts ? "ip-opt-trio ip-opt-trio--lead" : "ip-opt-pair"}>
           <TextInput id={`bates-prefix-${where}`} label={c.prefix} placeholder={c.prefixPlaceholder} value={opts.prefix} maxLength={60} onChange={(prefix) => setOpts({ prefix })} />
           {start(where)}
           {counts && doc(where)}

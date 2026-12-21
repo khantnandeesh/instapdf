@@ -201,7 +201,7 @@ export function WatermarkTool() {
     const spot = { x: (shareOf(mark.x) ?? 50) / 100, y: (shareOf(mark.y) ?? 50) / 100 };
     return (
       <Group title={sc.stepLook}>
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="ip-opt-pair">
           <Select id={`mark-layout-${where}`} label={c.layout} value={mark.layout} options={LAYOUTS} onChange={(layout) => set({ layout })} />
           <Select id={`mark-angle-${where}`} label={c.angle} value={named(mark.angle) ?? mark.angle} options={anglesFor(mark.angle)} onChange={(angle) => set({ angle })} />
           {mark.layout === "custom" && (

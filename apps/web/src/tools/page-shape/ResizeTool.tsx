@@ -107,7 +107,7 @@ export function ResizeTool() {
                   extra: (
                     <fieldset className="flex flex-col gap-2.5">
                       <legend className="mb-2 text-sm font-semibold text-ink">{c.sides}</legend>
-                      <div className="grid grid-cols-2 gap-2.5">
+                      <div className="ip-opt-pair">
                         {SIDES.map((k) => (
                           <TextInput key={k} id={`${id}-${k}`} label={`${c.side[k]}, ${opts.unit}`} value={opts[k]} placeholder={c.same} maxLength={8} onChange={(v) => setOpts({ [k]: v })} />
                         ))}
