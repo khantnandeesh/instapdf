@@ -43,6 +43,9 @@ async function selectedText(page: Page) {
   await page.getByTestId("text-input").press("Escape");
   await expect(page.getByTestId("text-input")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Bold" })).toBeVisible();
+  // The editor gives the new object the focus a frame later: a test that then moves the focus itself
+  // must not be overtaken by it.
+  await expect(page.locator(".ed-obj--text").last()).toBeFocused();
 }
 
 const tipOf = (page: Page) => page.getByTestId("tip");
