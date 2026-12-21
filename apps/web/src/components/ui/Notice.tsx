@@ -57,7 +57,7 @@ export function Notice({
         "text-sm",
         kind === "alert" ? cx("mp-alert", tone === "danger" && "mp-alert--danger", (tone === "info" || tone === "warning") && "mp-alert--info") : "mp-callout items-start",
         // Written out so that builds without cloud sources fold this to main's `className`.
-        process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1" && inline !== null ? cx("ip-notice-inline", className) : className,
+        process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1" && inline !== null ? cx("ip-notice-inline ip-notice-under", className) : className,
       )}
     >
       {/* F23 reads `icon` and `node` only behind the build flag, written out: builds without cloud sources compile to main's code. */}

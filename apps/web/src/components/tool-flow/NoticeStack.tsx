@@ -66,41 +66,53 @@ function NoticeItems({ items }: { items: string[] }) {
 }
 
 /**
- * One notice. With `timeoutMs` it dismisses itself, but the timer pauses
- * while the pointer is over it or focus is inside it (WCAG 2.2.1).
+ * A notice's clock: after `ms` it calls `onTime`, but it stands still while the pointer is over the
+ * notice or focus is inside it (WCAG 2.2.1). The ref it returns goes on the notice's box. It listens on
+ * the box itself, so what another component draws into the notice (a portal) counts as the notice.
+ * The editor's own messages run on it too (spec U7 §2).
  */
-function TimedNotice({ notice: n, onDismiss }: { notice: FlowNotice; onDismiss: () => void }) {
-  const [paused, setPaused] = useState(false);
-  const left = useRef(n.timeoutMs ?? 0);
-  const expire = useRef(n.onExpire);
-  expire.current = n.onExpire;
+export function useNoticeClock(ms: number | undefined, onTime: () => void) {
   const box = useRef<HTMLDivElement>(null);
-  const dismiss = useRef(onDismiss);
-  dismiss.current = () => void exit(box.current, "toast").then(onDismiss);
+  const [paused, setPaused] = useState(false);
+  const left = useRef(ms ?? 0);
+  const fire = useRef(onTime);
+  fire.current = onTime;
   useEffect(() => {
-    if (!n.timeoutMs || paused) return;
+    if (!ms || paused) return;
     const started = Date.now();
-    const t = setTimeout(() => {
-      expire.current?.();
-      dismiss.current();
-    }, left.current);
+    const t = setTimeout(() => fire.current(), left.current);
     return () => {
       clearTimeout(t);
       left.current -= Date.now() - started;
     };
-  }, [n.timeoutMs, paused]);
+  }, [ms, paused]);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const types = ["pointerenter", "pointerleave", "focusin", "focusout"];
+    // The last thing to happen decides, as before: in or onto it holds the clock, out or off it lets it run.
+    const on = (e: Event) => setPaused(e.type === "pointerenter" || e.type === "focusin" || (e.type === "focusout" && el.contains((e as FocusEvent).relatedTarget as Node | null)));
+    for (const t of types) el.addEventListener(t, on);
+    return () => {
+      for (const t of types) el.removeEventListener(t, on);
+    };
+  }, []);
+  return box;
+}
+
+/** One notice. With `timeoutMs` it dismisses itself, on the notice's clock. */
+function TimedNotice({ notice: n, onDismiss }: { notice: FlowNotice; onDismiss: () => void }) {
+  const dismiss = () => void exit(box.current, "toast").then(onDismiss);
+  const box = useNoticeClock(n.timeoutMs, () => {
+    n.onExpire?.();
+    dismiss();
+  });
   return (
     <div
       ref={box}
       data-testid="notice"
-      onPointerEnter={() => setPaused(true)}
-      onPointerLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPaused(false);
-      }}
     >
-      <Notice tone={n.tone} look="alert" title={n.title} onDismiss={() => dismiss.current()} action={n.action}>
+      <Notice tone={n.tone} look="alert" title={n.title} onDismiss={dismiss} action={n.action}>
         {n.body && <p>{n.body}</p>}
         {n.items && n.items.length > 0 && <NoticeItems items={n.items} />}
       </Notice>

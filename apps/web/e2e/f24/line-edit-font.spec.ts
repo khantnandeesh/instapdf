@@ -305,6 +305,9 @@ test("a typed letter the font lacks is marked as typed, with fonts to draw it; p
 
   // A screen reader is told, and the fonts are reachable by keyboard without ending the edit.
   await expect(page.getByTestId("line-missing-status")).toContainText("Not in this font: ř");
+  // The fonts come a moment after the letter is named (they are looked up and loaded): Tab before they are
+  // there has nothing in the hint to stop on and leaves the box, which ends the edit.
+  await expect(picks.first()).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(picks.first()).toBeFocused();
   await expect(input).toHaveCount(1);
