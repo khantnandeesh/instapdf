@@ -15,6 +15,9 @@
  * AC-2075: a tooltip the keyboard brought is not taken away by what the user did not do: the page
  *          scrolling to the focused control, a panel opening under a mouse at rest, the pointer crossing
  *          the page. A mouse moved onto another control takes over.
+ * AC-2077: a mouse at rest never takes a keyboard tooltip, whether it last moved inside the editor or has not
+ *          moved since before the file was opened: the page's scroll to the focused control brings another
+ *          control under it, and the focused one keeps its tooltip.
  * AC-2076: what a tooltip says beyond its control's name is said to assistive tech too: the zoom's keys,
  *          Detect's help, the font's tooltip, the saved chip's and the whiteout warning's sentence.
  */
@@ -127,6 +130,16 @@ test.describe("U7e: the editor has one tooltip", () => {
     await page.getByRole("button", { name: "Undo" }).hover();
     await shows(page, /^Undo \S/);
     await expect(tip.locator("kbd")).toHaveText(/^(Ctrl\+|⌘)Z$/);
+    // Its words follow the control's while it shows: after the shortcut there is nothing left to redo.
+    await page.keyboard.press("Control+z");
+    const redo = page.getByRole("button", { name: "Redo" });
+    await expect(redo).toBeEnabled();
+    await redo.hover();
+    await shows(page, /^Redo \S/);
+    await page.keyboard.press("Control+y");
+    await expect(redo).toBeDisabled();
+    await expect(tip.locator("span").first()).toHaveText("Redo");
+    await expect(tip).toBeVisible();
   });
 
   test("AC-2069: keyboard focus shows a control's tooltip and it stays while the focus does; Escape dismisses it, Enter ends it, and a click's focus does not show it", async ({ page }) => {
@@ -296,9 +309,21 @@ test.describe("U7e: the editor has one tooltip", () => {
     await page.mouse.move(500, 300, { steps: 6 });
     await page.mouse.move(700, 420, { steps: 6 });
     await shows(page, "Rotate left");
+    // A turn of the wheel moves the page, and the tooltip with its button.
+    const before = await rect(next);
+    await page.mouse.wheel(0, 60);
+    await expect.poll(async () => (await rect(next)).y).toBeLessThan(before.y - 30);
+    await shows(page, "Rotate left");
+    await expect
+      .poll(async () => {
+        const t = await rect(tipOf(page));
+        const b = await rect(next);
+        return Math.abs(t.y - (b.bottom + 8)) <= 1 && Math.abs(t.mid - b.mid) <= 1;
+      })
+      .toBe(true);
 
-    // A mouse at rest where a panel then opens: the swatch that takes the focus keeps its tooltip, though
-    // the browser reports the pointer as entering another swatch.
+    // A mouse at rest where a panel then opens: the swatch that takes the focus has the tooltip, not the
+    // one that opened under the mouse.
     await page.keyboard.press("Escape");
     await page.getByTestId("canvas").evaluate((el) => el.scrollTo(0, 0));
     await selectedText(page);
@@ -320,6 +345,47 @@ test.describe("U7e: the editor has one tooltip", () => {
     // Moved onto another swatch, the mouse takes over.
     await page.mouse.move(red.x + red.width / 2, red.y + red.height / 2, { steps: 4 });
     await shows(page, "Red");
+  });
+
+  test("AC-2077: a mouse at rest does not take a keyboard tooltip when the page's scroll brings another control under it, moved inside the editor or not", async ({ page }) => {
+    const last = page.getByRole("button", { name: "Delete page, page 1" });
+    const first = page.getByRole("button", { name: "Rotate left, page 2" });
+    const second = page.getByRole("button", { name: "Rotate right, page 2" });
+    /** With the keyboard alone: from page 1's last header button to page 2's first, which the page scrolls to. */
+    const walk = async () => {
+      await last.focus();
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      await expect(last).toBeFocused();
+      for (let i = 0; i < 4 && !(await first.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+      await expect(first).toBeFocused();
+    };
+    const under = (x: number, y: number) => page.evaluate(([px, py]) => document.elementFromPoint(px, py)?.closest<HTMLElement>("[data-tip]")?.dataset.tip ?? null, [x, y]);
+    // Where page 2's second header button comes to rest after that walk.
+    await page.mouse.move(700, 300);
+    await walk();
+    await shows(page, "Rotate left");
+    const b = await rect(second);
+    const at = { x: b.mid, y: b.y + b.h / 2 };
+
+    // The mouse moved there inside the editor, then the keyboard alone.
+    await open(page);
+    await page.mouse.move(at.x - 40, at.y - 30);
+    await page.mouse.move(at.x, at.y, { steps: 4 });
+    await walk();
+    expect(await under(at.x, at.y), "what the scroll brought under the mouse").toBe("Rotate right");
+    await page.waitForTimeout(600);
+    await shows(page, "Rotate left");
+
+    // The mouse put there before the file was opened, and never moved since.
+    await page.goto("/edit-pdf");
+    await page.mouse.move(at.x, at.y);
+    await page.getByTestId("editor-input").setInputFiles(corpus("report-form-3p.pdf"));
+    await expect(page.getByTestId("page-1")).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
+    await walk();
+    expect(await under(at.x, at.y), "what the scroll brought under the mouse").toBe("Rotate right");
+    await page.waitForTimeout(600);
+    await shows(page, "Rotate left");
   });
 
   test("AC-2076: what a tooltip says beyond the name is said to assistive tech: the zoom's keys, Detect's help, the font's tooltip, the saved chip, the whiteout warning", async ({ page }) => {

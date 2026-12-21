@@ -33,10 +33,6 @@ export function TipLayer() {
     let cur: HTMLElement | null = null;
     let by: "pointer" | "focus" = "pointer";
     let spent: HTMLElement | null = null;
-    // Where the mouse last moved to. A `pointerover` at that very place is the browser's own (what lies
-    // under a mouse at rest changed: a panel opened there, the page scrolled), not the user's.
-    let px = NaN;
-    let py = NaN;
     const show = (el: HTMLElement | null, how: typeof by) => {
       if (el !== spent) spent = null;
       const name = el && !spent && el.getAttribute("aria-expanded") !== "true" ? el.dataset.tip : undefined;
@@ -44,7 +40,11 @@ export function TipLayer() {
       const to = next && el;
       if (to !== cur) {
         gone?.disconnect();
-        if (to) gone?.observe(to);
+        changed.disconnect();
+        if (to) {
+          gone?.observe(to);
+          changed.observe(to, { attributeFilter: ["data-tip", "data-tip-keys", "data-tip-hint", "aria-expanded"] });
+        }
       }
       cur = to;
       by = how;
@@ -54,24 +54,26 @@ export function TipLayer() {
       spent = quiet ?? spent;
       cur = null;
       gone?.disconnect();
+      changed.disconnect();
       setTip(null);
     };
     // A control that is taken away while its tooltip shows (a button that ends its own state) tells no
     // one: with the mouse at rest there is no pointer event. Its box going to nothing does.
     const gone = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => cur && !cur.getClientRects().length && hide());
-    // A tooltip the keyboard brought stays while its control has the focus (WCAG 1.4.13). The pointer
-    // crossing the page does not end it, a mouse at rest does not take it, and the scroll that brings
-    // the focused control into view moves it along. A mouse moved onto another control takes over.
+    // Nor does a control whose words change under a mouse at rest (Redo, after a shortcut used it), or
+    // one that a shortcut opens: the tooltip is read again.
+    const changed = new MutationObserver(() => cur && show(cur, by));
+    // A tooltip the keyboard brought stays while its control has the focus (WCAG 1.4.13). The scroll
+    // that brings the focused control into view moves it along. The pointer entering something does not
+    // end it or take it: the browser reports that by itself when what lies under a mouse at rest changes
+    // (a panel opens there, the page scrolls), and never reports a move by itself. So only a mouse that
+    // moves on another control takes over.
     const held = () => by === "focus" && !!cur?.matches(":focus-visible");
-    const onOver = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse") return;
-      const el = tipOf(e.target);
-      if (held() && (!el || el === cur || (e.clientX === px && e.clientY === py))) return;
-      show(el, "pointer");
-    };
+    const onOver = (e: PointerEvent) => e.pointerType === "mouse" && !held() && show(tipOf(e.target), "pointer");
     const onPointerMove = (e: PointerEvent) => {
-      px = e.clientX;
-      py = e.clientY;
+      if (e.pointerType !== "mouse" || !held()) return;
+      const el = tipOf(e.target);
+      if (el && el !== cur) show(el, "pointer");
     };
     const onOut = (e: PointerEvent) => !e.relatedTarget && !held() && hide();
     // A click's focus shows nothing and leaves a pressed control quiet; it ends only a tooltip that the
@@ -101,6 +103,7 @@ export function TipLayer() {
     window.addEventListener("resize", onMove);
     return () => {
       gone?.disconnect();
+      changed.disconnect();
       document.removeEventListener("pointerover", onOver);
       document.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerout", onOut);
