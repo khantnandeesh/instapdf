@@ -9,7 +9,6 @@ export const grayscaleCopy = {
   short: { all: "Everything", vector: "Text and drawings", pictures: "Pictures" },
   blackText: "Make text black",
   smaller: "Smaller photos",
-  extrasNote: "Black text prints crisper: dark text loses its gray, light text on a dark ground stays light. Smaller photos packs them harder for a lighter file.",
   note: {
     all: "Every color becomes a shade of gray. Text stays text and stays sharp.",
     vector: "Text, lines, fills and gradients turn gray. Pictures keep their colors.",

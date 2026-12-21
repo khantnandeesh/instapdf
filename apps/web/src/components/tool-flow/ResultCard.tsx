@@ -169,8 +169,8 @@ export function ResultCard({
   onContinue: (target: FlowTool) => void;
   onStartOver: () => void;
   onBack: () => void;
-  /** The tool has nothing to choose before the run: the way back is to the files, not to editing. */
-  plain?: boolean;
+  /** Set where the tool has nothing to choose before the run, to the number of files in it: the way back is to the files, not to editing. */
+  plain?: number;
   announce: (message: string) => void;
   /** F23: the privacy line after a copy went to a cloud. */
   cloudLine?: string | null;
@@ -319,7 +319,7 @@ export function ResultCard({
         <div className="flex flex-wrap items-center gap-x-5 border-t border-sand pt-1">
           <LinkButton onClick={onBack} className="inline-flex items-center gap-2">
             <ArrowLeftIcon size={16} />
-            {plain ? slotCopy.backToFiles(tool.flow.multiFile) : slotCopy.backToEditing}
+            {plain ? slotCopy.backToFiles(plain > 1) : slotCopy.backToEditing}
           </LinkButton>
           <LinkButton onClick={onStartOver} className="inline-flex items-center gap-2">
             <ResetIcon size={16} />

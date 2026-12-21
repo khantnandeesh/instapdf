@@ -23,8 +23,8 @@ test.describe("U4: one voice", () => {
     ["rename-pdf", "Rename PDF"],
     ["deskew-pdf", "Straighten pages"],
   ] as const) {
-    test(`AC-2028: ${slug}'s main button says what it works on: "${label}"`, async ({ page }, info) => {
-      test.skip(!isDesktop(info.project.name), "the words are the same on a phone");
+    test(`AC-2028: ${slug}'s main button says what it works on: "${label}"`, async ({ page }) => {
+      // On a phone too, where a longer label has the least room.
       await open(page, slug);
       await expect(primary(page)).toHaveText(label);
       // The longer words push nothing: the button is whole and the row does not scroll.
@@ -55,14 +55,15 @@ test.describe("U4: one voice", () => {
     }
   });
 
-  for (const slug of ["repair-pdf", "unlock-pdf", "pdf-to-text"]) {
-    test(`AC-2033: ${slug} has nothing to edit, so its result offers the way back to the file`, async ({ page }, info) => {
+  // One file in Repair, PDF to text and PDF to PowerPoint; Unlock's run takes two (a plain one and a protected one).
+  for (const [slug, files] of [["repair-pdf", 1], ["unlock-pdf", 2], ["pdf-to-text", 1], ["pdf-to-ppt", 1]] as const) {
+    test(`AC-2033: ${slug} has nothing to edit, so its result offers the way back to the ${files > 1 ? "files" : "file"}`, async ({ page }, info) => {
       test.skip(!isDesktop(info.project.name), "the words are the same on a phone");
       const tool = tools.find((t) => t.slug === slug)!;
       await open(page, slug);
       await makeRunnable(page);
       await run(page);
-      const back = page.getByRole("button", { name: tool.flow!.multiFile ? "Back to files" : "Back to file", exact: true });
+      const back = page.getByRole("button", { name: files > 1 ? "Back to files" : "Back to file", exact: true });
       await expect(back).toBeVisible();
       await expect(page.getByRole("button", { name: "Back to editing" })).toHaveCount(0);
       // It is the same way back: the files are there again and the button waits.

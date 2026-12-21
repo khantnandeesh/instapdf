@@ -41,7 +41,7 @@ const words = {
 };
 /** Each unit of the margin's length: its name, what the length may be, and what holds Convert back. */
 const UNITS = {
-  mm: { key: "marginMm", name: "Millimetres", field: "Margin in millimetres", range: "0 to 50 mm", needs: "Margin from 0 to 50 mm" },
+  mm: { key: "marginMm", name: "Millimeters", field: "Margin in millimeters", range: "0 to 50 mm", needs: "Margin from 0 to 50 mm" },
   in: { key: "marginIn", name: "Inches", field: "Margin in inches", range: "0 to 2 in", needs: "Margin from 0 to 2 in" },
 } as const;
 type Unit = keyof typeof UNITS;

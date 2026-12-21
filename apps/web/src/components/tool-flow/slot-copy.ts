@@ -17,7 +17,7 @@ export const slotCopy = {
   tryAgain: "Try again",
   errorShort: "That didn't work.",
   backToEditing: "Back to editing",
-  /** The same way back where the tool has nothing to choose (Repair, Unlock, Word to PDF): there is no editing to go back to. */
+  /** The same way back where the tool has nothing to choose (Repair, Unlock, PDF to text, PDF to PowerPoint, Word to PDF): there is no editing to go back to. */
   backToFiles: (many: boolean) => (many ? "Back to files" : "Back to file"),
   startOver: "Start over",
   pillGroup: (action: string) => `${action} progress`,

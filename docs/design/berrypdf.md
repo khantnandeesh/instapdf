@@ -194,8 +194,8 @@ One rule for the words every tool shares. `src/tools/voice.test.ts` checks rules
 2. **Main button:** a verb and what it works on, in sentence case: "Rotate PDF", "Merge PDFs", "Convert to Word", "Straighten pages". Never a bare verb. Where the title is a term of art the button uses the plain word (OCR: "Read text"; N-up: "Arrange pages"; Deskew: "Straighten pages").
 3. **Counted button:** where the run takes the pages picked, the button counts them with the same verb: "Flip 5 pages", "Delete 1 page", "Split into 3 files". A button that adds something ("Add watermark") says, counted, what happens to the pages: "Watermark 5 pages", "Number 5 pages", "Add to 5 pages".
 4. **Progress word:** the "-ing" of the verb on the button that was pressed: "Flipping… 42%". One verb from button to pill.
-5. **One name per thing.** The number a stamp starts from is "First number" everywhere. A heading inside More options says what its group is about ("Look", "Where", "Pages"), never "Options" or "Extras". The result's way back is "Back to editing", or "Back to files" where the tool has nothing to choose.
-6. **Spelling:** American, in everything a user reads (color, gray, center, canceled, recognize, license), because the tools' own names are ("Organize PDF", "Grayscale PDF"). Names in code are free; the search alias "greyscale" stays so that spelling still finds the tool.
+5. **One name per thing.** The number a stamp starts from is "First number" everywhere. A heading inside More options says what its group is about ("Look", "Where", "Pages"), never "Options" or "Extras". The result's way back is "Back to editing", or "Back to file" ("Back to files" after a run on several) where the tool has nothing to choose.
+6. **Spelling:** American, in everything a user reads (color, gray, center, millimeter, canceled, recognize, license, counterclockwise), because the tools' own names are ("Organize PDF", "Grayscale PDF"). Names in code are free; the search alias "greyscale" stays so that spelling still finds the tool.
 
 ## Shared components (owner, 2026-11-27)
 

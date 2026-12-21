@@ -226,7 +226,7 @@ test.describe("HTML to PDF", () => {
       await expect(mm).toHaveCount(0);
       await page.locator("#h2p-margin").selectOption({ label: "Custom" });
       await expect(mm).toHaveValue("10");
-      await expect(mm).toHaveAccessibleName("Margin in millimetres");
+      await expect(mm).toHaveAccessibleName("Margin in millimeters");
       await expect(page.getByTestId("h2p-range")).toHaveText("0 to 50 mm");
       // Past 50: marked, and Convert waits with the reason. Nothing is clamped or rewritten.
       await mm.fill("75");

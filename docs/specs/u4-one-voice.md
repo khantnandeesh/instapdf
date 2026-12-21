@@ -11,31 +11,31 @@ The rule is in `docs/design/berrypdf.md` → "Voice". This spec says what change
 | **Bare verbs on the main button**: "Compress", "Rename", "Straighten". | A verb and what it works on, like every other tool: "Compress PDF", "Rename PDF", "Straighten pages". |
 | **Clear annotations used three verbs**: title "Clear annotations", button "Clean 62 pages", progress "Removing…". | Clear, three times: "Clear annotations", "Clear from 62 pages", "Clearing…". The hint over the pages says "Click the pages to clear. With none picked, annotations are cleared from every page." |
 | **PDF to text** pressed "Extract text" and then said "Reading…". | "Extracting…". (OCR presses "Read text" and says "Reading…": unchanged.) |
-| **Two spellings.** Titles and the tool list were American ("Grayscale PDF", "Organize PDF"); options, messages and the page text under the tools were British ("Colour", "Pictures in grey", "Top centre", "Cancelled", "recogniser"): 178 strings. | One: American, in everything a user reads. The tools' names are what people search for and cannot change, so the rest follows them. |
+| **Two spellings.** Titles and the tool list were American ("Grayscale PDF", "Organize PDF"); options, messages and the page text under the tools were British ("Colour", "Pictures in grey", "Top centre", "Cancelled", "recogniser", "millimetres", "anticlockwise"): about 160 strings. | One: American, in everything a user reads. The tools' names are what people search for and cannot change, so the rest follows them. |
 | **"Starts at"** in Bates, **"First number"** in Page numbers and Header and footer. | "First number" in all three, and in Bates's page text. |
 | **"Extras"** (Compress, Grayscale) and **"Options"** (OCR) as a heading inside More options. | No heading: the dialog is already named More options. A group keeps a heading only when it says what the group is about ("Look", "Where", "People may", "Pages"). |
-| **"Back to editing"** on every result, also in Repair, Unlock, PDF to text and Word to PDF, which have nothing to choose. | Those four say "Back to files" (or "Back to file" where the tool takes one). It is the same way back. Tools with options, page work or a workspace keep "Back to editing". |
+| **"Back to editing"** on every result, also in Repair, Unlock, PDF to text, PDF to PowerPoint and Word to PDF, which have nothing to choose. | Those five say "Back to file", or "Back to files" when the run took more than one. It is the same way back. Tools with options, page work or a workspace keep "Back to editing". |
 
 Not changed, and why:
 
 - **Titles.** A title is the tool's search name (`docs/seo/`), so "Deskew PDF" and "N-up PDF" stay though their buttons use the plain word ("Straighten pages", "Arrange pages").
 - **"Save PDF"** in Organize, "Save metadata", "Save bookmarks": the press saves an edited copy (spec F5, P-11 #10). The rule asks for a verb and a thing, not for the title's verb.
 - **A button that adds** ("Add watermark", "Add page numbers", "Add header and footer", "Add Bates numbers"): counted, it says what happens to the pages ("Watermark 5 pages", "Number 5 pages", "Add to 5 pages"), and the progress follows that.
-- **Names in code** (`colour` in remembered options, `ColourSwatch`, test ids) and the search alias "greyscale" are not text a user reads; stored options keep their keys, so nothing a visitor chose is lost.
+- **Names in code** (`colour` in remembered options, `ColourSwatch`, test ids, the job state `cancelled` on the wire) and the search terms "greyscale" (the registry alias and the page text's `also` list) are not text a user reads; stored options keep their keys, so nothing a visitor chose is lost.
 - **The words of licences** in `public/third-party-notices.txt` are quoted as their authors wrote them.
 
 ## 2. How the result knows there is nothing to edit
 
-`ToolFlow` tells the result card `plain` when the tool gave it no options (`renderOptions` returned nothing), no More options, no row options, no workspace and no page actions. No tool sets it by hand and the registry has no new field. The card then reads `slotCopy.backToFiles(tool.flow.multiFile)`.
+`ToolFlow` gives the result card `plain`, the number of files in the run, when the tool gave it no options (`renderOptions` returned nothing), no More options, no row options, no workspace and no page actions; otherwise 0. No tool sets it by hand and the registry has no new field. The card then reads `slotCopy.backToFiles(plain > 1)`.
 
 ## 3. Acceptance criteria
 
 - **AC-2028** Every main button in the tool list is a verb and what it works on (two words or more), in sentence case: after the first word only names keep a capital (PDF, JPG, Word, Excel, PowerPoint, Bates). Compress, Rename by content and Deskew show "Compress PDF", "Rename PDF" and "Straighten pages", whole, with no sideways scroll.
-- **AC-2029** A button that counts uses the plain button's verb ("Flip PDF", "Flip 5 pages"), unless the plain button adds something. The progress word is the "-ing" of the verb on the button that was pressed, in every tool.
+- **AC-2029** A button that counts uses the plain button's verb ("Flip PDF", "Flip 5 pages"), unless the plain button adds something. The progress word is the "-ing" of the verb on the button that was pressed, in every tool: the counted button where the tool has one. PDF to Excel's other button ("Convert to CSV") keeps the tool's verb.
 - **AC-2030** Clear annotations: the title, the plain button, the counted button and the progress are "Clear annotations", "Clear annotations", "Clear from N pages", "Clearing"; the tool itself never says Clean.
-- **AC-2031** Nothing a user reads is in British spelling. `src/lib/ui-rules/one-spelling.test.ts` reads every string and every piece of JSX text in `src` that can be shown and fails on a British form; names in code are left.
+- **AC-2031** Nothing a user reads is in British spelling. `src/lib/ui-rules/one-spelling.test.ts` reads every string and every piece of JSX text in `src`, one word or many, and fails on a British form, also inside a longer word ("millimetres"). What is a name is left (paths, class names, ids, keys, compared values, selectors), with a short list of code values ("greyscale", "cancelled") and of names quoted as their owners write them ("Ubuntu Font Licence").
 - **AC-2032** The number a stamp starts from is named "First number" in Page numbers, Header and footer and Bates.
-- **AC-2033** The result of Repair, Unlock and PDF to text offers "Back to files", Word to PDF's "Back to file", and none of them "Back to editing"; pressed, the files are there again and the main button waits. Rotate, Compress and Merge keep "Back to editing".
+- **AC-2033** The result of Repair, Unlock, PDF to text, PDF to PowerPoint and Word to PDF offers "Back to file" after a run on one file and "Back to files" after a run on several, and never "Back to editing"; pressed, the files are there again and the main button waits. Rotate, Compress and Merge keep "Back to editing".
 - **AC-2034** In More options of Compress, Grayscale and OCR no heading reads "Extras" or "Options".
 
 ## 4. Tests

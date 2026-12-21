@@ -14,6 +14,7 @@ import { annotationsCopy } from "./doc-tools/copy";
 import { extractCopy } from "./extract/copy";
 import { flipCopy, resizeCopy } from "./page-shape/copy";
 import { tools } from "./registry";
+import { excelCopy } from "./office/excel-copy";
 import { splitCopy, splitHalfCopy } from "./split/copy";
 import { batesCopy, headerCopy, numbersCopy, watermarkCopy } from "./stamp/copy";
 import { toImageCopy } from "./to-image/copy";
@@ -21,6 +22,9 @@ import { toImageCopy } from "./to-image/copy";
 /** The counted button of each tool that has one. */
 const COUNTED: Record<string, (n: number) => string> = {
   "split-pdf": splitCopy.primary,
+  // The same button as Split: both count the files the run will make.
+  "split-pdf-by-bookmarks": splitCopy.primary,
+  "split-pdf-by-text": splitCopy.primary,
   "split-pdf-in-half": splitHalfCopy.primary,
   "extract-pdf-pages": extractCopy.primary,
   "delete-pdf-pages": deleteCopy.primary,
@@ -36,17 +40,22 @@ const COUNTED: Record<string, (n: number) => string> = {
 
 const flows = tools.filter((t) => t.flow).map((t) => ({ slug: t.slug, ...t.flow! }));
 const verb = (label: string) => label.split(" ")[0];
+/** After the first word only names keep a capital. */
+const SENTENCE_CASE = /^([a-z&]+|PDFs?|JPG|CSV|Word|Excel|PowerPoint|Bates)$/;
+/** A main button no list holds: PDF to Excel's, when the format chosen is CSV. */
+const OTHER_BUTTONS: Record<string, string> = { "pdf-to-excel": excelCopy.toCsv };
 /** "Merge" and "Merging", "Flip" and "Flipping", "Save" and "Saving": the verb without a final e, then anything, then "ing". */
-const isIngOf = (word: string, v: string) => new RegExp(`^${v.replace(/e$/, "")}[a-z]?ing$`, "i").test(word);
+const isIngOf = (word: string, v: string) => new RegExp(`^${v.replace(/e$/, "")}[a-z]?ing$`).test(word);
 
 describe("U4: one voice on the tool list", () => {
   it("AC-2028: every main button is a verb and what it works on, in sentence case", () => {
-    for (const f of flows) {
-      expect(f.actionLabel.split(" ").length, `${f.slug}: "${f.actionLabel}" names what it works on`).toBeGreaterThanOrEqual(2);
-      expect(f.actionLabel, `${f.slug}: starts with a capital`).toMatch(/^[A-Z][a-z]+ /);
-      // Sentence case: after the first word only names keep a capital (PDF, JPG, Word, Bates).
-      for (const word of f.actionLabel.split(" ").slice(1)) expect(word, `${f.slug}: "${f.actionLabel}" is in sentence case`).toMatch(/^([a-z&]+|PDFs?|JPG|Word|Excel|PowerPoint|Bates)$/);
+    for (const [slug, label] of [...flows.map((f) => [f.slug, f.actionLabel]), ...Object.entries(OTHER_BUTTONS)]) {
+      expect(label.split(" ").length, `${slug}: "${label}" names what it works on`).toBeGreaterThanOrEqual(2);
+      expect(label, `${slug}: starts with a capital`).toMatch(/^[A-Z][a-z]+ /);
+      for (const word of label.split(" ").slice(1)) expect(word, `${slug}: "${label}" is in sentence case`).toMatch(SENTENCE_CASE);
     }
+    // The other button of a tool keeps the tool's verb, so its progress word still fits.
+    for (const [slug, label] of Object.entries(OTHER_BUTTONS)) expect(verb(label), slug).toBe(verb(flows.find((f) => f.slug === slug)!.actionLabel));
   });
 
   it("AC-2029: a button that counts keeps the plain button's verb, unless the plain button adds something", () => {
@@ -62,8 +71,9 @@ describe("U4: one voice on the tool list", () => {
 
   it("AC-2029: the progress word is the -ing of the verb on the button that was pressed", () => {
     for (const f of flows) {
-      const pressed = [f.actionLabel, COUNTED[f.slug]?.(2)].filter((x): x is string => !!x).map(verb);
-      expect(pressed.some((v) => isIngOf(f.progressLabel, v)), `${f.slug}: "${f.progressLabel}" after ${pressed.map((v) => `"${v}"`).join(" or ")}`).toBe(true);
+      // Where the button counts, the counted one is what was pressed.
+      const pressed = verb(COUNTED[f.slug]?.(2) ?? f.actionLabel);
+      expect(isIngOf(f.progressLabel, pressed), `${f.slug}: "${f.progressLabel}" after "${pressed}"`).toBe(true);
     }
   });
 

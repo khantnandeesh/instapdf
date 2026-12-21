@@ -11,5 +11,5 @@ export function formatTilt(degrees: number): string {
 export function describeTilt(degrees: number): string {
   const v = Math.round(degrees * 10) / 10;
   if (!v) return "no turn";
-  return `${Math.abs(v).toFixed(1)}° ${v > 0 ? "clockwise" : "anticlockwise"}`;
+  return `${Math.abs(v).toFixed(1)}° ${v > 0 ? "clockwise" : "counterclockwise"}`;
 }

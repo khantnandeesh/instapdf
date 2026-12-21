@@ -677,14 +677,14 @@ test.describe("HTML to PDF §4.1, §4.6: the options panel", () => {
     await mm.fill("25");
     const unit = page.getByRole("radiogroup", { name: "Margin unit" });
     await expect(unit.getByRole("radio")).toHaveCount(2);
-    await expect(unit.getByRole("radio", { name: "Millimetres" })).toHaveAttribute("aria-checked", "true");
+    await expect(unit.getByRole("radio", { name: "Millimeters" })).toHaveAttribute("aria-checked", "true");
     await unit.getByRole("radio", { name: "Inches" }).click();
     const inch = page.locator("#h2p-marginIn");
     await expect(inch).toHaveValue("0.98");
     await expect(inch).toHaveAccessibleName("Margin in inches");
     await expect(range).toHaveText("0 to 2 in");
     await inch.fill("1");
-    await unit.getByRole("radio", { name: "Millimetres" }).click();
+    await unit.getByRole("radio", { name: "Millimeters" }).click();
     await expect(mm).toHaveValue("25.4");
     await unit.getByRole("radio", { name: "Inches" }).click();
     await inch.fill("2.5");
@@ -870,7 +870,7 @@ test.describe("HTML to PDF §4.1, §4.6: the options panel", () => {
     }
     expect(walked).toEqual(["h2p-size", "h2p-orientation", "h2p-margin", "h2p-marginMm", "mm", "h2p-styles", "h2p-pages", "h2p-width", "h2p-width-widthPx", "h2p-lang", "h2p-notices", "h2p-stamp"]);
     // Worked by keyboard: the unit by its arrow keys, a chip by Space.
-    await page.getByRole("radio", { name: "Millimetres" }).focus();
+    await page.getByRole("radio", { name: "Millimeters" }).focus();
     await page.keyboard.press("ArrowRight");
     await expect(page.getByRole("radio", { name: "Inches" })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByRole("radio", { name: "Inches" })).toBeFocused();

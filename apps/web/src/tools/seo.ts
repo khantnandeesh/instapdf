@@ -220,7 +220,7 @@ export const toolSeo: Record<string, ToolSeo> = {
     keyword: "grayscale pdf",
     title: "Convert PDF to Grayscale Online Free, No Upload",
     description: `Convert a color PDF to grayscale for black and white printing. Text stays sharp and selectable. Free. ${privateNote}`,
-    also: ["pdf to black and white", "grayscale pdf", "remove color from pdf"],
+    also: ["pdf to black and white", "greyscale pdf", "remove color from pdf"],
   },
   "repair-pdf": {
     keyword: "repair pdf",
@@ -1102,7 +1102,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     featuresTitle: "Crop PDF pages by margin or by a box you draw",
     features: [
       { title: "Margins found from what is drawn", text: "Each page is measured from a small picture of itself, so text, photos and scanned pages are all seen the same way. Anything that is not near-white counts as content, a little room is kept around it, and a blank page stays whole." },
-      { title: "A box you can fit to the content", text: "Choose area opens the page in a dialog. Drag the box, or move it with the arrow keys and resize it with Shift and the arrows. Fit to content snaps it to what is printed, and the dialog shows the size you will get in millimetres." },
+      { title: "A box you can fit to the content", text: "Choose area opens the page in a dialog. Drag the box, or move it with the arrow keys and resize it with Shift and the arrows. Fit to content snaps it to what is printed, and the dialog shows the size you will get in millimeters." },
       { title: "A preview of every page first", text: "While the margins are measured, the status counts the pages done. Each tile then dims the part that will be cut, so you can check a page with a stamp or a page number near the edge before you select Crop PDF." },
       { title: "Turned pages and locked files", text: "A page that is stored on its side is cropped the way you see it on screen, so the box never lands on the wrong edge. A password-protected PDF opens once you enter its password, and the cropped copy is saved without one." },
     ],
@@ -1170,7 +1170,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "How do I add margins to a PDF?",
-        a: "Switch to Margins and type a size in millimetres or inches. The page grows by that much on every side and the content keeps its size. More options lets you set each side on its own.",
+        a: "Switch to Margins and type a size in millimeters or inches. The page grows by that much on every side and the content keeps its size. More options lets you set each side on its own.",
       },
       {
         q: "Does resizing stretch the page?",
@@ -1416,7 +1416,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
     steps: [
       { name: "Add your PDF", text: "Drop a PDF on the page, or choose it from your device. Nothing is uploaded." },
       { name: "Choose what goes", text: "Highlights, drawings, notes and stamps are switched on. Switch off what you want to keep, and switch on Links if those should go too." },
-      { name: "Download", text: "Select Clear annotations and download the clean file. Click pages first to clear only those." },
+      { name: "Download", text: "Select the Clear button and download the clean file. Click pages first to clear only those." },
     ],
     faq: [
       {
@@ -1449,7 +1449,7 @@ export const seoContent: Record<string, ToolSeoContent> = {
       },
       {
         q: "How do I remove annotations from a PDF on my phone?",
-        a: "Open this page in your phone's browser and add the PDF. The switches are under More options: turn off what you want to keep, then tap Clear annotations and download the file.",
+        a: "Open this page in your phone's browser and add the PDF. The switches are under More options: turn off what you want to keep, then tap the Clear button and download the file.",
       },
     ],
     related: ["flatten-pdf", "edit-pdf-metadata", "edit-pdf", "protect-pdf", "merge-pdf", "organize-pdf"],
