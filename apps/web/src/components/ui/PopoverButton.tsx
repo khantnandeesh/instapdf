@@ -27,7 +27,7 @@ export function PopoverButton({
   children: ReactNode | ((close: () => void) => ReactNode);
   className?: string;
   panelClassName?: string;
-  /** The trigger's tooltip (its `data-tip`, shown by the surface's `TipLayer`); its label if not given. */
+  /** The trigger's tooltip (its `data-tip`, shown by the surface's `TipLayer`) and its description; without it the tooltip is the label. */
   tip?: string;
   disabled?: boolean;
   testId?: string;
@@ -102,6 +102,7 @@ export function PopoverButton({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={id}
+        aria-describedby={tip && `${id}-tip`}
         data-tip={tip ?? label}
         disabled={disabled}
         data-testid={testId}
@@ -122,6 +123,11 @@ export function PopoverButton({
       >
         {trigger}
       </button>
+      {tip && (
+        <span id={`${id}-tip`} hidden>
+          {tip}
+        </span>
+      )}
       <div
         ref={panel}
         id={id}

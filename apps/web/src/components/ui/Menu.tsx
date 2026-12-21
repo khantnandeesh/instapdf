@@ -189,6 +189,8 @@ export const MenuButton = forwardRef<
   return (
     <>
       <button
+        // `tabIndex`, `title`, `data-testid`, `data-tip`: first, so that nothing passed on replaces what the menu sets itself.
+        {...rest}
         ref={trigger}
         type="button"
         aria-label={label}
@@ -208,8 +210,6 @@ export const MenuButton = forwardRef<
           }
           onKeyDown?.(e);
         }}
-        // `tabIndex`, `title`, `data-testid`, `data-tip`.
-        {...rest}
       >
         {children ?? label}
       </button>

@@ -305,6 +305,8 @@ function WidthPicker({ value, onChange, label = "Line width" }: { value: number;
   );
 }
 
+const WHITEOUT_WARNING = "Whiteout covers what is under it. The content is still in the file and can be recovered, so don't use it to remove private information.";
+
 export function Toggle({ label, on, onClick, icon, keys }: { label: string; on?: boolean; onClick: () => void; icon: ReactNode; keys?: string }) {
   return (
     <IconButton size="sm" label={label} icon={icon} pressed={on} tooltip={false} aria-keyshortcuts={keys} data-tip={label} data-tip-keys={keys && keysLabel(keys.replace("Control+", "Mod+"))} onClick={onClick} />
@@ -659,9 +661,11 @@ export function ToolOptions({ compact, kindOnly }: { compact?: boolean; kindOnly
         {
           key: "warn",
           node: (
-            <span className="ed-warn" data-tip="Whiteout covers what is under it. The content is still in the file and can be recovered, so don't use it to remove private information.">
+            <span className="ed-warn" data-tip={WHITEOUT_WARNING}>
               <WarningBold size={16} aria-hidden="true" />
               <span>Hides content; doesn&rsquo;t delete it</span>
+              {/* The tooltip is for the eye only: the same sentence for a screen reader. */}
+              <span className="sr-only">. {WHITEOUT_WARNING}</span>
             </span>
           ),
         },

@@ -106,10 +106,10 @@ export const FieldLayer = memo(function FieldLayer(p: FieldLayerProps) {
           }}
         >
           <span className="bf-pchips">
-            <button type="button" className="bf-pchip bf-pchip--yes" onClick={() => p.onAccept?.(pr)} aria-label={`Add ${pr.field.name}`}>
+            <button type="button" className="bf-pchip bf-pchip--yes" onClick={() => p.onAccept?.(pr)} aria-label={`Add ${pr.field.name}`} data-tip={`Add ${pr.field.name}`}>
               <svg viewBox="0 0 16 16" aria-hidden><path d="M3 8.5l3 3 7-7" /></svg>
             </button>
-            <button type="button" className="bf-pchip" onClick={() => p.onReject?.(pr)} aria-label={`Skip ${pr.field.name}`}>
+            <button type="button" className="bf-pchip" onClick={() => p.onReject?.(pr)} aria-label={`Skip ${pr.field.name}`} data-tip={`Skip ${pr.field.name}`}>
               <svg viewBox="0 0 16 16" aria-hidden><path d="M4 4l8 8M12 4l-8 8" /></svg>
             </button>
           </span>

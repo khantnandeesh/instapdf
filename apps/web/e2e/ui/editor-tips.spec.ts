@@ -12,6 +12,11 @@
  *          no words has the editor's tooltip.
  * AC-2073: a tap shows no tooltip.
  * AC-2074: in forms mode Detect's tooltip is its name with its help under it; a kind's is its name.
+ * AC-2075: a tooltip the keyboard brought is not taken away by what the user did not do: the page
+ *          scrolling to the focused control, a panel opening under a mouse at rest, the pointer crossing
+ *          the page. A mouse moved onto another control takes over.
+ * AC-2076: what a tooltip says beyond its control's name is said to assistive tech too: the zoom's keys,
+ *          Detect's help, the font's tooltip, the saved chip's and the whiteout warning's sentence.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
@@ -150,16 +155,35 @@ test.describe("U7e: the editor has one tooltip", () => {
     await shows(page, "Italic");
     await expect(tipOf(page).locator("kbd")).toHaveText(/^(Ctrl\+|⌘)I$/);
 
-    // Enter uses the control: its tooltip goes and stays away while the focus stays.
+    // Enter uses the control: its tooltip goes and stays away while the focus stays. Space does the same.
     await page.keyboard.press("Enter");
     await expect(tipOf(page)).toBeHidden();
     await expect(page.getByRole("button", { name: "Italic" })).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Shift+Tab");
+    await expect(bold).toBeFocused();
+    await shows(page, "Bold");
+    await page.keyboard.press("Space");
+    await expect(tipOf(page)).toBeHidden();
+    await expect(bold).toHaveAttribute("aria-pressed", "true");
+
+    // The focus leaving the page ends it.
+    await page.keyboard.press("Tab");
+    await shows(page, "Italic");
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await expect(tipOf(page)).toBeHidden();
 
     // A click focuses the button, and its tooltip stays away: the pointer already said what it wanted.
     const fit = page.getByRole("button", { name: "Fit width" });
     await fit.click();
     await expect(fit).toBeFocused();
     await page.mouse.move(640, 400);
+    await page.waitForTimeout(500);
+    await expect(tipOf(page)).toBeHidden();
+    // So does a focus a script gives after a click (it shows no focus ring either).
+    const zoom = page.getByRole("button", { name: "Zoom in" });
+    await zoom.focus();
+    await expect(zoom).toBeFocused();
+    expect(await zoom.evaluate((el) => el.matches(":focus-visible"))).toBe(false);
     await page.waitForTimeout(500);
     await expect(tipOf(page)).toBeHidden();
   });
@@ -188,7 +212,7 @@ test.describe("U7e: the editor has one tooltip", () => {
     await green.hover();
     await shows(page, "Green");
     expect(await onTop(page), "over the open panel").toBe(true);
-    // With the keyboard too: the panel opened after the tooltip last showed.
+    // Closed and opened again with the keyboard: the swatch that takes the focus shows its tooltip.
     await page.keyboard.press("Escape");
     await expect(color).toHaveAttribute("aria-expanded", "false");
     await expect(color).toBeFocused();
@@ -198,6 +222,19 @@ test.describe("U7e: the editor has one tooltip", () => {
     await expect(first).toBeFocused();
     await shows(page, await first.getAttribute("aria-label").then((s) => s!));
     expect(await onTop(page), "over the panel opened with the keyboard").toBe(true);
+
+    // A panel that opens while a tooltip is showing (a shortcut would do that): the tooltip was in the top
+    // layer first, and is still drawn over the panel for a control inside it.
+    await page.keyboard.press("Escape");
+    await expect(color).toHaveAttribute("aria-expanded", "false");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(color).toBeFocused();
+    await shows(page, /^Text color/);
+    await color.evaluate((el) => (document.getElementById(el.getAttribute("aria-controls")!) as HTMLElement).showPopover());
+    await expect(first).toBeFocused();
+    await shows(page, await first.getAttribute("aria-label").then((s) => s!));
+    expect(await onTop(page), "over a panel opened while the tooltip showed").toBe(true);
   });
 
   test("AC-2071: the tooltip goes on a press and stays away until the pointer has left, goes on a scroll, and is not shown while the control's panel is open", async ({ page }) => {
@@ -230,6 +267,79 @@ test.describe("U7e: the editor has one tooltip", () => {
     await color.hover({ force: true });
     await page.waitForTimeout(500);
     await expect(tipOf(page)).toBeHidden();
+  });
+
+  test("AC-2075: a tooltip the keyboard brought stays through the page's scroll to its control, a panel opening under a mouse at rest and the pointer crossing the page", async ({ page }) => {
+    // Tab from the last button of page 1's header goes into the page and then to page 2's header, which the
+    // page scrolls to: the tooltip is there, under the button where it came to rest.
+    await page.mouse.move(700, 400);
+    const last = page.getByRole("button", { name: "Delete page, page 1" });
+    await last.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(last).toBeFocused();
+    await shows(page, "Delete page");
+    const top0 = await page.getByTestId("canvas").evaluate((el) => el.scrollTop);
+    const next = page.getByRole("button", { name: "Rotate left, page 2" });
+    for (let i = 0; i < 4 && !(await next.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+    await expect(next).toBeFocused();
+    expect(await page.getByTestId("canvas").evaluate((el) => el.scrollTop), "the page scrolled to the button").toBeGreaterThan(top0);
+    await shows(page, "Rotate left");
+    await expect
+      .poll(async () => {
+        const t = await rect(tipOf(page));
+        const b = await rect(next);
+        return Math.abs(t.y - (b.bottom + 8)) <= 1 && Math.abs(t.mid - b.mid) <= 1;
+      })
+      .toBe(true);
+    // The pointer crossing the page does not end it.
+    await page.mouse.move(500, 300, { steps: 6 });
+    await page.mouse.move(700, 420, { steps: 6 });
+    await shows(page, "Rotate left");
+
+    // A mouse at rest where a panel then opens: the swatch that takes the focus keeps its tooltip, though
+    // the browser reports the pointer as entering another swatch.
+    await page.keyboard.press("Escape");
+    await page.getByTestId("canvas").evaluate((el) => el.scrollTo(0, 0));
+    await selectedText(page);
+    const color = page.getByTestId("editor").locator(".ed-props").getByRole("button", { name: /^Text color/ });
+    await color.click();
+    const panel = page.locator(".mp-pop:popover-open");
+    const blue = (await panel.getByRole("radio", { name: "Blue" }).boundingBox())!;
+    const red = (await panel.getByRole("radio", { name: "Red" }).boundingBox())!;
+    await page.keyboard.press("Escape");
+    await expect(color).toHaveAttribute("aria-expanded", "false");
+    await expect(color).toBeFocused();
+    await page.mouse.move(blue.x + blue.width / 2, blue.y + blue.height / 2, { steps: 4 });
+    await page.keyboard.press("Enter");
+    const first = panel.getByRole("radio").first();
+    await expect(first).toBeFocused();
+    await expect(first).toHaveAttribute("aria-label", "Black");
+    await page.waitForTimeout(600);
+    await shows(page, "Black");
+    // Moved onto another swatch, the mouse takes over.
+    await page.mouse.move(red.x + red.width / 2, red.y + red.height / 2, { steps: 4 });
+    await shows(page, "Red");
+  });
+
+  test("AC-2076: what a tooltip says beyond the name is said to assistive tech: the zoom's keys, Detect's help, the font's tooltip, the saved chip, the whiteout warning", async ({ page }) => {
+    await expect(page.getByRole("button", { name: "Zoom in" })).toHaveAttribute("aria-keyshortcuts", "Control+Plus Meta+Plus");
+    await expect(page.getByRole("button", { name: "Zoom out" })).toHaveAttribute("aria-keyshortcuts", "Control+- Meta+-");
+    await selectedText(page);
+    await expect(page.getByTestId("font-picker")).toHaveAccessibleDescription(/^Font: \S/);
+    const chip = page.getByTestId("save-chip");
+    await expect(chip).toBeVisible();
+    await expect(chip).toHaveAccessibleName(await chip.getAttribute("data-tip").then((s) => s!));
+    // The whiteout warning shows with the Whiteout tool: its sentence is in the page for a screen reader.
+    await page.keyboard.press("Escape");
+    await page.getByTestId("canvas").focus();
+    await page.keyboard.press("w");
+    const warn = page.locator(".ed-warn");
+    await expect(warn).toBeVisible();
+    await expect(warn).toContainText(await warn.getAttribute("data-tip").then((s) => s!));
+    await expect(warn).toContainText("so don't use it to remove private information");
+    await page.keyboard.press("f");
+    await expect(page.getByTestId("form-tool-options").getByRole("button", { name: "Detect fields" })).toHaveAccessibleDescription("Find the blanks on every page and propose fields");
   });
 
   test("AC-2072: no control of the open editor keeps a browser tooltip, and every control that shows no words has the editor's", async ({ page }) => {

@@ -224,7 +224,7 @@ const Thumb = memo(function Thumb({
           {index + 1}
         </span>
       </button>
-      <MenuButton label={`Page ${index + 1} actions`} items={pageActions(ctl, entry.id, total, index)} className="ed-thumb__more" placement="bottom-end" data-tip="Page actions">
+      <MenuButton label={`Page ${index + 1} actions`} items={pageActions(ctl, entry.id, total, index)} className="ed-thumb__more" placement="bottom-end" data-tip={`Page ${index + 1} actions`}>
         <MoreBold size={16} />
       </MenuButton>
     </li>

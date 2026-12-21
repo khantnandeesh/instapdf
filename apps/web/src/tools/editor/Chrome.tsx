@@ -181,7 +181,7 @@ export function ToolDock({ onMore }: { onMore: () => void }) {
         <ToolButton key={t.id} t={t} active={tool === t.id} locked={locked} disabled={readOnly && t.id !== "select"} onPick={(l) => pick(t.id, l)} tabIndex={tool === t.id || (!all.some((x) => x.id === tool) && t === shown[0]) ? 0 : -1} />
       ))}
       {hidden.length > 0 && (
-        <button type="button" className={cx("ed-tool", hiddenActive && "ed-tool--on")} aria-label={hiddenActive ? `More tools (${TOOL_NAMES[hiddenActive.id]} active)` : "More tools"} aria-haspopup="dialog" tabIndex={hiddenActive ? 0 : -1} onClick={onMore} data-testid="dock-more">
+        <button type="button" className={cx("ed-tool", hiddenActive && "ed-tool--on")} aria-label={hiddenActive ? `More tools (${TOOL_NAMES[hiddenActive.id]} active)` : "More tools"} data-tip="More tools" aria-haspopup="dialog" tabIndex={hiddenActive ? 0 : -1} onClick={onMore} data-testid="dock-more">
           {hiddenActive ? hiddenActive.icon : <MoreBold size={22} />}
           {hiddenActive && (
             <span className="ed-tool__badge" aria-hidden="true">
@@ -423,8 +423,9 @@ export function SaveChip() {
   const ctl = useCtl();
   const save = useStore(ctl.store, (s) => s.save);
   if (save === "idle") return null;
+  const what = save === "off" ? "Changes aren’t kept on this device for this file" : "Changes are kept on this device";
   return (
-    <div className={cx("ed-chip ed-glass ed-savechip", save === "off" && "ed-savechip--off")} data-tip={save === "off" ? "Changes aren’t kept on this device for this file" : "Changes are kept on this device"} data-testid="save-chip" role="status">
+    <div className={cx("ed-chip ed-glass ed-savechip", save === "off" && "ed-savechip--off")} aria-label={what} data-tip={what} data-testid="save-chip" role="status">
       {save === "off" ? <WarningBold size={16} aria-hidden="true" /> : <SavedBold size={16} aria-hidden="true" />}
       <span>{save === "saving" ? "Saving…" : save === "off" ? "Not saved on device" : "Saved"}</span>
     </div>
@@ -458,11 +459,11 @@ export function ViewPill({ pageCount, onZoom, onFit, onGo }: { pageCount: number
       </span>
       <IconButton size="sm" label="Next page" icon={<CaretRightBold size={16} />} tooltip={false} data-tip="Next page" disabled={current >= pageCount - 1} onClick={() => onGo(current + 1)} />
       <span className="ed-viewpill__sep" aria-hidden="true" />
-      <IconButton size="sm" label="Zoom out" icon={<MinusBold size={16} />} tooltip={false} data-tip="Zoom out" data-tip-keys={keysLabel("Mod+−")} onClick={() => onZoom("out")} />
+      <IconButton size="sm" label="Zoom out" icon={<MinusBold size={16} />} tooltip={false} data-tip="Zoom out" data-tip-keys={keysLabel("Mod+−")} aria-keyshortcuts="Control+- Meta+-" onClick={() => onZoom("out")} />
       <MenuButton label={`Zoom ${Math.round(zoom * 100)}%`} items={zoomItems} className="ed-zoom" placement="bottom-start">
         <span className="tabular-nums">{Math.round(zoom * 100)}%</span>
       </MenuButton>
-      <IconButton size="sm" label="Zoom in" icon={<PlusBold size={16} />} tooltip={false} data-tip="Zoom in" data-tip-keys={keysLabel("Mod++")} onClick={() => onZoom("in")} />
+      <IconButton size="sm" label="Zoom in" icon={<PlusBold size={16} />} tooltip={false} data-tip="Zoom in" data-tip-keys={keysLabel("Mod++")} aria-keyshortcuts="Control+Plus Meta+Plus" onClick={() => onZoom("in")} />
       <IconButton size="sm" label="Fit width" icon={<FitBold size={16} />} tooltip={false} data-tip="Fit width" onClick={() => onFit("width")} />
       <span className="ed-viewpill__sep" aria-hidden="true" />
       <AnnotsToggle />
