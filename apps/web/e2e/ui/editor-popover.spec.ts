@@ -6,8 +6,10 @@
  * AC-2058: a popover opens centred under its trigger, 6 px away and at least 8 px inside the screen, above the
  *          trigger when there is no room below; Escape closes it and gives focus back, a press outside closes it.
  * AC-2059: the font notice is the shared alert with the kit's small buttons and its Dismiss: one row of 56 px
- *          at 1280, the action under the words at 390, all of it on screen.
+ *          at 1280, the action under the words at 390, all of it on screen. Its font list is no part of its
+ *          live region, and a font file that cannot be read turns it into an error.
  * (AC-2060, how a panel is placed by its trigger, is a unit test: src/components/ui/anchor.test.ts.)
+ * AC-2061: on a phone the shared stack's notice sits clear above the font notice.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
@@ -155,11 +157,21 @@ test.describe("U7c: the editor's popover is the kit's", () => {
     expect(c.x).toBeGreaterThan(w.x + w.width);
     expect(o.x).toBeGreaterThan(c.x + c.width);
     expect(Math.round(c.y)).toBe(Math.round(o.y));
-    // The actions still work from here: Change opens the font list, Dismiss takes the notice away.
+    // The actions still work from here: Change opens the font list.
     await change.click();
     await expect(page.getByTestId("font-menu")).toBeVisible();
+    // The list is drawn inside the notice's box, and must not be said by its live region each time a
+    // font arrives or a letter is typed in the search: the panel is its own, switched-off region.
+    const pop = openPop(page);
+    expect(await pop.evaluate((el) => ({ inNotice: !!el.closest("[role=status]"), live: el.closest("[aria-live]") === el ? el.getAttribute("aria-live") : null }))).toEqual({ inNotice: true, live: "off" });
     await page.keyboard.press("Escape");
     await expect(change).toBeFocused();
+    // A file that is not a font: the notice says so as an error (the danger alert, an `alert`).
+    await notice.getByTestId("font-own-file").setInputFiles({ name: "not-a-font.ttf", mimeType: "font/ttf", buffer: Buffer.from("this is not a font") });
+    await expect(notice.locator(".mp-alert--danger")).toHaveAttribute("role", "alert");
+    await expect(notice).not.toContainText("Using Tinos.");
+    await expect(change).toBeVisible();
+    // Dismiss takes the notice away.
     await dismiss.click();
     await expect(notice).toHaveCount(0);
   });
@@ -171,7 +183,7 @@ test.describe("U7c: the font notice on a phone", () => {
   });
 
   for (const width of [390, 320]) {
-    test(`AC-2059: at ${width} px the words keep the row, Change is under them, Dismiss on screen`, async ({ page }) => {
+    test(`AC-2059 AC-2061: at ${width} px the words keep the row, Change is under them, Dismiss on screen, the stack's notice clear above`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       await open(page, "font-coverage-1p.pdf");
       // On a phone the tool is in the dock's More.
@@ -199,6 +211,18 @@ test.describe("U7c: the font notice on a phone", () => {
       }
       expect(c.y + c.height).toBeLessThanOrEqual(a.y + a.height);
       await expect(notice.getByRole("button", { name: "Use your own font" })).toHaveCount(0);
+      // AC-2061: a second file that will not open is said by the shared stack; it sits clear above the
+      // font notice, which stays until it is dismissed.
+      await page.getByTestId("open-input").setInputFiles("tests/fixtures/corrupt.pdf");
+      // The line was changed, so the editor asks before it lets another file in.
+      await page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
+      const stack = page.getByTestId("notice");
+      await expect(stack).toContainText("couldn't be opened");
+      await expect.poll(() => stack.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length)).toBe(0);
+      await expect(notice).toContainText("Using Tinos.");
+      const [s, n] = [await rect(stack), await rect(alert)];
+      expect(s.y + s.height).toBeLessThanOrEqual(n.y - 8);
+      expect(s.y).toBeGreaterThanOrEqual(0);
       // The font list opens on screen.
       await change.click();
       const pop = openPop(page);

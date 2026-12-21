@@ -38,6 +38,15 @@ describe("placeBy: a menu or a popover by its trigger (spec U7 §3, AC-2060)", (
     expect(place(high, { w: 200, h: 400 }, 0, 4).top).toBe(192);
   });
 
+  it("stays below on a tie, and counts the 8px margin when it asks whether the panel fits below", () => {
+    // 280 above and 280 below, the panel 300 high: a tie stays below (pulled up to fit).
+    expect(place({ left: 400, top: 280, width: 40, height: 40 }, { w: 200, h: 300 }, 0, 4).top).toBe(292);
+    // 204 below, the panel 200 high: it would fit without the margin, not with it, so it opens above.
+    expect(place({ left: 400, top: 356, width: 40, height: 40 }, { w: 200, h: 200 }, 0, 4).top).toBe(152);
+    // 208 below: it fits with the margin and stays below.
+    expect(place({ left: 400, top: 352, width: 40, height: 40 }, { w: 200, h: 200 }, 0, 4).top).toBe(392);
+  });
+
   it("never comes closer than 8px to a screen edge", () => {
     expect(place({ left: 2, top: 100, width: 40, height: 40 }, { w: 200, h: 100 }, 0.5, 6).left).toBe(8);
     expect(place({ left: 950, top: 100, width: 40, height: 40 }, { w: 200, h: 100 }, 0, 4).left).toBe(792);

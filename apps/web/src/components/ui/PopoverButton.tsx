@@ -20,9 +20,7 @@ export function PopoverButton({
   panelClassName,
   title,
   disabled,
-  pressed,
   testId,
-  onOpen,
 }: {
   label: string;
   trigger: ReactNode;
@@ -31,9 +29,7 @@ export function PopoverButton({
   panelClassName?: string;
   title?: string;
   disabled?: boolean;
-  pressed?: boolean;
   testId?: string;
-  onOpen?: () => void;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -67,7 +63,6 @@ export function PopoverButton({
       if (fades) leaveTimer.current = setTimeout(() => !p.matches(":popover-open") && setLeaving(false), 160);
       if (isOpen) {
         place();
-        onOpen?.();
         // On a touch screen a focused text field would raise the keyboard over the panel: the
         // first control takes the focus instead.
         const touch = matchMedia("(pointer: coarse)").matches;
@@ -86,7 +81,7 @@ export function PopoverButton({
       ro?.disconnect();
       clearTimeout(leaveTimer.current);
     };
-  }, [place, onOpen]);
+  }, [place]);
 
   const close = useCallback(() => {
     try {
@@ -106,7 +101,6 @@ export function PopoverButton({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={id}
-        aria-pressed={pressed}
         title={title ?? label}
         disabled={disabled}
         data-testid={testId}
@@ -134,6 +128,9 @@ export function PopoverButton({
         aria-label={label}
         popover="auto"
         data-popover
+        // A popover's button may sit in a notice (the editor's font notice), whose live region would
+        // otherwise say all of it again each time the panel opens or its content changes.
+        aria-live="off"
         className={cx("mp-pop", panelClassName)}
         onKeyDown={(e) => {
           e.stopPropagation();

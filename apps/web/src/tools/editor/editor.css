@@ -1144,6 +1144,15 @@ html[data-ed-box] .ed-wide {
   [data-testid="editor"][data-state="open"]:has(.ed-narrow.ed-has-strip:not(.ed-strip-empty)) {
     --ip-notice-bottom: calc(204px + env(safe-area-inset-bottom));
   }
+  /* The font notice stays until it is dismissed and is up to 108px high here (two lines of words and
+     the action under them, where a message's row is 56): the stack's notice sits that much higher
+     while it shows, so neither covers the other. */
+  [data-testid="editor"][data-state="open"]:has(.ed-narrow):has(.ed-toast--font) {
+    --ip-notice-bottom: calc(198px + env(safe-area-inset-bottom));
+  }
+  [data-testid="editor"][data-state="open"]:has(.ed-narrow.ed-has-strip:not(.ed-strip-empty)):has(.ed-toast--font) {
+    --ip-notice-bottom: calc(256px + env(safe-area-inset-bottom));
+  }
 }
 /* A message is the shared `Notice` (spec U7 §2); `.ed-toast` is its place in the column. Here it rises
    from below, as in the shared stack at the bottom of a tool page. */
@@ -1170,7 +1179,7 @@ html[data-ed-box] .ed-wide {
   padding: 5px 12px;
   font-size: 13px;
 }
-/* The font notice (F24) is the shared notice too (spec U7 §3.3), a little wider: it names two fonts and
+/* The font notice (F24) is the shared notice too (spec U7 §3.2), a little wider: it names two fonts and
    has two actions after the words. */
 .ed-toast--font {
   max-width: min(760px, 100%);
@@ -1183,6 +1192,10 @@ html[data-ed-box] .ed-wide {
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 12px;
+}
+/* A long name with no space in it breaks inside the row, not under Dismiss. */
+.ed-toast__row > span:first-child {
+  min-width: 0;
 }
 .ed-toast__row > .ed-toast__picks {
   gap: 8px;

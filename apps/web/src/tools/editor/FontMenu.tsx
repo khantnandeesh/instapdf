@@ -264,10 +264,10 @@ export function FontNotice() {
   if (!n) return null;
   // A font the PDF only names is not "incomplete": none of it is in the file.
   const why = n.embedded === false ? "isn’t" : "isn’t complete";
-  // The shared notice (spec U7 §3.3): its two actions are the kit's small buttons, after the words.
+  // The shared notice (spec U7 §3.2): its two actions are the kit's small buttons, after the words.
   return (
     <div key={n.key} className="ed-toast ed-toast--font" data-testid="font-notice">
-      <Notice tone="info" look="alert" onDismiss={() => ctl.store.set({ fontNotice: null })}>
+      <Notice tone={message ? "danger" : "info"} look="alert" onDismiss={() => ctl.store.set({ fontNotice: null })}>
         <span className="ed-toast__row">
           <span>{message || (wide ? `${n.original} ${why} in this file. Using ${n.standIn}.` : `${n.original} ${n.embedded === false ? "isn’t in the file" : "isn’t complete"}. Using ${n.standIn}.`)}</span>
           <span className="ed-toast__picks">
