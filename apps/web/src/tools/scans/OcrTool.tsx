@@ -10,7 +10,6 @@ import type { OcrOutput } from "@/lib/ocr/ocr-run";
 import { warmWorker } from "@/lib/pdf/worker-client";
 import { flowTool } from "@/tools/registry";
 import { ocrCopy as c } from "./copy";
-import "../doc-tools/doc-tools.css";
 
 const tool = flowTool("ocr-pdf");
 

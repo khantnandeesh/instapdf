@@ -8,11 +8,11 @@ import { reverseSegments, sortByName, sortPages, type SortKey } from "@/lib/page
 import { changedCount, defaultMergeOptions, MERGE_OPTIONS_KEY, parseMergeOptions, type MergeOptions as Options } from "@/lib/pdf/merge-options";
 import { mergedName } from "@/lib/pdf/naming";
 import { flowTool } from "@/tools/registry";
-import { mergeCopy as c } from "./copy";
+import { workspaceCopy as c } from "@/components/workspace/copy";
 import { MergeOptions, MergeTocRow } from "./MergeOptions";
-import { fullHistory } from "./full-history";
-import { MenuButton, SortGlyph, toolbarButton, usePageWorkspace } from "./workspace";
-import { AddMenus, EditorDialogs, EditWorkspace, usePrefetchEditing } from "./editing";
+import { fullHistory } from "@/components/workspace/full-history";
+import { MenuButton, SortGlyph, toolbarButton, usePageWorkspace } from "@/components/workspace/workspace";
+import { AddMenus, EditorDialogs, EditWorkspace, usePrefetchEditing } from "@/components/workspace/editing";
 
 /** The routes that run Merge (spec F4/F5 §3f): Combine & reorder is Merge on its own route. */
 export type MergeSlug = "merge-pdf" | "combine-reorder-pdf";

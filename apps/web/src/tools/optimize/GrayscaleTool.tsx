@@ -9,7 +9,6 @@ import { warmPlainImages } from "@/lib/pdf/pdfjs";
 import { warmWorker } from "@/lib/pdf/worker-client";
 import { flowTool } from "@/tools/registry";
 import { grayscaleCopy as c } from "./copy";
-import "../doc-tools/doc-tools.css";
 
 const tool = flowTool("grayscale-pdf");
 

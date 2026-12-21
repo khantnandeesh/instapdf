@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import { RecordVisit } from "@/components/catalogue/RecordVisit";
-import { CloudSprite } from "@/components/cloud/marks";
-import { ToolSeo } from "@/components/seo/ToolSeo";
+import { ToolPage } from "@/components/site/ToolPage";
 import { toolMetadata } from "@/lib/seo/metadata";
 import { PdfToExcelTool } from "@/tools/office/PdfToExcelTool";
 import { flowTool } from "@/tools/registry";
@@ -12,14 +10,8 @@ export const metadata: Metadata = toolMetadata(tool);
 
 export default function PdfToExcelPage() {
   return (
-    <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1280px] px-4 pb-12 outline-none sm:px-6 lg:px-8">
-      <RecordVisit slug={tool.slug} />
-      {/* F23: the provider marks the cloud controls draw (markup only, no JavaScript). */}
-      {process.env.NEXT_PUBLIC_CLOUD_SOURCES === "1" && <CloudSprite />}
-      <div className="mp-toolstage">
-        <PdfToExcelTool />
-      </div>
-      <ToolSeo tool={tool} />
-    </main>
+    <ToolPage tool={tool}>
+      <PdfToExcelTool />
+    </ToolPage>
   );
 }

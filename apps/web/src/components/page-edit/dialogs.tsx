@@ -10,7 +10,7 @@ import { cx } from "@/components/ui/cx";
 import { Dialog } from "@/components/ui/Dialog";
 import { AlertIcon } from "@/components/ui/icons";
 import type { PageSize } from "@/lib/page-list";
-import { editCopy as c } from "@/tools/merge/copy-edit";
+import { editCopy as c } from "@/components/page-edit/copy";
 import { gridColumns, navTarget } from "./grid-keys";
 
 export type PickerLabels = {

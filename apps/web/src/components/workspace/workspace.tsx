@@ -30,7 +30,7 @@ import { flip } from "@/lib/motion/flow";
 import type { MergeOptions } from "@/lib/pdf/merge-options";
 import { runInWorker } from "@/lib/pdf/worker-client";
 import type { FlowTool } from "@/tools/registry";
-import { mergeCopy as c } from "./copy";
+import { workspaceCopy as c } from "./copy";
 import type { FullHistory } from "./full-history";
 import * as H from "./history";
 

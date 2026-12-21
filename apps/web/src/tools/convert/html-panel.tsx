@@ -14,8 +14,8 @@ import { Select } from "@/components/ui/Select";
 import { ToggleChip } from "@/components/ui/ToggleChip";
 import { languageChoices } from "@/lib/intl/language-choices";
 import { lengthOf, lengthText } from "@/lib/units/length-text";
-import { fromImageCopy as pageCopy } from "@/tools/from-image/copy";
-import { HTML_LANGUAGES, HTML_LENGTHS, HTML_PAGE_DEFAULTS, HTML_PAGE_OPTIONS, type HtmlPageOptions } from "./html-options";
+import { pageSetupCopy as pageCopy } from "@/components/tool-flow/page-setup-copy";
+import { HTML_LANGUAGES, HTML_LENGTHS, HTML_PAGE_DEFAULTS, HTML_PAGE_OPTIONS, type HtmlPageOptions } from "@/lib/jobs/html-options";
 
 /** The options as the page remembers them: every value is text, and a length is kept as it was typed ("2,5"). */
 export type HtmlOptions = Record<string, string>;

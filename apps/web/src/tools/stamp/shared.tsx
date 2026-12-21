@@ -10,7 +10,7 @@ import { STAMP_FONTS, STAMP_LINE_HEIGHT, stampObjects, type BatesRun, type Stamp
 import { USER_ERROR } from "@/lib/pdf/user-error";
 import { runInWorker } from "@/lib/pdf/worker-client";
 import type { FlowTool } from "@/tools/registry";
-import type { PageSpot, PickedSource } from "@/tools/to-image/PickPagesFlow";
+import type { PageSpot, PickedSource } from "@/components/page-select/PickPagesFlow";
 import { stampCopy as c } from "./copy";
 
 /** The look of stamped text, as the options keep it (sizes are the Select's text). */

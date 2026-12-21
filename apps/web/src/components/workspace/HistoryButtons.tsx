@@ -1,6 +1,6 @@
 "use client";
 import { RedoIcon, UndoIcon } from "@/components/ui/page-tool-icons";
-import { mergeCopy as c } from "./copy";
+import { workspaceCopy as c } from "./copy";
 
 /**
  * Undo│Redo (spec F4/F5 P-3, P-8, I-10; F25 §3.4): 44 px icons with their names as tooltips, the same on

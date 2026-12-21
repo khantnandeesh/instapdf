@@ -3,7 +3,7 @@ import { useRemembered } from "@/components/page-select/hooks";
 import { Select } from "@/components/ui/Select";
 import { NUMBER_FORMATS, numberTemplate, PLACES, type NumberFormat, type Place, type Stamp } from "@/lib/pdf/stamp";
 import { flowTool } from "@/tools/registry";
-import { PickPagesFlow } from "@/tools/to-image/PickPagesFlow";
+import { PickPagesFlow } from "@/components/page-select/PickPagesFlow";
 import { numbersCopy as c, stampCopy as sc } from "./copy";
 import { checkStyle, EDGE_OPTIONS, edgePoints, firstNumber, FirstNumberField, Group, isEdge, LINE_SIZES, roomFor, stampFlow, StyleFields, textStyle, type Edge, type StyleState } from "./shared";
 

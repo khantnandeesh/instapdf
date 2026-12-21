@@ -16,7 +16,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { formatDelta } from "@/lib/pdf/rotation";
 import { rowSlots, useTileRow } from "@/components/tool-flow/useTileRow";
 import type { MoveStep, PageSize } from "@/lib/page-list";
-import { editCopy as c } from "@/tools/merge/copy-edit";
+import { editCopy as c } from "@/components/page-edit/copy";
 import { gridColumns, loadDragFor, moveStepFor, navTarget, useSettled, useWarmDrag } from "./grid-keys";
 import { buildTiles, type ListModel } from "./view-model";
 import { AddTileFace, addTileClass } from "./AddTile";

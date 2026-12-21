@@ -2,7 +2,7 @@
 import { useRemembered } from "@/components/page-select/hooks";
 import { runInWorker } from "@/lib/pdf/worker-client";
 import { flowTool } from "@/tools/registry";
-import { PickPagesFlow } from "@/tools/to-image/PickPagesFlow";
+import { PickPagesFlow } from "@/components/page-select/PickPagesFlow";
 import { Button } from "@/components/ui/Button";
 import { ToggleChip } from "@/components/ui/ToggleChip";
 import type { AnnotationKind } from "@/lib/pdf/annotations";

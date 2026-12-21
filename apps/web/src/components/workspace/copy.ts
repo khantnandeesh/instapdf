@@ -3,7 +3,7 @@ import { formatCount } from "@/lib/format-count";
 const n = formatCount;
 const plural = (v: number, one: string, many = `${one}s`) => `${n(v)} ${v === 1 ? one : many}`;
 
-export const mergeCopy = {
+export const workspaceCopy = {
   pickerButton: "Choose files",
   pickerHint: "or drop them here",
   limits: "PDFs and images, up to 50 files, 100 MB each",

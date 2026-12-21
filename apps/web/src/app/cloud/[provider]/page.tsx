@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { CloudWindow } from "@/components/cloud/window/CloudWindow";
 import { cloudRoutes, isProvider, isRoute, providerName } from "@/lib/cloud/providers";
 import { tools } from "@/tools/registry";
-import { EDITOR_TITLE } from "@/tools/editor/limits";
+import { EDITOR_TITLE } from "@/lib/editor/limits";
 
 /**
  * F23: the /cloud/<provider> window (spec D-3). Prerendered for the providers this build has

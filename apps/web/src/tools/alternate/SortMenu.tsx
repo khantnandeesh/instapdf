@@ -2,7 +2,7 @@
 import { ChevronDownIcon } from "@/components/ui/icons";
 import type { MenuEntry } from "@/components/ui/Menu";
 import { sortPages } from "@/lib/page-list";
-import { PlainMenuButton, SortGlyph, toolbarButton, type PageWorkspace } from "@/tools/merge/workspace";
+import { PlainMenuButton, SortGlyph, toolbarButton, type PageWorkspace } from "@/components/workspace/workspace";
 import { cardCopy as a } from "./copy-card";
 
 /**

@@ -11,8 +11,8 @@ import { parseCount } from "@/lib/plan-counts";
 import { USER_ERROR } from "@/lib/pdf/user-error";
 import { ALTERNATE_OPTIONS } from "@/lib/pdf/merge-options";
 import { mixedName } from "@/lib/pdf/naming";
-import { mergeCopy } from "@/tools/merge/copy";
-import { EditablePageGrid, SegmentGrid, usePageWorkspace } from "@/tools/merge/workspace";
+import { workspaceCopy } from "@/components/workspace/copy";
+import { EditablePageGrid, SegmentGrid, usePageWorkspace } from "@/components/workspace/workspace";
 import { flowTool } from "@/tools/registry";
 import { alternateCopy as a } from "./copy";
 import type { Mix } from "./MixSettings";
@@ -118,7 +118,7 @@ export function AlternateTool() {
             if (seg && first) ws.api.current?.openPreview(seg.pages.map((p) => ({ fileId: p.sourceId!, index: p.sourceIndex, rotation: p.rotation })), 0);
           }}
           onAddFiles={() => w.api.openPicker()}
-          onDragState={(s) => ws.announce(s.phase === "start" ? mergeCopy.dragStart(s.name) : mergeCopy.dragCancel)}
+          onDragState={(s) => ws.announce(s.phase === "start" ? workspaceCopy.dragStart(s.name) : workspaceCopy.dragCancel)}
           renderSettings={settings}
         />
       ) : (
@@ -160,8 +160,8 @@ export function AlternateTool() {
           () => ALTERNATE_OPTIONS,
           mixedName,
         )}
-        copyOverrides={{ pickerButton: mergeCopy.pickerButton, pickerHint: mergeCopy.pickerHint, limits: mergeCopy.limits, limitsFull: mergeCopy.limitsFull, statusEmpty: mergeCopy.statusEmpty, errorType: mergeCopy.errorType }}
-        canRun={() => (pending ? mergeCopy.statusPending : !ws.pages.length ? mergeCopy.statusEmpty : !mixable ? a.needsAnother : invalid ? status : true)}
+        copyOverrides={{ pickerButton: workspaceCopy.pickerButton, pickerHint: workspaceCopy.pickerHint, limits: workspaceCopy.limits, limitsFull: workspaceCopy.limitsFull, statusEmpty: workspaceCopy.statusEmpty, errorType: workspaceCopy.errorType }}
+        canRun={() => (pending ? workspaceCopy.statusPending : !ws.pages.length ? workspaceCopy.statusEmpty : !mixable ? a.needsAnother : invalid ? status : true)}
         readyStatus={() => status}
         phoneAddMenu={undefined}
         renderWorkspace={renderWorkspace}

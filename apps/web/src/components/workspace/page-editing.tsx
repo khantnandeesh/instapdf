@@ -17,7 +17,7 @@ import { ChevronDownIcon, PlusIcon } from "@/components/ui/icons";
 import type { MenuEntry } from "@/components/ui/Menu";
 import { blankSizeAt, duplicatePages, gapToIndex, insertPages, isBlank, moveBlock, rotatePages, segmentsOf, sourceLetter, stepIndex, type MoveStep, type PageRef } from "@/lib/page-list";
 import { acceptAttribute } from "@/lib/pdf/validation";
-import { mergeCopy as c } from "./copy";
+import { workspaceCopy as c } from "./copy";
 import { EditablePageGrid, loadSegmentGrid, MenuButton, SegmentGrid, toolbarButton, type IntakeTag, type PageWorkspace } from "./workspace";
 
 const ShortcutsHelp = dynamic(() => loadSegmentGrid().then((m) => m.ShortcutsHelp), { ssr: false });

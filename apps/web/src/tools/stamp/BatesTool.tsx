@@ -4,7 +4,7 @@ import { Select } from "@/components/ui/Select";
 import { TextInput } from "@/components/ui/TextInput";
 import { BATES_DIGITS, BATES_LIMITS, BATES_STYLES, batesNumber, batesTemplate, cleanNamePrefix, PLACES, type BatesRun, type BatesStyle, type Place, type Stamp } from "@/lib/pdf/stamp";
 import { flowTool } from "@/tools/registry";
-import { PickPagesFlow } from "@/tools/to-image/PickPagesFlow";
+import { PickPagesFlow } from "@/components/page-select/PickPagesFlow";
 import { batesCopy as c, stampCopy as sc } from "./copy";
 import { checkStyle, EDGE_OPTIONS, edgePoints, Group, isEdge, roomFor, stampFlow, StyleFields, textStyle, type Edge, type StyleState } from "./shared";
 
