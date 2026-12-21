@@ -179,7 +179,7 @@ test("AC-163: Google's sign-in popup failing in Save: the window says why with o
   await expectNoSeriousAxeViolations(win, "cloud window: Google couldn't open Drive (save)");
   await expect(page.getByRole("alert").filter({ hasText: "Couldn't save to Google Drive." })).toBeVisible({ timeout: 8000 });
   expect((await mockLog(page))!.saved).toEqual([]);
-  await Promise.all([win.waitForEvent("close"), win.getByTestId("cloud-close").click()]);
+  await Promise.all([win.waitForEvent("close"), win.getByTestId("cloud-close").click().catch(() => {})]); // the click can outlive the window it closes
   await page.evaluate(() => localStorage.removeItem("berrypdf:cloud-mock-save"));
 });
 

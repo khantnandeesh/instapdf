@@ -80,7 +80,7 @@ export function MoreOptions({
         )}
         <span
           aria-hidden="true"
-          className="ip-tooltip dock-bar:max-xl:group-hover/more:block dock-bar:max-xl:group-focus-visible/more:block"
+          className="ip-tooltip ip-more-tip dock-bar:max-xl:group-hover/more:block dock-bar:max-xl:group-focus-visible/more:block"
         >
           {MORE}
         </span>

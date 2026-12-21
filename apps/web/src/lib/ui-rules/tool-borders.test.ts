@@ -96,8 +96,10 @@ export function crossings(file: string, text: string): string[] {
 it("AC-2041: a tool's folder imports no other tool's folder, and nothing else but a route's page imports one", () => {
   // Every file in src but the routes' own page.tsx (AC-2040 reads those): a tool's folder, shared code, and
   // what stands beside a route or anywhere else, so a tool cannot be reached round the rule.
-  const walked = files.filter((f) => !/^app\/.*\bpage\.tsx$/.test(f.file));
+  const walked = files.filter((f) => !/^app\/(?:.*\/)?page\.tsx$/.test(f.file));
   for (const dir of ["tools/", "components/", "lib/", "app/"]) expect(walked.filter((f) => f.file.startsWith(dir)).length, dir).toBeGreaterThan(20);
+  for (const file of ["types/utif.d.ts", "middleware.ts", "tools/registry.ts"]) expect(walked.some((f) => f.file === file), file).toBe(true);
+  expect(walked.some((f) => f.file === "app/merge-pdf/page.tsx")).toBe(false);
   const found = walked.flatMap((f) => crossings(f.file, f.text));
   expect(found, `Move what two tools share to src/components or src/lib:\n${found.join("\n")}`).toEqual([]);
 });
@@ -137,12 +139,13 @@ it("AC-2041: the guard sees static, lazy and relative imports, and leaves the to
 });
 
 /** What is wrong with a route file that shows a tool: it must hand its tool to the shared page and draw no frame of its own. */
-const showsTool = (file: string, text: string) => /^app\/.*\bpage\.tsx$/.test(file) && importsOf(file, text).some((path) => toolOf(path));
+const showsTool = (file: string, text: string) => /^app\/(?:.*\/)?page\.tsx$/.test(file) && importsOf(file, text).some((path) => toolOf(path));
 
 export function ownFrame(file: string, text: string): string[] {
   if (!showsTool(file, text)) return [];
   const out: string[] = [];
-  if (!(FRAME_ONLY(file) ? /<ToolFrame[\s>]/ : /<ToolPage[\s>]/).test(text)) out.push(`${file} does not use ${FRAME_ONLY(file) ? "ToolFrame" : "ToolPage"}`);
+  const [use, not] = FRAME_ONLY(file) ? ["ToolFrame", "ToolPage"] : ["ToolPage", "ToolFrame"];
+  if (!new RegExp(`<${use}[\\s>]`).test(text) || new RegExp(`<${not}[\\s>]`).test(text)) out.push(`${file} does not use ${use} alone`);
   if (/<main[\s>]|mp-toolstage|<RecordVisit|<ToolSeo/.test(text)) out.push(`${file} draws part of the page itself`);
   return out;
 }
@@ -168,6 +171,10 @@ it("AC-2040: the guard sees a route with its own frame, and leaves pages that sh
   expect(ownFrame("app/(tools)/flip-two/page.tsx", `${tool} export default () => <main id="main"><div className="mp-toolstage"><MergeTool /></div></main>;`)).toHaveLength(2);
   expect(ownFrame("app/test-fixtures/pdf-to-word/page.tsx", 'import { OfficeFixture } from "@/tools/test-fixture/OfficeFixture"; export default () => <ToolFrame><OfficeFixture /></ToolFrame>;')).toEqual([]);
   expect(ownFrame("app/test-fixtures/pdf-to-word/page.tsx", 'import { OfficeFixture } from "@/tools/test-fixture/OfficeFixture"; export default () => <main />;')).toHaveLength(2);
+  // A listed route on the whole page fails, and so does any route with both tags.
+  expect(ownFrame("app/edit-pdf/page.tsx", 'import { EditorTool } from "@/tools/editor/EditorTool"; export default () => <ToolPage tool={tool}><EditorTool /></ToolPage>;')).toHaveLength(1);
+  expect(ownFrame("app/edit-pdf/page.tsx", 'import { EditorTool } from "@/tools/editor/EditorTool"; export default () => <ToolPage tool={tool}><ToolFrame><EditorTool /></ToolFrame></ToolPage>;')).toHaveLength(1);
+  expect(ownFrame("app/merge-pdf/page.tsx", `${tool} export default () => <ToolPage tool={tool}><ToolFrame><MergeTool /></ToolFrame></ToolPage>;`)).toHaveLength(1);
 });
 
 /** Each `SegmentedControl` in a file, as its `look` ("toolbar" when it has none: the default). */
