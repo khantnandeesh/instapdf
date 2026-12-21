@@ -67,6 +67,7 @@ export function SplitInHalfTool() {
       }}
       more={() => ({
         changed: (opts.rightToLeft ? 1 : 0) + (opts.booklet ? 1 : 0) + (opts.wholeOdd ? 0 : 1) + (percent === 50 ? 0 : 1),
+        reset: () => setOpts({ ...HALF_DEFAULTS, direction: opts.direction }),
         content: {
             toggles: [
               { id: "whole", label: c.whole, value: opts.wholeOdd, onChange: (wholeOdd) => setOpts({ wholeOdd }) },

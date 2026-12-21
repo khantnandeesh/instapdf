@@ -184,7 +184,7 @@ export function RenameTool() {
           setFirst(undefined);
           setOpen(false);
         }}
-        renderMore={(ctx) => <MoreOptions changed={opts.pattern.trim() && opts.pattern.trim() !== autoPattern(Math.max(1, spots.length)) ? 1 : 0} disabled={ctx.disabled} content={{ extra: <div className="flex flex-col gap-2">{pattern("more")}{preview}</div> }} />}
+        renderMore={(ctx) => <MoreOptions changed={opts.pattern.trim() && opts.pattern.trim() !== autoPattern(Math.max(1, spots.length)) ? 1 : 0} disabled={ctx.disabled} onReset={() => setOpts({ pattern: autoPattern(Math.max(1, spots.length)) })} content={{ extra: <div className="flex flex-col gap-2">{pattern("more")}{preview}</div> }} />}
         renderOptions={(ctx) => (
           <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
             <ReadTexts

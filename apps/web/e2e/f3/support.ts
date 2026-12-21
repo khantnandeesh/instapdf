@@ -93,16 +93,13 @@ export async function hugePngPayload() {
   return { name: "huge.png", mimeType: "image/png", buffer: out };
 }
 
-/** The options surface: the bottom sheet below 1024 px, the More options popover from 1024 px (F25 §3.3). */
-const optionsSurface = (page: Page) => page.getByTestId("options-sheet").or(page.getByTestId("options-popover"));
-/** Opens the Merge options: inline in the dock, else the sheet or popover. Returns the panel. */
+/** The options surface (spec U3, the one More options): the bottom sheet below 640 px, a dialog to 1023 px, the popover from 1024 px (F25 §3.3). */
+const optionsSurface = (page: Page) => page.getByRole("dialog", { name: "More options" });
+/** Opens the Merge options behind More options, unless they are open. Returns the surface: the options, Reset options and Done. */
 export async function mergeOptions(page: Page) {
-  if (await page.getByTestId("options-button").isVisible()) {
-    await page.getByTestId("options-button").click();
-    await expect(optionsSurface(page)).toBeVisible();
-    return optionsSurface(page);
-  }
-  return page.getByTestId("merge-options");
+  if (!(await optionsSurface(page).isVisible())) await page.getByTestId("more-options").click();
+  await expect(optionsSurface(page).getByTestId("merge-options")).toBeVisible();
+  return optionsSurface(page);
 }
 /** Closes the options sheet or popover if it is open (no-op for the inline panel). */
 export async function closeMergeOptions(page: Page) {

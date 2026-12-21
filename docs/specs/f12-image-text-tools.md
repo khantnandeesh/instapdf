@@ -16,7 +16,7 @@ one-off controls; the one-off guard's baseline did not grow.
 | PDF to image: pages | A typed page range | Click the pages; none picked means all |
 | Formats | JPG, PNG, TIFF by separate tabs | The same three, one row; one multi-page TIFF as an option |
 | Limits | Daily task and size limits | None |
-| Image to PDF | Fixed order after upload, options on a second step | Drag to reorder, rotate, remove, undo/redo; size, margin and orientation in the same row |
+| Image to PDF | Fixed order after upload, options on a second step | Drag to reorder, rotate, remove, undo/redo; size, orientation and margin in the same row (the one page-setup order, spec U3) |
 | Extract images | Images re-saved by the server | A stored JPEG is saved byte for byte; the rest as lossless PNG with transparency; reused images once; pick pages by clicking |
 | PDF to text | A .txt download | The .txt, a preview and Copy text; scanned files get a plain "needs OCR" message |
 

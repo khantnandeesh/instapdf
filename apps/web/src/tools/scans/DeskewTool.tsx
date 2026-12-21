@@ -185,7 +185,7 @@ export function DeskewTool() {
           setShown(true);
           if (!straighten) void loadDialog().then(setStraighten);
         }}
-        renderMore={(ctx) => <MoreOptions changed={pages.narrowed ? 1 : 0} disabled={ctx.disabled} content={{ pages }} />}
+        renderMore={(ctx) => <MoreOptions changed={pages.narrowed ? 1 : 0} disabled={ctx.disabled} onReset={pages.clear} content={{ pages }} />}
         renderOptions={() => <Switch id="deskew-strong" label={c.strongOnly} ariaLabel={c.strongOnlyName} checked={opts.strongOnly} onChange={(strongOnly) => setOpts({ strongOnly })} />}
       />
       {straighten && open && (

@@ -53,7 +53,6 @@ export type ToolFlowConfig = {
   actionLabel: string;
   /** Progress label, e.g. "Rotating" (shown as "Rotating… 42%"). */
   progressLabel: string;
-  optionsDensity: "compact" | "full";
   /**
    * Output file name for these input names (one PDF, or a ZIP for several). Absent when the name
    * depends on the run (F12: the image format, one image or a ZIP), and the job names its own output.
@@ -184,7 +183,6 @@ const clientPdfFlow = (
   maxTotalPages: 1000,
   defaultView: "pages",
   requiredPermissions: [],
-  optionsDensity: "compact",
   outputName: (inputs) => (inputs.length === 1 ? pdfOutputName(inputs[0]) : zipName(slug)),
   title,
   actionLabel,
@@ -229,7 +227,6 @@ const flowEntries: Record<string, FlowEntry> = {
       accept: PDF_AND_IMAGES,
       maxFiles: 50,
       defaultView: "files",
-      optionsDensity: "full",
       // Always one PDF, named after the first file in the output (spec F3 §6).
       outputName: (inputs) => mergedName(inputs[0]),
     },
@@ -242,7 +239,7 @@ const flowEntries: Record<string, FlowEntry> = {
   ],
   "combine-reorder-pdf": [
     "Combine & reorder PDF pages", "Combine PDF", "Combining",
-    { accept: PDF_AND_IMAGES, maxFiles: 50, defaultView: "pages", optionsDensity: "full", outputName: (inputs) => mergedName(inputs[0]) },
+    { accept: PDF_AND_IMAGES, maxFiles: 50, defaultView: "pages", outputName: (inputs) => mergedName(inputs[0]) },
   ],
   "alternate-mix-pdf": [
     "Alternate & mix PDF", "Mix PDFs", "Mixing",
@@ -315,12 +312,12 @@ const flowEntries: Record<string, FlowEntry> = {
   // Image to PDF: Organize's workspace for pictures only; the PDF is named after the first image.
   "jpg-to-pdf": [
     "JPG to PDF", "Convert to PDF", "Converting",
-    { accept: IMAGES_ONLY, maxFiles: 50, defaultView: "pages", optionsDensity: "full", outputName: undefined },
+    { accept: IMAGES_ONLY, maxFiles: 50, defaultView: "pages", outputName: undefined },
   ],
   // F14 (specs f14-word-to-pdf.md, f14-html-to-pdf.md): the server tools. One file goes up, the worker
   // converts it and `<name>.pdf` comes back (the job names it; the flow's default output name is the same).
   "word-to-pdf": serverPdf("Word to PDF", [".docx", ".doc", ".odt", ".rtf"], 100, { autoStart: true }),
-  "html-to-pdf": serverPdf("HTML to PDF", [".html", ".htm"], 10, { optionsDensity: "full" }),
+  "html-to-pdf": serverPdf("HTML to PDF", [".html", ".htm"], 10),
   // PDF to text: one .txt per PDF, read in the browser; "copy" must be allowed by the file's permissions.
   "pdf-to-text": ["PDF to text", "Extract text", "Reading", COPY_OUT],
   // F14 (spec f14-pdf-to-office.md): an Office file per PDF, written in the browser by our own converters (lib/office).

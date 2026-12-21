@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeDelta, finalRotation, formatDelta, hasPendingRotation, isInScope, normalizeRotation, rotatePage, rotateScope } from "./rotation";
+import { describeDelta, finalRotation, formatDelta, isInScope, normalizeRotation, rotatePage, rotateScope, turnedCount } from "./rotation";
 
 describe("normalizeRotation", () => {
   it.each([
@@ -72,9 +72,11 @@ describe("labels", () => {
     expect(describeDelta(90)).toBe("will rotate 90° clockwise");
     expect(describeDelta(0)).toBe("no change");
   });
-  it("detects pending rotation", () => {
-    expect(hasPendingRotation(undefined)).toBe(false);
-    expect(hasPendingRotation([0, 360, -360])).toBe(false);
-    expect(hasPendingRotation([0, 90])).toBe(true);
+  it("counts a file's turned pages", () => {
+    expect(turnedCount(undefined, 3)).toBe(0);
+    expect(turnedCount([0, 360, -360], 3)).toBe(0);
+    expect(turnedCount([0, 90, 270], 3)).toBe(2);
+    // Turns kept for pages the file does not have are not counted.
+    expect(turnedCount([90, 90, 90], 2)).toBe(2);
   });
 });

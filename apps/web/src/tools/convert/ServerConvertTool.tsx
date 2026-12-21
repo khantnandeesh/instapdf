@@ -34,16 +34,12 @@ type Props = {
    */
   options?: (source: JobSource) => Record<string, string> | Promise<Record<string, string>>;
   /**
-   * The options behind the Options button, and the same in one row from 1280 px. A tool with none has
-   * nothing to ask before the work: its registry entry says `autoStart`, and it starts converting as soon
-   * as a file is accepted.
+   * The tool's options: the More options trigger (page-select/MoreOptions), and its page setup in one row
+   * from 1280 px. A tool with none has nothing to ask before the work: its registry entry says
+   * `autoStart`, and it starts converting as soon as a file is accepted.
    */
-  renderOptions?: (ctx: FlowContext) => ReactNode;
+  renderMore?: (ctx: FlowContext) => ReactNode;
   rowOptions?: (ctx: FlowContext) => ReactNode;
-  /** `rowOptions` is not every option: the row keeps its More options trigger beside it. */
-  moreOptions?: boolean;
-  /** The chip on the Options button; a function where it depends on the file that is in. */
-  optionsBadge?: string | ((ctx: FlowContext) => string | undefined);
   /** The tool's own reason to wait (a setting that cannot be sent as it stands), asked once the server tools are open. */
   canRun?: () => true | string;
   /**
@@ -65,7 +61,7 @@ type Props = {
  * uploaded, converted on our server and comes back as a PDF. The shared flow shows the upload, the
  * place in line and the work in the action pill; a tool adds its words and, when it has any, its options.
  */
-export function ServerConvertTool({ tool, copy, options, renderOptions = noOptions, rowOptions, moreOptions, optionsBadge, canRun: ownCheck, pickerExtra, sources }: Props) {
+export function ServerConvertTool({ tool, copy, options, renderMore, rowOptions, canRun: ownCheck, pickerExtra, sources }: Props) {
   const api = useRef<FlowApi | null>(null);
   const pause = useServerToolsPause(api);
   // The whole answer, the tool's own reason too: what a run that starts by itself asks before it starts.
@@ -102,7 +98,7 @@ export function ServerConvertTool({ tool, copy, options, renderOptions = noOptio
   });
   return (
     <>
-      <ToolFlow tool={tool} process={process} warm={warm} renderOptions={renderOptions} rowOptions={rowOptions} rowOptionsComplete={rowOptions !== undefined && !moreOptions} optionsBadge={optionsBadge} copyOverrides={copy} pickerExtra={extra} replaceButton={parts && ((ctx, hidden) => parts.replaceButton(ctx, hidden, api.current, setAgain))} apiRef={api} canRun={check} {...auto} onReset={pause.onReset} />
+      <ToolFlow tool={tool} process={process} warm={warm} renderOptions={noOptions} renderMore={renderMore} rowOptions={rowOptions} copyOverrides={copy} pickerExtra={extra} replaceButton={parts && ((ctx, hidden) => parts.replaceButton(ctx, hidden, api.current, setAgain))} apiRef={api} canRun={check} {...auto} onReset={pause.onReset} />
       {again}
     </>
   );

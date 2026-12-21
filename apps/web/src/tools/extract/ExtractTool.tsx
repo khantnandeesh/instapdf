@@ -96,6 +96,7 @@ export function ExtractTool() {
         <MoreOptions
           changed={changed}
           disabled={ctx.disabled}
+          onReset={() => setOpts(defaults)}
           content={{
             pattern: { value: opts.pattern, onChange: (pattern) => setOpts({ pattern }) },
             bookmarks: { value: opts.removeBookmarks, onChange: (removeBookmarks) => setOpts({ removeBookmarks }) },

@@ -1,5 +1,7 @@
 # F25: Tool layout standard (picker, top row, one progress, one result)
 
+> Since spec U3 (`u3-top-row.md`) there is one More options build in every tool: where this spec names `options-button`, `options-sheet`, `options-sheet-body` or the "numbered steps" forms, read `more-options` and `more-options-dialog` (a popover from 1024 px, a dialog from 640, a sheet below), with no numbered steps.
+
 Status: spec draft, written by the UX designer (step 3) on 2026-11-26 from the owner's final decisions of 26 Nov. It is not reviewed yet.
 ACs: AC-600 to AC-659.
 Review tier: **full**. It touches the editor (`tools/editor/`) and what the tools download. **One PR.**
@@ -564,7 +566,7 @@ The owner's ask on the OCR result (a ZIP of a text file and a PDF showed a file 
 | `empty` | drop card + side panel or empty bar; disabled primary | picker card only | `data-state="empty"` kept. `[data-ip-dock]`, `primary-action` and `dock-status` are **absent** (today present). `drop-card` kept. `tool-intro` kept (centred head). |
 | `loading` | skeleton cards, bar | top row (options disabled, status "Reading files…", primary disabled) + skeleton tiles | `data-ip-dock="row"` (≥ 1024) or `"bar"` (< 1024). Today it is `"bar"` at every width once loaded. |
 | `password` | dialog over the work area | same | none |
-| `ready` | pages + bottom bar | pages + top row (≥ 1024) or dock (< 1024) | `data-ip-dock` as above. `primary-action`, `dock-status`, `dock-options`, `options-button` (the More options trigger) and `pages-scroll` kept. `options-sheet` kept below 1024; new `options-popover` at ≥ 1024. |
+| `ready` | pages + bottom bar | pages + top row (≥ 1024) or dock (< 1024) | `data-ip-dock` as above. `primary-action`, `dock-status`, `dock-options`, `more-options` (the More options trigger) and `pages-scroll` kept. `more-options-dialog` is the options' body at every width; new `options-popover` at ≥ 1024. (Until spec U3 the four full-density tools had `options-button` and `options-sheet`; that build is gone.) |
 | `processing` | jam bar in the dock + berry overlay | pill in the slot | `data-state="processing"` and the `processing` testid (now the pill) kept. New `data-progress="upload/queue/work/done"` on the pill. `processing-loader` removed. |
 | `error` | notice + two buttons in the dock | danger line + fix + "Try again" in the slot; notice in NoticeStack | `data-state="error"` and `process-error` kept. |
 | `done` | ResultCard replacing the work area | the stage becomes the result | `data-state="done"`, `result`, `result-name`, `save-main` kept. |

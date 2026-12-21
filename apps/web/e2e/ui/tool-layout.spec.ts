@@ -509,16 +509,17 @@ test.describe("F25 structure", () => {
         expect(await shown(undo.getByText("Undo", { exact: true })), `${slug}: Undo label`).toBe(labels);
         expect((await undo.boundingBox())!.width, `${slug}: Undo width`).toBeLessThanOrEqual(labels ? 200 : 44.5);
       }
-      // Merge: Contents page in the row from 1280; behind More options (only) at 1024–1279.
+      // Merge: Contents page in the row from 1280, and behind More options at every width (spec U3: the
+      // row repeats what More options holds, so its count and Reset options match what the dialog shows).
       await open(page, "/merge-pdf");
       await load(page, "merge-pdf");
       await expect(flow(page)).toHaveAttribute("data-state", "ready", { timeout: 20_000 });
       const toc = page.getByTestId("dock-row-options").getByRole("radiogroup", { name: "Contents page" });
       expect((await toc.count()) > 0 && (await shown(toc)), "Contents page in the row").toBe(xl);
-      await page.getByTestId("options-button").click();
+      await page.getByTestId("more-options").click();
       const pop = page.getByTestId("options-popover");
       await expect(pop).toBeVisible();
-      expect(await shown(pop.getByRole("radiogroup", { name: "Contents page" })), "Contents page in the popover").toBe(!xl);
+      expect(await shown(pop.getByRole("radiogroup", { name: "Contents page" })), "Contents page in the popover").toBe(true);
       await closeMore(page);
       if (xl) {
         await toc.getByRole("radio", { name: "Names" }).click();
@@ -599,19 +600,15 @@ async function shot(page: Page, name: string, [w, h]: [number, number]) {
 }
 
 async function moreOptions(page: Page) {
-  for (const id of ["more-options", "options-button"]) {
-    const b = page.getByTestId(id);
-    if ((await b.count()) && (await b.first().isVisible())) {
-      await b.first().click();
-      await expect(page.getByTestId("more-options-dialog").or(page.getByTestId("options-popover")).or(page.getByTestId("options-sheet")).first()).toBeVisible();
-      return true;
-    }
-  }
-  return false;
+  const b = page.getByTestId("more-options");
+  if (!(await b.count()) || !(await b.first().isVisible())) return false;
+  await b.first().click();
+  await expect(page.getByTestId("more-options-dialog")).toBeVisible();
+  return true;
 }
 async function closeMore(page: Page) {
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("more-options-dialog").or(page.getByTestId("options-popover")).or(page.getByTestId("options-sheet"))).toHaveCount(0);
+  await expect(page.getByTestId("more-options-dialog")).toHaveCount(0);
 }
 
 const SHOT_TOOLS: { name: string; path: string; files: string[] }[] = [

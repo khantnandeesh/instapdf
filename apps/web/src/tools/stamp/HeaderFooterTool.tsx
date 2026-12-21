@@ -13,7 +13,11 @@ const tool = flowTool("pdf-header-footer");
 type Texts = Record<Place, string>;
 type Remembered = StyleState & Texts & { margin: Edge; first: string };
 const empty = Object.fromEntries(PLACES.map((p) => [p, ""])) as Texts;
+/** The line most headers are: the row's own field. */
+const ROW_LINE: Place = "top-center";
 const defaults: Remembered = { ...empty, margin: "normal", first: "1", font: "arimo", size: "10", colour: "#000000", bold: false };
+/** What More options counts and resets: everything remembered but the row's own line. */
+const BEHIND = (Object.keys(defaults) as (keyof Remembered)[]).filter((k) => k !== ROW_LINE);
 const MAX = 120;
 const check = (s: Record<string, unknown>): Partial<Remembered> => ({
   ...checkStyle(s, LINE_SIZES),
@@ -49,7 +53,10 @@ export function HeaderFooterTool() {
       return roomFor(o.margin, o.size, { top: at("top"), bottom: at("bottom") });
     },
   );
-  const filled = PLACES.filter((p) => opts[p].trim()).length;
+  // More options counts and resets what only it holds: the look (margin, first number, font, size, colour,
+  // bold) and the five lines that are nowhere else, so a footer remembered from another visit shows on the
+  // button. The line in the row is the row's own, at every width: Reset options leaves it (spec U3 section 3).
+  const changed = BEHIND.filter((k) => (typeof opts[k] === "string" ? (opts[k] as string).trim() : opts[k]) !== defaults[k]).length;
   const field = (where: string, place: Place) => {
     const [edge, side] = place.split("-") as ["top" | "bottom", Side];
     return (
@@ -101,11 +108,11 @@ export function HeaderFooterTool() {
       canRun={() => (typeof status === "string" ? status : true)}
       decorate={flow.decorate}
       run={flow.run}
-      more={() => ({ changed: filled, content: { extra: rest("more") } })}
+      more={() => ({ changed, reset: () => setOpts(Object.fromEntries(BEHIND.map((k) => [k, defaults[k]]))), content: { extra: rest("more") } })}
       renderOptions={() => (
         <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
           {/* The bar holds the line most headers are; the panel lists all six. */}
-          <div className="flex min-w-0 flex-col gap-3.5 dock-bar:flex-1">{field("bar", "top-center")}</div>
+          <div className="flex min-w-0 flex-col gap-3.5 dock-bar:flex-1">{field("bar", ROW_LINE)}</div>
         </div>
       )}
     />

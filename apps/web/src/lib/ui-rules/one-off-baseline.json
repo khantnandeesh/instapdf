@@ -35,9 +35,7 @@
     "tools/forms/FieldProps.tsx": 1
   },
   "inline-svg": {
-    "components/page-select/Step.tsx": 1,
     "components/tool-flow/ActionSlot.tsx": 1,
-    "components/tool-flow/ControlDock.tsx": 1,
     "tools/editor/EngineProgress.tsx": 1,
     "tools/editor/LineEditBox.tsx": 1,
     "tools/editor/ObjectView.tsx": 6,

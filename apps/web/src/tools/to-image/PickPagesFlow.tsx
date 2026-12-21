@@ -71,8 +71,11 @@ export function PickPagesFlow({
   whole?: (ready: { files: readonly LoadedFile[]; all: boolean }) => number;
   run: (sources: PickedSource[], signal: AbortSignal, onProgress: (fraction: number) => void) => Promise<ToolOutput>;
   renderOptions?: () => ReactNode;
-  /** The tool's own More options. The flow adds "Pages" (spec U2) before them and draws the one button. */
-  more?: (ctx: FlowContext) => { changed: number; content: MoreOptionsContent } | null;
+  /**
+   * The tool's own More options. The flow adds "Pages" (spec U2) before them and draws the one button.
+   * `reset` puts what `changed` counts back to its defaults (Reset options, spec U3); the flow clears the pages.
+   */
+  more?: (ctx: FlowContext) => { changed: number; content: MoreOptionsContent; reset: () => void } | null;
   /** Why the run must wait (the status line says it), or true. */
   canRun?: () => true | string;
   /** See ToolFlow `warm`: for a tool whose run is not in the processing worker. */
@@ -162,7 +165,7 @@ export function PickPagesFlow({
       renderMore={(ctx) => {
         const own = more?.(ctx);
         // A narrowed run counts as one changed option, so the button says so while the dialog is shut.
-        return <MoreOptions changed={(own?.changed ?? 0) + (s.narrowed ? 1 : 0)} disabled={ctx.disabled} content={{ ...own?.content, pages: s }} />;
+        return <MoreOptions changed={(own?.changed ?? 0) + (s.narrowed ? 1 : 0)} disabled={ctx.disabled} onReset={() => (s.clear(), own?.reset())} content={{ ...own?.content, pages: s }} />;
       }}
       renderOptions={renderOptions ?? (() => null)}
     />

@@ -11,6 +11,7 @@ import {
 } from "react";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
+import { ResetIcon } from "../ui/icons";
 import { Popover } from "../ui/Popover";
 import { Switch } from "../ui/Switch";
 import { useMedia } from "../ui/useMedia";
@@ -46,18 +47,56 @@ export function MoreOptionsDialog({
   onClose,
   returnFocusRef,
   content,
+  reset,
 }: {
   open: boolean;
   onClose: () => void;
   returnFocusRef: RefObject<HTMLElement | null>;
   content: MoreOptionsContent;
+  /** Puts every option here back to its default; absent while all of them are at their defaults. */
+  reset?: () => void;
 }) {
   // Below 640 px the dialog is a bottom sheet.
   const phone = useMedia("(max-width: 639px)");
   const wide = useMedia("(min-width: 1024px)");
   const id = useId();
   const tipId = `${id}-tip`;
-  const body = <MoreOptionsBody id={id} tipId={tipId} content={content} />;
+  const done = useRef<HTMLButtonElement>(null);
+  // "Options reset" is in the status line from a press on Reset until an option is changed again or the dialog
+  // closes, so every press is said, and nothing is said when the dialog opens.
+  const [said, setSaid] = useState(false);
+  if (said && (!open || reset)) setSaid(false);
+  const body = (
+    <>
+      <MoreOptionsBody id={id} tipId={tipId} content={content} />
+      <p role="status" className="sr-only">
+        {said ? dialogCopy.resetDone : ""}
+      </p>
+    </>
+  );
+  // One footer in every tool: Reset options at the start (off while nothing is changed), a filled Done at
+  // the end. Reset turns itself off, so focus goes to Done before it does.
+  const footer = (close: () => void) => (
+    <>
+      <Button
+        variant="soft"
+        className="me-auto"
+        iconStart={<ResetIcon size={18} />}
+        disabled={!reset}
+        data-testid="more-options-reset"
+        onClick={() => {
+          done.current?.focus();
+          reset?.();
+          setSaid(true);
+        }}
+      >
+        {dialogCopy.reset}
+      </Button>
+      <Button ref={done} variant="primary" className={phone ? "flex-1" : undefined} onClick={close}>
+        {dialogCopy.done}
+      </Button>
+    </>
+  );
   if (wide)
     return (
       <Popover
@@ -66,17 +105,10 @@ export function MoreOptionsDialog({
         trigger={returnFocusRef}
         label={dialogCopy.title}
         testId="options-popover"
-        footer={
-          <Button
-            variant="primary"
-            onClick={() => {
-              onClose();
-              returnFocusRef.current?.focus();
-            }}
-          >
-            {dialogCopy.done}
-          </Button>
-        }
+        footer={footer(() => {
+          onClose();
+          returnFocusRef.current?.focus();
+        })}
       >
         {body}
       </Popover>
@@ -92,15 +124,7 @@ export function MoreOptionsDialog({
       onCloseButton={onClose}
       closeOnBackdrop
       returnFocusRef={returnFocusRef}
-      footer={
-        <Button
-          variant="primary"
-          className={phone ? "flex-1" : undefined}
-          onClick={onClose}
-        >
-          {dialogCopy.done}
-        </Button>
-      }
+      footer={footer(onClose)}
     >
       {body}
     </Dialog>
@@ -369,7 +393,11 @@ function PartRowItem({
             className="min-w-0 truncate rounded-sm text-start text-ink underline-offset-4 hover:text-brand-strong hover:underline"
             title={row.name}
             aria-label={dialogCopy.rename(row.name)}
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              // The name as it is now: it may have changed since this row was drawn (Reset options, a new pattern).
+              setText(stemOf(row.name));
+              setEditing(true);
+            }}
           >
             {stemOf(row.name)}
           </button>

@@ -35,19 +35,13 @@ async function backTabTo(page: Page, target: ReturnType<Page["locator"]>, max = 
   await expect(target).toBeFocused();
 }
 
-/**
- * Opens the options. With files loaded the dock is the bottom bar (fold fit), so Merge's many
- * options sit behind the Options button there at every width; inline only in the empty side panel.
- */
-/** The options surface: the sheet below 1024 px, the More options popover from 1024 px (F25 §3.3). */
-const optionsSurface = (page: Page) => page.getByTestId("options-sheet").or(page.getByTestId("options-popover"));
+/** The options surface (spec U3, the one More options): the sheet below 640 px, a dialog to 1023 px, the popover from 1024 px (F25 §3.3). */
+const optionsSurface = (page: Page) => page.getByRole("dialog", { name: "More options" });
+/** Opens the options behind More options, unless they are open. Returns the surface: the options, Reset options and Done. */
 async function options(page: Page) {
-  if (await page.getByTestId("options-button").isVisible()) {
-    await page.getByTestId("options-button").click();
-    await expect(optionsSurface(page)).toBeVisible();
-    return optionsSurface(page);
-  }
-  return page.getByTestId("merge-options");
+  if (!(await optionsSurface(page).isVisible())) await page.getByTestId("more-options").click();
+  await expect(optionsSurface(page).getByTestId("merge-options")).toBeVisible();
+  return optionsSurface(page);
 }
 async function closeOptions(page: Page) {
   if (await optionsSurface(page).isVisible()) await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
@@ -69,22 +63,30 @@ test("AC-40: first-visit defaults", async ({ page }) => {
   await expect(panel.getByLabel("Form fields")).toHaveValue("rename");
 });
 
-test("AC-42: options are remembered after a reload", async ({ page }, info) => {
+test("AC-42: options are remembered after a reload", async ({ page }) => {
   await pickMerge(page, "alpha.pdf");
   await chooseContents(page, "File names");
   let panel = await options(page);
   await panel.getByRole("switch", { name: "Pad for double-sided printing" }).check();
   await closeOptions(page);
-  // F25 §3.3: from 1024 the trigger is named "More options" (the bottom bar keeps "Options").
-  await expect(page.getByTestId("options-button")).toHaveAccessibleName(`${info.project.name === "desktop" ? "More options" : "Options"}, 2 changed`);
+  // Spec U3: one trigger, named "More options" at every width, with the count of changed options.
+  await expect(page.getByTestId("more-options")).toHaveAccessibleName("More options, 2 changed");
+  await expect(page.getByTestId("more-options-count")).toHaveAttribute("data-count", "2");
   await page.reload();
   await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
   await pickMerge(page, "alpha.pdf");
   panel = await options(page);
   await expect(await contentsRadio(page, "File names", panel)).toHaveAttribute("aria-checked", "true");
   await expect(panel.getByRole("switch", { name: "Pad for double-sided printing" })).toBeChecked();
+  // Reset options (spec U3, AC-2026): every option behind the button back at its default, said, focus on Done, and Reset is off again.
   await panel.getByRole("button", { name: "Reset options" }).click();
   await expect(await contentsRadio(page, "None", panel)).toHaveAttribute("aria-checked", "true");
+  await expect(panel.getByRole("switch", { name: "Pad for double-sided printing" })).not.toBeChecked();
+  await expect(panel.getByRole("status")).toHaveText("Options reset");
+  await expect(panel.getByRole("button", { name: "Done" })).toBeFocused();
+  await expect(panel.getByRole("button", { name: "Reset options" })).toBeDisabled();
+  await expect(page.getByTestId("more-options-count")).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("berrypdf:merge-options") ?? "{}"))).toMatchObject({ toc: "none", doubleSided: false });
 });
 
 test("AC-48, AC-54: contents page and footer through the UI", async ({ page }) => {
@@ -195,8 +197,8 @@ test("AC-73: the whole flow works with the keyboard alone", async ({ page }, inf
   await tabTo(page, dialog.getByTestId("picker-confirm"));
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
-  // Set an option (loaded: the bottom bar's Options button opens the sheet), run, download.
-  await tabTo(page, page.getByTestId("options-button"));
+  // Set an option (More options opens them), run, download.
+  await tabTo(page, page.getByTestId("more-options"));
   await page.keyboard.press("Enter");
   await expect(optionsSurface(page)).toBeVisible();
   await tabTo(page, page.getByRole("switch", { name: "Pad for double-sided printing" }));
@@ -204,7 +206,7 @@ test("AC-73: the whole flow works with the keyboard alone", async ({ page }, inf
   await tabTo(page, page.getByRole("dialog").getByRole("button", { name: "Done" }));
   await page.keyboard.press("Enter");
   await expect(optionsSurface(page)).toBeHidden();
-  await expect(page.getByTestId("options-button")).toBeFocused();
+  await expect(page.getByTestId("more-options")).toBeFocused();
   await tabTo(page, page.getByTestId("primary-action"));
   await page.keyboard.press("Enter");
   await expect(flow(page)).toHaveAttribute("data-state", "done", { timeout: 30_000 });
@@ -262,7 +264,7 @@ test("AC-75: at 375 px no horizontal scroll, the primary is visible, actions are
   await showPages(page);
   expect(await noScroll()).toBe(true);
   for (const s of await targets("[data-testid=page-tile] [data-no-drag] button:not([aria-haspopup=menu][class*='rounded-full'])")) expect(s).toBeGreaterThanOrEqual(44);
-  await page.getByTestId("options-button").click();
+  await page.getByTestId("more-options").click();
   await expect(optionsSurface(page)).toBeVisible();
   expect(await noScroll()).toBe(true);
   expect(await page.getByRole("dialog").evaluate((d) => d.scrollWidth <= d.clientWidth + 1)).toBe(true);

@@ -1,11 +1,9 @@
 "use client";
-import { Button } from "@/components/ui/Button";
-import { ResetIcon } from "@/components/ui/icons";
+import { Group } from "@/components/page-select/OptionGroup";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
-import { changedCount, defaultMergeOptions, type BookmarkMode, type FormMode, type MergeOptions as Options, type TocMode } from "@/lib/pdf/merge-options";
-import { mergeCopy } from "./copy";
+import type { BookmarkMode, FormMode, MergeOptions as Options, TocMode } from "@/lib/pdf/merge-options";
 
 const tocDescriptions: Record<TocMode, string> = {
   none: "No contents page.",
@@ -36,21 +34,6 @@ function TocIcon({ kind }: { kind: TocMode }) {
   );
 }
 
-/** One option group: the title as a BerryPDF step (a soft berry disc with its number). */
-function Group({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-3 border-sand max-lg:border-b-[1.5px] max-lg:pb-4 max-lg:last:border-b-0">
-      <h3 className="mp-step text-[17px]">
-        <span className="mp-step__n size-[26px] text-[14px]" aria-hidden="true">
-          {n}
-        </span>
-        {title}
-      </h3>
-      {children}
-    </div>
-  );
-}
-
 /** A switch whose explanation is its tooltip and screen-reader description (owner override: minimal text). */
 function SwitchRow({ id, label, description, checked, onChange }: { id: string; label: string; description: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -64,8 +47,8 @@ function SwitchRow({ id, label, description, checked, onChange }: { id: string; 
 }
 
 /**
- * Contents page in Merge's top row from 1280 px (F25 §3.4): "Contents page" None · Names · Titles. Below
- * 1280 it folds back into More options (MergeOptions with `tocInRow`).
+ * Contents page in Merge's top row from 1280 px (F25 §3.4): "Contents page" None · Names · Titles. The row
+ * repeats the choice; More options holds it at every width (spec U3), like every other option.
  */
 export function MergeTocRow({ value, onChange }: { value: Options; onChange: (next: Options) => void }) {
   return (
@@ -89,15 +72,15 @@ export function MergeTocRow({ value, onChange }: { value: Options; onChange: (ne
 }
 
 /**
- * The options panel (spec F3 M-5); the same component in the popover and in the sheet. `tocInRow`: the
- * contents page choice is in the top row from 1280 px, so the popover leaves it out there.
+ * Merge's options (spec F3 M-5), behind the shared More options (spec U3): its groups under the shared
+ * group heading (page-select/OptionGroup).
  */
-export function MergeOptions({ value, onChange, announce, tocInRow }: { value: Options; onChange: (next: Options) => void; announce: (m: string) => void; tocInRow?: boolean }) {
+export function MergeOptions({ value, onChange }: { value: Options; onChange: (next: Options) => void }) {
   const set = <K extends keyof Options>(key: K, v: Options[K]) => onChange({ ...value, [key]: v });
   return (
-    <div className="flex flex-col gap-4 lg:gap-6" data-testid="merge-options">
-      <Group n={1} title="Contents page">
-        <div title={tocDescriptions[value.toc]} className={tocInRow ? "xl:hidden" : undefined}>
+    <div className="flex flex-col gap-5" data-testid="merge-options">
+      <Group title="Contents page">
+        <div title={tocDescriptions[value.toc]}>
           <SegmentedControl<TocMode>
             label="Contents page"
             look="tiles"
@@ -122,18 +105,15 @@ export function MergeOptions({ value, onChange, announce, tocInRow }: { value: O
           description={value.toc === "none" ? "Only used with a contents page." : "Puts the contents page after the first file and leaves the cover out of the list."}
         />
       </Group>
-      <Group n={2} title="Bookmarks">
-        <Select<BookmarkMode>
-          id="merge-bookmarks"
-          label="Bookmarks"
-          hideLabel
-          value={value.bookmarks}
-          options={bookmarkOptions}
-          description={bookmarkOptions.find((o) => o.value === value.bookmarks)!.description}
-          onChange={(v) => set("bookmarks", v)}
-        />
-      </Group>
-      <Group n={3} title="Page layout">
+      <Select<BookmarkMode>
+        id="merge-bookmarks"
+        label="Bookmarks"
+        value={value.bookmarks}
+        options={bookmarkOptions}
+        description={bookmarkOptions.find((o) => o.value === value.bookmarks)!.description}
+        onChange={(v) => set("bookmarks", v)}
+      />
+      <Group title="Page layout">
         <SwitchRow id="merge-footer" label="Add file name to the footer" checked={value.footer} onChange={(v) => set("footer", v)} description="Writes the file's name small at the bottom of each of its pages." />
         <SwitchRow id="merge-same-width" label="Make all pages the same width" checked={value.sameWidth} onChange={(v) => set("sameWidth", v)} description="Scales pages to the width of the first page. Nothing is cropped." />
         <SwitchRow
@@ -144,29 +124,14 @@ export function MergeOptions({ value, onChange, announce, tocInRow }: { value: O
           description="Adds a blank page after each file with an odd page count, so every file starts on a front side."
         />
       </Group>
-      <Group n={4} title="Form fields">
-        <Select<FormMode>
-          id="merge-forms"
-          label="Form fields"
-          hideLabel
-          value={value.forms}
-          options={formOptions}
-          description={formOptions.find((o) => o.value === value.forms)!.description}
-          onChange={(v) => set("forms", v)}
-        />
-      </Group>
-      <Button
-        variant="soft"
-        className="self-start"
-        iconStart={<ResetIcon size={18} />}
-        disabled={changedCount(value) === 0}
-        onClick={() => {
-          onChange(defaultMergeOptions);
-          announce(mergeCopy.resetDone);
-        }}
-      >
-        {mergeCopy.reset}
-      </Button>
+      <Select<FormMode>
+        id="merge-forms"
+        label="Form fields"
+        value={value.forms}
+        options={formOptions}
+        description={formOptions.find((o) => o.value === value.forms)!.description}
+        onChange={(v) => set("forms", v)}
+      />
     </div>
   );
 }

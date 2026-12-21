@@ -49,6 +49,7 @@ export function PdfToImageTool({ tool = parent, format = "jpg" }: { tool?: FlowT
       run={async (sources, signal, onProgress) => (await import("@/lib/pdf/page-images")).pagesToImages(sources, optsLive.current, signal, onProgress)}
       more={() => ({
         changed,
+        reset: () => setOpts({ grey: defaults.grey, singleTiff: defaults.singleTiff }),
         content: {
           toggles: [
             { id: "grey", label: c.grey, value: opts.grey, onChange: (grey) => setOpts({ grey }) },

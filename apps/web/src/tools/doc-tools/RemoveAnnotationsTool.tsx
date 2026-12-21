@@ -62,7 +62,7 @@ export function RemoveAnnotationsTool() {
         );
         return { name: out.name, type: out.type, blob: out.blob, size: out.blob.size, pageCount: out.pageCount, entries: out.entries, wasEncrypted: out.wasEncrypted, warnings: out.warnings };
       }}
-      more={() => ({ changed, content: { extra: kinds } })}
+      more={() => ({ changed, reset: () => setOpts(defaults), content: { extra: kinds } })}
     />
   );
 }

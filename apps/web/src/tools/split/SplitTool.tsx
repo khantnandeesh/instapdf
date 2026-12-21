@@ -3,9 +3,9 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { selectCopy } from "@/components/page-select/copy";
 import { planFiles, useDebouncedAnnounce, useLazyModule, useLiveState, useRemembered } from "@/components/page-select/hooks";
 import { MoreOptions } from "@/components/page-select/MoreOptions";
+import { ROW_TABS } from "@/components/page-select/scopes";
 import { RangeField, type RangeFieldHandle } from "@/components/page-select/RangeField";
 import type { SelFile } from "@/components/page-select/selection";
-import { StripGlyph } from "@/components/page-select/Step";
 import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import type { FlowApi, LoadedFile, ProcessFn } from "@/components/tool-flow/types";
 import { ScissorsIcon } from "@/components/ui/icons";
@@ -14,6 +14,7 @@ import { NumberStepper } from "@/components/ui/NumberStepper";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { TextInput } from "@/components/ui/TextInput";
+import { useMedia } from "@/components/ui/useMedia";
 import type { Area } from "@/lib/pdf/area";
 import type { OutlineEntry, OutlineParts } from "@/lib/pdf/split-outline";
 import type { TextPoint } from "@/lib/pdf/split-text";
@@ -50,11 +51,10 @@ const check = (s: Record<string, unknown>): Partial<Remembered> => ({
 });
 
 const modes = [
-  { value: "every" as const, label: c.every, icon: <StripGlyph groups={[1, 1, 1]} /> },
+  { value: "every" as const, label: c.every },
   {
     value: "everyN" as const,
     label: c.everyN,
-    icon: <StripGlyph groups={[2, 2]} />,
     // The tile reads "Every N" on one line, in the bar and the side panel (P-5; visual gate round 2): the
     // stepper of step 2 says what N is. The accessible name stays "Every N pages".
     node: (
@@ -64,8 +64,8 @@ const modes = [
       </>
     ),
   },
-  { value: "spreads" as const, label: c.spreads, title: c.spreadsTip, icon: <StripGlyph groups={[1, 2, 1]} /> },
-  { value: "custom" as const, label: c.custom, icon: <StripGlyph groups={[1, 3]} filled={[true, true, false, true]} /> },
+  { value: "spreads" as const, label: c.spreads, title: c.spreadsTip },
+  { value: "custom" as const, label: c.custom },
 ];
 
 /** Each file of a source also gets the first page of the file after it (the last file of a source stays as it is). */
@@ -236,7 +236,11 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
   }, [plan, docCount, files.length, announce]);
 
   const fieldError = m && problem && "field" in problem ? m.rangeErrorText(problem.field, files.map((f) => f.pageCount)) : null;
-  const changed = (opts.pattern !== DEFAULT_PATTERN ? 1 : 0) + (opts.removeBookmarks ? 1 : 0) + (overlap ? 1 : 0) + (plan?.documents.some((d) => d.key in renames) ? 1 : 0);
+  const phone = useMedia("(max-width: 639px)");
+  // On a phone the bar has no room for the title or text filter: it is behind More options, so there it is
+  // counted and reset with the rest. From 640 px it is the row's own field.
+  const filterInSheet = phone && (variant === "bookmarks" ? !!contains.trim() : variant === "text" && !!prefix.trim());
+  const changed = (opts.pattern !== DEFAULT_PATTERN ? 1 : 0) + (opts.removeBookmarks ? 1 : 0) + (overlap ? 1 : 0) + (plan?.documents.some((d) => d.key in renames) ? 1 : 0) + (filterInSheet ? 1 : 0);
 
   const process: ProcessFn = async (ready, signal, onProgress) => {
     const model = m ?? (await loadModel());
@@ -355,6 +359,16 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
           <MoreOptions
             changed={changed}
             disabled={ctx.disabled}
+            onReset={() => {
+              setOpts({ pattern: DEFAULT_PATTERN, removeBookmarks: false });
+              setOverlap(false);
+              setRenames({});
+              if (filterInSheet) {
+                user.current = true;
+                setContains("");
+                setPrefix("");
+              }
+            }}
             content={{
               parts: plan
                 ? { rows: plan.documents.map((d, i) => ({ key: d.key, n: i + 1, name: d.name, range: d.range })), onRename: (key, name) => setRenames((r) => ({ ...r, [key]: name })) }
@@ -407,13 +421,12 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
             <div className="flex min-w-0 items-center gap-3 max-sm:flex-1">
               <div className="flex shrink-0 flex-col gap-3.5">
                 <SegmentedControl
-                  look="tiles"
+                  look="tabs"
                   label={c.mode}
                   value={split.kind}
                   options={modes}
                   onChange={setKind}
-                  fullWidth
-                  className="max-lg:hidden dock-bar:w-auto dock-bar:auto-cols-max dock-bar:gap-2.5 dock-bar:max-xl:hidden"
+                  className={`${ROW_TABS} max-lg:hidden dock-bar:max-xl:hidden`}
                 />
                 {/* Where the four pills don't fit beside a field (below 1024 px, and the row at 1024–1279, F25
                     §3.4): a native select "Split" (one tap on touch). */}
@@ -428,7 +441,7 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
                 {split.kind === "everyN" && (
                   <>
                     <div className="flex shrink-0 items-center gap-2.5">
-                      <span aria-hidden="true" className="hidden text-sm font-semibold whitespace-nowrap text-ink xl:dock-bar:inline">
+                      <span aria-hidden="true" className="hidden text-sm font-semibold whitespace-nowrap text-ink min-[1440px]:dock-bar:inline">
                         {c.perFile}
                       </span>
                       <NumberStepper

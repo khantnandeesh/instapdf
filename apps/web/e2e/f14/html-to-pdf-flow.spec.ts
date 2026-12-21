@@ -46,10 +46,10 @@ const today = (page: Page) =>
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   });
-/** The options, labelled: the sheet below 1024 px, the More options popover from there. */
-const panel = (page: Page) => page.locator("[data-testid=options-sheet]:visible, [data-testid=options-sheet-body]:visible");
+/** The options, labelled, behind More options (spec U3): the sheet below 640 px, a dialog to 1023 px, the popover from there. */
+const panel = (page: Page) => page.locator("[data-testid=more-options-dialog]:visible");
 async function openPanel(page: Page) {
-  await page.getByTestId("options-button").click();
+  await page.getByTestId("more-options").click();
   await expect(page.locator("#h2p-size")).toBeVisible();
 }
 async function closePanel(page: Page) {
@@ -170,7 +170,7 @@ test.describe("HTML to PDF §4.3: the dialog's main button converts", () => {
       // Shift+Tab walks back to the options; Tab returns.
       // Below 1024 px Change address sits in the bar between the two, where the picker's button is for a file.
       const between = width >= 1024 ? [] : [page.getByRole("button", { name: "Change address" })];
-      for (const stop of [...between, page.getByTestId("options-button")]) {
+      for (const stop of [...between, page.getByTestId("more-options")]) {
         await page.keyboard.press("Shift+Tab");
         await expect(stop).toBeFocused();
       }
@@ -926,7 +926,7 @@ test.describe("HTML to PDF §4.5: what is loaded when", () => {
     expect(await loaded()).toEqual([1, 1]);
   });
 
-  test("AC-1902: Options pressed before the panel's part arrives shows the shared busy look, then opens", async ({ page }) => {
+  test("AC-1902: More options pressed before the panel's part arrives shows the shared busy look, then opens", async ({ page }) => {
     let letGo!: () => void;
     const held = new Promise<void>((done) => (letGo = done));
     await page.route(/\/_next\/static\/chunks\/.*\.js(\?|$)/, async (route) => {
@@ -937,7 +937,7 @@ test.describe("HTML to PDF §4.5: what is loaded when", () => {
     });
     await open(page);
     await pickPage(page);
-    const button = page.getByTestId("options-button");
+    const button = page.getByTestId("more-options");
     await button.click();
     await expect(button).toHaveAttribute("aria-busy", "true");
     await expect(page.locator("#h2p-size")).toHaveCount(0);
@@ -945,5 +945,29 @@ test.describe("HTML to PDF §4.5: what is loaded when", () => {
     letGo();
     await expect(page.locator("#h2p-size")).toBeVisible();
     await expect(button).not.toHaveAttribute("aria-busy", "true");
+  });
+
+  test("U3: a press on More options kept for the panel's part is dropped when the run starts, so nothing opens over the progress or the result", async ({ page }) => {
+    let letGo!: () => void;
+    const held = new Promise<void>((done) => (letGo = done));
+    await page.route(/\/_next\/static\/chunks\/.*\.js(\?|$)/, async (route) => {
+      const response = await route.fetch();
+      const body = await response.text();
+      if (body.includes("Skip common cookie notices")) await held;
+      await route.fulfill({ response, body });
+    });
+    await open(page);
+    await pickPage(page);
+    const button = page.getByTestId("more-options").first();
+    await button.click();
+    await expect(button).toHaveAttribute("aria-busy", "true");
+    await page.getByTestId("primary-action").click();
+    // The run needs the same part (it reads the job's options from it): it arrives mid-run.
+    letGo();
+    await expect(page.getByTestId("tool-flow")).toHaveAttribute("data-state", "done", { timeout: 30_000 });
+    await expect(page.getByTestId("result")).toBeVisible();
+    await expect(page.locator("#h2p-size")).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "More options" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Download" })).toBeVisible();
   });
 });

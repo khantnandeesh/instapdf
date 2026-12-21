@@ -121,15 +121,15 @@ for (const tool of usable) {
         await expect(page.getByTestId("tool-flow")).toHaveAttribute("data-state", "ready");
         await expectInViewport(page, page.getByTestId("primary-action"), "primary action (loaded)");
         // Loaded (F25 §3): from 1024 the options join the sticky top row beside the h1, and the pages get the
-        // rest of the screen. A tool with few options shows them inline; one with many (density "full",
-        // Merge) shows More options there, which opens them in a popover.
+        // rest of the screen. A tool with few options shows them inline; one with many (Merge) shows More
+        // options there, which opens them in a popover.
         const row = page.locator("[data-ip-dock]");
         await expect(row).toHaveAttribute("data-ip-dock", "row");
         await expectInViewport(page, row, "top row (loaded)");
         const rowBox = (await row.boundingBox())!;
-        if (NO_OPTIONS.has(tool.slug)) await expect(row.getByTestId("dock-options").or(page.getByTestId("options-button"))).toHaveCount(0);
-        // Inline options, a full-density tool's row options (from 1280 px) or its More options trigger (Clear annotations has only that).
-        else await expectInViewport(page, row.locator(":is([data-testid=dock-options], [data-testid=dock-row-options], [data-testid=options-button], [data-testid=dock-more]):visible").first(), "options in the top row");
+        if (NO_OPTIONS.has(tool.slug)) await expect(row.getByTestId("dock-options")).toHaveCount(0);
+        // Inline options, a tool's row options (from 1280 px) or its More options trigger (Merge below 1280, Clear annotations).
+        else await expectInViewport(page, row.locator(":is([data-testid=dock-options], [data-testid=dock-row-options], [data-testid=dock-more]):visible").first(), "options in the top row");
         // Tools with a Files / Pages view (Merge opens on files): the pages checks below run on the pages.
         const pagesView = page.getByRole("radio", { name: "Pages", exact: true });
         if (await pagesView.count()) await pagesView.click();

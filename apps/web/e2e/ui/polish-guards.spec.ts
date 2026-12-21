@@ -105,13 +105,21 @@ test.describe("polish guards (desktop)", () => {
   });
 
   test("the selected pill's tick stays clear of the next pill; the status line never wraps around a '·'", async ({ page }) => {
-    await ready(page, "/split-pdf");
-    const gap = await page.getByRole("radiogroup", { name: "Split" }).evaluate((g) => {
+    // Since spec U3 the row draws the track, which has no tick; the pills with a tick are in forms. Merge's
+    // Contents page is one, behind More options below 1280 px.
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await ready(page, "/merge-pdf", "three-pages.pdf");
+    await page.getByTestId("more-options").click();
+    const pills = page.getByRole("dialog", { name: "More options" }).getByRole("radiogroup", { name: "Contents page" });
+    await expect(pills).toBeVisible();
+    const gap = await pills.evaluate((g) => {
       const [a, b] = [...g.querySelectorAll('[role="radio"]')].slice(0, 2);
       const tick = getComputedStyle(a, "::after");
       return b.getBoundingClientRect().left - (a.getBoundingClientRect().right - parseFloat(tick.right));
     });
     expect(gap, "space between the tick's right edge and the next pill").toBeGreaterThanOrEqual(4);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await ready(page, "/split-pdf");
     const status = page.getByTestId("dock-status");
     await expect(status).toHaveText("250 pages · 250 files");
     for (const width of [1280, 1100]) {

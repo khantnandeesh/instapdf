@@ -48,6 +48,7 @@ export function NupTool() {
         <MoreOptions
           changed={(opts.order === "columns" ? 1 : 0) + (opts.rightToLeft ? 1 : 0) + (opts.keepSize ? 1 : 0)}
           disabled={ctx.disabled}
+          onReset={() => setOpts({ order: NUP_DEFAULTS.order, rightToLeft: NUP_DEFAULTS.rightToLeft, keepSize: NUP_DEFAULTS.keepSize })}
           content={{
             toggles: [
               { id: "keep", label: c.keepSize, value: opts.keepSize, onChange: (keepSize) => setOpts({ keepSize }) },

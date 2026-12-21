@@ -15,6 +15,7 @@ export function OfficeMore({ choices, value, onChange, disabled }: OfficeMorePro
     <MoreOptions
       changed={changedCount(choices, value)}
       disabled={disabled}
+      onReset={() => choices.forEach(([key, choice]) => onChange(key, choice.initial))}
       content={{
         extra: (
           <OptionFields>

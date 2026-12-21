@@ -40,7 +40,7 @@ test.describe("PDF to PowerPoint, the tool", () => {
       await expect(primary(page)).toBeEnabled();
       const dock = page.locator("[data-ip-dock]");
       await expect(dock).toHaveAttribute("data-ip-dock", width >= 1024 ? "row" : "bar");
-      for (const control of ["[role=radiogroup]", "select", "[data-testid=more-options]", "[data-testid=options-button]"]) await expect(dock.locator(control), `${control} at ${width}`).toHaveCount(0);
+      for (const control of ["[role=radiogroup]", "select", "[data-testid=more-options]"]) await expect(dock.locator(control), `${control} at ${width}`).toHaveCount(0);
       // No row is kept for options that do not exist: in the bar, nothing stands above the main button's row.
       if (width < 1024) {
         const [bar, button] = [(await dock.boundingBox())!, (await primary(page).boundingBox())!];

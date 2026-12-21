@@ -1,15 +1,14 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
 import { useRemembered } from "@/components/page-select/hooks";
-import { OptionFields } from "@/components/tool-flow/OptionFields";
+import { MoreOptions } from "@/components/page-select/MoreOptions";
+import { PageSetup } from "@/components/tool-flow/OptionFields";
 import { PasteSources } from "@/components/tool-flow/PasteSource";
 import { onIntent } from "@/components/tool-flow/intent";
-import { OptionsPending } from "@/components/tool-flow/options-pending";
 import { sourceFiles } from "@/components/tool-flow/source-file";
 import type { FlowContext } from "@/components/tool-flow/types";
 import { Select } from "@/components/ui/Select";
 import { fromImageCopy as pageCopy } from "@/tools/from-image/copy";
-import { mergeCopy } from "@/tools/merge/copy";
 import { flowTool } from "@/tools/registry";
 import { HTML_ROW_OPTIONS } from "./html-row-options";
 import { ServerConvertTool, type ServerConvertCopy } from "./ServerConvertTool";
@@ -35,9 +34,9 @@ const copy: ServerConvertCopy = {
 const loadSources = () => import("./html-sources");
 const buttons = { code: "Paste HTML", address: "Web address" };
 
-// Everything behind Options and More options is one lazy part too (html-panel.tsx, spec §4.5): the panel,
-// every field's list, words and check, and the job's options. Asked for at the flow's first sign of
-// intent, with the job client. First load keeps the row's three selects.
+// Everything behind More options is one lazy part too (html-panel.tsx, spec §4.5): the panel, every
+// field's list, words and check, and the job's options. Asked for at the flow's first sign of intent,
+// with the job client. First load keeps the row's three selects.
 const loadPanel = () => import("./html-panel");
 type Panel = Awaited<ReturnType<typeof loadPanel>>;
 
@@ -66,7 +65,7 @@ const fromAddress = (ctx: FlowContext) => !!ctx.files[0] && sourceFiles.has(ctx.
 export function HtmlToPdfTool() {
   const [opts, setOpts, optsLive] = useRemembered(tool.slug, ROW_DEFAULTS, check);
   const [panel, setPanel] = useState<Panel | null>(null);
-  // A part that did not arrive is asked for again at the visitor's next move, so Options is not left busy for the visit.
+  // A part that did not arrive is asked for again at the visitor's next move, so More options is not left busy for the visit.
   const [tries, setTries] = useState(0);
   useEffect(
     () =>
@@ -90,20 +89,18 @@ export function HtmlToPdfTool() {
       // Put together in the panel's part, from the options as they stand at the click: a run that starts before it is here waits for it.
       options={async ({ address }) => (await loadPanel()).jobOptions(optsLive.current, address)}
       canRun={() => panel?.problem(opts) ?? true}
-      optionsBadge={(ctx) => {
-        const n = panel?.changed(opts, fromAddress(ctx));
-        return n ? mergeCopy.changed(n) : undefined;
-      }}
-      // The page's three fields in the row; every field, labelled, behind Options, the short ones in pairs.
-      rowOptions={(ctx) => (
-        <OptionFields row>
-          {select("size")}
-          {select("orientation")}
-          {panel ? <panel.RowMargin {...fields("h2p-row", ctx.announce)} /> : select("margin")}
-        </OptionFields>
+      // The page's three fields in the row, in the shared order; every field, labelled, behind More options, the short ones in pairs.
+      rowOptions={(ctx) => <PageSetup row size={select("size")} orientation={select("orientation")} margin={panel ? <panel.RowMargin {...fields("h2p-row", ctx.announce)} /> : select("margin")} />}
+      // Until the panel's part is here a press on More options is kept (the trigger's busy look), and the dialog opens when it arrives.
+      renderMore={(ctx) => (
+        <MoreOptions
+          changed={panel?.changed(opts, fromAddress(ctx)) ?? 0}
+          disabled={ctx.disabled}
+          pending={!panel}
+          onReset={() => panel && setOpts(panel.fresh(fromAddress(ctx)))}
+          content={{ extra: panel && <panel.Panel {...fields("h2p", ctx.announce)} address={fromAddress(ctx)} /> }}
+        />
       )}
-      moreOptions
-      renderOptions={(ctx) => (panel ? <panel.Panel {...fields("h2p", ctx.announce)} address={fromAddress(ctx)} /> : <OptionsPending />)}
       pickerExtra={(add) => <PasteSources buttons={buttons} load={loadSources} onFile={add} />}
       sources={loadSources}
     />
