@@ -25,8 +25,10 @@ export type FieldPropsProps = {
   onClose: () => void;
 };
 
-/** The three widths to choose from, and the field's own where a file brought another (4 pt, 0.5 pt): the control never shows a width the field does not have. */
-const borderWidths = (own: number): SegmentOption<string>[] => [...new Set([1, 2, 3, own])].sort((a, b) => a - b).map((n) => ({ value: `${n}`, label: `${+n.toFixed(2)} pt` }));
+/** A border's width as the panel names it: to a hundredth of a point, and 1 pt where the field has a color and no width. */
+const shownWidth = (f: FormField) => +(f.style.borderWidth || 1).toFixed(2);
+/** The three widths to choose from, and the field's own where a file brought another (4 pt, 0.5 pt), so the control does not show one of the three for it. */
+const borderWidths = (own: number): SegmentOption<string>[] => [...new Set([1, 2, 3, own])].sort((a, b) => a - b).map((n) => ({ value: `${n}`, label: `${n} pt` }));
 const ALIGNS: SegmentOption<FieldStyle["align"]>[] = [
   { value: "left", label: "Left" },
   { value: "center", label: "Center" },
@@ -93,7 +95,7 @@ export const FieldProps = memo(function FieldProps({ form, fieldId, widgetId, pa
             {f.style.border && (
               <div className="bf-prop">
                 <span className="bf-prop-label">Width</span>
-                <SegmentedControl look="tabs" className="mp-tabs--xs" label="Border width" value={`${f.style.borderWidth || 1}`} options={borderWidths(f.style.borderWidth || 1)} onChange={(n) => style({ borderWidth: +n }, "Change border width")} />
+                <SegmentedControl look="tabs" className="mp-tabs--xs" label="Border width" value={`${shownWidth(f)}`} options={borderWidths(shownWidth(f))} onChange={(n) => style({ borderWidth: +n }, "Change border width")} />
               </div>
             )}
           </div>

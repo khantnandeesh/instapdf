@@ -17,8 +17,9 @@
  * AC-2085: a field whose border has a width that is not one of the three (a file brought 4 pt, or
  *          0.5 pt) shows that width as a choice of its own, chosen: never "1 pt" for a width it does
  *          not have.
- * AC-2086: on a phone, a border's color and its width are one row inside the panel, clear of the cell
- *          beside them.
+ * AC-2086: on a phone, a border's color and its width are inside the panel, clear of the cell beside
+ *          them; on a 360 px phone the panel's More part keeps its one column when a border is set, for
+ *          a checkbox and for a text field, and nothing in it is wider than it.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { PDFDocument, rgb } from "pdf-lib";
@@ -254,7 +255,10 @@ test.describe("U7f: the editor's choose-one controls are the kit's", () => {
 
     // The border's width shows once there is a border.
     await expect(panel.getByRole("radiogroup", { name: "Border width", exact: true })).toHaveCount(0);
+    // Without a border its cell is one column, like Fill's; with one, color and width take two.
+    await expect(panel.locator(".bf-propgroup.bf-prop--wide")).toHaveCount(0);
     await panel.getByLabel("Border", { exact: true }).fill("#3147b8");
+    await expect(panel.locator(".bf-propgroup.bf-prop--wide")).toHaveCount(1);
     const bw = panel.getByRole("radiogroup", { name: "Border width", exact: true });
     await expect(bw).toBeVisible();
     await expect(bw.getByRole("radio")).toHaveText(["1 pt", "2 pt", "3 pt"]);
@@ -309,16 +313,19 @@ test.describe("U7f: the editor's choose-one controls are the kit's", () => {
   test("AC-2085: a border width a file brought (4 pt, 0.5 pt) is a choice of its own, chosen, and the three stay", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "the same list at every width");
     const doc = await PDFDocument.create();
-    const sheet = doc.addPage([400, 300]);
+    const sheet = doc.addPage([400, 440]);
     const form = doc.getForm();
-    form.createTextField("thick_border").addToPage(sheet, { x: 40, y: 220, width: 200, height: 30, borderWidth: 4, borderColor: rgb(0, 0, 0.6) });
-    form.createTextField("hairline").addToPage(sheet, { x: 40, y: 150, width: 200, height: 30, borderWidth: 0.5, borderColor: rgb(0, 0, 0.6) });
-    form.createTextField("two_pt").addToPage(sheet, { x: 40, y: 80, width: 200, height: 30, borderWidth: 2, borderColor: rgb(0, 0, 0.6) });
+    const add = (name: string, y: number, borderWidth: number) => form.createTextField(name).addToPage(sheet, { x: 40, y, width: 200, height: 30, borderWidth, borderColor: rgb(0, 0, 0.6) });
+    add("thick_border", 360, 4);
+    add("hairline", 290, 0.5);
+    add("two_pt", 220, 2);
+    add("a_third", 150, 1 / 3);
+    add("nearly_one", 80, 1.004);
     await page.goto("/edit-pdf");
     await page.getByTestId("editor-input").setInputFiles({ name: "borders.pdf", mimeType: "application/pdf", buffer: Buffer.from(await doc.save()) });
     await expect(page.getByTestId("page-1")).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
     await formTool(page);
-    await expect(page.locator(".bf-field")).toHaveCount(3);
+    await expect(page.locator(".bf-field")).toHaveCount(5);
     const panel = page.locator(".bf-props");
     const bw = panel.getByRole("radiogroup", { name: "Border width", exact: true });
     const widths = () => bw.getByRole("radio").evaluateAll((els) => els.map((el) => `${el.textContent}${el.getAttribute("aria-checked") === "true" ? " (chosen)" : ""}`));
@@ -326,6 +333,9 @@ test.describe("U7f: the editor's choose-one controls are the kit's", () => {
       ["thick_border", ["1 pt", "2 pt", "3 pt", "4 pt (chosen)"]],
       ["hairline", ["0.5 pt (chosen)", "1 pt", "2 pt", "3 pt"]],
       ["two_pt", ["1 pt", "2 pt (chosen)", "3 pt"]],
+      // A width is named to a hundredth of a point, and one that reads as one of the three is that one.
+      ["a_third", ["0.33 pt (chosen)", "1 pt", "2 pt", "3 pt"]],
+      ["nearly_one", ["1 pt (chosen)", "2 pt", "3 pt"]],
     ] as const) {
       await page.locator(".bf-field", { hasText: name }).click();
       await expect(panel).toHaveAccessibleName(`Text field ${name}`);
@@ -339,6 +349,34 @@ test.describe("U7f: the editor's choose-one controls are the kit's", () => {
         await bw.getByRole("radio", { name: "2 pt", exact: true }).click();
         expect(await widths()).toEqual(["1 pt", "2 pt (chosen)", "3 pt"]);
       }
+      await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
+    }
+  });
+
+  test("AC-2086: on a 360 px phone the panel's More part keeps one column when a border is set, and nothing in it is wider than it", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile", "a narrow phone's panel");
+    await page.setViewportSize({ width: 360, height: 780 });
+    await open(page);
+    await fields(page);
+    const panel = page.locator(".bf-props");
+    const more = panel.locator(".bf-props-more");
+    const grid = () => more.evaluate((el) => ({ columns: getComputedStyle(el).gridTemplateColumns.split(" ").length, fits: el.scrollWidth <= el.clientWidth }));
+    for (const kind of ["checkbox", "text"]) {
+      await page.locator(`.bf-field[data-kind="${kind}"]`).first().click();
+      await expect(panel).toBeVisible();
+      await expect(page.locator(".bf-field")).toHaveCount(7);
+      const open = panel.getByRole("button", { name: "More", exact: true });
+      if ((await open.getAttribute("aria-expanded")) !== "true") await open.click();
+      await expect(more).toBeVisible();
+      expect(await grid(), `${kind}, no border`).toEqual({ columns: 1, fits: true });
+      await panel.getByLabel("Border", { exact: true }).fill("#3147b8");
+      const bw = panel.getByRole("radiogroup", { name: "Border width", exact: true });
+      await expect(bw).toBeVisible();
+      expect(await grid(), `${kind}, with a border`).toEqual({ columns: 1, fits: true });
+      const [p, g] = [(await panel.boundingBox())!, (await bw.boundingBox())!];
+      expect(g.x + g.width, kind).toBeLessThanOrEqual(p.x + p.width);
+      expect((await facts(bw)).h, kind).toBe(40);
       await page.keyboard.press("Escape");
       await expect(panel).toHaveCount(0);
     }

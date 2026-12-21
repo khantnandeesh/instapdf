@@ -55,6 +55,8 @@ textarea.bf-input { padding: 0.15em 0.2em; white-space: pre-wrap; overflow: hidd
 .bf-prop { display: flex; align-items: center; gap: 6px; min-height: 32px; }
 .bf-prop--name { flex-wrap: wrap; }
 .bf-props-more .bf-prop--wide { grid-column: span 2; }
+/* Below 402px the panel (100vw - 32px, less its padding and edge) holds one 170px column: a part that spans two would add a second, squeezed one, so it takes the row instead. */
+@media (max-width: 401.98px) { .bf-props-more .bf-prop--wide { grid-column: 1 / -1; } }
 .bf-props-more > .mp-btn { place-self: center start; }
 .bf-prop--options { flex-direction: column; align-items: stretch; grid-column: 1 / -1; }
 .bf-prop-label { color: var(--muted); font-weight: 500; white-space: nowrap; }
