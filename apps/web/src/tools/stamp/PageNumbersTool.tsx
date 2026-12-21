@@ -42,7 +42,7 @@ export function PageNumbersTool() {
   const margin = (where: string) => <Select id={`numbers-margin-${where}`} label={sc.margin} value={opts.margin} options={EDGE_OPTIONS} onChange={(margin) => setOpts({ margin })} />;
   const look = (where: string) => (
     <Group title={sc.stepLook}>
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="ip-opt-pair">
         <Select id={`numbers-format-${where}`} label={c.format} value={opts.format} options={FORMAT_OPTIONS} onChange={(format) => setOpts({ format })} />
         <FirstNumberField id={`numbers-first-${where}`} value={opts.first} onChange={(first) => setOpts({ first })} />
       </div>

@@ -144,14 +144,14 @@ export function RenameTool() {
     </Button>
   );
   const preview = (
-    <p className="ip-doc-note ip-doc-line" aria-live="polite" data-testid="rename-preview">
+    <p className="ip-opt-note ip-doc-line" aria-live="polite" data-testid="rename-preview">
       {!spots.length ? " " : !firstName ? c.reading : firstName.kept.length ? c.noText : (<>{c.becomes} <strong className="font-semibold text-ink-black">{firstName.names[0]}</strong></>)}
     </p>
   );
   const pattern = (where: string) => (
     <>
       <TextInput id={`rename-pattern-${where}`} label={c.pattern} hideLabel value={opts.pattern} placeholder={autoPattern(Math.max(1, spots.length))} maxLength={200} onChange={(v) => setOpts({ pattern: v })} />
-      <p className="ip-doc-note">{spots.length > 1 ? c.patternHelpMany(spots.length) : c.patternHelp}</p>
+      <p className="ip-opt-note">{spots.length > 1 ? c.patternHelpMany(spots.length) : c.patternHelp}</p>
     </>
   );
   const spot = spots[at];
@@ -204,7 +204,7 @@ export function RenameTool() {
             />
             <div className="ip-doc-two ip-doc-next min-w-0 dock-bar:flex-1">
               {choose("bar")}
-              <p className="ip-doc-note" aria-hidden="true">{firstName && !firstName.kept.length ? firstName.names[0] : ""}</p>
+              <p className="ip-opt-note" aria-hidden="true">{firstName && !firstName.kept.length ? firstName.names[0] : ""}</p>
             </div>
           </div>
         )}

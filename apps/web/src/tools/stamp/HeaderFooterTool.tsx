@@ -75,11 +75,11 @@ export function HeaderFooterTool() {
   const rest = (where: string) => (
     <>
       <Group title={c.header}>
-        <div className="ip-stamp-three">{PLACES.slice(0, 3).map((p) => field(where, p))}</div>
+        <div className="ip-opt-trio">{PLACES.slice(0, 3).map((p) => field(where, p))}</div>
       </Group>
       <Group title={c.footer}>
-        <div className="ip-stamp-three">{PLACES.slice(3).map((p) => field(where, p))}</div>
-        <p className="ip-stamp-hint">{c.tokens}</p>
+        <div className="ip-opt-trio">{PLACES.slice(3).map((p) => field(where, p))}</div>
+        <p className="ip-opt-note">{c.tokens}</p>
       </Group>
       <Group title={sc.stepLook}>
         <StyleFields

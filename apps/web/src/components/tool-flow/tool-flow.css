@@ -333,3 +333,42 @@ body:has([data-testid="drop-overlay"][data-active]) .mp-dropcard {
     display: none;
   }
 }
+
+/* Short fields side by side behind More options (spec U6b), the one layout for every tool: two or three to
+   a row, evenly, or `--lead` when the first holds the longest words. `OptionPair` draws the first; a tool
+   that has a class name in that place already uses the class. */
+@layer components {
+  .ip-opt-pair,
+  .ip-opt-trio {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: calc(var(--spacing) * 2.5);
+  }
+  /* Three are narrow: a tighter gap leaves each list room for its longest choice, and a name that takes
+     two lines must not push its field below the others. */
+  .ip-opt-trio {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: end;
+    gap: calc(var(--spacing) * 2);
+  }
+  .ip-opt-pair--lead {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+  .ip-opt-trio--lead {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 2fr);
+  }
+  /* A text's font, size and color on one row: a size is two digits, a color's name must show whole. */
+  .ip-opt-trio--look {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 4fr);
+  }
+  /* A line of help under an option or in its place. On the bottom bar's pink the muted gray is too faint
+     for 13 px (key checks F10 G-9): there it takes the ink. */
+  .ip-opt-note {
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+  [data-ip-dock="bar"] .ip-opt-note {
+    color: var(--ink);
+  }
+}

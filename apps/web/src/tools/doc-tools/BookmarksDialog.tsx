@@ -161,11 +161,11 @@ export function BookmarksDialog({ open, onClose, rows, onChange, pageCount, file
                   })}
                 </ul>
               ) : (
-                <p className="ip-doc-note ip-bm-empty" data-testid="bm-none">{c.none}</p>
+                <p className="ip-opt-note ip-bm-empty" data-testid="bm-none">{c.none}</p>
               )}
             </>
           ) : (
-            <p className="ip-doc-note ip-bm-empty">{c.empty}</p>
+            <p className="ip-opt-note ip-bm-empty">{c.empty}</p>
           )}
           <p className="ip-bm-error" aria-live="polite" data-testid="bm-error">
             {error === "title" ? c.errors.title : error === "page" ? c.errors.page(pageCount) : " "}
@@ -185,7 +185,7 @@ export function BookmarksDialog({ open, onClose, rows, onChange, pageCount, file
                 {peek !== null && <PagePicture api={api} fileId={file?.id} index={peek} size={peekSize} draw={720} show={open} />}
               </div>
             )}
-            <figcaption className="ip-doc-note" aria-live="polite">
+            <figcaption className="ip-opt-note" aria-live="polite">
               {peek === null ? c.peekNone : c.peek(peek + 1, current?.title ?? "")}
             </figcaption>
             {/* Reading size, and stepping through the pages to find where a section starts: the shared page viewer. */}

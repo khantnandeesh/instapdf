@@ -40,6 +40,13 @@ const RULES: Rule[] = [
     allow: /^components\/tile\//,
     use: "TilePage, TileHit and the other parts in components/tile/parts",
   },
+  {
+    // Short option fields side by side (spec U6b): one gap and one set of shares for every tool.
+    id: "own-option-row",
+    pattern: /\bgrid grid-cols-[23] gap-|\bgrid-cols-\[[\d.]+fr_/g,
+    allow: /^(?!tools\/)/, // a tool's own options; a catalogue or a dialog lays out other things
+    use: "the classes ip-opt-pair and ip-opt-trio (components/tool-flow/tool-flow.css), or OptionPair from components/tool-flow/OptionFields",
+  },
 ];
 
 function sources(dir: string, out: string[] = []): string[] {

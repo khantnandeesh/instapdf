@@ -9,6 +9,7 @@
     "components/site/ToolMenu.tsx": 1,
     "components/tool-flow/ActionSlot.tsx": 3,
     "components/tool-flow/NoticeStack.tsx": 1,
+    "components/workspace/HistoryButtons.tsx": 2,
     "tools/editor/Chrome.tsx": 13,
     "tools/editor/DownloadCard.tsx": 1,
     "tools/editor/EditorShell.tsx": 7,
@@ -26,7 +27,6 @@
     "tools/forms/FormToolOptions.tsx": 4,
     "tools/forms/ReviewPill.tsx": 5,
     "tools/forms/TabOrderPanel.tsx": 3,
-    "components/workspace/HistoryButtons.tsx": 2,
     "tools/split/SplitTool.tsx": 1
   },
   "own-dialog-or-menu": {
@@ -36,6 +36,7 @@
   },
   "inline-svg": {
     "components/tool-flow/ActionSlot.tsx": 1,
+    "components/workspace/workspace.tsx": 1,
     "tools/editor/EngineProgress.tsx": 1,
     "tools/editor/LineEditBox.tsx": 1,
     "tools/editor/ObjectView.tsx": 6,
@@ -44,10 +45,10 @@
     "tools/forms/FieldLayer.tsx": 2,
     "tools/forms/ReviewPill.tsx": 3,
     "tools/merge/MergeOptions.tsx": 1,
-    "components/workspace/workspace.tsx": 1,
     "tools/organize/OrganizeTool.tsx": 1
   },
   "own-page-tile": {
     "components/page-edit/SegmentGrid.tsx": 1
-  }
+  },
+  "own-option-row": {}
 }

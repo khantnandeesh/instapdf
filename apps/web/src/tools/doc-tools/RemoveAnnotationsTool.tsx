@@ -40,7 +40,7 @@ export function RemoveAnnotationsTool() {
           <ToggleChip key={k.id} label={k.label} pressed={!!opts[k.id]} onChange={(v) => setOpts({ [k.id]: v } as Partial<Remembered>)} data-testid={`annot-${k.id}`} />
         ))}
       </div>
-      <p className="ip-doc-note">{c.note}</p>
+      <p className="ip-opt-note">{c.note}</p>
     </div>
   );
   return (

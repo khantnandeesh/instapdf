@@ -1,5 +1,4 @@
 "use client";
-import "./stamp.css";
 import type { ReactNode } from "react";
 import { StampLayer } from "@/components/page-edit/StampLayer";
 import type { PageDecoration, ToolOutput } from "@/components/tool-flow/types";
@@ -63,7 +62,7 @@ const FACE_OPTIONS = STAMP_FONTS.flatMap((f) => [
 /** The controls of a text style, two to a row. `where` keeps the ids apart when the panel and the sheet both hold them; `beside` shares the colour's row. */
 export function StyleFields({ where, style, sizes, sizeField, onChange, beside, colour = true, oneRow }: { /** Stands in for the list of sizes (Watermark: a field for any size). */ sizeField?: ReactNode; where: string; style: StyleState; sizes: readonly string[]; onChange: (patch: Partial<StyleState>) => void; beside?: ReactNode; colour?: boolean; /** All three on one row, where the panel has no room for two (Bates numbers). */ oneRow?: boolean }) {
   return (
-    <div className={oneRow ? "ip-style-row" : "grid grid-cols-2 gap-2.5"}>
+    <div className={oneRow ? "ip-opt-trio ip-opt-trio--look" : "ip-opt-pair"}>
       <Select
         id={`stamp-font-${where}`}
         label={c.font}

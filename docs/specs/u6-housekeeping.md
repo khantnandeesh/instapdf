@@ -32,7 +32,7 @@ The rule is in `docs/design/berrypdf.md` → "Shared components". This spec says
 - The three dead stylesheet imports are gone. No class from that sheet was used in those tools, so no style changes; those three pages load one stylesheet fewer.
 - The design doc's "Working mode" says what the tools do, and "Shared components" has the new rows.
 
-Not in this pass: six stamp and document tools lay out their option rows with their own grid classes (`doc-tools.css`, `stamp.css`) where `OptionFields` and `OptionPair` exist. Moving them changes widths by a few px, so it is a pass of its own with pictures (U6b in the backlog row).
+Not in this pass: six stamp and document tools lay out their option rows with their own grid classes (`doc-tools.css`, `stamp.css`) where `OptionFields` and `OptionPair` exist. Moving them changes widths by a few px, so it is a pass of its own with pictures (U6b, `docs/specs/u6b-option-rows.md`).
 
 ## 3. Acceptance criteria
 

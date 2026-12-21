@@ -21,7 +21,7 @@ export function OptionColumn({ full, children }: { full?: boolean; children: Rea
 
 /** Two short fields side by side behind More options, so a tool with many options keeps its sheet on one screen. `lead`: the first holds more than a select (a length beside it) and gets the wider share. */
 export function OptionPair({ lead, children }: { lead?: boolean; children: ReactNode }) {
-  return <div className={`grid gap-2.5 ${lead ? "grid-cols-[3fr_2fr]" : "grid-cols-2"}`}>{children}</div>;
+  return <div className={lead ? "ip-opt-pair ip-opt-pair--lead" : "ip-opt-pair"}>{children}</div>;
 }
 
 /**

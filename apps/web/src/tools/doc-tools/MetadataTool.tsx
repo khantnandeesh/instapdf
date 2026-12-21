@@ -112,10 +112,10 @@ export function MetadataTool() {
   const mode = (where: string) => <SegmentedControl look="tabs" label={c.mode} value={form.mode} options={MODES} onChange={(m) => patch({ mode: m })} className="shrink-0" data-where={where} />;
   const fields = (where: string, many: boolean) =>
     form.mode === "remove" ? (
-      <p className="ip-doc-note">{c.removeNote}</p>
+      <p className="ip-opt-note">{c.removeNote}</p>
     ) : (
       <div className="flex flex-col gap-2.5" aria-busy={!loaded || undefined}>
-        <div className="ip-doc-fields">
+        <div className="ip-opt-pair">
           {STANDARD_FIELDS.map((name) => (
             <TextInput key={name} id={`meta-${name}-${where}`} label={c.fields[name]} value={form.standard[name] ?? ""} maxLength={FIELD_LIMITS.value} onChange={(value) => setForm((f) => ({ ...f, standard: { ...f.standard, [name]: value } }))} className={WIDE.has(name) ? "ip-doc-wide" : undefined} />
           ))}
@@ -132,7 +132,7 @@ export function MetadataTool() {
             {c.add}
           </Button>
         )}
-        {many && <p className="ip-doc-note">{c.many}</p>}
+        {many && <p className="ip-opt-note">{c.many}</p>}
       </div>
     );
 
