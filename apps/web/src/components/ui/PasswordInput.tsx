@@ -58,7 +58,7 @@ export const PasswordInput = forwardRef<
           pressed={visible}
           size="sm"
           tooltip={false}
-          className="absolute top-[5px] right-[5px]"
+          className="absolute end-1 top-1/2 -translate-y-1/2"
           icon={<EyeIcon size={18} />}
           onClick={() => {
             const el = input.current;

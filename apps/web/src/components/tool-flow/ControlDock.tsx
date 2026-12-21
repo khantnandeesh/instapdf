@@ -40,7 +40,7 @@ export function ControlDock({
   start?: ReactNode;
   /** The More options trigger (page-select/MoreOptions; spec F4/F5 UI P-3, U3), after the options. */
   more?: ReactNode;
-  /** The bar only: a one-file tool's picker, moved out of its tools row on phones (screen fit, eval G-9). */
+  /** The bar only: the picker of a tool with no tools of its own in the row over the pages, with one file or many (screen fit, eval G-9; one home, spec U5). */
   add?: ReactNode;
   /** Working (spec §6): the options dim to 0.45 and go inert. */
   dimmed?: boolean;

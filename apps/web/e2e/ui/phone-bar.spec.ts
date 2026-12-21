@@ -31,10 +31,11 @@ const pickers = (page: Page) =>
     .evaluateAll((els) => els.map((el) => (el.closest("[data-ip-dock]") ? "bar" : "row")));
 
 test.describe("U5: the phone's bottom bar", () => {
-  for (const slug of ["compress-pdf", "repair-pdf", "ocr-pdf", "grayscale-pdf"]) {
-    test(`AC-2035, AC-2036: ${slug} keeps Add files in the bar and one width for its button, with one file or two`, async ({ page }, info) => {
+  // A tablet's bar too (768 px), where the row over the pages stays for the size slider.
+  for (const [slug, size] of [["compress-pdf", PHONE], ["repair-pdf", PHONE], ["ocr-pdf", PHONE], ["grayscale-pdf", PHONE], ["compress-pdf", { width: 768, height: 664 }]] as const) {
+    test(`AC-2035, AC-2036: at ${size.width} px ${slug} keeps Add files in the bar and one width for its button, with one file or two`, async ({ page }, info) => {
       test.skip(isDesktop(info.project.name), "the bar is the phone's");
-      await page.setViewportSize(PHONE);
+      await page.setViewportSize(size);
       await open(page, slug, "three-pages.pdf");
       expect(await pickers(page), "one file").toEqual(["bar"]);
       const one = await box(primary(page));
