@@ -8,7 +8,7 @@ import { emptyForm } from "@/lib/forms/model";
 import { fieldKey, fieldTab, loadForms, nudgeAfterDownload } from "@/tools/forms/core";
 import { FormsChrome } from "@/tools/forms/lazy";
 import { useRouter } from "next/navigation";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -243,7 +243,9 @@ export function EditorShell(props: ShellProps) {
   }, []);
 
   const say = useCallback((msg: string) => setAnnounce((a) => (a === msg ? `${msg} ` : msg)), []);
-  const showToast = useCallback((t: Omit<Toast, "key">) => setToast({ ...t, key: Date.now() }), []);
+  // A count, not the time: two messages in one millisecond are still two.
+  const toastKey = useRef(0);
+  const showToast = useCallback((t: Omit<Toast, "key">) => setToast({ ...t, key: ++toastKey.current }), []);
 
   // Open: page sizes, then the controller; the engine and the device store in the background.
   useEffect(() => {
@@ -335,7 +337,7 @@ type FrameProps = ShellProps & {
   recovery: LoadedSession | null;
   setRecovery: (s: LoadedSession | null) => void;
   toast: Toast | null;
-  setToast: (t: Toast | null) => void;
+  setToast: Dispatch<SetStateAction<Toast | null>>;
 };
 
 function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, onBlank, bytes: original, pdf }: FrameProps) {
@@ -1454,7 +1456,8 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
             {wide && <SaveChip />}
             <ViewPill pageCount={pages.length} onZoom={(z) => zoomTo(z)} onFit={fitTo} onGo={goto} />
           </div>
-          <ToastView toast={toast} onDone={() => setToast(null)}>
+          {/* A message closes itself only: one that came after it (while its time ran out, or from its own action) stays. */}
+          <ToastView toast={toast} onDone={(t) => setToast((x) => (x === t ? null : x))}>
             <FontNotice />
           </ToastView>
         </div>
@@ -1745,22 +1748,23 @@ function RecoveryNotice({ s, onRestore, onDiscard }: { s: LoadedSession; onResto
 }
 
 /** One message: the shared notice in the editor's place, on the shared notice's clock (it waits while the pointer is on it or focus is in it). */
-function Message({ toast, onDone }: { toast: Toast; onDone: () => void }) {
-  const hold = useNoticeClock(toast.action ? 8000 : toast.tone === "danger" ? 7000 : 4000, onDone);
+function Message({ toast, onDone }: { toast: Toast; onDone: (t: Toast) => void }) {
+  const done = () => onDone(toast);
+  const box = useNoticeClock(toast.action ? 8000 : toast.tone === "danger" ? 7000 : 4000, done);
   return (
     // A line being edited keeps the caret: a press on the message never takes the focus, and its action
     // decides what happens to the line.
-    <div className="ed-toast" data-testid="editor-notice" {...hold} onMouseDown={(e) => e.preventDefault()}>
+    <div ref={box} className="ed-toast" data-testid="editor-notice" onMouseDown={(e) => e.preventDefault()}>
       <Notice
         tone={toast.tone}
         look="alert"
-        onDismiss={onDone}
+        onDismiss={done}
         action={
           toast.action && {
             label: toast.action.label,
             onClick: () => {
               toast.action!.run();
-              onDone();
+              done();
             },
           }
         }
@@ -1773,7 +1777,7 @@ function Message({ toast, onDone }: { toast: Toast; onDone: () => void }) {
   );
 }
 
-function ToastView({ toast, onDone, children }: { toast: Toast | null; onDone: () => void; children?: ReactNode }) {
+function ToastView({ toast, onDone, children }: { toast: Toast | null; onDone: (t: Toast) => void; children?: ReactNode }) {
   return (
     <div className="ed-toasts">
       {/* The font notice has controls and is announced once by the controller: it is no live region. */}

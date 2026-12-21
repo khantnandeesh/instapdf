@@ -6,7 +6,11 @@
  *          shared button, and a press on the message leaves the caret in the line.
  * AC-2052: a one-row message sits bottom centre over the view pill, and one row under the shared stack's
  *          notice (a second file that would not open) when both show.
- * AC-2053: a message waits while the pointer is on it or focus is in it, and leaves once its time is up.
+ * AC-2053: a message waits while the pointer is on it or focus is in it, and leaves once its time is up;
+ *          a line's font pick drawn into the message counts as the message.
+ * AC-2054: on a phone (390 and 320 px) a message with a long action keeps the row for its words, with the
+ *          action under them and Dismiss on screen.
+ * AC-2055: a message closes only itself: one that arrives as an older one's time runs out is still shown.
  */
 import { expect, test, type Page } from "@playwright/test";
 
@@ -141,6 +145,65 @@ test.describe("U7b: the editor's messages are the shared notice", () => {
     await gone();
   });
 
+  test("AC-2053: a line's font pick inside the message holds its time like the message's own parts", async ({ page }) => {
+    // The narrow layout with a mouse: the line's hint is docked, and moves into a message while one shows.
+    await page.setViewportSize({ width: 800, height: 720 });
+    await page.clock.install();
+    await open(page, "chrome-justified-mixed.pdf");
+    await expect(page.getByTestId("editor-shell")).toHaveAttribute("data-engine", "ready", { timeout: 30_000 });
+    await page.locator('[data-testid="line"][data-text*="in full."]').first().click();
+    const input = page.getByTestId("line-input");
+    await expect(input).toBeFocused();
+    await expect(input).not.toHaveAttribute("data-faces", /pending/);
+    await page.keyboard.press("End");
+    // A private-use code point: no font here has it, so the hint offers "Use your own font".
+    await page.keyboard.type(" \uE123");
+    await expect(page.getByTestId("line-missing-own")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(message(page)).toContainText("Your text is still in the box.", { timeout: 30_000 });
+    const pick = message(page).getByRole("button", { name: "Use your own font" });
+    await expect(pick).toBeVisible();
+    await pick.hover();
+    await page.clock.fastForward(30_000);
+    await expect(message(page)).toHaveCount(1);
+    await page.mouse.move(10, 300);
+    await pick.focus();
+    await page.clock.fastForward(30_000);
+    await expect(message(page)).toHaveCount(1);
+    await expect(pick).toBeFocused();
+  });
+
+  test("AC-2055: a message that arrives as an older one's time runs out is shown, not closed with it", async ({ page }) => {
+    // An image read that fails when the test says so: it stands for any slow step that ends in a message.
+    await page.addInitScript(() => {
+      const w = window as unknown as { hold?: boolean; fail?: (e: Error) => void };
+      const real = Blob.prototype.arrayBuffer;
+      Blob.prototype.arrayBuffer = function (this: Blob) {
+        if (!w.hold) return real.call(this);
+        return new Promise<ArrayBuffer>((_, reject) => (w.fail = reject));
+      };
+    });
+    await open(page, "report-form-3p.pdf");
+    await page.evaluate(() => ((window as unknown as { hold: boolean }).hold = true));
+    await page.getByTestId("image-input").setInputFiles({ name: "x.png", mimeType: "image/png", buffer: Buffer.from("not an image") });
+    await page.waitForFunction(() => !!(window as unknown as { fail?: unknown }).fail);
+    await page.evaluate(() => ((window as unknown as { hold: boolean }).hold = false));
+    await deletePageOne(page);
+    await expect(message(page)).toContainText("Page 1 deleted");
+    // The page is busy from just before the first message's 8 s are up until just after; the read fails in between,
+    // so the older message's timer and the newer message are both waiting when the page is free again.
+    await page.evaluate(async () => {
+      const w = window as unknown as { fail: (e: Error) => void };
+      await new Promise((r) => setTimeout(r, 7_000));
+      const ch = new MessageChannel();
+      ch.port1.onmessage = () => w.fail(new Error("unreadable"));
+      ch.port2.postMessage(0);
+      const until = performance.now() + 2_000;
+      while (performance.now() < until);
+    });
+    await expect(message(page)).toContainText("couldn’t be read");
+  });
+
   test("AC-2052: a one-row message sits bottom centre over the view pill, one row under the shared stack's notice", async ({ page }) => {
     await open(page, "report-form-3p.pdf");
     // A second file that will not open is said by the shared stack, over the open document.
@@ -160,3 +223,40 @@ test.describe("U7b: the editor's messages are the shared notice", () => {
     expect(s.y + s.height).toBeLessThanOrEqual(m.y - 8);
   });
 });
+
+test.describe("U7b: the editor's messages on a phone", () => {
+  for (const width of [390, 320]) {
+    test(`AC-2054: at ${width} px a message with a long action keeps the row for its words, the action under them, Dismiss on screen`, async ({ page }, info) => {
+      test.skip(info.project.name !== "mobile", "the phone layout");
+      await page.setViewportSize({ width, height: 664 });
+      await open(page, "latex-type1c.pdf");
+      await expect(page.getByTestId("editor-shell")).toHaveAttribute("data-engine", "ready", { timeout: 30_000 });
+      await page.locator('[data-testid="line"][data-text^="1.2"]').first().click();
+      const input = page.getByTestId("line-input");
+      await expect(input).toBeFocused();
+      await expect(input).not.toHaveAttribute("data-faces", /pending/);
+      await page.keyboard.press("End");
+      await page.keyboard.type(" and more");
+      await page.keyboard.press("Enter");
+      await expect(message(page)).toContainText("Your text is still in the box.", { timeout: 30_000 });
+      await expect.poll(() => message(page).evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length)).toBe(0);
+      const m = (await message(page).boundingBox())!;
+      const words = (await message(page).locator(".mp-alert > div").first().boundingBox())!;
+      const action = (await message(page).getByRole("button", { name: "Replace with new text" }).boundingBox())!;
+      const close = (await message(page).getByRole("button", { name: "Dismiss" }).boundingBox())!;
+      // The words have the row but for the icon and the close; the action starts under them, at their left edge.
+      expect(words.width).toBeGreaterThanOrEqual(m.width - 110);
+      expect(action.y).toBeGreaterThanOrEqual(words.y + words.height);
+      expect(Math.abs(action.x - words.x)).toBeLessThanOrEqual(1);
+      // All of it on screen, the close at the top right.
+      expect(m.x).toBeGreaterThanOrEqual(0);
+      expect(m.x + m.width).toBeLessThanOrEqual(width);
+      expect(m.y).toBeGreaterThanOrEqual(0);
+      expect(m.y + m.height).toBeLessThanOrEqual(664);
+      expect(close.y).toBeLessThan(words.y + 30);
+      expect(close.x).toBeGreaterThan(words.x + words.width);
+      expect(close.x + close.width).toBeLessThanOrEqual(width);
+    });
+  }
+});
+

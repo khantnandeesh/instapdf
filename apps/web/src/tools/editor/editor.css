@@ -1165,6 +1165,20 @@ html[data-ed-box] .ed-wide {
 .ed-toast .mp-alert {
   animation-name: ip-fade-up;
 }
+/* Narrow screens: the words keep the row and the action goes under them, as the editor's message
+   always did there (on the kit's one row a long action left the words a column 23px wide at 320px). */
+.ed-narrow .ed-toast .mp-alert {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  row-gap: 12px;
+}
+.ed-narrow .ed-toast .mp-alert > .mp-btn {
+  grid-area: 2 / 2;
+  justify-self: start;
+}
+.ed-narrow .ed-toast .mp-alert > .mp-iconbtn {
+  grid-area: 1 / 3;
+}
 /* A line's font picks, moved into the message while one shows (LineEditBox). */
 .ed-toast__slot {
   display: contents;

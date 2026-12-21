@@ -1,6 +1,6 @@
 "use client";
 import "./notice-stack.css";
-import { useEffect, useRef, useState, type FocusEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { exit } from "@/lib/motion";
 import { LinkButton } from "../ui/LinkButton";
 import { Notice } from "../ui/Notice";
@@ -67,10 +67,12 @@ function NoticeItems({ items }: { items: string[] }) {
 
 /**
  * A notice's clock: after `ms` it calls `onTime`, but it stands still while the pointer is over the
- * notice or focus is inside it (WCAG 2.2.1). The handlers go on the notice's box. The editor's own
- * messages run on it too (spec U7 §2).
+ * notice or focus is inside it (WCAG 2.2.1). The ref it returns goes on the notice's box. It listens on
+ * the box itself, so what another component draws into the notice (a portal) counts as the notice.
+ * The editor's own messages run on it too (spec U7 §2).
  */
 export function useNoticeClock(ms: number | undefined, onTime: () => void) {
+  const box = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
   const left = useRef(ms ?? 0);
   const fire = useRef(onTime);
@@ -84,21 +86,24 @@ export function useNoticeClock(ms: number | undefined, onTime: () => void) {
       left.current -= Date.now() - started;
     };
   }, [ms, paused]);
-  return {
-    onPointerEnter: () => setPaused(true),
-    onPointerLeave: () => setPaused(false),
-    onFocus: () => setPaused(true),
-    onBlur: (e: FocusEvent<HTMLElement>) => {
-      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPaused(false);
-    },
-  };
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const types = ["pointerenter", "pointerleave", "focusin", "focusout"];
+    // The last thing to happen decides, as before: in or onto it holds the clock, out or off it lets it run.
+    const on = (e: Event) => setPaused(e.type === "pointerenter" || e.type === "focusin" || (e.type === "focusout" && el.contains((e as FocusEvent).relatedTarget as Node | null)));
+    for (const t of types) el.addEventListener(t, on);
+    return () => {
+      for (const t of types) el.removeEventListener(t, on);
+    };
+  }, []);
+  return box;
 }
 
 /** One notice. With `timeoutMs` it dismisses itself, on the notice's clock. */
 function TimedNotice({ notice: n, onDismiss }: { notice: FlowNotice; onDismiss: () => void }) {
-  const box = useRef<HTMLDivElement>(null);
   const dismiss = () => void exit(box.current, "toast").then(onDismiss);
-  const hold = useNoticeClock(n.timeoutMs, () => {
+  const box = useNoticeClock(n.timeoutMs, () => {
     n.onExpire?.();
     dismiss();
   });
@@ -106,7 +111,6 @@ function TimedNotice({ notice: n, onDismiss }: { notice: FlowNotice; onDismiss: 
     <div
       ref={box}
       data-testid="notice"
-      {...hold}
     >
       <Notice tone={n.tone} look="alert" title={n.title} onDismiss={dismiss} action={n.action}>
         {n.body && <p>{n.body}</p>}
