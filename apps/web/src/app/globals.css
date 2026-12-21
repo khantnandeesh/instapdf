@@ -1289,6 +1289,7 @@
     /* A border, not an outline: the checked choice is the one that takes focus, and its focus
        outline must stay free to show. */
     .ip-seg-checked,
+    .mp-btn--tool[aria-pressed="true"],
     .mp-iconbtn:is([aria-pressed="true"], [aria-checked="true"]) {
       border: 2px solid Highlight;
     }

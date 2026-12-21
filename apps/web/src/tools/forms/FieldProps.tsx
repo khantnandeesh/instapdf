@@ -25,7 +25,8 @@ export type FieldPropsProps = {
   onClose: () => void;
 };
 
-const BORDER_WIDTHS: SegmentOption<string>[] = ["1", "2", "3"].map((n) => ({ value: n, label: `${n} pt` }));
+/** The three widths to choose from, and the field's own where a file brought another (4 pt, 0.5 pt): the control never shows a width the field does not have. */
+const borderWidths = (own: number): SegmentOption<string>[] => [...new Set([1, 2, 3, own])].sort((a, b) => a - b).map((n) => ({ value: `${n}`, label: `${+n.toFixed(2)} pt` }));
 const ALIGNS: SegmentOption<FieldStyle["align"]>[] = [
   { value: "left", label: "Left" },
   { value: "center", label: "Center" },
@@ -86,12 +87,13 @@ export const FieldProps = memo(function FieldProps({ form, fieldId, widgetId, pa
         return <ColorInput key={k} label="Color" value={f.style.color} onChange={(c) => style({ color: c ?? "#000000" }, "Change text color")} />;
       case "border":
         return (
-          <div key={k} className="bf-propgroup">
+          // With a border its width shows beside it: the two take two columns, so the track is not squeezed into one.
+          <div key={k} className={f.style.border ? "bf-propgroup bf-prop--wide" : "bf-propgroup"}>
             <ColorInput label="Border" value={f.style.border} allowNone onChange={(c) => style({ border: c, borderWidth: c && !f.style.borderWidth ? 1 : f.style.borderWidth }, "Change border")} />
             {f.style.border && (
               <div className="bf-prop">
                 <span className="bf-prop-label">Width</span>
-                <SegmentedControl look="tabs" className="mp-tabs--xs" label="Border width" value={`${f.style.borderWidth || 1}`} options={BORDER_WIDTHS} onChange={(n) => style({ borderWidth: +n }, "Change border width")} />
+                <SegmentedControl look="tabs" className="mp-tabs--xs" label="Border width" value={`${f.style.borderWidth || 1}`} options={borderWidths(f.style.borderWidth || 1)} onChange={(n) => style({ borderWidth: +n }, "Change border width")} />
               </div>
             )}
           </div>

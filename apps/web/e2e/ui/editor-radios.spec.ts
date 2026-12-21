@@ -14,8 +14,14 @@
  *          panel with its whole word (they wrap where the panel is narrow); the one in force is on.
  * AC-2083: none of these is a button of the editor's or the forms mode's own any more.
  * (AC-2084, the keys' arithmetic, is a unit test: src/components/ui/radio-key.test.ts.)
+ * AC-2085: a field whose border has a width that is not one of the three (a file brought 4 pt, or
+ *          0.5 pt) shows that width as a choice of its own, chosen: never "1 pt" for a width it does
+ *          not have.
+ * AC-2086: on a phone, a border's color and its width are one row inside the panel, clear of the cell
+ *          beside them.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { PDFDocument, rgb } from "pdf-lib";
 
 const corpus = (name: string) => `../../tests/parity/editor/${name}`;
 
@@ -105,8 +111,9 @@ test.describe("U7f: the editor's choose-one controls are the kit's", () => {
     await expect.poll(() => facts(pen)).toMatchObject({ bg: onBg, color: onInk, moving: 0 });
     await marker.hover();
     await expect.poll(() => facts(marker)).toMatchObject({ bg: milk, moving: 0 });
-    // Its tooltip is the editor's one, with the choice's name.
+    // Its tooltip is the editor's one, with the choice's name, and the button's own is not drawn as well.
     await expect(page.getByTestId("tip")).toHaveText("Marker");
+    expect(await props.locator("[role=radio] .ip-tooltip").count()).toBe(0);
     await page.mouse.move(5, 300);
 
     // One tab stop a group: the chosen one.
@@ -170,8 +177,15 @@ test.describe("U7f: the editor's choose-one controls are the kit's", () => {
     expect(await stops(group)).toEqual(["Text field"]);
     // Each keeps the kit's 44 px hit area, behind its neighbours' own boxes (the row is the kit's icon row).
     expect(await group.evaluate((el) => getComputedStyle(el).isolation)).toBe("isolate");
-    // Every kind is whole inside the box that holds the options (they wrap in the 280 px panel).
-    const box = (await strip.boundingBox())!;
+    expect(await group.locator(".ip-tooltip").count()).toBe(0);
+    // Every kind is whole inside what holds the options: the properties panel on a wide screen (280 px:
+    // the seven wrap), the strip on a phone.
+    const box = await (wide(page) ? page.getByTestId("editor-props") : strip).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      const [left, right] = [parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth), parseFloat(cs.paddingRight) + parseFloat(cs.borderRightWidth)];
+      return { x: r.x + left, width: r.width - left - right };
+    });
     for (const r of await radios.all()) {
       const b = (await r.boundingBox())!;
       expect(b.x).toBeGreaterThanOrEqual(box.x - 0.5);
@@ -249,10 +263,13 @@ test.describe("U7f: the editor's choose-one controls are the kit's", () => {
     await bw.getByRole("radio", { name: "3 pt", exact: true }).click();
     await expect(bw.getByRole("radio", { name: "3 pt", exact: true })).toHaveAttribute("aria-checked", "true");
     expect(await stops(bw)).toEqual(["3 pt"]);
-    // The group is inside the panel.
+    // The group is inside the panel, and (AC-2086) the border's row ends before the cell beside it begins.
     const p = (await panel.boundingBox())!;
     const g = (await bw.boundingBox())!;
     expect(g.x + g.width).toBeLessThanOrEqual(p.x + p.width);
+    const fill = (await panel.locator(".bf-prop", { has: page.getByLabel("Fill", { exact: true }) }).boundingBox())!;
+    const overlap = g.x < fill.x + fill.width && fill.x < g.x + g.width && g.y < fill.y + fill.height && fill.y < g.y + g.height;
+    expect(overlap, "the width's track and the Fill cell").toBe(false);
     // AC-2083: no radio of the forms mode's own is left.
     expect(await panel.locator("[role=radio]:not(.mp-tab)").count()).toBe(0);
     expect(await page.locator(".bf-seg").count()).toBe(0);
@@ -287,5 +304,43 @@ test.describe("U7f: the editor's choose-one controls are the kit's", () => {
     await page.mouse.move(5, 5);
     await expect.poll(() => facts(rows)).toMatchObject({ bg: await token(page, "--tool-active-bg"), color: await token(page, "--tool-active-ink"), moving: 0 });
     expect(await page.locator(".bf-sortbar").count()).toBe(0);
+  });
+
+  test("AC-2085: a border width a file brought (4 pt, 0.5 pt) is a choice of its own, chosen, and the three stay", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "the same list at every width");
+    const doc = await PDFDocument.create();
+    const sheet = doc.addPage([400, 300]);
+    const form = doc.getForm();
+    form.createTextField("thick_border").addToPage(sheet, { x: 40, y: 220, width: 200, height: 30, borderWidth: 4, borderColor: rgb(0, 0, 0.6) });
+    form.createTextField("hairline").addToPage(sheet, { x: 40, y: 150, width: 200, height: 30, borderWidth: 0.5, borderColor: rgb(0, 0, 0.6) });
+    form.createTextField("two_pt").addToPage(sheet, { x: 40, y: 80, width: 200, height: 30, borderWidth: 2, borderColor: rgb(0, 0, 0.6) });
+    await page.goto("/edit-pdf");
+    await page.getByTestId("editor-input").setInputFiles({ name: "borders.pdf", mimeType: "application/pdf", buffer: Buffer.from(await doc.save()) });
+    await expect(page.getByTestId("page-1")).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
+    await formTool(page);
+    await expect(page.locator(".bf-field")).toHaveCount(3);
+    const panel = page.locator(".bf-props");
+    const bw = panel.getByRole("radiogroup", { name: "Border width", exact: true });
+    const widths = () => bw.getByRole("radio").evaluateAll((els) => els.map((el) => `${el.textContent}${el.getAttribute("aria-checked") === "true" ? " (chosen)" : ""}`));
+    for (const [name, want] of [
+      ["thick_border", ["1 pt", "2 pt", "3 pt", "4 pt (chosen)"]],
+      ["hairline", ["0.5 pt (chosen)", "1 pt", "2 pt", "3 pt"]],
+      ["two_pt", ["1 pt", "2 pt (chosen)", "3 pt"]],
+    ] as const) {
+      await page.locator(".bf-field", { hasText: name }).click();
+      await expect(panel).toHaveAccessibleName(`Text field ${name}`);
+      const more = panel.getByRole("button", { name: "More", exact: true });
+      if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
+      await expect(bw).toBeVisible();
+      expect(await widths(), name).toEqual(want);
+      expect(await stops(bw), name).toEqual([want.find((w) => w.endsWith("(chosen)"))!.replace(" (chosen)", "")]);
+      if (name === "thick_border") {
+        // One of the three chosen: the field's old width is no longer offered.
+        await bw.getByRole("radio", { name: "2 pt", exact: true }).click();
+        expect(await widths()).toEqual(["1 pt", "2 pt (chosen)", "3 pt"]);
+      }
+      await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
+    }
   });
 });
