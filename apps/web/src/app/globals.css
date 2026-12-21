@@ -264,6 +264,34 @@
     transform: none;
     box-shadow: none;
   }
+  /* Dense (Button size="xs"): a panel floating on the page, where a 38px button would crowd its fields
+     (the forms mode's field panel and review pill). 30px, and 40px where the pointer is a finger (the
+     tool variant keeps its 1px edge and is 32px). The berry one sits on a 2px lip with no glow, so
+     nothing spills out of a small panel. */
+  .mp-btn.mp-btn--xs {
+    font-size: 13px;
+    line-height: 20px;
+    padding: 5px 10px;
+    border-radius: 10px;
+    gap: 6px;
+  }
+  .mp-btn--xs:not(.mp-btn--ghost, .mp-btn--soft, .mp-btn--line, .mp-btn--outline, .mp-btn--tool, .mp-btn--plain) {
+    box-shadow: 0 2px 0 var(--brand-strong);
+  }
+  .mp-btn--xs:not(.mp-btn--ghost, .mp-btn--soft, .mp-btn--line, .mp-btn--outline, .mp-btn--tool, .mp-btn--plain):active:not(:disabled, [aria-disabled="true"]) {
+    transform: translateY(2px);
+    box-shadow: none;
+  }
+  @media (pointer: coarse) {
+    .mp-btn--xs {
+      min-height: 40px;
+    }
+  }
+  /* A soft button that has opened something (a panel's More, a menu's trigger) holds its hover tint while
+     that is open. More options is bare at rest and keeps its own open look (tool-flow.css, later in this layer). */
+  .mp-btn--soft[aria-expanded="true"] {
+    background: var(--mp-pink-hover);
+  }
 
   /* Joined toolbar: blueberry tools sharing edges, with the tool buttons' soft lift (no 4px halo at rest:
      it read as a focus ring). */

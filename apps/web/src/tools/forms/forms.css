@@ -30,15 +30,12 @@ textarea.bf-input { padding: 0.15em 0.2em; white-space: pre-wrap; overflow: hidd
 .bf-pchip--yes svg { stroke: #fff; }
 @media (prefers-reduced-motion: reduce) { .bf-proposal { animation: none; } }
 /* Detect review pill (U-F5) */
-.bf-pill { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 6px 0 10px; background: #fff; border: 1.5px solid var(--sand); border-radius: 14px; box-shadow: 0 6px 20px rgb(58 42 46 / 0.12); font: 500 14px/1 Fredoka, sans-serif; color: var(--ink); animation: ip-scale-in var(--motion-micro) var(--ease-out) both; max-width: calc(100vw - 32px); }
-.bf-pill-text { white-space: nowrap; padding: 0 4px; }
-.bf-pill-btn { width: 32px; height: 32px; border: 0; border-radius: 10px; background: transparent; display: grid; place-items: center; cursor: pointer; }
-.bf-pill-btn:hover { background: var(--surface-soft); }
-.bf-pill-btn svg { width: 14px; height: 14px; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.bf-pill-soft, .bf-pill-main { height: 30px; padding: 0 12px; border-radius: 10px; font: 600 13px/1 Fredoka, sans-serif; cursor: pointer; border: 0; }
-.bf-pill-soft { background: var(--brand-soft); color: var(--brand-strong); }
-.bf-pill-main { background: var(--brand); color: #fff; box-shadow: 0 2px 0 var(--brand-strong); }
-.bf-pill :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.bf-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 6px 0 10px; background: #fff; border: 1.5px solid var(--sand); border-radius: 14px; box-shadow: 0 6px 20px rgb(58 42 46 / 0.12); font: 500 14px/1 Fredoka, sans-serif; color: var(--ink); animation: ip-scale-in var(--motion-micro) var(--ease-out) both; max-width: calc(100vw - 32px); }
+/* The count takes two lines where one will not fit (a 360px phone), so the buttons stay inside the pill. */
+.bf-pill-text { min-width: 0; line-height: 1.15; text-align: center; text-wrap: balance; }
+.bf-pill > :not(.bf-pill-text) { flex: none; }
+/* Its buttons are the kit's (spec U7 section 4): IconButton sm, and Button xs, 40px where the pointer is a finger. */
+@media (pointer: coarse) { .bf-pill { min-height: 48px; } }
 .bf-ring { width: 18px; height: 18px; border-radius: 50%; background: conic-gradient(var(--brand) var(--p), var(--brand-tint) 0); mask: radial-gradient(circle, transparent 5px, #000 6px); transition: background var(--motion-micro) var(--ease-out); }
 /* Tab order panel (U-F6) */
 .bf-taborder { display: flex; flex-direction: column; gap: 12px; font: 400 13px/1.3 Fredoka, sans-serif; color: var(--ink); }
@@ -62,7 +59,7 @@ textarea.bf-input { padding: 0.15em 0.2em; white-space: pre-wrap; overflow: hidd
 .bf-prop { display: flex; align-items: center; gap: 6px; min-height: 32px; }
 .bf-prop--name { flex-wrap: wrap; }
 .bf-props-more .bf-prop[role="radiogroup"] { grid-column: span 2; }
-.bf-props-more > .bf-act { justify-self: start; }
+.bf-props-more > .mp-btn { place-self: center start; }
 .bf-prop--options { flex-direction: column; align-items: stretch; grid-column: 1 / -1; }
 .bf-prop-label { color: var(--muted); font-weight: 500; white-space: nowrap; }
 .bf-text { height: 30px; min-width: 0; width: 9.5em; padding: 0 8px; border: 1.5px solid var(--border); border-radius: 10px; background: #fff; font: 400 13px/1 Fredoka, sans-serif; color: var(--ink); }
@@ -78,15 +75,10 @@ textarea.bf-options { height: auto; padding: 6px 8px; line-height: 1.4; resize: 
 .bf-toggle[data-disabled] { opacity: 0.5; cursor: default; }
 .bf-seg { height: 28px; padding: 0 8px; border: 1.5px solid var(--border); border-radius: 9px; background: #fff; font: 500 12px/1 Fredoka, sans-serif; color: var(--ink); cursor: pointer; }
 .bf-seg[aria-checked="true"] { background: var(--tool-active-bg); color: var(--tool-active-ink); border-color: var(--tool-glow); }
-.bf-act { height: 30px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--surface-soft); font: 600 13px/1 Fredoka, sans-serif; color: var(--ink); cursor: pointer; white-space: nowrap; }
-.bf-act:hover { background: var(--brand-soft); }
-.bf-act[aria-expanded="true"] { background: var(--tool-active-bg); color: var(--tool-active-ink); }
-.bf-act--danger { color: var(--brand-strong); }
-.bf-link { border: 0; padding: 0 2px; background: none; font: 600 13px/1 Fredoka, sans-serif; color: var(--link); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .bf-note { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--ink); }
-.bf-hint { align-self: flex-start; height: 26px; padding: 0 10px; border: 1px dashed var(--border); border-radius: 13px; background: #fff; font: 500 12px/1 Fredoka, sans-serif; color: var(--muted); cursor: pointer; }
-.bf-props :is(button, .bf-seg):focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
-@media (pointer: coarse) { .bf-act, .bf-text, .bf-seg, .bf-color { min-height: 40px; } }
+/* The panel's action buttons and links are the kit's Button xs and LinkButton, its stepper the kit's, each with the kit's ring. */
+.bf-seg:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+@media (pointer: coarse) { .bf-text, .bf-seg, .bf-color { min-height: 40px; } }
 @media (prefers-reduced-motion: reduce) { .bf-props { animation: none; } }
 .bf-prop--tight { gap: 4px; }
 .bf-propgroup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
@@ -127,10 +119,9 @@ textarea.bf-options { height: auto; padding: 6px 8px; line-height: 1.4; resize: 
 .bf-resize::after { content: ""; position: absolute; inset: -6px; }
 @media (pointer: coarse) { .bf-resize::after { inset: -14px; } }
 .bf-popover { position: absolute; z-index: 30; animation: ip-scale-in var(--motion-micro) var(--ease-out) both; }
-.bf-pill-dock { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 25; max-width: calc(100% - 32px); }
+.bf-pill-dock { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 25; width: max-content; max-width: calc(100% - 32px); }
 .bf-empty { margin: 12px; color: var(--muted); font-size: 13px; line-height: 1.4; }
 @media (prefers-reduced-motion: reduce) { .bf-popover { animation: none; } }
-.bf-pill-soft, .bf-pill-main { white-space: nowrap; }
 @media (max-width: 1023px) {
   /* Phones: the review pill sits under the top bar, clear of the options strip and the dock. */
   .bf-pill-dock { top: var(--ed-float-y, 76px); bottom: auto; }
@@ -142,5 +133,4 @@ textarea.bf-options { height: auto; padding: 6px 8px; line-height: 1.4; resize: 
 .bf-peek { position: fixed; z-index: 40; left: 8px; right: 8px; top: calc(var(--ip-header-h, 0px) + 74px + env(safe-area-inset-top)); /* under the site header and the 56 px editor bar, at 10 px (F25 E1) */ display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 14px; background: #fff; box-shadow: 0 6px 24px rgb(0 0 0 / 0.14); animation: ip-drop-in var(--motion-quick) var(--ease-out); }
 .bf-peek-name { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12px/1.2 Fredoka, sans-serif; color: var(--muted); }
 .bf-peek-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; color: var(--ink); }
-.bf-peek .bf-act { min-height: 44px; }
 @media (prefers-reduced-motion: reduce) { .bf-peek { animation: none; } }

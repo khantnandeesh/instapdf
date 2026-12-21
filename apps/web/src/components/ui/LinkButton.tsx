@@ -19,7 +19,7 @@ export const LinkButton = forwardRef<HTMLButtonElement, LinkButtonProps>(functio
       type={type}
       {...rest}
       className={cx(
-        "rounded-sm",
+        "cursor-pointer rounded-sm",
         kind === "quiet" ? "h-11 px-1 font-display font-medium underline-offset-4 hover:underline" : "font-semibold underline underline-offset-2",
         tone === "brand" && (kind === "quiet" ? "text-brand-strong" : "text-brand-strong hover:text-brand"),
         className,

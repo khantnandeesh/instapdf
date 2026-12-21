@@ -1,6 +1,9 @@
 "use client";
 /** Detect fields: progress while it runs, then the review pill (U-F5, AC-250). */
 import { memo } from "react";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from "@/components/ui/icons";
 import "./forms.css";
 
 export type DetectStatus =
@@ -28,28 +31,22 @@ export const ReviewPill = memo(function ReviewPill({ status, onCancel, onPrev, o
           <span className="bf-pill-text">
             Page {Math.min(status.total, status.done + 1)} of {status.total}
           </span>
-          <button type="button" className="bf-pill-btn" onClick={onCancel} aria-label="Stop detecting">
-            <svg viewBox="0 0 16 16" aria-hidden><path d="M4 4l8 8M12 4l-8 8" /></svg>
-          </button>
+          <IconButton size="sm" tooltip={false} label="Stop detecting" icon={<CloseIcon size={16} />} onClick={onCancel} />
         </>
       )}
       {status.phase === "review" && (
         <>
-          <button type="button" className="bf-pill-btn" onClick={onPrev} aria-label="Previous field">
-            <svg viewBox="0 0 16 16" aria-hidden><path d="M10 3L5 8l5 5" /></svg>
-          </button>
+          <IconButton size="sm" tooltip={false} label="Previous field" icon={<ChevronLeftIcon size={16} />} onClick={onPrev} />
           <span className="bf-pill-text">
             {status.count} {status.count === 1 ? "field" : "fields"} on {status.pages} {status.pages === 1 ? "page" : "pages"}
           </span>
-          <button type="button" className="bf-pill-btn" onClick={onNext} aria-label="Next field">
-            <svg viewBox="0 0 16 16" aria-hidden><path d="M6 3l5 5-5 5" /></svg>
-          </button>
-          <button type="button" className="bf-pill-soft" onClick={onDiscard}>
+          <IconButton size="sm" tooltip={false} label="Next field" icon={<ChevronRightIcon size={16} />} onClick={onNext} />
+          <Button variant="soft" size="xs" onClick={onDiscard}>
             Discard
-          </button>
-          <button type="button" className="bf-pill-main" onClick={onAcceptAll}>
+          </Button>
+          <Button variant="primary" size="xs" onClick={onAcceptAll}>
             Add all
-          </button>
+          </Button>
         </>
       )}
       {status.phase === "none" && <span className="bf-pill-text">No new fields found</span>}
