@@ -62,16 +62,15 @@ export function MoreOptionsDialog({
   const id = useId();
   const tipId = `${id}-tip`;
   const done = useRef<HTMLButtonElement>(null);
-  // Said once the options are back at their defaults; cleared when the dialog closes, so it is said again next time.
-  const [said, setSaid] = useState("");
-  useEffect(() => {
-    if (!open) setSaid("");
-  }, [open]);
+  // "Options reset" is in the status line from a press on Reset until an option is changed again or the dialog
+  // closes, so every press is said, and nothing is said when the dialog opens.
+  const [said, setSaid] = useState(false);
+  if (said && (!open || reset)) setSaid(false);
   const body = (
     <>
       <MoreOptionsBody id={id} tipId={tipId} content={content} />
       <p role="status" className="sr-only">
-        {said}
+        {said ? dialogCopy.resetDone : ""}
       </p>
     </>
   );
@@ -88,7 +87,7 @@ export function MoreOptionsDialog({
         onClick={() => {
           done.current?.focus();
           reset?.();
-          setSaid(dialogCopy.resetDone);
+          setSaid(true);
         }}
       >
         {dialogCopy.reset}
@@ -394,7 +393,11 @@ function PartRowItem({
             className="min-w-0 truncate rounded-sm text-start text-ink underline-offset-4 hover:text-brand-strong hover:underline"
             title={row.name}
             aria-label={dialogCopy.rename(row.name)}
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              // The name as it is now: it may have changed since this row was drawn (Reset options, a new pattern).
+              setText(stemOf(row.name));
+              setEditing(true);
+            }}
           >
             {stemOf(row.name)}
           </button>

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { ResetIcon, RotateLeftIcon, RotateRightIcon } from "@/components/ui/icons";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { describeDelta, isInScope, normalizeRotation, rotatePage, rotateScope, type RotateScope } from "@/lib/pdf/rotation";
+import { describeDelta, isInScope, normalizeRotation, rotatePage, rotateScope, turnedCount, type RotateScope } from "@/lib/pdf/rotation";
 import { plural } from "@/lib/format-count";
 import { runInWorker } from "@/lib/pdf/worker-client";
 import { flowTool } from "@/tools/registry";
@@ -75,15 +75,18 @@ export function RotateTool() {
     setDeltas((prev) => ({ ...prev, [file.id]: rotatePage(prev[file.id] ?? [], file.pageCount, index, step) }));
   }, []);
 
-  // Pages whose turn is not a full circle: the status line counts them (one line, as in every tool).
-  const turned = Object.values(deltas).reduce((n, d) => n + d.filter((x) => normalizeRotation(x)).length, 0);
-  const pending = turned > 0;
+  // Turned pages of the files in the flow: the status line counts them (one line, as in every tool). A
+  // removed file's turns stay in `deltas` and are not counted.
+  const turnedIn = (files: readonly LoadedFile[]) => files.reduce((n, f) => n + turnedCount(deltas[f.id], f.pageCount), 0);
 
   return (
     <ToolFlow
       tool={tool}
       process={process(deltas)}
-      readyStatus={() => (pending ? `${plural(turned, "page")} turned` : "No changes yet")}
+      readyStatus={(files) => {
+        const turned = turnedIn(files);
+        return turned ? `${plural(turned, "page")} turned` : "No changes yet";
+      }}
       onReset={() => {
         setDeltas({});
         setScope("all");
@@ -125,7 +128,7 @@ export function RotateTool() {
                 iconStart={<ResetIcon size={16} />}
                 aria-label="Reset rotation"
                 title="Reset rotation"
-                disabled={!pending}
+                disabled={!turnedIn(ctx.readyFiles)}
                 onClick={() => {
                   setDeltas({});
                   ctx.announce("Rotation reset");

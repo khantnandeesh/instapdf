@@ -1,5 +1,7 @@
 # F14: HTML to PDF (the second server tool)
 
+> Since spec U3 (`u3-top-row.md`) "Options" is the shared More options at every width (a dialog, not a sheet, from 640 to 1023 px), its footer is Reset options and Done, and the page's three fields come from the shared `PageSetup` with "Page" in front in the row.
+
 Reference page: `docs/discovery/pages/html-to-pdf.md`. Route: `/html-to-pdf`. Everything a server tool needs is already there from Word to PDF (`docs/specs/f14-word-to-pdf.md`: the job API, the queue, the worker, deletion, the Q3 gate, the one-document-per-policy rules). This tool adds one converter to the worker, one entry to the registry and a page built from the same parts. A browser could print its own HTML, but not to the same PDF on every device, and not without the visitor's print dialog; headless Chromium on the server gives one result everywhere.
 
 Screens: the shared tool layout (F25), files view, five option fields (the same controls and words as Image to PDF's page options, with the shared millimetre field shown only for a custom margin; out-of-range millimetres hold Convert back with "Margin from 0 to 50 mm" rather than being clamped) and the shared Paste HTML dialog. Paste HTML is offered on the empty card only; with a file loaded, remove it first.

@@ -38,7 +38,10 @@ export function MoreOptions({
   content: MoreOptionsContent;
 }) {
   const [asked, setOpen] = useState(false);
-  const open = asked && !pending;
+  // A run that starts takes the dialog away, and a press kept for a part still on its way is dropped with it:
+  // nothing opens over the progress or the result.
+  if (asked && disabled) setOpen(false);
+  const open = asked && !pending && !disabled;
   const trigger = useRef<HTMLButtonElement>(null);
   const name = changed
     ? `${MORE}, ${changed} changed`

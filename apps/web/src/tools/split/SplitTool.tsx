@@ -13,6 +13,7 @@ import { NumberStepper } from "@/components/ui/NumberStepper";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { TextInput } from "@/components/ui/TextInput";
+import { useMedia } from "@/components/ui/useMedia";
 import type { Area } from "@/lib/pdf/area";
 import type { OutlineEntry, OutlineParts } from "@/lib/pdf/split-outline";
 import type { TextPoint } from "@/lib/pdf/split-text";
@@ -234,7 +235,11 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
   }, [plan, docCount, files.length, announce]);
 
   const fieldError = m && problem && "field" in problem ? m.rangeErrorText(problem.field, files.map((f) => f.pageCount)) : null;
-  const changed = (opts.pattern !== DEFAULT_PATTERN ? 1 : 0) + (opts.removeBookmarks ? 1 : 0) + (overlap ? 1 : 0) + (plan?.documents.some((d) => d.key in renames) ? 1 : 0);
+  const phone = useMedia("(max-width: 639px)");
+  // On a phone the bar has no room for the title or text filter: it is behind More options, so there it is
+  // counted and reset with the rest. From 640 px it is the row's own field.
+  const filterInSheet = phone && (variant === "bookmarks" ? !!contains.trim() : variant === "text" && !!prefix.trim());
+  const changed = (opts.pattern !== DEFAULT_PATTERN ? 1 : 0) + (opts.removeBookmarks ? 1 : 0) + (overlap ? 1 : 0) + (plan?.documents.some((d) => d.key in renames) ? 1 : 0) + (filterInSheet ? 1 : 0);
 
   const process: ProcessFn = async (ready, signal, onProgress) => {
     const model = m ?? (await loadModel());
@@ -357,6 +362,11 @@ export function SplitTool({ variant }: { variant?: SplitVariant } = {}) {
               setOpts({ pattern: DEFAULT_PATTERN, removeBookmarks: false });
               setOverlap(false);
               setRenames({});
+              if (filterInSheet) {
+                user.current = true;
+                setContains("");
+                setPrefix("");
+              }
             }}
             content={{
               parts: plan

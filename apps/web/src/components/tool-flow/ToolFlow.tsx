@@ -57,14 +57,13 @@ const loadResult = () => import("./ResultCard").then((m) => (resultParts = m));
 const lazyParts = {
   chrome: loadChrome,
   result: loadResult,
-  popover: () => import("../ui/Popover"),
   password: () => import("./PasswordDialog"),
   owner: () => import("./OwnerPassword"),
   replace: () => import("./ReplaceFileDialog"),
   preview: () => import("./PagePreviewDialog"),
   pageGrid: () => import("./PageGrid"),
   fileGrid: () => import("./FileGrid"),
-  // Only needed once files are in (the leave prompt, the options sheet): out of the first load.
+  // Only needed once files are in (the leave prompt): out of the first load.
   leave: () => import("./LeaveGuard"),
   dialog: () => import("../ui/Dialog"),
   // The thumbnail renderer (LazyThumbnails fetches the same chunk) and the picture header helpers.
@@ -159,8 +158,8 @@ export type ToolFlowProps = {
   heldFiles?: () => ReadonlySet<string>;
   /** Show the empty state even though files are held (e.g. kept only for an undo). */
   workspaceEmpty?: boolean;
-  /** Status text in the ready state (default "{pages} pages · {files} files"). */
-  readyStatus?: () => string;
+  /** Status text in the ready state (default "{pages} pages · {files} files"), given the files that are ready. */
+  readyStatus?: (files: LoadedFile[]) => string;
   /** Show the view toggle from one file (Merge) instead of two. */
   viewToggleFromOneFile?: boolean;
   /**
@@ -474,7 +473,7 @@ export function ToolFlow({
             ? copy.statusOwner
             : typeof runCheck === "string"
               ? runCheck
-              : (readyStatus?.() ?? (flow.pageless ? copy.files(readyFiles.length) : copy.statusReady(totalPages, readyFiles.length)));
+              : (readyStatus?.(readyFiles) ?? (flow.pageless ? copy.files(readyFiles.length) : copy.statusReady(totalPages, readyFiles.length)));
 
   // ---- notices -------------------------------------------------------------
   const pushNotice = useCallback((n: Omit<FlowNotice, "id">) => {

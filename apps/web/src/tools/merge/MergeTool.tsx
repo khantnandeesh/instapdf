@@ -5,6 +5,7 @@ import { ToolFlow } from "@/components/tool-flow/ToolFlow";
 import { ChevronDownIcon } from "@/components/ui/icons";
 import type { MenuEntry } from "@/components/ui/Menu";
 import { reverseSegments, sortByName, sortPages, type SortKey } from "@/lib/page-list";
+import { useMedia } from "@/components/ui/useMedia";
 import { changedCount, defaultMergeOptions, MERGE_OPTIONS_KEY, parseMergeOptions, type MergeOptions as Options } from "@/lib/pdf/merge-options";
 import { mergedName } from "@/lib/pdf/naming";
 import { flowTool } from "@/tools/registry";
@@ -52,7 +53,9 @@ export function MergeTool({ slug = "merge-pdf" }: { slug?: MergeSlug }) {
   const sortItem = (k: SortKey | "reverse") => ({ id: k, label: c.sortItems[k], disabled: idle, onSelect: () => sortBy(k) });
   const sortItems: MenuEntry[] = [...(idle ? [{ note: c.sortNeedsMore }] : []), ...(["name-asc", "name-desc", "date-asc", "date-desc"] as const).map(sortItem), { separator: true }, sortItem("reverse")];
 
-  const changed = changedCount(options);
+  // Where the row holds Contents page it is the row's own choice: More options does not count it or reset it.
+  const tocApart = useMedia("(min-width: 1280px)") && tocInRow;
+  const changed = changedCount(options) - Number(tocApart && options.toc !== defaultMergeOptions.toc);
   return (
     <>
       <ToolFlow
@@ -78,7 +81,7 @@ export function MergeTool({ slug = "merge-pdf" }: { slug?: MergeSlug }) {
         dockStart={ws.renderHistory}
         renderOptions={() => null}
         renderMore={(ctx) => (
-          <MoreOptions changed={changed} disabled={ctx.disabled} onReset={() => changeOptions(defaultMergeOptions)} content={{ extra: <MergeOptions value={options} onChange={changeOptions} tocInRow={tocInRow} /> }} />
+          <MoreOptions changed={changed} disabled={ctx.disabled} onReset={() => changeOptions(tocApart ? { ...defaultMergeOptions, toc: options.toc } : defaultMergeOptions)} content={{ extra: <MergeOptions value={options} onChange={changeOptions} tocInRow={tocInRow} /> }} />
         )}
         rowOptions={tocInRow ? () => <MergeTocRow value={options} onChange={changeOptions} /> : undefined}
       />

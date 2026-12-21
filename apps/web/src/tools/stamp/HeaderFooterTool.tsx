@@ -14,6 +14,7 @@ type Texts = Record<Place, string>;
 type Remembered = StyleState & Texts & { margin: Edge; first: string };
 const empty = Object.fromEntries(PLACES.map((p) => [p, ""])) as Texts;
 const defaults: Remembered = { ...empty, margin: "normal", first: "1", font: "arimo", size: "10", colour: "#000000", bold: false };
+const LOOK = (Object.keys(defaults) as (keyof Remembered)[]).filter((k) => !(PLACES as readonly string[]).includes(k));
 const MAX = 120;
 const check = (s: Record<string, unknown>): Partial<Remembered> => ({
   ...checkStyle(s, LINE_SIZES),
@@ -49,8 +50,10 @@ export function HeaderFooterTool() {
       return roomFor(o.margin, o.size, { top: at("top"), bottom: at("bottom") });
     },
   );
-  // Every line that is filled, and every choice of the look that is off its default: all of it is behind More options.
-  const changed = (Object.keys(defaults) as (keyof Remembered)[]).filter((k) => (typeof opts[k] === "string" ? (opts[k] as string).trim() : opts[k]) !== defaults[k]).length;
+  // What More options counts and resets is the look (margin, first number, font, size, colour, bold). The six
+  // lines are what the tool writes, like a watermark's text: the first of them is the row's own field, and
+  // Reset options leaves them all alone (spec U3 section 3).
+  const changed = LOOK.filter((k) => (typeof opts[k] === "string" ? (opts[k] as string).trim() : opts[k]) !== defaults[k]).length;
   const field = (where: string, place: Place) => {
     const [edge, side] = place.split("-") as ["top" | "bottom", Side];
     return (
@@ -102,7 +105,7 @@ export function HeaderFooterTool() {
       canRun={() => (typeof status === "string" ? status : true)}
       decorate={flow.decorate}
       run={flow.run}
-      more={() => ({ changed, reset: () => setOpts(defaults), content: { extra: rest("more") } })}
+      more={() => ({ changed, reset: () => setOpts(Object.fromEntries(LOOK.map((k) => [k, defaults[k]]))), content: { extra: rest("more") } })}
       renderOptions={() => (
         <div className="flex min-w-0 items-center gap-3 dock-bar:flex-1">
           {/* The bar holds the line most headers are; the panel lists all six. */}

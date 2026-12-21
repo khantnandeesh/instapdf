@@ -1,5 +1,7 @@
 # F4 + F5: Page tools (Split, Extract pages, Delete pages, Organize, Combine & reorder, Alternate & mix)
 
+> Since spec U3 (`u3-top-row.md`) the registry has no `optionsDensity` and the flow no `readyNote` prop: every tool's extra options open from the shared More options, and a tool says its status through `readyStatus`.
+
 Status: step 1 (Analyze) done. Next: step 2 (Research, fills "Improvements") and step 3 (UX, fills "UI"), then the lead resolves §8.
 Reference observed: `split-pdf`, `extract-pdf-pages`, `delete-pdf-pages`, `organize-pdf`, `visually-combine-reorder-pdf` and `alternate-mix-pdf` on the live reference site, 2026-11-26, at 1280×720 and 390×844, headless, paced at 1 action per 1.2 s or slower. We uploaded synthetic fixtures only and **ran no task**: the scripts refused to click any submit button. Result screens, downloaded file names, ZIP versus separate files and what the output files contain are therefore *unverified*. Each is marked so below with our decision, for the evaluator's first real run to confirm (list in §8b).
 Evidence (never in git): `/mnt/project-files/evals-cache/f4-f5-page-tools/spec/`, indexed in its `NOTES.md`. File names in this spec, such as `split-06-select-4-10.png`, refer to that folder.

@@ -37,8 +37,9 @@ export function finalRotation(original: number, delta: number): number {
   return normalizeRotation(original + delta);
 }
 
-export function hasPendingRotation(deltas: readonly number[] | undefined): boolean {
-  return !!deltas && deltas.some((d) => normalizeRotation(d) !== 0);
+/** How many of a file's pages are turned: a full circle is no turn. */
+export function turnedCount(deltas: readonly number[] | undefined, pageCount: number): number {
+  return deltas ? deltas.slice(0, pageCount).filter((d) => normalizeRotation(d) !== 0).length : 0;
 }
 
 /** "+90°", "−90°" (for 270), "180°" or "" when nothing changes. */

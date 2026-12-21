@@ -5,7 +5,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousAxeViolations } from "../support/axe";
-import { flow, isDesktop, pick, rotateRight, toolFixtures } from "../support/flow";
+import { flow, isDesktop, pick, primary, rotateRight, toolFixtures } from "../support/flow";
 import { open as openHtml, pickPage } from "../support/html-to-pdf";
 
 async function open(page: Page, slug: string, ...names: string[]) {
@@ -126,6 +126,24 @@ test.describe("U3: Rotate's status line", () => {
     await expect(status(page)).toHaveText("No changes yet");
   });
 
+  test("AC-2021: a removed file's pages are not counted", async ({ page }) => {
+    await open(page, "rotate-pdf", "twelve.pdf", "three-pages.pdf");
+    // Only the first file turned, then removed: nothing is left to do, and Reset is off.
+    await page.getByRole("button", { name: "Rotate page 1 right" }).first().click();
+    await expect(status(page)).toHaveText("1 page turned");
+    await page.getByRole("button", { name: "Remove twelve.pdf" }).click();
+    await expect(status(page)).toHaveText("No changes yet");
+    await expect(page.getByRole("button", { name: "Reset rotation" })).toBeDisabled();
+  });
+
+  test("AC-2021: with every page turned, removing a file leaves the count of the pages that stay", async ({ page }) => {
+    await open(page, "rotate-pdf", "twelve.pdf", "three-pages.pdf");
+    await rotateRight(page).click();
+    await expect(status(page)).toHaveText("15 pages turned");
+    await page.getByRole("button", { name: "Remove twelve.pdf" }).click();
+    await expect(status(page)).toHaveText("3 pages turned");
+  });
+
   test("AC-2021: one page turned is said in the singular", async ({ page }) => {
     await open(page, "rotate-pdf", "twelve.pdf");
     await page.getByRole("button", { name: "Rotate page 2 right" }).click();
@@ -244,8 +262,9 @@ test.describe("U3: one page setup", () => {
         const fields = await box(page, "[data-testid=dock-row-options]");
         expect(m.x, `at ${width}: More options starts after the fields`).toBeGreaterThanOrEqual(fields.right);
         // The three are one width: the row's 164 px, or 160 in JPG to PDF below 1440, whose row also holds Undo and Redo.
-        const widths = await page.getByTestId("page-setup").getByRole("combobox").evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().width)));
-        expect(widths, `fields at ${width}`).toEqual(Array(3).fill(slug === "jpg-to-pdf" && !words ? 160 : 164));
+        // Read until it holds: HTML to PDF draws its margin field again when the part behind More options arrives.
+        const widths = () => page.getByTestId("page-setup").getByRole("combobox").evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().width)));
+        await expect.poll(widths, `fields at ${width}`).toEqual(Array(3).fill(slug === "jpg-to-pdf" && !words ? 160 : 164));
         if (!words) {
           expect(m.right - m.x, `at ${width}: a 44 px icon`).toBe(44);
           await more(page).hover();
@@ -343,6 +362,15 @@ test.describe("U3: Reset options", () => {
       await expect(count(page)).toHaveCount(0);
       await expect.poll(snapshot).toEqual(before);
       await expect(more(page)).toHaveAccessibleName("More options");
+      // Changed and reset a second time without closing: the line empties with the change, so it is said again.
+      if (change === "pages") await pages.getByRole("radio", { name: "Odd", exact: true }).click();
+      else if (await first.toggle.count()) await first.toggle.click();
+      else if (await first.list.count()) await first.list.selectOption({ index: (await first.list.evaluate((el: HTMLSelectElement) => el.selectedIndex)) === 0 ? 1 : 0 });
+      else await first.text.fill("berry");
+      await expect(surface(page).getByRole("status")).toHaveText("");
+      await reset(page).click();
+      await expect(surface(page).getByRole("status")).toHaveText("Options reset");
+      await expect(count(page)).toHaveCount(0);
     });
   }
 
@@ -368,5 +396,94 @@ test.describe("U3: Reset options", () => {
     await reset(page).click();
     await expect(count(page)).toHaveCount(0);
     await expect(place).toHaveValue(at);
+    await done(page).click();
+    // Header and footer: the lines are what the tool writes, the first of them in the row. They are not
+    // counted and Reset leaves them; the look is More options'.
+    await open(page, "pdf-header-footer");
+    const line = page.locator("#hf-top-center-bar");
+    await line.fill("Confidential");
+    await expect(count(page), "a line is not an option").toHaveCount(0);
+    await openMore(page);
+    await body(page).locator("#hf-bottom-right-more").fill("Page {n}");
+    await expect(reset(page), "nor is a line typed in the dialog").toBeDisabled();
+    const margin = body(page).locator("#hf-margin-more");
+    const edge = await margin.inputValue();
+    await margin.selectOption({ index: (await margin.evaluate((el: HTMLSelectElement) => el.selectedIndex)) === 0 ? 1 : 0 });
+    await expect(count(page)).toHaveAttribute("data-count", "1");
+    await reset(page).click();
+    await expect(count(page)).toHaveCount(0);
+    await expect(margin).toHaveValue(edge);
+    await expect(line).toHaveValue("Confidential");
+    await expect(body(page).locator("#hf-bottom-right-more")).toHaveValue("Page {n}");
+    await expect(primary(page)).toBeEnabled();
+    await done(page).click();
+    // Merge at 1280: Contents page is the row's own choice there (it is not in the dialog).
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await open(page, "merge-pdf", "twelve.pdf", "three-pages.pdf");
+    const names = page.getByTestId("dock-row-options").getByRole("radio", { name: "Names" });
+    await names.click();
+    await expect(names).toBeChecked();
+    await expect(count(page), "the row's choice is not counted").toHaveCount(0);
+    await openMore(page);
+    await expect(reset(page)).toBeDisabled();
+    await body(page).locator("[role=switch]").first().click();
+    await reset(page).click();
+    await expect(count(page)).toHaveCount(0);
+    await expect(names).toBeChecked();
+    await done(page).click();
+    // Below 1280 the same choice is behind More options: counted, and reset with the rest.
+    await page.setViewportSize({ width: 1100, height: 700 });
+    await expect(count(page)).toHaveAttribute("data-count", "1");
+    await openMore(page);
+    await reset(page).click();
+    await expect(count(page)).toHaveCount(0);
+    await expect(body(page).getByRole("radio", { name: "None" })).toBeChecked();
+  });
+
+  test("AC-2026: a part renamed in Split, then reset, starts again from the name as it is", async ({ page }) => {
+    await open(page, "split-pdf", "three-pages.pdf");
+    await openMore(page);
+    const part = body(page).getByTestId("part-row").first();
+    const name = await part.getByRole("button").innerText();
+    await part.getByRole("button").click();
+    await part.getByRole("textbox").fill("Intro");
+    await part.getByRole("textbox").press("Enter");
+    await expect(part.getByRole("button")).toHaveText("Intro");
+    await expect(count(page)).toHaveAttribute("data-count", "1");
+    await reset(page).click();
+    await expect(part.getByRole("button")).toHaveText(name);
+    // Opened again, the field holds the name as it is, and leaving it saves nothing.
+    await part.getByRole("button").click();
+    await expect(part.getByRole("textbox")).toHaveValue(name);
+    await part.getByRole("textbox").press("Tab");
+    await expect(part.getByRole("button")).toHaveText(name);
+    await expect(count(page)).toHaveCount(0);
+    await expect(reset(page)).toBeDisabled();
+  });
+
+  test("AC-2026: Split by bookmarks' title filter is counted and reset where it is behind More options (a phone), and is the row's own from 640 px", async ({ page }, info) => {
+    await open(page, "split-pdf-by-bookmarks");
+    if (isDesktop(info.project.name)) {
+      const filter = page.locator("[data-ip-dock=row]").getByRole("textbox", { name: "Title contains" });
+      await filter.fill("zz");
+      await expect(count(page)).toHaveCount(0);
+      await openMore(page);
+      await expect(reset(page)).toBeDisabled();
+      await body(page).getByRole("switch", { name: "Overlap one page between files" }).click();
+      await reset(page).click();
+      await expect(filter).toHaveValue("zz");
+      return;
+    }
+    await openMore(page);
+    const filter = body(page).getByRole("textbox", { name: "Title contains" });
+    await filter.fill("zz");
+    await expect(count(page)).toHaveAttribute("data-count", "1");
+    await expect(reset(page)).toBeEnabled();
+    await body(page).getByRole("switch", { name: "Overlap one page between files" }).click();
+    await expect(count(page)).toHaveAttribute("data-count", "2");
+    await reset(page).click();
+    await expect(filter).toHaveValue("");
+    await expect(count(page)).toHaveCount(0);
+    await expect(reset(page)).toBeDisabled();
   });
 });

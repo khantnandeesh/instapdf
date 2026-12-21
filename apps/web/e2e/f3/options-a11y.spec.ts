@@ -63,30 +63,33 @@ test("AC-40: first-visit defaults", async ({ page }) => {
   await expect(panel.getByLabel("Form fields")).toHaveValue("rename");
 });
 
-test("AC-42: options are remembered after a reload", async ({ page }) => {
+test("AC-42: options are remembered after a reload", async ({ page }, info) => {
+  // At 1280 px the row holds Contents page: there it is the row's own choice, which More options neither
+  // counts nor resets (spec U3 section 3). On the phone it is behind More options with the rest.
+  const inRow = isDesktop(info.project.name);
   await pickMerge(page, "alpha.pdf");
   await chooseContents(page, "File names");
   let panel = await options(page);
   await panel.getByRole("switch", { name: "Pad for double-sided printing" }).check();
   await closeOptions(page);
   // Spec U3: one trigger, named "More options" at every width, with the count of changed options.
-  await expect(page.getByTestId("more-options")).toHaveAccessibleName("More options, 2 changed");
-  await expect(page.getByTestId("more-options-count")).toHaveAttribute("data-count", "2");
+  await expect(page.getByTestId("more-options")).toHaveAccessibleName(`More options, ${inRow ? 1 : 2} changed`);
+  await expect(page.getByTestId("more-options-count")).toHaveAttribute("data-count", inRow ? "1" : "2");
   await page.reload();
   await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
   await pickMerge(page, "alpha.pdf");
   panel = await options(page);
   await expect(await contentsRadio(page, "File names", panel)).toHaveAttribute("aria-checked", "true");
   await expect(panel.getByRole("switch", { name: "Pad for double-sided printing" })).toBeChecked();
-  // Reset options (spec U3, AC-2026): every option back at its default, said once, focus on Done, and Reset is off again.
+  // Reset options (spec U3, AC-2026): every option behind the button back at its default, said, focus on Done, and Reset is off again.
   await panel.getByRole("button", { name: "Reset options" }).click();
-  await expect(await contentsRadio(page, "None", panel)).toHaveAttribute("aria-checked", "true");
+  await expect(await contentsRadio(page, inRow ? "File names" : "None", panel)).toHaveAttribute("aria-checked", "true");
   await expect(panel.getByRole("switch", { name: "Pad for double-sided printing" })).not.toBeChecked();
   await expect(panel.getByRole("status")).toHaveText("Options reset");
   await expect(panel.getByRole("button", { name: "Done" })).toBeFocused();
   await expect(panel.getByRole("button", { name: "Reset options" })).toBeDisabled();
   await expect(page.getByTestId("more-options-count")).toHaveCount(0);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("berrypdf:merge-options") ?? "{}"))).toMatchObject({ toc: "none", doubleSided: false });
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("berrypdf:merge-options") ?? "{}"))).toMatchObject({ toc: inRow ? "names" : "none", doubleSided: false });
 });
 
 test("AC-48, AC-54: contents page and footer through the UI", async ({ page }) => {

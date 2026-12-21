@@ -946,4 +946,28 @@ test.describe("HTML to PDF §4.5: what is loaded when", () => {
     await expect(page.locator("#h2p-size")).toBeVisible();
     await expect(button).not.toHaveAttribute("aria-busy", "true");
   });
+
+  test("U3: a press on More options kept for the panel's part is dropped when the run starts, so nothing opens over the progress or the result", async ({ page }) => {
+    let letGo!: () => void;
+    const held = new Promise<void>((done) => (letGo = done));
+    await page.route(/\/_next\/static\/chunks\/.*\.js(\?|$)/, async (route) => {
+      const response = await route.fetch();
+      const body = await response.text();
+      if (body.includes("Skip common cookie notices")) await held;
+      await route.fulfill({ response, body });
+    });
+    await open(page);
+    await pickPage(page);
+    const button = page.getByTestId("more-options").first();
+    await button.click();
+    await expect(button).toHaveAttribute("aria-busy", "true");
+    await page.getByTestId("primary-action").click();
+    // The run needs the same part (it reads the job's options from it): it arrives mid-run.
+    letGo();
+    await expect(page.getByTestId("tool-flow")).toHaveAttribute("data-state", "done", { timeout: 30_000 });
+    await expect(page.getByTestId("result")).toBeVisible();
+    await expect(page.locator("#h2p-size")).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "More options" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Download" })).toBeVisible();
+  });
 });

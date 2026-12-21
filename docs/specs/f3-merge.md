@@ -1,5 +1,7 @@
 # F3: Merge (files view + pages view, reorder, options)
 
+> Since spec U3 (`u3-top-row.md`): `optionsDensity`, `MergeOptionsButton` and `MergeOptionsSheet` are gone. Merge's options open from the shared More options (see the note under 3f).
+
 Status: step 1 (Analyze) done; §8 decisions resolved by the orchestrator; step 2 (Research) done (§ Improvements); step 3 (UX) done (§ UI). Next: build.
 Reference observed: `merge-pdf` on the live reference site, 2026-11-23, desktop 1280×900 and mobile 375 px. We uploaded synthetic fixtures only (two small PDFs, one PNG, and one more PDF through the page picker) and did **not** run a merge, so the result screen and the contents of the merged file are not observed. Anything about the output that we could not see is marked *unverified* and is our decision; the evaluator should confirm it on its first real Merge task.
 Internal screenshots: `docs/specs/assets/f3-merge/` (reference only, never ship). Index in §9.

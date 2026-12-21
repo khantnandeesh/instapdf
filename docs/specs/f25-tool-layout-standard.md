@@ -1,5 +1,7 @@
 # F25: Tool layout standard (picker, top row, one progress, one result)
 
+> Since spec U3 (`u3-top-row.md`) there is one More options build in every tool: where this spec names `options-button`, `options-sheet`, `options-sheet-body` or the "numbered steps" forms, read `more-options` and `more-options-dialog` (a popover from 1024 px, a dialog from 640, a sheet below), with no numbered steps.
+
 Status: spec draft, written by the UX designer (step 3) on 2026-11-26 from the owner's final decisions of 26 Nov. It is not reviewed yet.
 ACs: AC-600 to AC-659.
 Review tier: **full**. It touches the editor (`tools/editor/`) and what the tools download. **One PR.**
