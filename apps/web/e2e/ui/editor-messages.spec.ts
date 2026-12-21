@@ -11,8 +11,10 @@
  * AC-2054: on a phone (390 and 320 px) a message with a long action keeps the row for its words, with the
  *          action under them and Dismiss on screen.
  * AC-2055: a message closes only itself: one that arrives as an older one's time runs out is still shown.
+ * AC-2056: the shared stack's own notice (Organize, "Removed 3 pages." with Undo) runs on the same clock.
  */
 import { expect, test, type Page } from "@playwright/test";
+import { open as openTool, organizeMenu, pickF5 } from "../f5/support";
 
 const fixture = (name: string) => `tests/fixtures/${name}`;
 const corpus = (name: string) => `../../tests/parity/editor/${name}`;
@@ -222,6 +224,26 @@ test.describe("U7b: the editor's messages are the shared notice", () => {
     expect(m.y + m.height).toBeLessThanOrEqual(pill.y);
     expect(s.y + s.height).toBeLessThanOrEqual(m.y - 8);
   });
+});
+
+test("AC-2056: the shared stack's notice waits under the pointer and with focus inside, then leaves", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "a pointer that rests on the notice");
+  await page.clock.install();
+  await openTool(page, "organize-pdf");
+  await pickF5(page, "twelve.pdf", "three-pages.pdf");
+  await organizeMenu(page, "Remove", "Keep only twelve.pdf");
+  const notice = page.getByTestId("notice").filter({ hasText: "Removed 3 pages." });
+  await expect(notice).toHaveCount(1);
+  await notice.hover();
+  await page.clock.fastForward(30_000);
+  await expect(notice).toHaveCount(1);
+  await notice.getByRole("button", { name: "Undo" }).focus();
+  await page.mouse.move(10, 300);
+  // The pointer left after the focus came, and the last thing to happen decides: the clock runs again.
+  await expect(async () => {
+    await page.clock.fastForward(11_000);
+    await expect(notice).toHaveCount(0, { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
 });
 
 test.describe("U7b: the editor's messages on a phone", () => {

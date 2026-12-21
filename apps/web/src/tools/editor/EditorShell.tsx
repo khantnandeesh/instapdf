@@ -349,7 +349,7 @@ function Frame({ recovery, setRecovery, toast, setToast, onClose, onOpenFile, on
   // speak of text that is no longer in a box.
   const lineOpen = useStore(store, (s) => !!s.lineEdit);
   useEffect(() => {
-    if (!lineOpen && toast?.line) setToast(null);
+    if (!lineOpen && toast?.line) setToast((x) => (x?.line ? null : x));
   }, [lineOpen, toast, setToast]);
   const wide = useStore(store, (s) => s.wide);
   const zoom = useStore(store, (s) => s.zoom);
@@ -1755,9 +1755,11 @@ function Message({ toast, onDone }: { toast: Toast; onDone: (t: Toast) => void }
     // A line being edited keeps the caret: a press on the message never takes the focus, and its action
     // decides what happens to the line.
     <div ref={box} className="ed-toast" data-testid="editor-notice" onMouseDown={(e) => e.preventDefault()}>
+      {/* On a phone the action goes under the words (the kit's `ip-notice-under`): "Replace with new text" beside them left them 23px at 320px. */}
       <Notice
         tone={toast.tone}
         look="alert"
+        className="ip-notice-under"
         onDismiss={done}
         action={
           toast.action && {

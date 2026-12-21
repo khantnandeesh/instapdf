@@ -157,31 +157,25 @@
   }
 
   /* ---- A notice's own action on its row (spec U-4 "inline action"): icon, words, action, close -- */
-  /* A grid, set by Notice on the notice itself (no :has()): the words take what is left. */
-  .ip-notice-inline {
-    display: grid;
-    grid-auto-flow: column;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: start;
+  /* From 640px a grid, set by Notice on the notice itself (no :has()): the words take what is left. */
+  @media (min-width: 640px) {
+    .ip-notice-inline {
+      display: grid;
+      grid-auto-flow: column;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: start;
+    }
   }
   .ip-notice-inline > .ip-notice-act {
     align-self: center;
     white-space: nowrap;
   }
-  /* Phones: the action goes under the words, so they keep the width; 8 px above it, as the shared
-     notice's own button has, so a stack of notices is no taller than before. */
+  /* Phones: the action goes under the words, so they keep the width. That layout is the kit's
+     `ip-notice-under` (globals.css), which Notice sets beside this class. This action has no row
+     margins of its own, so 8 px between the rows is the 8 px above it that the kit's button has. */
   @media (max-width: 639px) {
-    .ip-notice-inline {
-      grid-auto-flow: row;
-      grid-template-columns: auto minmax(0, 1fr) auto;
+    .ip-notice-inline.ip-notice-under {
       row-gap: 8px;
-    }
-    .ip-notice-inline > .ip-notice-act {
-      grid-area: 2 / 2;
-      justify-self: start;
-    }
-    .ip-notice-inline > .mp-iconbtn {
-      grid-area: 1 / 3;
     }
   }
 
