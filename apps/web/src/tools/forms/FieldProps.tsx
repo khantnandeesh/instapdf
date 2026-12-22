@@ -228,9 +228,13 @@ function useDraft(value: string, take: (draft: string) => void) {
 
 function NameInput({ id, form, field, label, onChange }: { id: string; form: FormState; field: FormField; label: string; onChange: FieldPropsProps["onChange"] }) {
   const [draft, setDraft] = useState(field.name);
-  useEffect(() => setDraft(field.name), [field.name]);
-  const check = draft === field.name ? ({ ok: true } as const) : checkFieldName(form, field.id, draft);
   const done = useRef(field.name);
+  // As in useDraft: what was taken is forgotten when the name changes under the box (an Undo).
+  useEffect(() => {
+    setDraft(field.name);
+    done.current = field.name;
+  }, [field.name]);
+  const check = draft === field.name ? ({ ok: true } as const) : checkFieldName(form, field.id, draft);
   const commit = (name: string) => {
     done.current = name;
     const r = renameField(form, field.id, name);

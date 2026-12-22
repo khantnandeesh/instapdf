@@ -18,7 +18,7 @@
  *          typed is taken when the focus leaves, and also when the panel closes with the focus in it;
  *          the same text typed again after an Undo is taken again.
  * AC-2100: text typed in a one-line box is taken when the panel closes (Escape) with the focus in it,
- *          and again when typed again after an Undo.
+ *          and again when typed again after an Undo; a name too.
  * AC-2101: on a wide screen a text field with a size set keeps More and Delete on the panel's first row.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -275,6 +275,18 @@ test.describe("U7h: the forms mode's field panel is made of the kit's dense fiel
     await tip.fill("Your full name");
     await again.getByLabel("Max length", { exact: true }).focus();
     await expect(undo).toHaveAttribute("data-tip", "Undo change tooltip");
+    // The name box too: taken on Enter, undone, typed again and the panel closed with Escape.
+    const name = again.getByLabel("Name", { exact: true });
+    await name.fill("gamma");
+    await name.press("Enter");
+    await expect(again).toHaveAccessibleName("Text field gamma");
+    await undo.click();
+    await expect(again).toHaveAccessibleName("Text field full_name");
+    await name.fill("gamma");
+    await page.keyboard.press("Escape");
+    await expect(again).toHaveCount(0);
+    await expect(undo).toHaveAttribute("data-tip", "Undo rename field");
+    await expect(await panelOf(page, "text")).toHaveAccessibleName("Text field gamma");
   });
 
   test("AC-2101: on a wide screen a text field with a size set keeps More and Delete on the first row", async ({ page }) => {
