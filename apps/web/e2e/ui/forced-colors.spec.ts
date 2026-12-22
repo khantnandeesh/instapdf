@@ -113,4 +113,35 @@ test("forced colors: a switched-on icon button has a Highlight border, and one t
   const b = await border(bold);
   expect({ style: b.style, width: b.width, color: b.color }).toEqual({ style: "solid", width: 2, color: b.highlight });
   expect((await border(page.getByRole("button", { name: "Italic", exact: true }))).width).toBe(0);
+  // The same for an icon button that is a radio (spec U7 section 6): the chosen one has the border.
+  await page.getByTestId("canvas").focus();
+  await page.keyboard.press("p");
+  const pen = page.getByRole("radio", { name: "Pen", exact: true });
+  await expect(pen).toHaveAttribute("aria-checked", "true");
+  const chosen = await border(pen);
+  expect({ style: chosen.style, width: chosen.width, color: chosen.color }).toEqual({ style: "solid", width: 2, color: chosen.highlight });
+  expect((await border(page.getByRole("radio", { name: "Marker", exact: true }))).width).toBe(0);
+});
+
+test("forced colors: a tool button that is on has a Highlight border, and one that is off keeps its plain edge (the tab order's sorts, spec U7 section 6)", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "the same rule at every width");
+  await page.goto("/edit-pdf");
+  await page.getByTestId("editor-input").setInputFiles("../../tests/parity/editor/report-form-3p.pdf");
+  await expect(page.getByTestId("page-1")).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
+  await page.getByTestId("canvas").focus();
+  await page.keyboard.press("f");
+  // The panel lists fields: Detect finds this form's seven.
+  await page.getByRole("button", { name: "Detect fields" }).click();
+  await expect(page.locator(".bf-proposal").first()).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Add all", exact: true }).click();
+  await expect(page.locator(".bf-field")).toHaveCount(7);
+  await page.getByRole("button", { name: "Tab order", exact: true }).click();
+  const sorts = page.locator(".bf-taborder").getByRole("group", { name: "Sort fields", exact: true });
+  const on = sorts.getByRole("button", { name: "Original", exact: true });
+  await expect(on).toHaveAttribute("aria-pressed", "true");
+  const b = await border(on);
+  expect({ style: b.style, width: b.width, color: b.color }).toEqual({ style: "solid", width: 2, color: b.highlight });
+  const off = await border(sorts.getByRole("button", { name: "Rows", exact: true }));
+  expect(off.width).toBe(1);
+  expect(off.color).not.toBe(off.highlight);
 });

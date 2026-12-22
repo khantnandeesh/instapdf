@@ -14,11 +14,24 @@ export type SegmentOption<T extends string> = {
 };
 
 /**
+ * A radio group's keys: where an arrow, Home or End moves the choice from `current` among `n`
+ * (the arrows wrap), or -1 for any other key. Shared with the icon-only group (`IconRadios`).
+ */
+export function radioKey(key: string, current: number, n: number): number {
+  const delta = key === "ArrowRight" || key === "ArrowDown" ? 1 : key === "ArrowLeft" || key === "ArrowUp" ? -1 : 0;
+  return delta ? (current + delta + n) % n : key === "Home" ? 0 : key === "End" ? n - 1 : -1;
+}
+
+/**
  * Radio group with roving tabindex; arrow keys move and select. Three BerryPDF looks:
  * - "toolbar": joined blueberry editing tools in their halo (EditorToolbar); selected = active.
  * - "tiles": ChoiceTiles (icon over a Fredoka label, on a pale lip); selected = berry edge and text
  *   on the pink tint with a leaf-green tick badge.
  * - "tabs": the soft segmented pill (Tabs) for 2-4 modes; selected = white pill with berry text.
+ * The track has a dense size for a panel floating on the page (beside Button's `xs`): pass
+ * `className="mp-tabs--xs"`. It is a class and not a prop because this part loads with every tool
+ * page, where a prop's script would be paid for by pages that never use it.
+ * Icon-only choices in a toolbar are `IconRadios`, which loads with the editor.
  */
 export function SegmentedControl<T extends string>({
   label,
@@ -43,12 +56,8 @@ export function SegmentedControl<T extends string>({
   const current = Math.max(0, options.findIndex((o) => o.value === value));
 
   function onKeyDown(e: KeyboardEvent) {
-    const delta = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-    let next = current;
-    if (delta) next = (current + delta + options.length) % options.length;
-    else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = options.length - 1;
-    else return;
+    const next = radioKey(e.key, current, options.length);
+    if (next < 0) return;
     e.preventDefault();
     onChange(options[next].value);
     refs.current[next]?.focus();

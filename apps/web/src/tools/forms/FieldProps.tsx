@@ -11,6 +11,7 @@ import type { FieldStyle, FormField, FormPage, FormState } from "@/lib/forms/typ
 import { Button } from "@/components/ui/Button";
 import { MinusIcon, PlusIcon } from "@/components/ui/icons";
 import { LinkButton } from "@/components/ui/LinkButton";
+import { SegmentedControl, type SegmentOption } from "@/components/ui/SegmentedControl";
 import "./forms.css";
 
 export type FieldPropsProps = {
@@ -23,6 +24,16 @@ export type FieldPropsProps = {
   /** After a delete, or Escape. */
   onClose: () => void;
 };
+
+/** A border's width as the panel names it: to a hundredth of a point, and 1 pt where the field has a color and no width. Choosing the one already chosen changes nothing, so a file's 0.3333 pt is not rewritten as 0.33. */
+const shownWidth = (f: FormField) => +(f.style.borderWidth || 1).toFixed(2);
+/** The three widths to choose from, and the field's own where a file brought another (4 pt, 0.5 pt), so the control does not show one of the three for it. */
+const borderWidths = (own: number): SegmentOption<string>[] => [...new Set([1, 2, 3, own])].sort((a, b) => a - b).map((n) => ({ value: `${n}`, label: `${n} pt` }));
+const ALIGNS: SegmentOption<FieldStyle["align"]>[] = [
+  { value: "left", label: "Left" },
+  { value: "center", label: "Center" },
+  { value: "right", label: "Right" },
+];
 
 const KIND_LABEL: Record<FormField["kind"], string> = {
   text: "Text field",
@@ -78,16 +89,13 @@ export const FieldProps = memo(function FieldProps({ form, fieldId, widgetId, pa
         return <ColorInput key={k} label="Color" value={f.style.color} onChange={(c) => style({ color: c ?? "#000000" }, "Change text color")} />;
       case "border":
         return (
-          <div key={k} className="bf-propgroup">
+          // With a border its width shows beside it: the two take two columns, so the track is not squeezed into one.
+          <div key={k} className={f.style.border ? "bf-propgroup bf-prop--wide" : "bf-propgroup"}>
             <ColorInput label="Border" value={f.style.border} allowNone onChange={(c) => style({ border: c, borderWidth: c && !f.style.borderWidth ? 1 : f.style.borderWidth }, "Change border")} />
             {f.style.border && (
-              <div className="bf-prop bf-prop--tight" role="radiogroup" aria-label="Border width">
+              <div className="bf-prop">
                 <span className="bf-prop-label">Width</span>
-                {[1, 2, 3].map((n) => (
-                  <button key={n} type="button" role="radio" aria-checked={(f.style.borderWidth || 1) === n} aria-label={`${n} pt`} className="bf-seg" onClick={() => style({ borderWidth: n }, "Change border width")}>
-                    {n}
-                  </button>
-                ))}
+                <SegmentedControl look="tabs" className="mp-tabs--xs" label="Border width" value={`${shownWidth(f)}`} options={borderWidths(shownWidth(f))} onChange={(n) => +n !== shownWidth(f) && style({ borderWidth: +n }, "Change border width")} />
               </div>
             )}
           </div>
@@ -96,13 +104,9 @@ export const FieldProps = memo(function FieldProps({ form, fieldId, widgetId, pa
         return <ColorInput key={k} label="Fill" value={f.style.background} allowNone onChange={(c) => style({ background: c }, "Change fill")} />;
       case "align":
         return (
-          <div key={k} className="bf-prop" role="radiogroup" aria-label="Align text">
+          <div key={k} className="bf-prop bf-prop--wide">
             <span className="bf-prop-label">Align</span>
-            {(["left", "center", "right"] as const).map((a) => (
-              <button key={a} type="button" role="radio" aria-checked={f.style.align === a} className="bf-seg" onClick={() => style({ align: a }, "Align text")}>
-                {a === "left" ? "Left" : a === "center" ? "Center" : "Right"}
-              </button>
-            ))}
+            <SegmentedControl look="tabs" className="mp-tabs--xs" label="Align text" value={f.style.align} options={ALIGNS} onChange={(align) => style({ align }, "Align text")} />
           </div>
         );
       case "tooltip":

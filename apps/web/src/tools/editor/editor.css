@@ -173,7 +173,7 @@ html[data-ed-box] .ed-wide {
 
 /* ---- buttons -----------------------------------------------------------------------------
    An icon button here is the shared `IconButton` (spec U7). `.ed-ctl` is the button another part of the
-   editor makes: a popover's or a menu's trigger, a radio in a group, the color field's label. Where that
+   editor makes: a popover's or a menu's trigger, the color field's label (a choose-one group is the kit's `IconRadios`). Where that
    shows only an icon it is `.ed-ctl--icon`: the shared button's look from the same tokens (34px, round,
    the milk halo), until those parts move to the kit too. */
 .ed-ctl {
@@ -230,8 +230,7 @@ html[data-ed-box] .ed-wide {
 /* Switched on outranks hover and a press, as on the shared button. */
 .ed-ctl--on,
 .ed-ctl[aria-pressed="true"],
-.ed-ctl[aria-checked="true"],
-.ed-ctl:is(.ed-ctl--on, [aria-pressed="true"], [aria-checked="true"]):is(:hover, :active):not(:disabled) {
+.ed-ctl:is(.ed-ctl--on, [aria-pressed="true"]):is(:hover, :active):not(:disabled) {
   background: var(--tool-active-bg);
   color: var(--tool-active-ink);
 }
@@ -776,7 +775,7 @@ html[data-ed-box] .ed-wide {
   font-weight: 600;
 }
 /* The options were one row in the old top bar: in the 280px panel they wrap. */
-.ed-props :is(.ed-options, .ed-bar, .bf-formopts, .bf-kinds) {
+.ed-props :is(.ed-options, .ed-bar, .bf-formopts, .bf-formopts > [role="radiogroup"]) {
   flex-wrap: wrap;
   row-gap: 8px;
 }

@@ -3,6 +3,7 @@
 import { memo, useState, type KeyboardEvent } from "react";
 import type { FormPage, FormState } from "@/lib/forms/types";
 import { pageOrder } from "@/lib/forms/taborder";
+import { Button } from "@/components/ui/Button";
 import "./forms.css";
 
 export type TabOrderPanelProps = {
@@ -23,10 +24,20 @@ export const TabOrderPanel = memo(function TabOrderPanel({ form, pages, onRows, 
   let n = 0;
   return (
     <div className="bf-taborder">
-      <div className="bf-sortbar" role="group" aria-label="Sort fields">
-        <button type="button" aria-pressed={form.orderMode === "rows"} onClick={onRows}>Rows</button>
-        <button type="button" aria-pressed={form.orderMode === "columns"} onClick={onColumns}>Columns</button>
-        <button type="button" aria-pressed={form.orderMode === "original"} onClick={onOriginal}>Original</button>
+      {/* Three sorts, not a choose-one: after a drag the order is none of them and none is on.
+          They wrap: the desktop rail is too narrow for the three side by side. */}
+      <div className="flex flex-wrap gap-1" role="group" aria-label="Sort fields">
+        {(
+          [
+            ["rows", "Rows", onRows],
+            ["columns", "Columns", onColumns],
+            ["original", "Original", onOriginal],
+          ] as const
+        ).map(([mode, name, sort]) => (
+          <Button key={mode} variant="tool" size="xs" className="flex-1" aria-pressed={form.orderMode === mode} onClick={sort}>
+            {name}
+          </Button>
+        ))}
       </div>
       {pages.map((p, pi) => {
         const ids = pageOrder(form, p.id);

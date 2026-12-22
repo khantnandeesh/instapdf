@@ -10,6 +10,7 @@
 import { FormsToolOptions } from "@/tools/forms/lazy";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { IconButton } from "@/components/ui/IconButton";
+import { IconRadios } from "@/components/ui/IconRadios";
 import { MenuButton, type MenuEntry } from "@/components/ui/Menu";
 import { cx } from "@/components/ui/cx";
 import { cssFamily } from "@/lib/editor/fonts";
@@ -319,37 +320,6 @@ function Act({ label, onClick, icon, danger }: { label: string; onClick: () => v
   );
 }
 
-function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string; icon: ReactNode }[]; onChange: (v: T) => void }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="ed-seg">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={o.value === value}
-          aria-label={o.label}
-          data-tip={o.label}
-          className={cx("ed-ctl ed-ctl--icon", o.value === value && "ed-ctl--on")}
-          onClick={() => onChange(o.value)}
-          onKeyDown={(e) => {
-            const i = options.findIndex((x) => x.value === value);
-            const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-            if (!d) return;
-            e.preventDefault();
-            e.stopPropagation();
-            const next = options[(i + d + options.length) % options.length];
-            onChange(next.value);
-            (e.currentTarget.parentElement?.children[(i + d + options.length) % options.length] as HTMLElement | undefined)?.focus();
-          }}
-        >
-          {o.icon}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 const MARK_OPTIONS: { value: MarkupKind; label: string; icon: ReactNode }[] = [
   { value: "highlight", label: "Highlight", icon: <HighlightBold size={18} /> },
   { value: "underline", label: "Underline", icon: <UnderlineBold size={18} /> },
@@ -461,7 +431,7 @@ function useSelectionControls(objs: EditorObject[]): { main: Control[]; more: Me
     case "markup":
       return {
         main: [
-          { key: "k", node: <Seg label="Kind" value={first.type} options={MARK_OPTIONS} onChange={(type) => (set("markup", { type }, "Change mark"), setDefaults((d) => ({ mark: { ...d.mark, type } })))} /> },
+          { key: "k", node: <IconRadios label="Kind" value={first.type} options={MARK_OPTIONS} onChange={(type) => (set("markup", { type }, "Change mark"), setDefaults((d) => ({ mark: { ...d.mark, type } })))} /> },
           { key: "c", node: <ColorButton label="Mark color" palette={first.type === "highlight" ? MARKER : INK} value={first.color} onChange={(c) => c && (set("markup", { color: c }, "Change color"), setDefaults((d) => ({ mark: { ...d.mark, color: c } })))} /> },
           del,
         ],
@@ -523,7 +493,8 @@ function Bar({ controls, more, compact, label }: { controls: Control[]; more: Me
   const ref = useRef<HTMLDivElement>(null);
   // Roving: Left/Right move between controls (U-E4).
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    // A radio group in the bar has taken the key: it moved its own choice.
+    if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.defaultPrevented) return;
     if ((e.target as HTMLElement).matches("input")) return;
     const items = Array.from(ref.current?.querySelectorAll<HTMLElement>(":scope > * > button, :scope > button, :scope > * > [role=radiogroup] > button, :scope .ed-stepper > *") ?? []);
     const i = items.indexOf(document.activeElement as HTMLElement);
@@ -608,16 +579,16 @@ export function ToolOptions({ compact, kindOnly }: { compact?: boolean; kindOnly
       break;
     case "mark":
       controls = [
-        { key: "k", node: <Seg label="Mark" value={d.mark.type} options={MARK_OPTIONS} onChange={(type) => set({ mark: { type, color: type === "highlight" ? (MARKER.some((m) => m.hex === d.mark.color) ? d.mark.color : MARKER[0].hex) : INK.some((m) => m.hex === d.mark.color) ? d.mark.color : INK[2].hex } })} /> },
+        { key: "k", node: <IconRadios label="Mark" value={d.mark.type} options={MARK_OPTIONS} onChange={(type) => set({ mark: { type, color: type === "highlight" ? (MARKER.some((m) => m.hex === d.mark.color) ? d.mark.color : MARKER[0].hex) : INK.some((m) => m.hex === d.mark.color) ? d.mark.color : INK[2].hex } })} /> },
         { key: "c", node: <ColorButton label="Mark color" testId="mark-colour" palette={d.mark.type === "highlight" ? MARKER : INK} value={d.mark.color} onChange={(c) => c && set({ mark: { ...d.mark, color: c } })} /> },
       ];
       break;
     case "draw":
       controls = [
-        { key: "k", node: <Seg label="Pen or marker" value={d.draw.marker ? "marker" : "pen"} options={[{ value: "pen", label: "Pen", icon: <PenBold size={18} /> }, { value: "marker", label: "Marker", icon: <MarkerBold size={18} /> }]} onChange={(v) => set({ draw: { ...d.draw, marker: v === "marker" } })} /> },
+        { key: "k", node: <IconRadios label="Pen or marker" value={d.draw.marker ? "marker" : "pen"} options={[{ value: "pen", label: "Pen", icon: <PenBold size={18} /> }, { value: "marker", label: "Marker", icon: <MarkerBold size={18} /> }]} onChange={(v) => set({ draw: { ...d.draw, marker: v === "marker" } })} /> },
         { key: "c", node: d.draw.marker ? <ColorButton label="Marker color" palette={MARKER} value={d.draw.markerColor} onChange={(c) => c && set({ draw: { ...d.draw, markerColor: c } })} /> : <ColorButton label="Pen color" value={d.draw.color} onChange={(c) => c && set({ draw: { ...d.draw, color: c } })} /> },
         ...(!d.draw.marker
-          ? [{ key: "w", node: <Seg label="Width" value={d.draw.width} options={(["S", "M", "L"] as const).map((w) => ({ value: w, label: { S: "Thin", M: "Medium", L: "Thick" }[w], icon: <span className="ed-wdot" data-w={w} aria-hidden="true" /> }))} onChange={(width) => set({ draw: { ...d.draw, width } })} /> }]
+          ? [{ key: "w", node: <IconRadios label="Width" value={d.draw.width} options={(["S", "M", "L"] as const).map((w) => ({ value: w, label: { S: "Thin", M: "Medium", L: "Thick" }[w], icon: <span className="ed-wdot" data-w={w} aria-hidden="true" /> }))} onChange={(width) => set({ draw: { ...d.draw, width } })} /> }]
           : []),
       ];
       break;
@@ -626,7 +597,7 @@ export function ToolOptions({ compact, kindOnly }: { compact?: boolean; kindOnly
         {
           key: "k",
           node: (
-            <Seg
+            <IconRadios
               label="Shape"
               value={d.shapes.shape}
               options={[
