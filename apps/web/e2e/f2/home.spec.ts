@@ -475,10 +475,13 @@ test.describe("privacy, accessibility, layout", () => {
     const kb = (n = 0) => Math.round(n / 1024);
     const summary = Object.fromEntries(Object.entries(gz).map(([k, v]) => [k, `${kb(v)} KB`]));
     expect(kb(gz.script), JSON.stringify(summary)).toBeLessThanOrEqual(140);
-    expect(kb(gz.document), JSON.stringify(summary)).toBeLessThanOrEqual(40);
+    // 41 and 23 since the dark theme (spec U8; were 40 and 22): the sheet carries a second set of colour
+    // values (+1.4 KB gzip) and the document the pre-paint theme script and the switch, each also in the
+    // flight data (+1.3 KB). Both sat 0.3 to 0.8 KB under the old numbers, so each moves by one.
+    expect(kb(gz.document), JSON.stringify(summary)).toBeLessThanOrEqual(41);
     // 22 since F15 (was 20): the one shared sheet holds every tool's utility classes and sat at 20.5 KB.
     // The same change took 2 KB off every page's document (the 404 grid no longer lists every tool).
-    expect(kb(gz.stylesheet), JSON.stringify(summary)).toBeLessThanOrEqual(22);
+    expect(kb(gz.stylesheet), JSON.stringify(summary)).toBeLessThanOrEqual(23);
     // pdf-lib and pdf.js belong to tool pages only; any single chunk this big means one leaked in.
     expect(scripts.filter((s) => s.raw > 250 * 1024).map((s) => s.url)).toEqual([]);
     expect(scripts.filter((s) => /pdf\.worker|pdfjs/i.test(s.url)).map((s) => s.url)).toEqual([]);

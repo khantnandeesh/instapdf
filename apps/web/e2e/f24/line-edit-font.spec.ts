@@ -188,7 +188,18 @@ test("nothing of the edit box (paper, ring) covers the line below it, at any siz
     await expect(input).toHaveCount(1);
     await expect(page.getByTestId("line-missing-font").last()).toHaveAttribute("aria-pressed", "true");
   }
-  if (info.project.name === "desktop") expect(await hb0.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(255, 255, 255)");
+  // The hint is a solid piece of the app's surface (white in light, theme.spec.ts AC-2096), never see-through over the text.
+  if (info.project.name === "desktop") {
+    const hint = await hb0.evaluate((el) => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      probe.style.color = "var(--surface)";
+      const surface = getComputedStyle(probe).color;
+      probe.remove();
+      return { bg: getComputedStyle(el).backgroundColor, surface };
+    });
+    expect(hint.bg).toBe(hint.surface);
+    expect(hint.bg).toMatch(/^rgb\(/);
+  }
 });
 
 test("each part of a line is drawn in the font and colour it has in the PDF, never in another font", async ({ page }) => {

@@ -8,7 +8,7 @@
   overflow: hidden;
   border: 1.5px solid var(--color-border-strong);
   border-radius: 6px;
-  background: #fff;
+  background: var(--ip-paper);
   cursor: crosshair;
   touch-action: none;
   user-select: none;
@@ -23,7 +23,7 @@
   width: 14px;
   height: 14px;
   margin: -7px 0 0 -7px;
-  border: 2px solid #fff;
+  border: 2px solid var(--ip-paper);
   border-radius: 50%;
   background: var(--color-brand);
   box-shadow: 0 0 0 1.5px var(--color-brand);

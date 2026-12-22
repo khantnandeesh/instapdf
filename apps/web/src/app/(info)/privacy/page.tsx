@@ -37,7 +37,7 @@ export default function PrivacyPage() {
       <Summary>
         <li>Tools that run in your browser process your files on your device. The files are never uploaded.</li>
         <li>There are no accounts, no analytics, no ads and no cookies.</li>
-        <li>The only thing we keep on your device is a short list of tools you used recently, and you can clear it.</li>
+        <li>All we keep on your device is a short list of tools you used recently and your choice of theme. You can clear both.</li>
         <li>A few tools need our servers ({serverNames}). Their pages say so, and files sent to them are deleted within {f.serverFileHours} hours.</li>
       </Summary>
 
@@ -147,7 +147,11 @@ export default function PrivacyPage() {
           To show the tools you used recently, your browser keeps a list of up to {f.recentMax} tool names in its local storage under the key{" "}
           <Code>{f.recentKey}</Code>. It holds only tool names, never file names or contents, and it never leaves your device. You can clear it with the{" "}
           <strong className="font-bold text-ink">Clear</strong> button next to &quot;Recently used&quot; on the home page or in the All tools menu, or by
-          clearing this site&apos;s data in your browser settings. Details are in the <TextLink href="/cookies">cookie notice</TextLink>.
+          clearing this site&apos;s data in your browser settings.
+        </p>
+        <p>
+          If you turn on the light theme, your browser keeps the word &quot;light&quot; under the key <Code>{f.themeKey}</Code> so the site opens in it next
+          time. Switching back to dark removes it. Details are in the <TextLink href="/cookies">cookie notice</TextLink>.
         </p>
       </Section>
 

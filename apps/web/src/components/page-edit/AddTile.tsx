@@ -18,7 +18,7 @@ export const addTileClass = (fill = false) =>
 export function AddTileFace({ label }: { label: string }) {
   return (
     <span className="flex flex-col items-center gap-1.5 font-display text-[15px] font-semibold">
-      <span className="grid size-11 place-items-center rounded-full bg-brand text-white shadow-menu transition-transform duration-(--motion-quick) group-hover/add:rotate-90 group-focus-visible/add:rotate-90 motion-reduce:rotate-0">
+      <span className="grid size-11 place-items-center rounded-full bg-brand text-on-primary shadow-menu transition-transform duration-(--motion-quick) group-hover/add:rotate-90 group-focus-visible/add:rotate-90 motion-reduce:rotate-0">
         <PlusIcon size={20} />
       </span>
       {label}

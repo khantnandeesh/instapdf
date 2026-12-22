@@ -80,19 +80,25 @@ test.describe("service worker", () => {
   test("a page from another release (another webpack runtime) is told to reload, and this release's is not", async ({ page }) => {
     // The visit that finds a new release is often shown by the last release's worker; the new worker
     // takes over a moment later and must still know the page is out of date.
+    // A page that is told it is out of date reloads at once (ServiceWorker.tsx; its listener is there from
+    // hydration), and what the old page says after it has called for the reload can be lost with it: under
+    // load, a promise that a later listener resolved never came back ("execution context was destroyed").
+    // So the test listens first (an init script runs before the page's own code) and writes each answer
+    // to the console, which is on its way before the page's listener asks for the reload.
+    const MARK = "ip-answer:";
+    let heard: (type: string) => void = () => {};
+    page.on("console", (m) => {
+      if (m.text().startsWith(MARK)) heard(m.text().slice(MARK.length));
+    });
+    await page.addInitScript((mark) => {
+      navigator.serviceWorker?.addEventListener("message", (e: MessageEvent) => console.log(mark + ((e.data as { type?: string } | null)?.type ?? "")));
+    }, MARK);
     await visitAndKeep(page, "/merge-pdf");
-    const answer = (runtime: string) =>
-      page.evaluate(
-        (rt) =>
-          new Promise<string>((resolve) => {
-            const sw = navigator.serviceWorker;
-            const on = (e: MessageEvent) => resolve((e.data as { type?: string }).type ?? "");
-            sw.addEventListener("message", on, { once: true });
-            sw.controller!.postMessage({ type: "ip:check", url: location.href, runtime: rt });
-            setTimeout(() => resolve("none"), 1500);
-          }),
-        runtime,
-      );
+    const answer = async (runtime: string) => {
+      const got = new Promise<string>((resolve) => (heard = resolve));
+      await page.evaluate((rt) => navigator.serviceWorker.controller!.postMessage({ type: "ip:check", url: location.href, runtime: rt }), runtime);
+      return Promise.race([got, new Promise<string>((resolve) => setTimeout(() => resolve("none"), 1500))]);
+    };
     const own = await page.evaluate(() => new URL(document.querySelector<HTMLScriptElement>('script[src*="/_next/static/chunks/webpack-"]')!.src).pathname);
     expect(await answer(own)).toBe("none");
     expect(await answer("/_next/static/chunks/webpack-0000000000000000.js")).toBe("ip:stale");

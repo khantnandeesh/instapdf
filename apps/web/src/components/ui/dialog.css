@@ -13,9 +13,7 @@
     box-sizing: border-box;
     border-radius: 24px 24px 40px 24px;
     background: var(--surface);
-    box-shadow:
-      0 30px 70px rgba(58, 20, 30, 0.3),
-      0 4px 12px rgba(58, 20, 30, 0.1);
+    box-shadow: var(--ip-shadow-modal);
     color: var(--ink);
     animation: ip-rise-in var(--motion-base) var(--ease-out);
   }
@@ -25,7 +23,7 @@
     border-radius: 24px 24px 0 0;
     background: var(--surface);
     color: var(--ink);
-    box-shadow: 0 -12px 40px rgba(58, 20, 30, 0.18);
+    box-shadow: var(--ip-shadow-sheet);
     animation: ip-sheet-in var(--motion-base) var(--ease-out);
   }
   /* A dialog reads from the start edge wherever it is opened from: the empty card (.mp-empty) centres its

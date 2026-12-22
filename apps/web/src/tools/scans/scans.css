@@ -5,7 +5,7 @@
   max-width: 100%;
   overflow: hidden;
   border-radius: 6px;
-  background: #fff;
+  background: var(--ip-paper);
   box-shadow: 0 0 0 1px var(--border);
 }
 .ip-straighten__page {

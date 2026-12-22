@@ -13,12 +13,12 @@
 }
 /* The scrim: dark enough that a white page reads, berry-warm like the rest. */
 .mp-viewer::backdrop {
-  background: color-mix(in srgb, var(--ink-black) 92%, transparent);
+  background: var(--ip-viewer-scrim);
   backdrop-filter: blur(4px);
 }
 /* On-theme focus on the dark scrim: 2px pale pink, keyboard only. */
 .mp-viewer :focus-visible:not([data-quiet-focus]) {
-  outline: 2px solid var(--brand-tint);
+  outline: 2px solid var(--ip-scrim-focus);
   outline-offset: 2px;
 }
 .mp-viewer :focus:not(:focus-visible) {
@@ -31,7 +31,7 @@
   grid-template-rows: 48px minmax(0, 1fr) auto;
   width: 100%;
   height: 100%;
-  color: var(--surface);
+  color: var(--ip-on-fill);
   user-select: none;
 }
 
@@ -96,7 +96,7 @@
   text-align: center;
   font: 500 14px/20px var(--font-ui);
   font-variant-numeric: tabular-nums;
-  color: color-mix(in srgb, var(--surface) 78%, transparent);
+  color: color-mix(in srgb, var(--ip-on-fill) 78%, transparent);
 }
 
 /* Small, quiet round icon buttons on the scrim. */

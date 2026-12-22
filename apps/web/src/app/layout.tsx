@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { BerrySprite } from "@/components/berry/Berry";
 import { ToolIndexProvider } from "@/components/catalogue/ToolIndexProvider";
@@ -13,7 +13,9 @@ import { RecentPrepaintScript } from "@/components/site/RecentPrepaintScript";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SkipLink } from "@/components/site/SkipLink";
+import { ThemeScript } from "@/components/site/ThemeScript";
 import { rootMetadata } from "@/lib/seo/metadata";
+import { THEME_GROUND } from "@/lib/theme/theme";
 import "./globals.css";
 
 /**
@@ -57,15 +59,20 @@ export const metadata: Metadata = {
   description: siteCopy.homeDescription,
 };
 
+/** The browser's own bar takes the default theme's ground; ThemeScript re-colours it for a light choice. */
+export const viewport: Viewport = { themeColor: THEME_GROUND.dark };
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    // The pre-paint script may add data-recent to <html> before hydration.
-    <html lang="en" className={`${fredoka.variable} ${fredokaRest.variable}`} suppressHydrationWarning>
+    // Dark is the default theme (spec U8); ThemeScript puts a stored light choice on data-theme before
+    // first paint. The pre-paint scripts may also add data-recent and the like to <html> before hydration.
+    <html lang="en" data-theme="dark" className={`${fredoka.variable} ${fredokaRest.variable}`} suppressHydrationWarning>
       <head>
+        <ThemeScript />
         <RecentPrepaintScript />
         <CloudPrepaintScript />
         <InputModalityScript />

@@ -88,9 +88,8 @@
     white-space: nowrap;
     user-select: none;
     box-shadow:
-      0 4px 0 var(--brand-strong),
-      0 10px 18px rgba(217, 43, 75, 0.22),
-      inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      var(--shadow-button),
+      inset 0 1px 0 var(--ip-sheen);
     transition:
       transform var(--motion-micro) var(--ease-out),
       background-color var(--motion-quick) var(--ease-out),
@@ -109,10 +108,11 @@
   /* Press drops 3px onto the lip in 40ms. */
   .mp-btn:active:not(:disabled, [aria-disabled="true"]) {
     transform: translateY(3px);
+    /* The glow and the light line at 10/11 and 5/7 of their rest strength (0.2 and 0.25 alpha in light). */
     box-shadow:
-      0 1px 0 var(--brand-strong),
-      0 3px 6px rgba(217, 43, 75, 0.2),
-      inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      var(--shadow-pressed),
+      0 3px 6px color-mix(in srgb, var(--ip-primary-glow) 90.91%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--ip-sheen) 71.43%, transparent);
     transition-duration: var(--motion-press);
   }
   .mp-btn:focus-visible,
@@ -245,7 +245,7 @@
   .mp-btn.mp-btn--tool[data-active] {
     background: var(--tool-active-bg);
     color: var(--tool-active-ink);
-    box-shadow: inset 0 2px 4px rgba(49, 71, 184, 0.18);
+    box-shadow: inset 0 2px 4px var(--ip-tool-press);
   }
   .mp-btn--plain {
     background: transparent;
@@ -276,7 +276,7 @@
     gap: 6px;
   }
   .mp-btn--xs:not(.mp-btn--ghost, .mp-btn--soft, .mp-btn--line, .mp-btn--outline, .mp-btn--tool, .mp-btn--plain) {
-    box-shadow: 0 2px 0 var(--brand-strong);
+    box-shadow: 0 2px 0 var(--ip-primary-lip);
   }
   .mp-btn--xs:not(.mp-btn--ghost, .mp-btn--soft, .mp-btn--line, .mp-btn--outline, .mp-btn--tool, .mp-btn--plain):active:not(:disabled, [aria-disabled="true"]) {
     transform: translateY(2px);
@@ -385,12 +385,12 @@
   .mp-iconbtn--on-dark {
     width: 40px;
     height: 40px;
-    background: color-mix(in srgb, var(--surface) 12%, transparent);
-    color: var(--surface);
+    background: color-mix(in srgb, var(--ip-on-fill) 12%, transparent);
+    color: var(--ip-on-fill);
   }
   .mp-iconbtn--on-dark:hover:not(:disabled),
   .mp-iconbtn--on-dark:active:not(:disabled) {
-    background: color-mix(in srgb, var(--surface) 22%, transparent);
+    background: color-mix(in srgb, var(--ip-on-fill) 22%, transparent);
   }
   .mp-iconbtn.mp-iconbtn--on-dark:disabled {
     opacity: 0.3;
@@ -410,7 +410,7 @@
   .mp-iconbtn--inherit:hover:not(:disabled),
   .mp-iconbtn--inherit:active:not(:disabled) {
     opacity: 1;
-    background: rgba(0, 0, 0, 0.06);
+    background: var(--ip-veil);
   }
   /* Switched on outranks hover and a press: under the pointer, while a key or the pointer holds it
      down, and on a touch screen after a tap (where hover stays on the last thing tapped), an on
@@ -526,7 +526,7 @@
   }
   :is(.mp-card, .mp-shortcut):is(:hover, :focus-visible) .mp-halo svg,
   .mp-shortcut[aria-current="page"] .mp-halo svg {
-    color: #fff;
+    color: var(--ip-on-hue);
   }
   /* A planned tool: same card, neutral disc (the eyebrow above still names its category). */
   .mp-card[data-planned] .mp-halo {
@@ -599,7 +599,7 @@
      tool's own page the disc is filled (above) and the name is ink-black and heavier. */
   .mp-shortcut {
     gap: 8px;
-    padding: 6px 14px 6px 6px;
+    padding: 6px 12px 6px 6px;
     border-radius: 999px;
     font-weight: 500;
   }
@@ -739,9 +739,9 @@
   }
   .mp-tab[aria-selected="true"],
   .mp-tab[aria-checked="true"] {
-    background: #fff;
+    background: var(--ip-tab-on);
     color: var(--brand-strong);
-    box-shadow: 0 2px 6px rgba(217, 43, 75, 0.16);
+    box-shadow: var(--ip-shadow-tab);
   }
 
   /* ---- Fields (Input) ----------------------------------------------------------------------- */
@@ -769,7 +769,7 @@
     border-color: var(--danger);
   }
   .ip-field[aria-invalid="true"]:focus {
-    box-shadow: 0 0 0 4px rgba(159, 29, 20, 0.16);
+    box-shadow: 0 0 0 4px var(--ip-danger-ring);
   }
   /* Deviation: muted placeholder (5.45:1), not the bundle's #a8959a (2.83:1). */
   .ip-field::placeholder {
@@ -938,10 +938,10 @@
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    background: var(--leaf)
+    background: var(--ip-leaf-fill)
       url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='10'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' d='M1.5 5l3 3 6-6.5'/%3E%3C/svg%3E")
       no-repeat center;
-    box-shadow: 0 0 0 2px #fff;
+    box-shadow: 0 0 0 2px var(--surface);
   }
   .mp-choice:disabled {
     cursor: not-allowed;
@@ -967,9 +967,9 @@
     height: 22px;
     left: 3px;
     top: 3px;
-    background: #fff;
+    background: var(--ip-knob);
     border-radius: 50%;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 1px 3px var(--ip-shade);
     transition: transform var(--motion-quick) var(--ease-move);
   }
   .mp-switch-track[data-on] {
@@ -997,8 +997,8 @@
     font: 600 11px/1 var(--font-display);
     text-transform: uppercase;
     letter-spacing: 0.5px;
-    color: #fff;
-    background: var(--brand-strong);
+    color: var(--ip-on-fill);
+    background: var(--brand-deep);
     padding: 4px 8px;
     border-radius: 999px;
     vertical-align: middle;
@@ -1269,8 +1269,8 @@
   .mp-sticker {
     display: inline-block;
     pointer-events: none;
-    filter: drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff) drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff)
-      drop-shadow(0 3px 4px rgba(0, 0, 0, 0.15));
+    filter: drop-shadow(0 2px 0 var(--ip-sticker-edge)) drop-shadow(0 -2px 0 var(--ip-sticker-edge)) drop-shadow(2px 0 0 var(--ip-sticker-edge))
+      drop-shadow(-2px 0 0 var(--ip-sticker-edge)) drop-shadow(0 3px 4px color-mix(in srgb, var(--ip-shade) 75%, transparent));
   }
   .mp-sticker--tilt-l {
     transform: rotate(-14deg);
@@ -1298,7 +1298,7 @@
     will-change: transform;
     /* One drift, then rest: every berry is still by 4.8s (WCAG 2.2.2, motion.md rule 5). */
     animation: ip-levitate calc(var(--d, 6s) * 0.58) var(--ease-move) calc(var(--delay, 0s) * 0.58) 1 both;
-    filter: drop-shadow(0 calc(var(--s, 56px) * 0.26) calc(var(--s, 56px) * 0.16) rgba(150, 24, 50, 0.24));
+    filter: drop-shadow(0 calc(var(--s, 56px) * 0.26) calc(var(--s, 56px) * 0.16) var(--ip-floaty-shade));
   }
   .mp-floaty svg {
     width: 100%;
@@ -1307,11 +1307,11 @@
     display: block;
   }
   .mp-floaty--mid {
-    filter: drop-shadow(0 10px 7px rgba(150, 24, 50, 0.18));
+    filter: drop-shadow(0 10px 7px color-mix(in srgb, var(--ip-floaty-shade) 75%, transparent));
     opacity: 0.92;
   }
   .mp-floaty--far {
-    filter: drop-shadow(0 5px 4px rgba(150, 24, 50, 0.12));
+    filter: drop-shadow(0 5px 4px color-mix(in srgb, var(--ip-floaty-shade) 50%, transparent));
     opacity: 0.6;
   }
   /* A phone keeps two, in the corners, clear of the words and the card. */
@@ -1488,7 +1488,7 @@
     inset: -1.5px;
     border-radius: inherit;
     border: 1.5px solid var(--mp-card-hover-border);
-    box-shadow: 0 0 0 8px rgba(217, 43, 75, 0.07);
+    box-shadow: 0 0 0 8px var(--mp-grid-line);
     opacity: 0;
     pointer-events: none;
     animation: ip-ring-once var(--motion-ring) var(--ease-move) var(--motion-base) 1;

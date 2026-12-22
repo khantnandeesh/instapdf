@@ -153,6 +153,12 @@ body:has([data-testid="drop-overlay"][data-active]) .mp-dropcard {
     aspect-ratio: var(--ip-tile-aspect);
     width: 100%;
   }
+  /* A control that sits on the page itself (a file tile's remove, the corner Enlarge) is on paper, white
+     in both themes: its keyboard ring is the paper mark (5.15:1 on paper, 3.50:1 where it runs off onto
+     the stage). The theme's ring is light blue in dark, 2.32:1 on paper. In light the two are one blue. */
+  :is(.ip-tile__box, .ip-corner-enlarge) > .mp-iconbtn:focus-visible {
+    outline-color: var(--ip-paper-mark);
+  }
   @media (min-width: 640px) {
     .ip-tile__box {
       width: var(--ip-thumb-size);
@@ -177,7 +183,7 @@ body:has([data-testid="drop-overlay"][data-active]) .mp-dropcard {
     flex: none;
     border: 1.5px solid var(--ip-field-line);
     border-radius: 7px;
-    background: #fff;
+    background: var(--surface);
     cursor: pointer;
     transition:
       background-color var(--motion-micro) var(--ease-out),
@@ -226,7 +232,7 @@ body:has([data-testid="drop-overlay"][data-active]) .mp-dropcard {
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     line-height: 1;
-    color: var(--surface);
+    color: var(--ip-on-primary);
     pointer-events: none;
   }
   .ip-more-count::after {
@@ -267,7 +273,7 @@ body:has([data-testid="drop-overlay"][data-active]) .mp-dropcard {
     border-width: 0;
     border-radius: 24px 24px 0 0;
     padding: 0 0 env(safe-area-inset-bottom) !important;
-    box-shadow: 0 -12px 40px rgba(58, 20, 30, 0.18);
+    box-shadow: var(--ip-shadow-sheet);
     transform-origin: bottom center;
   }
   .mp-menu[data-sheet]::backdrop {

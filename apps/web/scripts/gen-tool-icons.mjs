@@ -10,6 +10,7 @@
  *   src/tools/tool-icons.tsx       <ToolIcon name=...>: one inline SVG per tool icon
  *   src/components/ui/icons.tsx    the interface icons (FileIcon, CloseIcon, ...)
  *   src/components/ui/page-tool-icons.tsx   the icons only the F5 page tools draw (kept out of the shared chunk)
+ *   src/components/site/site-icons.tsx      the icons only the server-drawn site header shows (never in any script)
  *
  * Only path data is vendored, so @phosphor-icons/core stays an exact-pinned devDependency and
  * nothing is added to the client bundle at runtime. The build fails here if a name goes missing.
@@ -127,6 +128,14 @@ const PAGE_TOOL_ICONS = {
   MoreIcon: "dots-three@bold",
 };
 
+/**
+ * Icons only the site header draws, on the server (spec U8: the theme switch). Their own module, so no
+ * client part that imports icons.tsx can carry them.
+ */
+const SITE_ICONS = {
+  SunIcon: "sun",
+};
+
 /** "name" is the duotone weight; "name@bold" picks another weight. */
 const iconFile = (n) => {
   const [name, weight = "duotone"] = n.split("@");
@@ -137,7 +146,7 @@ const license = readFileSync(join(pkgDir, "LICENSE"), "utf8").trim();
 const camel = (name) => name.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 
-const all = [...new Set([...TOOL_ICONS, ...Object.values(UI_ICONS), ...Object.values(PAGE_TOOL_ICONS)])];
+const all = [...new Set([...TOOL_ICONS, ...Object.values(UI_ICONS), ...Object.values(PAGE_TOOL_ICONS), ...Object.values(SITE_ICONS)])];
 const missing = all.filter((n) => {
   try {
     readFileSync(iconFile(n));
@@ -248,8 +257,21 @@ ${Object.entries(PAGE_TOOL_ICONS)
   .join("\n")}
 `;
 
+const siteIcons = `${header}
+/** Phosphor Duotone frame: 256 grid, currentColor, decorative (aria-hidden). Server-safe. */
+const frame = (size: number, children: React.ReactNode) => (
+  <svg width={size} height={size} viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false">
+    {children}
+  </svg>
+);
+${Object.entries(SITE_ICONS)
+  .map(([comp, n]) => `\n/** Phosphor ${iconLabel(n)}. */\nexport const ${comp} = ({ size = 20 }: { size?: number }) => frame(size, <>${shapesOf(n)}</>);`)
+  .join("\n")}
+`;
+
 writeFileSync(join(here, "../src/tools/tool-icon-names.ts"), names);
+writeFileSync(join(here, "../src/components/site/site-icons.tsx"), siteIcons);
 writeFileSync(join(here, "../src/components/ui/page-tool-icons.tsx"), pageToolIcons);
 writeFileSync(join(here, "../src/tools/tool-icons.tsx"), toolIcons);
 writeFileSync(join(here, "../src/components/ui/icons.tsx"), uiIcons);
-console.log(`gen-tool-icons: wrote ${TOOL_ICONS.length} tool icons and ${Object.keys(UI_ICONS).length + Object.keys(PAGE_TOOL_ICONS).length} interface icons from @phosphor-icons/core ${pkg.version}`);
+console.log(`gen-tool-icons: wrote ${TOOL_ICONS.length} tool icons and ${Object.keys(UI_ICONS).length + Object.keys(PAGE_TOOL_ICONS).length + Object.keys(SITE_ICONS).length} interface icons from @phosphor-icons/core ${pkg.version}`);

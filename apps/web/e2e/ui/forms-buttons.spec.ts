@@ -86,7 +86,7 @@ test.describe("U7d: the forms mode's buttons are the kit's", () => {
     expect([discard.h, add.h]).toEqual(touch ? [40, 40] : [30, 30]);
     expect(add.bg).toBe(await token(page, "--brand"));
     // The dense berry button sits on a 2 px lip and has no glow to spill out of the pill.
-    expect(add.shadow).toBe(`${await token(page, "--brand-strong")} 0px 2px 0px 0px`);
+    expect(add.shadow).toBe(`${await token(page, "--ip-primary-lip")} 0px 2px 0px 0px`);
     expect(discard).toMatchObject({ bg: await token(page, "--brand-tint"), color: await token(page, "--brand-strong") });
     // AC-2065: every button in the pill is the kit's.
     expect(await pill.locator("button:not(.mp-btn, .mp-iconbtn)").count()).toBe(0);

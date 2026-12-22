@@ -26,7 +26,7 @@
   border-radius: 50%;
   background: var(--brand);
   border: 3px solid var(--surface);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 1px 3px var(--ip-shade);
 }
 .ip-range::-moz-range-thumb {
   width: 22px;
@@ -34,7 +34,7 @@
   border-radius: 50%;
   background: var(--brand);
   border: 3px solid var(--surface);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 1px 3px var(--ip-shade);
 }
 /* Keyboard focus: one round ring on the thumb (the shape you move), never a square box around the
    whole input (polish rules: one clean ring matching the shape). Keyboard only, like every ring. */

@@ -2,8 +2,8 @@
  * NEEDS OWNER / LEGAL REVIEW before the first production release.
  * Our own plain-language text. Placeholders (<Fill>): effective date, contact email.
  * Verified against the code on 2026-11-23 (backlog Q1): the app sets no cookies
- * (e2e AC-54) and uses exactly the two storage keys listed below (src/lib/recent-tools.ts,
- * src/components/tool-flow/ToolFlow.tsx), plus the service worker's caches of the site's own pages
+ * (e2e AC-54) and uses exactly the three storage keys listed below (src/lib/recent-tools.ts,
+ * src/lib/theme/theme.ts since 22 Dec 2026, src/components/tool-flow/ToolFlow.tsx), plus the service worker's caches of the site's own pages
  * and code (scripts/sw/, 28 Nov). Update this page if that changes.
  */
 import type { Metadata } from "next";
@@ -15,7 +15,7 @@ import { legalFacts as f } from "@/components/legal/facts";
 export const metadata: Metadata = pageMetadata({
   path: "/cookies",
   title: "Cookies | BerryPDF",
-  description: "BerryPDF sets no cookies and runs no analytics or ads. It keeps only a short list of recently used tools in your browser, and you can clear it.",
+  description: "BerryPDF sets no cookies and runs no analytics or ads. Your browser keeps only a short list of recent tools and your theme choice, and you can clear both.",
 });
 
 const cell = "border-b border-border px-3 py-2 align-top text-start";
@@ -25,7 +25,7 @@ export default function CookiesPage() {
     <LegalPage title="Cookies and browser storage" intro={<p>BerryPDF doesn&apos;t use cookies. Here is the little we do keep in your browser, and how to remove it.</p>}>
       <Summary>
         <li>No cookies: not ours, and not from advertisers or analytics services.</li>
-        <li>Two small browser-storage entries that make the site easier to use, and a copy of our own pages and code so they open faster. None of it leaves your device.</li>
+        <li>Three small browser-storage entries that make the site easier to use, and a copy of our own pages and code so they open faster. None of it leaves your device.</li>
         <li>Nothing here tracks you, so there is no consent banner.</li>
       </Summary>
 
@@ -75,6 +75,17 @@ export default function CookiesPage() {
               </tr>
               <tr>
                 <td className={cell} data-label="Name">
+                  <Code>{f.themeKey}</Code>
+                </td>
+                <td className={cell} data-label="Type">Local storage</td>
+                <td className={cell} data-label="What it holds and why">
+                  The word &quot;light&quot;, once you turn on the light theme with the button in the top bar, so the site opens in it next time. Nothing is kept
+                  while you use the dark theme.
+                </td>
+                <td className={cell} data-label="How long">Until you switch back to dark or clear it</td>
+              </tr>
+              <tr>
+                <td className={cell} data-label="Name">
                   <Code>{f.thumbKey}</Code>
                 </td>
                 <td className={cell} data-label="Type">Session storage</td>
@@ -103,7 +114,7 @@ export default function CookiesPage() {
       <Section id="clear" title="How to clear it">
         <p>
           To clear the list of recently used tools, use the <strong className="font-bold text-ink">Clear</strong> button next to &quot;Recently used&quot; on
-          the <TextLink href="/">home page</TextLink> or in the All tools menu. To remove everything, clear this site&apos;s data in your browser&apos;s settings
+          the <TextLink href="/">home page</TextLink> or in the All tools menu. To forget the theme, switch back to dark with the button in the top bar. To remove everything, clear this site&apos;s data in your browser&apos;s settings
           (often under Privacy, then Cookies and site data). Private or incognito windows discard it when you close them.
         </p>
       </Section>

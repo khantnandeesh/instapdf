@@ -13,7 +13,8 @@ import { describe, expect, it } from "vitest";
 const SRC = join(__dirname, "../..");
 const BASELINE = join(__dirname, "one-off-baseline.json");
 
-type Rule = { id: string; pattern: RegExp; allow: RegExp; use: string };
+/** `css`: the rule reads stylesheets (comments left out) instead of components. */
+type Rule = { id: string; pattern: RegExp; allow: RegExp; use: string; css?: boolean };
 
 const RULES: Rule[] = [
   {
@@ -47,13 +48,30 @@ const RULES: Rule[] = [
     allow: /^(?!tools\/)/, // a tool's own options; a catalogue or a dialog lays out other things
     use: "the classes ip-opt-pair and ip-opt-trio (components/tool-flow/tool-flow.css), or OptionPair from components/tool-flow/OptionFields",
   },
+  {
+    // Two themes (spec U8): a colour typed into a stylesheet has one value, so it is right in one theme
+    // at most. What is left in the baseline is not UI colour: mask stops, the colour picker's rainbow,
+    // the transparency checkerboard and halos drawn on the white page.
+    id: "raw-colour-css",
+    css: true,
+    pattern: /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\(|(?<![-\w])(?:white|black)(?![-\w])/g,
+    allow: /^styles\/tokens\.css$/,
+    use: "a token from styles/tokens.css (give a new one its dark value under :root[data-theme=\"dark\"]; --ip-paper and the --ip-on-paper tokens for what sits on a page)",
+  },
+  {
+    // The same rule for utilities: `text-white` is white in both themes.
+    id: "raw-colour-class",
+    pattern: /(?<![\w-])(?:bg|text|border|ring|fill|stroke|outline|from|to|via|shadow|decoration|divide|accent|caret)-(?:white|black|\[(?:#|rgba?\()[^\]]*\])/g,
+    allow: /^components\/berry\/|^lib\/seo\/og\.tsx$/, // the berry art and the share card are pictures
+    use: "a token utility: text-on-primary (on the berry fill), text-on-fill (on a leaf or danger fill), bg-paper and ring-paper (a page), bg-surface (a panel)",
+  },
 ];
 
 function sources(dir: string, out: string[] = []): string[] {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
     if (e.isDirectory()) sources(p, out);
-    else if (e.name.endsWith(".tsx") && !/\.test\.tsx$/.test(e.name)) out.push(p);
+    else if ((e.name.endsWith(".tsx") && !/\.test\.tsx$/.test(e.name)) || e.name.endsWith(".css")) out.push(p);
   }
   return out;
 }
@@ -62,9 +80,10 @@ function count(): Record<string, Record<string, number>> {
   const found: Record<string, Record<string, number>> = Object.fromEntries(RULES.map((r) => [r.id, {}]));
   for (const file of sources(SRC).sort()) {
     const rel = relative(SRC, file).replaceAll("\\", "/");
-    const text = readFileSync(file, "utf8");
+    const css = rel.endsWith(".css");
+    const text = css ? readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "") : readFileSync(file, "utf8");
     for (const r of RULES) {
-      if (r.allow.test(rel)) continue;
+      if (!!r.css !== css || r.allow.test(rel)) continue;
       const n = text.match(r.pattern)?.length ?? 0;
       if (n) found[r.id][rel] = n;
     }

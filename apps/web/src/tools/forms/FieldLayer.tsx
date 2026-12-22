@@ -241,5 +241,5 @@ function Control({ f, w, fontPx, widthPx, onValue, onSign, mode }: { f: FormFiel
 /** Comb: one character per box. Cousine advances 0.6 em, so the gap tops each box up to its width. */
 function combStyle(style: CSSProperties, cell: number, fontPx: number): CSSProperties {
   const gap = Math.max(0, cell - fontPx * 0.6);
-  return { ...style, textAlign: "left", letterSpacing: gap, paddingLeft: gap / 2, paddingRight: 0, backgroundImage: `repeating-linear-gradient(90deg, transparent 0 ${cell - 1}px, color-mix(in srgb, var(--blueberry) 30%, transparent) ${cell - 1}px ${cell}px)` };
+  return { ...style, textAlign: "left", letterSpacing: gap, paddingLeft: gap / 2, paddingRight: 0, backgroundImage: `repeating-linear-gradient(90deg, transparent 0 ${cell - 1}px, color-mix(in srgb, var(--ip-paper-mark) 30%, transparent) ${cell - 1}px ${cell}px)` };
 }

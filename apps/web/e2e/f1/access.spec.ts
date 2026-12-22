@@ -20,6 +20,7 @@ import {
   tabTo,
   tiles,
 } from "../support/flow";
+import { paintedTheme, THEME_COLOURS, useLightTheme } from "../support/theme";
 
 test.beforeEach(async ({ page }) => {
   await openRotate(page);
@@ -136,14 +137,19 @@ test.describe("AC-49 at 375 px", () => {
   });
 });
 
-// Light only until BerryPDF defines a dark mode: "dark" runs with the OS in dark mode, which must
-// keep the light palette and stay clean.
-for (const scheme of ["light", "dark"] as const) {
-  test.describe(`${scheme === "light" ? "light" : "OS dark preference (light palette)"}`, () => {
-    test.use({ colorScheme: scheme });
+// Both themes (spec U8). The OS setting is not read, so each runs with the OS set the other way:
+// the dark default with the OS in light mode, a stored light choice with the OS in dark mode.
+for (const theme of ["dark", "light"] as const) {
+  test.describe(`${theme} theme, with the OS set to ${theme === "dark" ? "light" : "dark"}`, () => {
+    test.use({ colorScheme: theme === "dark" ? "light" : "dark" });
 
-    test(`AC-50: axe finds no critical or serious violations in empty, password, ready and result states (${scheme})`, async ({ page }) => {
-      const check = (state: string) => expectNoSeriousAxeViolations(page, `${scheme}, ${state}`);
+    test(`AC-50: axe finds no critical or serious violations in empty, password, ready and result states (${theme})`, async ({ page }) => {
+      if (theme === "light") {
+        await useLightTheme(page);
+        await openRotate(page);
+      }
+      expect(await paintedTheme(page)).toEqual({ theme, ...THEME_COLOURS[theme] });
+      const check = (state: string) => expectNoSeriousAxeViolations(page, `${theme}, ${state}`);
       await check("empty");
       await pick(page, "user-pw.pdf");
       await expect(dialog(page)).toBeVisible();

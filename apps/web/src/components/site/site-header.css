@@ -15,10 +15,10 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  background: var(--ip-chrome-glass);
   -webkit-backdrop-filter: blur(16px) saturate(1.6);
   backdrop-filter: blur(16px) saturate(1.6);
-  border-bottom: 1px solid var(--sand); /* a border, not a shadow, so forced colours keep the edge */
+  border-bottom: 1px solid var(--ip-chrome-line); /* a border, not a shadow, so forced colours keep the edge */
   transition: background-color var(--motion-quick) var(--ease-out);
 }
 .mp-header[data-menu-open]::before {
@@ -42,7 +42,7 @@
   background: var(--surface);
   border: 1px solid transparent;
   border-top: 0;
-  box-shadow: 0 24px 48px -24px rgba(120, 20, 40, 0.28);
+  box-shadow: var(--ip-shadow-drop);
   border-radius: 0 0 var(--radius-panel) var(--radius-panel);
   /* backwards, not both: no transform is left on the panel once it has arrived. lib/motion runs the
      exit (fade + 4px up, 120ms) and, once loaded, the entrance too (motion.md S6). */
@@ -52,7 +52,7 @@
 .mp-menu-backdrop {
   inset-inline: 0;
   bottom: 0;
-  background: rgba(42, 28, 32, 0.22);
+  background: var(--ip-menu-scrim);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
   animation: ip-fade-in var(--motion-quick) var(--ease-out) backwards;
@@ -61,7 +61,7 @@
   .mp-menu-backdrop {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    background: rgba(42, 28, 32, 0.4);
+    background: var(--ip-menu-scrim-solid);
   }
 }
 @media (prefers-reduced-motion: reduce) {

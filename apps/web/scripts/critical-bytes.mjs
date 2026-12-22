@@ -18,14 +18,25 @@ import { gzipSync } from "node:zlib";
  * Route → the most its critical path may weigh, in kB (1000 B), about 2 kB over what it weighs now.
  * Measured 29 Nov, after the SEO pass (#105) added about 2 kB of guide HTML to each tool page:
  * home 81.5, Merge 85.5, Rotate 85.1, Compress 87.1, OCR 86.9, Edit 80.6 (fonts 20.4 of each).
+ *
+ * 22 Dec 2026, the dark theme (spec U8): each budget moved by the smallest whole kB that holds it,
+ * +1 for five routes and +2 for the editor (it had 1.3 kB of room and the theme costs 2.6 kB there).
+ * The theme is 1.4 kB of blocking CSS on every page (the dark values of the tokens; the editor's own
+ * sheet grew 0.1 kB more, its literals now being token names) and 0.8 to 1.2 kB of HTML (the
+ * pre-paint script and the switch with its icon, each once in the markup and once in the page's
+ * data, and `theme-color`). No script was added, so the first-load JS budgets did not move. Now:
+ * home 84.5, Merge 89.0, Rotate 88.4, Compress 89.8, OCR 89.5, Edit 84.3.
+ * Merged with main the same day (the form panel's kit fields, #169, added 0.15 kB of shared CSS): Merge
+ * was 144 B over and Compress had 47 B left, so those two move one kB more (Merge 89.1 of 90, Compress
+ * 90.0 of 91).
  */
 export const CRITICAL_KB = {
-  "/": 84,
-  "/merge-pdf": 88,
-  "/rotate-pdf": 88,
-  "/compress-pdf": 89,
-  "/ocr-pdf": 89,
-  "/edit-pdf": 83,
+  "/": 85,
+  "/merge-pdf": 90,
+  "/rotate-pdf": 89,
+  "/compress-pdf": 91,
+  "/ocr-pdf": 90,
+  "/edit-pdf": 85,
 };
 
 /** Stylesheets a page blocks on and the fonts it preloads, as /_next/ paths. */
