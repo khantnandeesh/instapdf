@@ -63,7 +63,7 @@ export function PanelText({
       {rows ? (
         <textarea {...shared} rows={rows} onChange={(e) => onChange(e.target.value)} />
       ) : (
-        <input {...shared} spellCheck={false} inputMode={inputMode} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => e.key === "Enter" && onCommit()} />
+        <input {...shared} autoComplete="off" spellCheck={false} inputMode={inputMode} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => e.key === "Enter" && onCommit()} />
       )}
       {children}
     </PanelRow>
@@ -81,12 +81,16 @@ export function PanelSwitch({ label, checked, disabled, onChange }: { label: str
   );
 }
 
-/** A colour, or none: a well that shows it and opens the device's own picker. What follows the well (a way back to none) is `children`. */
+/**
+ * A colour, or none: a well that shows it and opens the device's own picker. What follows the well (a
+ * way back to none) is `children`. The dot is the user's colour, not a part of the theme, so forced
+ * colours leave it (and the hatch for none) as it is.
+ */
 export function PanelColor({ id, label, value, onChange, children }: { id: string; label: string; /** #rrggbb, or null for none */ value: string | null; onChange: (hex: string) => void; children?: ReactNode }) {
   return (
     <PanelRow label={label} htmlFor={id}>
       <span className="ip-field ip-field--xs relative grid w-[30px] shrink-0 cursor-pointer place-items-center overflow-hidden p-0 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus">
-        <span aria-hidden="true" data-none={value == null || undefined} className="ip-well size-4 rounded-full border border-sand" style={value == null ? undefined : { background: value }} />
+        <span aria-hidden="true" data-none={value == null || undefined} className="ip-well size-4 rounded-full border border-sand forced-color-adjust-none" style={value == null ? undefined : { background: value }} />
         <input id={id} type="color" value={value ?? "#ffffff"} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
       </span>
       {children}

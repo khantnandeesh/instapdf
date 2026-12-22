@@ -278,7 +278,14 @@ function OptionsEditor({ id, field, onCommit }: { id: string; field: FormField; 
   const text = field.options.join("\n");
   const [draft, setDraft] = useState(text);
   useEffect(() => setDraft(text), [text]);
+  const done = useRef(text);
+  const commit = () => {
+    if (draft === text || draft === done.current) return;
+    done.current = draft;
+    onCommit(draft.split(/\r?\n/));
+  };
+  useCommitOnUnmount(commit);
   return (
-    <PanelText id={id} label="Options, one per line" className="bf-prop--options" rows={Math.min(6, Math.max(3, field.options.length))} value={draft} onChange={setDraft} onCommit={() => draft !== text && onCommit(draft.split(/\r?\n/))} />
+    <PanelText id={id} label="Options, one per line" className="bf-prop--options" rows={Math.min(6, Math.max(3, field.options.length))} value={draft} onChange={setDraft} onCommit={commit} />
   );
 }

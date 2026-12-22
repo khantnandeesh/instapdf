@@ -438,13 +438,14 @@ The field panel of the forms mode drew its fields by hand in `forms.css`, beside
 ### 8.2 What changed
 
 - **New kit file `components/ui/PanelFields.tsx`**: the fields of a dense panel that floats on the page. `PanelRow` (a muted label beside its control or controls), `PanelText` (one line, or several with `rows`; the caller holds the text as typed and `onCommit` says when to take it: the focus has left, or Enter in a one-line box), `PanelSwitch` (the kit's switch with its label after it, the whole row its hit area) and `PanelColor` (the kit's field as a well with the color as a dot). They are the kit's looks in a dense size, by modifier classes in `globals.css`: `ip-field--xs` (30 px, 40 px for a finger, 13 px, 10 px corners), `mp-switch-track--xs` (34 × 20 with a 14 px thumb) and `ip-well[data-none]` (the hatch for no color).
-- **Why a file of its own and classes, not props on `TextInput`, `Switch` and `ColourSwatch`:** those load with every tool page, where first-load JavaScript has about 30 B of room; their sizes are utilities on the component, which a class of the kit cannot override. The dense parts load with the forms panel only. The classes cost 128 B of every page's critical CSS (937 B of room left, was 1065 B).
-- **The panel composes them.** `FieldProps.tsx` keeps what is the panel's own: which controls a kind of field has, the draft of a name with its check, and when a change is taken (also when the panel closes with something typed). Its `Toggle` is gone; its `TextInput`, `ColorInput`, `NameInput` and `OptionsEditor` are what they hold and when they commit, drawn by the kit's parts. `forms.css` lost the twelve rules of `bf-text`, `bf-color`, `bf-toggle`, `bf-prop` and `bf-prop-label`; two rules stay that say how wide a text box is in the panel's first row (9.5 em) and under More (the cell).
+- **Why a file of its own and classes, not props on `TextInput`, `Switch` and `ColourSwatch`:** those load with every tool page, where first-load JavaScript has about 30 B of room; their sizes are utilities on the component, which a class of the kit cannot override. The dense parts load with the forms panel only. The classes cost about 144 B of every page's critical CSS (921 B of room left on the tightest page, `/merge-pdf`; was 1065 B).
+- **The panel composes them.** `FieldProps.tsx` keeps what is the panel's own: which controls a kind of field has, the draft of a name with its check, and when a change is taken (also when the panel closes with something typed: a list's options too, which were dropped before this slice). Its `Toggle` is gone; its `TextInput`, `ColorInput`, `NameInput` and `OptionsEditor` are what they hold and when they commit, drawn by the kit's parts. `forms.css` lost the fourteen rules of `bf-text`, `bf-color`, `bf-toggle`, `bf-prop` and `bf-prop-label`; two rules stay that say how wide a one-line box is in the panel's first row (9.5 em) and under More (to the end of its cell).
 - **Seen changes:**
   - A box's line is the kit's (`--ip-field-line`, 3.4:1 on white), where it was 1.4:1.
   - Focus is the field's own: the brand's edge and a 4 px ring, not a blueberry outline. A name that cannot be used is in the danger color.
-  - On-off is a switch, 34 × 20, where it was a tick box: the first row of a text field's panel is 651 px wide at 1280 px (was 633), the panel as high as before. On a 412 px phone "Comb (set a max length)" takes two lines.
-  - A color is a round dot in a well; no color is a hatched dot.
+  - On-off is a switch, 34 × 20, where it was a tick box, 18 px wider. A text field's panel at 1280 px is 651 px wide (was 633), and 684 px with a text size set (was 666). The panel may be 720 px wide (was 680), so that More and Delete stay on the first row with a size set: the panel is as high as before in both states. On a 412 px phone "Comb (set a max length)" takes two lines.
+  - A color is a round dot in a well; no color is a hatched dot. In forced colors the dot keeps the color and the hatch (`forced-color-adjust: none`: it is the user's color, not the theme's), as the browser's own color square did.
+  - A list's options typed and not left (Escape, a press on the page) are taken, as a tooltip's text always was.
   - No one-line box has the browser's spelling marks (Tooltip, Default value and the values had them; Name did not).
   - With a name that cannot be used, at 1280 px, Color moves to a line of its own under the note (More and Delete already did).
 
@@ -455,11 +456,17 @@ The field panel of the forms mode drew its fields by hand in `forms.css`, beside
 - **AC-2094** Required is a switch for assistive tech and the kit's dense track (34 × 20) for the eye: off in `--ip-field-line`, on in `--brand`. A press on its word turns it, and the field on the page is then required; Space turns it back. Comb cannot be turned and is at half strength until a max length is set. Every switch of the panel has the dense track.
 - **AC-2095** Color, Border and Fill are `ip-field ip-field--xs` wells, 30 px wide (30 high, 40 for a finger). The dot shows the color; with none it has the hatch; "None" brings the hatch back and goes away.
 - **AC-2096** An empty name: the box is `aria-invalid`, described by "A name is needed.", its line `--danger` when the focus is elsewhere; the field keeps its name; "Use …" clears it.
-- **AC-2097** No element has `bf-text`, `bf-color`, `bf-toggle`, `bf-prop` or `bf-prop-label`; the panel is inside the screen and nothing in it is wider than it.
+- **AC-2097** No element has `bf-text`, `bf-color`, `bf-toggle`, `bf-prop` or `bf-prop-label`; the panel is inside the screen and nothing in it is wider than it, on a 360 px phone too, where a box under More runs to the end of its row.
+- **AC-2098** Reached by keyboard, a switch's track and a color's well have the kit's ring (3 px, `--ip-focus-ring`), and lose it when the focus moves on.
+- **AC-2099** A list's options are `ip-field ip-field--xs` as a `<textarea>` (three rows or more, 6 px above and below, as wide as the More part, resized up and down only). Typed text is taken when the focus leaves and when Escape closes the panel; both are one Undo step, "change options".
+- **AC-2100** Text typed in Tooltip is taken when Escape closes the panel.
+- **AC-2101** At 1280 px, a text field with a size set (the "Auto" link shows) has More and Delete on the row they were on.
+- In forced colors (`e2e/ui/forced-colors.spec.ts`) a color's dot has the color set and the hatch for none.
 
 ### 8.4 Tests
 
-- `e2e/ui/forms-fields.spec.ts`: AC-2092 to AC-2097 on both projects. Seen to fail with the behaviour taken out of the served build: no commit on blur, none on Enter, no `aria-invalid`, the field at 44 px, the switch at its full size, no hatch, no dimming.
+- `e2e/ui/forms-fields.spec.ts`: AC-2092 to AC-2101 (AC-2101 on the desktop project, the 360 px case on the mobile one). Seen to fail with the behaviour taken out of the served build: no commit on blur, none on Enter, none when the panel closes, no `aria-invalid`, the field at 44 px, the switch at its full size, no hatch, no dimming, no ring on the switch, none on the well, the options box without its rule, the 680 px cap, either width rule.
+- `e2e/ui/forced-colors.spec.ts`: the color well's case, which fails without `forced-color-adjust`.
 - `e2e/ui/editor-radios.spec.ts` AC-2081 finds the Fill cell by its place in the More part (it had the row's old class).
 - Existing forms specs unchanged and passing: `f16/editor-forms`, `ui/forms-buttons`, `ui/editor-radios`, `ui/editor-toggles`.
 
@@ -468,5 +475,8 @@ The field panel of the forms mode drew its fields by hand in `forms.css`, beside
 - **The size stepper** stays the kit's stepper drawn by hand in the panel (`ip-stepper ip-stepper--sm`, two hand-written buttons): its value is "Auto" or "12 pt", not a number to type, which `NumberStepper` is.
 - **What is on the page itself** stays the forms mode's: the fields being filled (`bf-input`, `bf-check`, `bf-list`), a proposal's chips, the tab number, Sign. **The fields chip** in the bar too (section 4.5).
 - **`PanelFields` has one user**, the forms panel. The editor's own property panel has no text box, switch or color well of this kind (its colors are swatches in a popover).
-- **Forced colors** in the panel were not walked for this slice: the field and the switch bring the kit's rules (a border on the track, the thumb in `ButtonText`).
+- **Forced colors:** the color well is checked (above); the field and the switch bring the kit's rules (a border on the track, the thumb in `ButtonText`) and were not walked here beyond that.
+- **The kit's focus look for a text box is fainter than the panel's old outline** (the brand's edge against the resting edge is 1.4:1, the ring 1.3:1 on white; the old blueberry outline was about 5:1). It is the kit's field everywhere, so it is a kit-wide question, in the backlog's U7 row.
+- **Two markups for one look:** `Switch` and `PanelSwitch`, `ColourSwatch` and `PanelColor`. One each when first-load JavaScript has room (36 B now). The dot's class `ip-well` shares its name with the token `--ip-well` (the page tray); 30, 40, 13 and 10 px are written in both `mp-btn--xs` and `ip-field--xs` with no token.
+- **Older, kept:** a white color looks like an empty well (the dot's edge is 1.2:1 on white, as in `ColourSwatch`); "None" is not said to assistive tech (the input's value is white for both); a switch's row is 32 px high for a finger; the "None" and "Auto" links are 17 px high.
 - **Older, the same on main:** at 412 px a checkbox's "Value when checked" box is 51 px wide (a long label beside it in a 175 px column); on a phone a 13 px box makes iOS Safari zoom in on focus (the panel's size before too).
