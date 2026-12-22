@@ -144,11 +144,16 @@ test.describe("U7g: the editor's word toggles are the kit's tool button", () => 
     await open(page);
     await tool(page, "w", /^Whiteout/);
     const trigger = page.getByRole("button", { name: "Whiteout color", exact: true });
+    // The tool's bar is in the phone's strip, in the panel from 1024 px: neither changes size when the color panel opens.
+    const bar = page.getByTestId(wide(page) ? "editor-props" : "context-strip");
+    await expect.poll(() => bar.evaluate((el) => el.getAnimations().filter((x) => x.playState === "running").length)).toBe(0);
+    const atRest = (await bar.boundingBox())!;
     await trigger.click();
     const pageColor = page.getByRole("button", { name: "Page color", exact: true });
     // The panel scales in: sizes are read once it rests.
     await expect.poll(() => page.getByRole("dialog", { name: "Whiteout color", exact: true }).evaluate((el) => el.getAnimations().filter((x) => x.playState === "running").length)).toBe(0);
     await kitToolButton(page, pageColor, "Page color");
+    expect((await bar.boundingBox())!, "the bar with its color panel open").toEqual(atRest);
     await expect(pageColor).toHaveAttribute("aria-pressed", "true");
     await page.mouse.move(5, 5);
     await expect.poll(() => facts(pageColor)).toMatchObject(await on(page));
