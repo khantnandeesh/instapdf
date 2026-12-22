@@ -15,7 +15,7 @@ import { legalFacts as f } from "@/components/legal/facts";
 export const metadata: Metadata = pageMetadata({
   path: "/cookies",
   title: "Cookies | BerryPDF",
-  description: "BerryPDF sets no cookies and runs no analytics or ads. It keeps only a short list of recently used tools and your theme choice in your browser, and you can clear them.",
+  description: "BerryPDF sets no cookies and runs no analytics or ads. Your browser keeps only a short list of recent tools and your theme choice, and you can clear both.",
 });
 
 const cell = "border-b border-border px-3 py-2 align-top text-start";

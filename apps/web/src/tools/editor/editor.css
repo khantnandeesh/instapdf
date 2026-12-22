@@ -1723,7 +1723,7 @@ html[data-ed-box] .ed-wide {
   height: 28px;
   border-radius: 99px;
   background: color-mix(in srgb, var(--surface) 90%, transparent);
-  box-shadow: 0 1px 3px var(--ip-shade);
+  box-shadow: var(--ip-shadow-thumb-act);
   opacity: 0;
   transition: opacity var(--motion-micro) var(--ease-out);
 }

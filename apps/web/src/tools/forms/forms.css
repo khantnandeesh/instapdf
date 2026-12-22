@@ -1,5 +1,7 @@
 /* Form fields on the editor canvas (spec F16 U-F3). Editor-only look: never part of the output. */
-.bf-layer { position: absolute; inset: 0; pointer-events: none; }
+/* The layer sits on paper, which is white in both themes: its native controls (list popup, tick,
+   placeholder, scroll bar) take the light scheme. */
+.bf-layer { position: absolute; inset: 0; pointer-events: none; color-scheme: light; }
 .bf-field, .bf-proposal { position: absolute; pointer-events: auto; box-sizing: border-box; }
 .bf-field { background: color-mix(in srgb, var(--ip-paper-mark) 8%, transparent); border-radius: 2px; }
 .bf-field:hover, .bf-field:focus-within { outline: 1px solid color-mix(in srgb, var(--ip-paper-mark) 40%, transparent); }

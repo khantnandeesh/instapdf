@@ -477,7 +477,7 @@ export default function EditablePageGrid({
                         className="grid size-11 shrink-0 cursor-pointer place-items-center"
                         data-testid="tile-select"
                       >
-                        {selectMark}
+                        <TileCheck on={!!t.selected} row />
                       </span>
                     ) : (
                       <span className="size-11 shrink-0" />

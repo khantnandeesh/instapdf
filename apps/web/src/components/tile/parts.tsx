@@ -123,14 +123,17 @@ export function TileRemove({ className, ...rest }: Omit<IconButtonProps, "icon" 
   );
 }
 
-/** The selection tick: a leaf disc with a check when on, an empty ring when off. */
-export function TileCheck({ on, pop = true }: { on: boolean; pop?: boolean }) {
+/**
+ * The selection tick: a leaf disc with a check when on, an empty ring when off. On the page it sits
+ * on paper (white in both themes); `row` is the same mark in the row under the page, on the surface.
+ */
+export function TileCheck({ on, pop = true, row }: { on: boolean; pop?: boolean; row?: boolean }) {
   return on ? (
-    <span className={cx("grid size-[22px] place-items-center rounded-full bg-leaf-fill text-on-fill ring-2 ring-paper", pop && "mp-tick-in")}>
+    <span className={cx("grid size-[22px] place-items-center rounded-full bg-leaf-fill text-on-fill ring-2", row ? "ring-surface-raised" : "ring-paper", pop && "mp-tick-in")}>
       <CheckIcon size={14} />
     </span>
   ) : (
-    <span className="size-[22px] rounded-full border-[1.5px] border-field-line bg-paper" />
+    <span className={cx("size-[22px] rounded-full border-[1.5px] border-field-line", row ? "bg-surface-raised" : "bg-paper")} />
   );
 }
 

@@ -235,8 +235,8 @@ test.describe("U7f: the editor's choose-one controls are the kit's", () => {
     }
     expect(await left.evaluate((el) => getComputedStyle(el).fontSize)).toBe("13px");
     await expect(left).toHaveAttribute("aria-checked", "true");
-    // Chosen: the white pill with berry words.
-    await expect.poll(() => facts(left)).toMatchObject({ bg: "rgb(255, 255, 255)", color: await token(page, "--brand-strong"), moving: 0 });
+    // Chosen: the track's pill (`--ip-tab-on`: white in light, theme.spec.ts AC-2096) with berry words.
+    await expect.poll(async () => facts(left)).toMatchObject({ bg: await token(page, "--ip-tab-on"), color: await token(page, "--brand-strong"), moving: 0 });
     expect((await facts(center)).bg).toBe("rgba(0, 0, 0, 0)");
     // One tab stop; the keys choose, and the field takes the choice (the group shows the field's own value).
     expect(await stops(align)).toEqual(["Left"]);

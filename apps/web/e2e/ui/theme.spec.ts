@@ -7,6 +7,7 @@
  * page, a thumbnail) is white in both themes.
  */
 import { expect, test, type Page } from "@playwright/test";
+import { PDFDocument } from "pdf-lib";
 import { THEME_GROUND, THEME_KEY } from "../../src/lib/theme/theme";
 import { fx } from "../support/flow";
 import { paintedTheme, THEME_COLOURS, themeSwitch, useLightTheme } from "../support/theme";
@@ -203,6 +204,16 @@ test("AC-2096: light is as it was: the ground, the ink and the tokens the dark t
     "--mp-grid-ground": "#fffdfb",
   };
   expect(await read(Object.keys(light))).toEqual(light);
+  // Roles split out for the dark theme resolve, in light, to the colour that was written there before:
+  // the chosen tab's pill was white, the lip under the berry button the deep berry.
+  const resolved = (names: string[]) =>
+    page.evaluate((names) => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      const out = names.map((n) => ((probe.style.color = `var(${n})`), getComputedStyle(probe).color));
+      probe.remove();
+      return out;
+    }, names);
+  expect(await resolved(["--ip-tab-on", "--ip-primary-lip", "--ip-on-primary", "--ip-paper"])).toEqual(["rgb(255, 255, 255)", "rgb(176, 30, 60)", "rgb(255, 255, 255)", "rgb(255, 255, 255)"]);
   // A card and the berry button, as painted.
   const card = page.locator("[data-testid=catalogue] [data-testid=category] a[href]").first();
   expect(await card.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(255, 255, 255)");
@@ -243,6 +254,51 @@ test("AC-2097: paper stays paper: in the dark theme a page thumbnail and the res
   expect(middle).toEqual([255, 255, 255]);
   // The stage around it is dark.
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(THEME_COLOURS.dark.ground);
+});
+
+test("AC-2097: a mark on a page keeps paper's colours, the same mark under the page takes the surface, and a form field on a page is drawn for white paper", async ({ page }) => {
+  const surface = () =>
+    page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      probe.style.color = "var(--surface)";
+      const c = getComputedStyle(probe).color;
+      probe.remove();
+      return c;
+    });
+  await page.goto("/organize-pdf");
+  await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
+  await page.getByTestId("file-input").setInputFiles(fx("three-pages.pdf"));
+  await expect(page.getByTestId("tool-flow")).toHaveAttribute("data-state", "ready");
+  expect((await paintedTheme(page)).theme).toBe("dark");
+  const bg = (el: Element) => getComputedStyle(el).backgroundColor;
+  // The empty pick ring: in the row under the page (narrow screens) it is a piece of the dark surface;
+  // on the page's corner (wide screens) it is paper-white, so it reads as a ring on the white page.
+  const inRow = page.getByTestId("tile-select").first().locator("span");
+  const onPage = page.locator("[data-tile-box] > span[aria-hidden=true][data-no-drag] > span").first();
+  if (await inRow.count()) {
+    expect(await inRow.evaluate(bg)).toBe(await surface());
+    expect(await inRow.evaluate(bg)).not.toBe("rgb(255, 255, 255)");
+  } else {
+    await expect(onPage).toBeAttached();
+    expect(await onPage.evaluate(bg)).toBe("rgb(255, 255, 255)");
+  }
+  // A form field sits on the page: its native list, tick and placeholder take the light scheme.
+  const doc = await PDFDocument.create();
+  const form = doc.getForm();
+  const sheet = doc.addPage([612, 792]);
+  form.createTextField("full_name").addToPage(sheet, { x: 150, y: 682, width: 300, height: 22 });
+  const list = form.createDropdown("country");
+  list.addOptions(["India", "Kenya"]);
+  list.addToPage(sheet, { x: 150, y: 642, width: 300, height: 22 });
+  await page.goto("/edit-pdf");
+  await page.getByTestId("editor-input").setInputFiles({ name: "fields.pdf", mimeType: "application/pdf", buffer: Buffer.from(await doc.save()) });
+  await expect(page.getByTestId("page-1")).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
+  const scheme = (el: Element) => getComputedStyle(el).colorScheme;
+  for (const field of [page.getByRole("textbox", { name: "full_name" }), page.locator(".bf-layer select").first()]) {
+    await expect(field).toBeAttached({ timeout: 15_000 });
+    expect(await field.evaluate(scheme)).toBe("light");
+  }
+  expect(await page.locator("html").evaluate(scheme)).toBe("dark");
 });
 
 for (const [width, height] of [

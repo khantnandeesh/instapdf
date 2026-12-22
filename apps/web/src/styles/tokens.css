@@ -246,6 +246,7 @@
   --ip-shadow-sheet-page: 0 1px 2px rgb(58 20 30 / 0.1), 0 8px 24px -12px rgb(58 20 30 / 0.28); /* a page on the editor's canvas */
   --ip-shadow-acts: 0 6px 16px -10px rgb(140 30 60 / 0.35); /* a small row of actions floating by a page */
   --ip-shadow-thumb: 0 1px 3px rgb(58 20 30 / 0.16); /* a page in the editor's strip */
+  --ip-shadow-thumb-act: 0 1px 3px rgb(58 20 30 / 0.2); /* the action chip on a strip page */
   --ip-shadow-float: 0 6px 20px rgb(58 42 46 / 0.12); /* a panel floating on the page (forms mode) */
   --ip-shadow-chip: var(--sh-menu); /* a small chip on a page's corner (a file's letter, a turn) */
 
@@ -662,6 +663,7 @@
   --ip-shadow-sheet-page: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -12px rgb(0 0 0 / 0.6);
   --ip-shadow-acts: 0 6px 16px -10px rgb(0 0 0 / 0.7);
   --ip-shadow-thumb: 0 1px 3px rgb(0 0 0 / 0.5);
+  --ip-shadow-thumb-act: 0 1px 3px rgb(0 0 0 / 0.5);
   --ip-shadow-float: 0 6px 20px rgb(0 0 0 / 0.5);
   --ip-shadow-chip: 0 1px 3px rgb(0 0 0 / 0.3); /* a dark chip on white paper needs no wide shadow */
 }
