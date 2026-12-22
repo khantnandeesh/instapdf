@@ -1,0 +1,111 @@
+/**
+ * Two themes, one set of names (spec U8). The dark theme is the token values under
+ * `:root[data-theme="dark"]` in styles/tokens.css. This test keeps that block honest:
+ *
+ * - every colour pair in scripts/contrast.mjs meets its WCAG 2.1 AA floor in both themes;
+ * - a colour token the app uses has a dark value, or is on the short list of colours that are the
+ *   same in both themes (paper and what is drawn on it, white on a fill, the berry fill itself);
+ * - the dark block only re-values names the light theme defines (a typo would style nothing);
+ * - the pre-paint ground (lib/theme) is the page ground of each theme.
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { colour, measure, readTokens } from "../../../scripts/contrast.mjs";
+import { THEME_GROUND, THEME_KEY, themeScript } from "../theme/theme";
+
+const SRC = join(__dirname, "../..");
+const tokens = readTokens();
+
+/** One value in both themes, on purpose. */
+const SAME_IN_BOTH: Record<string, string> = {
+  "--brand": "the one filled action: strawberry red under white words in both themes",
+  "--ip-on-primary": "white on the berry fill",
+  "--ip-on-fill": "white on a leaf, danger or pill fill",
+  "--ip-on-danger": "white on the danger fill",
+  "--ip-sheen": "the light along the top of the berry button",
+  "--blossom-heart": "the blossom sticker's yellow heart: a picture",
+  "--ip-paper": "a page is white paper in both themes",
+  "--ip-on-paper": "text on paper",
+  "--ip-on-paper-strong": "text on paper",
+  "--ip-on-paper-muted": "text on paper",
+  "--ip-paper-mark": "a mark drawn on paper",
+  "--ip-paper-on": "a chosen face on paper",
+  "--ip-paper-warn": "a warning line on paper",
+  "--ip-paper-unset": "a page that is not drawn yet",
+};
+
+function files(dir: string, out: string[] = []): string[] {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) files(p, out);
+    else if (/\.(css|tsx?)$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) out.push(p);
+  }
+  return out;
+}
+
+const LITERAL = /#[0-9a-f]{3,8}\b|\brgba?\(/i;
+
+describe("theme tokens", () => {
+  for (const theme of ["dark", "light"] as const) {
+    it(`${theme}: every measured pair meets its floor`, () => {
+      const low = measure(theme, tokens)
+        .filter((m) => !m.ok)
+        .map((m) => `${m.fg} on ${m.bg}: ${m.ratio.toFixed(2)} (floor ${m.floor})`);
+      expect(low).toEqual([]);
+    });
+  }
+
+  it("a colour token in use has a dark value or is the same in both themes on purpose", () => {
+    const tokensFile = join(SRC, "styles/tokens.css");
+    const app = files(SRC)
+      .filter((f) => f !== tokensFile)
+      .map((f) => readFileSync(f, "utf8"))
+      .join("\n");
+    const own = readFileSync(tokensFile, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    /** Used by the app: read as `var(--name)`, as the utility of its `--color-name`, or through a token that is. */
+    const used = (name: string, seen = new Set<string>()): boolean => {
+      if (seen.has(name)) return false;
+      seen.add(name);
+      if (new RegExp(`var\\(${name}[,)]`).test(app)) return true;
+      const utility = name.match(/^--color-(.+)$/)?.[1];
+      if (utility && new RegExp(`(?:bg|text|border|ring|fill|stroke|outline|from|to|via|shadow|decoration|divide|accent|caret)-${utility}(?![\\w-])`).test(app)) return true;
+      const readers = [...own.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].filter((d) => new RegExp(`var\\(${name}[,)]`).test(d[2])).map((d) => d[1]);
+      return readers.some((r) => used(r, seen));
+    };
+    const missing = Object.entries(tokens.light)
+      .filter(([name, value]) => LITERAL.test(value) && !(name in tokens.darkOnly) && !(name in SAME_IN_BOTH))
+      // A shadow or a scrim counts too: its colour is a literal in the light value.
+      .filter(([name]) => used(name))
+      .map(([name]) => name);
+    expect(missing, "give each a value under :root[data-theme=\"dark\"] in styles/tokens.css").toEqual([]);
+  });
+
+  it("the list of same-in-both colours holds no stale name", () => {
+    const stale = Object.keys(SAME_IN_BOTH).filter((name) => !(name in tokens.light) || name in tokens.darkOnly);
+    expect(stale).toEqual([]);
+  });
+
+  it("the dark block re-values light names only", () => {
+    const unknown = Object.keys(tokens.darkOnly).filter((name) => !(name in tokens.light));
+    expect(unknown).toEqual([]);
+  });
+
+  it("the pre-paint ground is each theme's page ground", () => {
+    const hex = (c: number[] | null) => (c ? "#" + c.slice(0, 3).map((x) => Math.round(x).toString(16).padStart(2, "0")).join("") : "");
+    expect(hex(colour("var(--mp-grid-ground)", tokens.dark))).toBe(THEME_GROUND.dark);
+    expect(hex(colour("var(--mp-grid-ground)", tokens.light))).toBe(THEME_GROUND.light);
+  });
+
+  it("the dark block sets color-scheme, and the light theme keeps its own", () => {
+    const css = readFileSync(join(SRC, "styles/tokens.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).toMatch(/:root\[data-theme="dark"\]\s*\{[^}]*color-scheme:\s*dark/);
+    expect(css).not.toMatch(/prefers-color-scheme/);
+  });
+
+  it("the pre-paint script reads the stored choice and never the OS", () => {
+    expect(themeScript).toContain(JSON.stringify(THEME_KEY));
+    expect(themeScript).not.toContain("prefers-color-scheme");
+    expect(themeScript).not.toContain("matchMedia");
+  });
+});

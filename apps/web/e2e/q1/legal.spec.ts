@@ -56,6 +56,9 @@ test.describe("server HTML", () => {
     expect(html).toContain("Network");
     expect(html).toContain("Content-Security-Policy");
     expect(html).toContain("berrypdf:recent-tools");
+    // U8: the theme choice is the other thing kept on the device, and both pages say so.
+    expect(html).toContain("berrypdf:theme");
+    expect(await (await request.get("/cookies")).text()).toContain("berrypdf:theme");
     expect(html).toContain("us-central1");
     expect(html).toMatch(/coming later/i);
   });

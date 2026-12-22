@@ -1,36 +1,36 @@
 /* Form fields on the editor canvas (spec F16 U-F3). Editor-only look: never part of the output. */
 .bf-layer { position: absolute; inset: 0; pointer-events: none; }
 .bf-field, .bf-proposal { position: absolute; pointer-events: auto; box-sizing: border-box; }
-.bf-field { background: color-mix(in srgb, var(--blueberry) 8%, transparent); border-radius: 2px; }
-.bf-field:hover, .bf-field:focus-within { outline: 1px solid color-mix(in srgb, var(--blueberry) 40%, transparent); }
-.bf-layer[data-mode="edit"] .bf-field { outline: 1px solid color-mix(in srgb, var(--blueberry) 55%, transparent); cursor: move; }
-.bf-field[data-selected] { outline: 1.5px solid var(--blueberry); box-shadow: 0 0 0 2.5px #fff; }
+.bf-field { background: color-mix(in srgb, var(--ip-paper-mark) 8%, transparent); border-radius: 2px; }
+.bf-field:hover, .bf-field:focus-within { outline: 1px solid color-mix(in srgb, var(--ip-paper-mark) 40%, transparent); }
+.bf-layer[data-mode="edit"] .bf-field { outline: 1px solid color-mix(in srgb, var(--ip-paper-mark) 55%, transparent); cursor: move; }
+.bf-field[data-selected] { outline: 1.5px solid var(--ip-paper-mark); box-shadow: 0 0 0 2.5px var(--ip-paper); }
 .bf-inner { position: absolute; display: flex; align-items: center; justify-content: center; }
 .bf-input { all: unset; box-sizing: border-box; width: 100%; height: 100%; padding: 0 0.2em; font-family: Arimo, Arial, sans-serif; line-height: 1.15; }
 textarea.bf-input { padding: 0.15em 0.2em; white-space: pre-wrap; overflow: hidden; resize: none; }
-.bf-input:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
+.bf-input:focus-visible { outline: 2px solid var(--ip-paper-mark); outline-offset: 1px; }
 .bf-input[data-comb] { font-family: Cousine, "Courier New", monospace; }
 .bf-list { overflow: hidden; }
 .bf-hit { position: relative; width: 100%; height: 100%; display: grid; place-items: center; cursor: pointer; }
 /* No enlarged hit area here: neighbours overlapped. A near-miss touch goes to the nearest box (useNearTaps). */
-.bf-check { width: 70%; height: 70%; margin: 0; accent-color: var(--ink-black); cursor: pointer; }
-.bf-sign { all: unset; width: 100%; height: 100%; display: grid; place-items: center; color: var(--muted); font: 600 12px/1 Fredoka, sans-serif; border: 1px dashed color-mix(in srgb, var(--blueberry) 50%, transparent); cursor: pointer; }
-.bf-sign:focus-visible { outline: 2px solid var(--link); }
-.bf-tag { position: absolute; left: 0; top: -14px; font: 500 10px/12px Fredoka, sans-serif; color: var(--muted); white-space: nowrap; pointer-events: none; }
+.bf-check { width: 70%; height: 70%; margin: 0; accent-color: var(--ip-on-paper-strong); cursor: pointer; }
+.bf-sign { all: unset; width: 100%; height: 100%; display: grid; place-items: center; color: var(--ip-on-paper-muted); font: 600 12px/1 Fredoka, sans-serif; border: 1px dashed color-mix(in srgb, var(--ip-paper-mark) 50%, transparent); cursor: pointer; }
+.bf-sign:focus-visible { outline: 2px solid var(--ip-paper-mark); }
+.bf-tag { position: absolute; left: 0; top: -14px; font: 500 10px/12px Fredoka, sans-serif; color: var(--ip-on-paper-muted); white-space: nowrap; pointer-events: none; }
 .bf-req { position: absolute; top: -3px; right: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--brand); }
-.bf-badge { position: absolute; top: -10px; left: -10px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; border: 0; background: var(--blueberry); color: #fff; font: 600 11px/20px Fredoka, sans-serif; cursor: pointer; box-shadow: 0 0 0 2px #fff; }
+.bf-badge { position: absolute; top: -10px; left: -10px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; border: 0; background: var(--ip-paper-mark); color: var(--ip-on-fill); font: 600 11px/20px Fredoka, sans-serif; cursor: pointer; box-shadow: 0 0 0 2px var(--ip-paper); }
 .bf-proposal { border: 1.5px dashed var(--brand); background: color-mix(in srgb, var(--brand) 12%, transparent); border-radius: 2px; animation: ip-scale-in var(--motion-micro) var(--ease-out) both; }
-.bf-proposal:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.bf-proposal:focus-visible { outline: 2px solid var(--ip-paper-mark); outline-offset: 2px; }
 .bf-pchips { position: absolute; top: -12px; right: -6px; display: flex; gap: 2px; }
-.bf-pchip { width: 20px; height: 20px; border-radius: 10px; border: 1px solid var(--border); background: #fff; display: grid; place-items: center; cursor: pointer; padding: 0; position: relative; }
+.bf-pchip { width: 20px; height: 20px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); display: grid; place-items: center; cursor: pointer; padding: 0; position: relative; }
 .bf-pchip::after { content: ""; position: absolute; inset: -2px; }
 @media (pointer: coarse) { .bf-pchip::after { inset: -12px; } }
 .bf-pchip svg { width: 12px; height: 12px; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.bf-pchip--yes { background: var(--leaf); border-color: var(--leaf); }
-.bf-pchip--yes svg { stroke: #fff; }
+.bf-pchip--yes { background: var(--ip-leaf-fill); border-color: var(--ip-leaf-fill); }
+.bf-pchip--yes svg { stroke: var(--ip-on-fill); }
 @media (prefers-reduced-motion: reduce) { .bf-proposal { animation: none; } }
 /* Detect review pill (U-F5) */
-.bf-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 6px 0 10px; background: #fff; border: 1.5px solid var(--sand); border-radius: 14px; box-shadow: 0 6px 20px rgb(58 42 46 / 0.12); font: 500 14px/1 Fredoka, sans-serif; color: var(--ink); animation: ip-scale-in var(--motion-micro) var(--ease-out) both; max-width: calc(100vw - 32px); }
+.bf-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 6px 0 10px; background: var(--surface); border: 1.5px solid var(--sand); border-radius: 14px; box-shadow: var(--ip-shadow-float); font: 500 14px/1 Fredoka, sans-serif; color: var(--ink); animation: ip-scale-in var(--motion-micro) var(--ease-out) both; max-width: calc(100vw - 32px); }
 /* The count takes two lines where one will not fit (a 360px phone), so the buttons stay inside the pill. */
 .bf-pill-text { min-width: 0; line-height: 1.15; text-align: center; text-wrap: balance; }
 /* Its buttons are the kit's (spec U7 section 4): IconButton sm, and Button xs, 40px where the pointer is a finger. */
@@ -40,14 +40,14 @@ textarea.bf-input { padding: 0.15em 0.2em; white-space: pre-wrap; overflow: hidd
 .bf-taborder { display: flex; flex-direction: column; gap: 12px; font: 400 13px/1.3 Fredoka, sans-serif; color: var(--ink); }
 .bf-tabpage h3 { margin: 0 0 4px; font: 600 12px/1 Fredoka, sans-serif; color: var(--muted); }
 .bf-tabpage ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.bf-chip { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 10px; background: #fff; cursor: grab; }
+.bf-chip { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); cursor: grab; }
 .bf-chip:focus-visible { outline: 2px solid var(--link); }
 .bf-chip[data-held], .bf-chip[data-dragging] { background: var(--tool-active-bg); border-color: var(--tool-glow); }
-.bf-chip-n { min-width: 20px; height: 20px; border-radius: 10px; background: var(--blueberry); color: #fff; font: 600 11px/20px Fredoka, sans-serif; text-align: center; }
+.bf-chip-n { min-width: 20px; height: 20px; border-radius: 10px; background: var(--ip-paper-mark); color: var(--ip-on-fill); font: 600 11px/20px Fredoka, sans-serif; text-align: center; }
 .bf-chip-name { flex: 1; overflow-wrap: anywhere; }
 .bf-chip-kind { color: var(--muted); font-size: 11px; }
 /* Field properties popover (U-F4) */
-.bf-props { display: flex; flex-direction: column; gap: 8px; width: max-content; max-width: min(680px, calc(100vw - 32px)); padding: 8px; background: #fff; border: 1.5px solid var(--sand); border-radius: 14px; box-shadow: 0 6px 20px rgb(58 42 46 / 0.12); font: 400 13px/1.3 Fredoka, sans-serif; color: var(--ink); animation: ip-scale-in var(--motion-micro) var(--ease-out) both; }
+.bf-props { display: flex; flex-direction: column; gap: 8px; width: max-content; max-width: min(680px, calc(100vw - 32px)); padding: 8px; background: var(--surface); border: 1.5px solid var(--sand); border-radius: 14px; box-shadow: var(--ip-shadow-float); font: 400 13px/1.3 Fredoka, sans-serif; color: var(--ink); animation: ip-scale-in var(--motion-micro) var(--ease-out) both; }
 .bf-props-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .bf-props-actions { display: flex; gap: 6px; margin-left: auto; }
 .bf-props-row > .bf-prop--options { flex-basis: 100%; order: 1; }
@@ -60,13 +60,13 @@ textarea.bf-input { padding: 0.15em 0.2em; white-space: pre-wrap; overflow: hidd
 .bf-props-more > .mp-btn { place-self: center start; }
 .bf-prop--options { flex-direction: column; align-items: stretch; grid-column: 1 / -1; }
 .bf-prop-label { color: var(--muted); font-weight: 500; white-space: nowrap; }
-.bf-text { height: 30px; min-width: 0; width: 9.5em; padding: 0 8px; border: 1.5px solid var(--border); border-radius: 10px; background: #fff; font: 400 13px/1 Fredoka, sans-serif; color: var(--ink); }
+.bf-text { height: 30px; min-width: 0; width: 9.5em; padding: 0 8px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--surface); font: 400 13px/1 Fredoka, sans-serif; color: var(--ink); }
 .bf-props-more .bf-text { width: 100%; }
 .bf-text[aria-invalid] { border-color: var(--brand); }
 .bf-text:focus-visible, .bf-color:focus-visible, .bf-toggle input:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
 textarea.bf-options { height: auto; padding: 6px 8px; line-height: 1.4; resize: vertical; width: 100%; box-sizing: border-box; }
-.bf-color { width: 30px; height: 30px; padding: 2px; border: 1.5px solid var(--border); border-radius: 10px; background: #fff; cursor: pointer; }
-.bf-color[data-none] { background: repeating-linear-gradient(135deg, #fff 0 4px, var(--border) 4px 5px); }
+.bf-color { width: 30px; height: 30px; padding: 2px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--surface); cursor: pointer; }
+.bf-color[data-none] { background: repeating-linear-gradient(135deg, var(--surface) 0 4px, var(--border) 4px 5px); }
 .bf-color[data-none]::-webkit-color-swatch { opacity: 0; }
 .bf-toggle { cursor: pointer; user-select: none; }
 .bf-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--brand); cursor: inherit; }
@@ -83,7 +83,7 @@ textarea.bf-options { height: auto; padding: 6px 8px; line-height: 1.4; resize: 
 .bf-fieldschip:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 /* Phones and tablets: the kinds take the first row, Detect and Tab order the second (nothing clips). */
 @media (max-width: 1023px) { .bf-formopts { flex-wrap: wrap; justify-content: center; row-gap: 6px; } .bf-formopts .bf-divider { flex-basis: 100%; height: 0; width: 0; margin: 0; border: 0; } }
-.bf-fieldschip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 1.5px solid var(--border); border-radius: 14px; background: #fff; font: 500 12px/1 Fredoka, sans-serif; color: var(--ink); cursor: pointer; white-space: nowrap; transition: background var(--motion-micro) var(--ease-out), border-color var(--motion-micro) var(--ease-out); }
+.bf-fieldschip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 1.5px solid var(--border); border-radius: 14px; background: var(--surface); font: 500 12px/1 Fredoka, sans-serif; color: var(--ink); cursor: pointer; white-space: nowrap; transition: background var(--motion-micro) var(--ease-out), border-color var(--motion-micro) var(--ease-out); }
 .bf-fieldschip:hover { background: var(--surface-soft); }
 .bf-fieldschip[data-warn] { border-color: var(--brand); color: var(--brand-strong); background: var(--brand-soft); }
 @media (prefers-reduced-motion: reduce) { .bf-fieldschip { transition: none; } }
@@ -92,17 +92,17 @@ textarea.bf-options { height: auto; padding: 6px 8px; line-height: 1.4; resize: 
 .bf-draw { position: absolute; inset: 0; cursor: crosshair; touch-action: none; pointer-events: auto; }
 /* Placing, drawing and marking go over fields; every other tool still fills them (AC-248). */
 .ed-overlay--place .bf-field, .ed-overlay--draw .bf-field, .ed-overlay--mark .bf-field, .ed-overlay--shapes .bf-field, .ed-overlay--whiteout .bf-field { pointer-events: none; }
-.bf-drag { position: absolute; border: 1.5px dashed var(--blueberry); background: color-mix(in srgb, var(--blueberry) 10%, transparent); border-radius: 2px; pointer-events: none; }
+.bf-drag { position: absolute; border: 1.5px dashed var(--ip-paper-mark); background: color-mix(in srgb, var(--ip-paper-mark) 10%, transparent); border-radius: 2px; pointer-events: none; }
 .bf-layer[data-mode="edit"] .bf-field { touch-action: none; }
 .bf-layer[data-mode="edit"] .bf-inner { pointer-events: none; }
 /* Empty fields show their name inside (placeholder). Tags above show on the field being pointed at
    or selected, so they never cover the page's own text (the label usually sits just above). */
-.bf-layer[data-mode="edit"] .bf-input::placeholder { color: var(--muted); opacity: 0.8; font-size: min(1em, 11px); }
+.bf-layer[data-mode="edit"] .bf-input::placeholder { color: var(--ip-on-paper-muted); opacity: 0.8; font-size: min(1em, 11px); }
 .bf-tag { opacity: 0; transition: opacity var(--motion-micro) var(--ease-out); }
 .bf-field:hover .bf-tag, .bf-field[data-selected] .bf-tag { opacity: 1; }
 .bf-field:has(.bf-badge) .bf-tag { visibility: hidden; }
 
-.bf-resize { position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; border-radius: 3px; background: #fff; border: 1.5px solid var(--blueberry); cursor: nwse-resize; }
+.bf-resize { position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; border-radius: 3px; background: var(--ip-paper); border: 1.5px solid var(--ip-paper-mark); cursor: nwse-resize; }
 .bf-resize::after { content: ""; position: absolute; inset: -6px; }
 @media (pointer: coarse) { .bf-resize::after { inset: -14px; } }
 .bf-popover { position: absolute; z-index: 30; animation: ip-scale-in var(--motion-micro) var(--ease-out) both; }
@@ -117,7 +117,7 @@ textarea.bf-options { height: auto; padding: 6px 8px; line-height: 1.4; resize: 
 }
 
 /* Phone fill peek (G-15): what is typed into a small field, large, under the top bar. */
-.bf-peek { position: fixed; z-index: 40; left: 8px; right: 8px; top: calc(var(--ip-header-h, 0px) + 74px + env(safe-area-inset-top)); /* under the site header and the 56 px editor bar, at 10 px (F25 E1) */ display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 14px; background: #fff; box-shadow: 0 6px 24px rgb(0 0 0 / 0.14); animation: ip-drop-in var(--motion-quick) var(--ease-out); }
+.bf-peek { position: fixed; z-index: 40; left: 8px; right: 8px; top: calc(var(--ip-header-h, 0px) + 74px + env(safe-area-inset-top)); /* under the site header and the 56 px editor bar, at 10 px (F25 E1) */ display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--surface); box-shadow: 0 6px 24px color-mix(in srgb, var(--ip-shade) 70%, transparent); animation: ip-drop-in var(--motion-quick) var(--ease-out); }
 .bf-peek-name { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12px/1.2 Fredoka, sans-serif; color: var(--muted); }
 .bf-peek-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .bf-peek { animation: none; } }

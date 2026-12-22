@@ -125,7 +125,7 @@
   }
 }
 .ip-split-mark[aria-pressed="true"] {
-  color: #fff;
+  color: var(--ip-on-primary);
 }
 .ip-split-mark[aria-pressed="true"]::before {
   border-color: var(--brand);
@@ -270,7 +270,7 @@
   box-sizing: border-box;
   outline: 1.5px solid var(--brand);
   outline-offset: -1.5px;
-  box-shadow: 0 0 0 999px color-mix(in srgb, var(--ink-black) 34%, transparent);
+  box-shadow: 0 0 0 999px color-mix(in srgb, var(--ip-on-paper-strong) 34%, transparent);
   pointer-events: none;
 }
 

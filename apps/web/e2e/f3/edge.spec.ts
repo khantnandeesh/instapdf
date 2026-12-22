@@ -1,6 +1,6 @@
 /**
  * F3 Merge: edge cases (limits, mixed inputs, undo, keyboard-only reorder, touch alternatives,
- * dark mode). Every run asserts on the downloaded file. Spec: docs/specs/f3-merge.md §5, §7, M-7, M-8, M-11.
+ * both themes). Every run asserts on the downloaded file. Spec: docs/specs/f3-merge.md §5, §7, M-7, M-8, M-11.
  *
  * Browser coverage: only Chromium is installed in this environment. The Alt+Arrow "no history
  * Back" checks (M-11 #2) are verified on Chromium only; Firefox and WebKit are unverified.
@@ -35,6 +35,7 @@ import {
   chooseAddPages,
 } from "./support";
 import { cardAction } from "../support/flow";
+import { paintedTheme, THEME_COLOURS, useLightTheme } from "../support/theme";
 
 const live = (page: Page) => page.locator("[aria-live=polite]").first();
 const words = async (bytes: Uint8Array) => (await textsOf(bytes)).map(firstWord);
@@ -408,51 +409,54 @@ test.describe("375 px touch: move buttons instead of drag", () => {
   });
 });
 
-// ================================================================ dark mode
+// ================================================================ both themes (spec U8)
 
-test.describe("dark mode", () => {
-  test.use({ colorScheme: "dark" });
+// The OS setting is not read, so each theme runs with the OS set the other way: the dark default with
+// the OS in light mode, a stored light choice with the OS in dark mode.
+for (const theme of ["dark", "light"] as const) {
+  test.describe(`${theme} theme, with the OS set to ${theme === "dark" ? "light" : "dark"}`, () => {
+    test.use({ colorScheme: theme === "dark" ? "light" : "dark" });
 
-  test("AC-74: OS dark mode: the light BerryPDF palette stays and axe finds no serious or critical violations in every state", async ({ page }) => {
-    await openMerge(page);
-    // BerryPDF defines no dark theme yet (docs/design/berrypdf.md "Dark mode"): an OS dark preference keeps the light grid paper.
-    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(255, 253, 251)");
-    expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("light");
-    await expectNoSeriousAxeViolations(page, "dark: empty");
-    await pickMerge(page, "alpha.pdf", "bravo.pdf", "charlie.png");
-    await expectNoSeriousAxeViolations(page, "dark: files view");
-    await cardAction(page, "charlie.png", "Remove");
-    await expect(notice(page, "Removed charlie.png.")).toBeVisible();
-    await expectNoSeriousAxeViolations(page, "dark: undo notice");
-    await showPages(page);
-    await tileMain(page, "A1").click();
-    await tileMain(page, "B1").click({ modifiers: ["ControlOrMeta"] });
-    await expectNoSeriousAxeViolations(page, "dark: pages view with a selection");
-    await tile(page, "A3").hover();
-    await page.getByRole("button", { name: "Remove A3" }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await expectNoSeriousAxeViolations(page, "dark: remove-selected confirm");
-    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
-    await page.keyboard.press("Escape");
-    await tileAction(page, "B2", "Move to position…");
-    // The Move dialog is a lazy component on first use: it opens a render after the click, so wait for it
-    // before settled() looks for its entrance (otherwise axe can catch its fade-in, CI on the cloud build).
-    await expect(page.getByRole("dialog", { name: "Move B2" })).toBeVisible();
-    await expectNoSeriousAxeViolations(page, "dark: move dialog");
-    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
-    await chooseAddPages(page, "Pages from a file…");
-    await page.getByTestId("pages-file-input").setInputFiles(fx("three-pages.pdf"));
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await page.getByRole("dialog").getByTestId("picker-tile").first().click();
-    await expectNoSeriousAxeViolations(page, "dark: page picker");
-    await page.keyboard.press("Escape");
-    await mergeOptions(page);
-    await expectNoSeriousAxeViolations(page, "dark: options");
-    await closeMergeOptions(page);
-    await runAndDownload(page);
-    await expectNoSeriousAxeViolations(page, "dark: result");
+    test(`AC-74: the ${theme} theme is what is painted and axe finds no serious or critical violations in every state`, async ({ page }) => {
+      if (theme === "light") await useLightTheme(page);
+      await openMerge(page);
+      expect(await paintedTheme(page)).toEqual({ theme, ...THEME_COLOURS[theme] });
+      await expectNoSeriousAxeViolations(page, `${theme}: empty`);
+      await pickMerge(page, "alpha.pdf", "bravo.pdf", "charlie.png");
+      await expectNoSeriousAxeViolations(page, `${theme}: files view`);
+      await cardAction(page, "charlie.png", "Remove");
+      await expect(notice(page, "Removed charlie.png.")).toBeVisible();
+      await expectNoSeriousAxeViolations(page, `${theme}: undo notice`);
+      await showPages(page);
+      await tileMain(page, "A1").click();
+      await tileMain(page, "B1").click({ modifiers: ["ControlOrMeta"] });
+      await expectNoSeriousAxeViolations(page, `${theme}: pages view with a selection`);
+      await tile(page, "A3").hover();
+      await page.getByRole("button", { name: "Remove A3" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await expectNoSeriousAxeViolations(page, `${theme}: remove-selected confirm`);
+      await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+      await page.keyboard.press("Escape");
+      await tileAction(page, "B2", "Move to position…");
+      // The Move dialog is a lazy component on first use: it opens a render after the click, so wait for it
+      // before settled() looks for its entrance (otherwise axe can catch its fade-in, CI on the cloud build).
+      await expect(page.getByRole("dialog", { name: "Move B2" })).toBeVisible();
+      await expectNoSeriousAxeViolations(page, `${theme}: move dialog`);
+      await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+      await chooseAddPages(page, "Pages from a file…");
+      await page.getByTestId("pages-file-input").setInputFiles(fx("three-pages.pdf"));
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.getByRole("dialog").getByTestId("picker-tile").first().click();
+      await expectNoSeriousAxeViolations(page, `${theme}: page picker`);
+      await page.keyboard.press("Escape");
+      await mergeOptions(page);
+      await expectNoSeriousAxeViolations(page, `${theme}: options`);
+      await closeMergeOptions(page);
+      await runAndDownload(page);
+      await expectNoSeriousAxeViolations(page, `${theme}: result`);
+    });
   });
-});
+}
 
 // ================================================================ layering (review B2)
 

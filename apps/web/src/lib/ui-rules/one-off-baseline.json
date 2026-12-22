@@ -44,5 +44,14 @@
   "own-page-tile": {
     "components/page-edit/SegmentGrid.tsx": 1
   },
-  "own-option-row": {}
+  "own-option-row": {},
+  "raw-colour-css": {
+    "app/globals.css": 1,
+    "components/result-viewer/file-viewer.css": 1,
+    "components/tool-flow/page-preview.css": 1,
+    "components/tool-flow/tool-flow.css": 4,
+    "tools/editor/editor.css": 13,
+    "tools/forms/forms.css": 1
+  },
+  "raw-colour-class": {}
 }

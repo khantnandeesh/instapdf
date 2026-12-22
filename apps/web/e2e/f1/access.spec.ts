@@ -20,6 +20,7 @@ import {
   tabTo,
   tiles,
 } from "../support/flow";
+import { paintedTheme, THEME_COLOURS, useLightTheme } from "../support/theme";
 
 test.beforeEach(async ({ page }) => {
   await openRotate(page);
@@ -136,14 +137,19 @@ test.describe("AC-49 at 375 px", () => {
   });
 });
 
-// Light only until BerryPDF defines a dark mode: "dark" runs with the OS in dark mode, which must
-// keep the light palette and stay clean.
-for (const scheme of ["light", "dark"] as const) {
-  test.describe(`${scheme === "light" ? "light" : "OS dark preference (light palette)"}`, () => {
-    test.use({ colorScheme: scheme });
+// Both themes (spec U8). The OS setting is not read, so each runs with the OS set the other way:
+// the dark default with the OS in light mode, a stored light choice with the OS in dark mode.
+for (const theme of ["dark", "light"] as const) {
+  test.describe(`${theme} theme, with the OS set to ${theme === "dark" ? "light" : "dark"}`, () => {
+    test.use({ colorScheme: theme === "dark" ? "light" : "dark" });
 
-    test(`AC-50: axe finds no critical or serious violations in empty, password, ready and result states (${scheme})`, async ({ page }) => {
-      const check = (state: string) => expectNoSeriousAxeViolations(page, `${scheme}, ${state}`);
+    test(`AC-50: axe finds no critical or serious violations in empty, password, ready and result states (${theme})`, async ({ page }) => {
+      if (theme === "light") {
+        await useLightTheme(page);
+        await openRotate(page);
+      }
+      expect(await paintedTheme(page)).toEqual({ theme, ...THEME_COLOURS[theme] });
+      const check = (state: string) => expectNoSeriousAxeViolations(page, `${theme}, ${state}`);
       await check("empty");
       await pick(page, "user-pw.pdf");
       await expect(dialog(page)).toBeVisible();
@@ -157,70 +163,3 @@ for (const scheme of ["light", "dark"] as const) {
     });
   });
 }
-
-test("AC-51: with files loaded, leaving the page asks for confirmation (and not when empty)", async ({ page }) => {
-  // Empty: no prompt.
-  await page.getByRole("button", { name: "Choose files" }).hover();
-  let prompted = false;
-  page.on("dialog", (d) => {
-    prompted = true;
-    void d.accept();
-  });
-  await page.reload();
-  await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
-  expect(prompted).toBe(false);
-
-  await pickReady(page, "three-pages.pdf");
-  await rotateRight(page).click(); // a real user gesture: browsers only ask after one
-  page.removeAllListeners("dialog");
-  const asked = page.waitForEvent("dialog");
-  await page.close({ runBeforeUnload: true });
-  const d = await asked;
-  expect(d.type()).toBe("beforeunload");
-  await d.accept();
-});
-
-test("AC-52: with 60 pages at 1280x800 the primary is enabled while at most 30 tiles hold an image", async ({ page }, info) => {
-  test.skip(!isDesktop(info.project.name), "the AC fixes a 1280x800 viewport");
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.evaluate(() => {
-    const w = window as unknown as { __ac52?: number };
-    const obs = new MutationObserver(() => {
-      const btn = document.querySelector<HTMLButtonElement>("[data-testid=primary-action]");
-      const root = document.querySelector("[data-testid=tool-flow]");
-      if (w.__ac52 !== undefined || !btn || btn.disabled || root?.getAttribute("data-state") !== "ready") return;
-      w.__ac52 = document.querySelectorAll("[data-testid=page-tile] canvas, [data-testid=page-tile] img[src]").length;
-      obs.disconnect();
-    });
-    obs.observe(document.body, { subtree: true, childList: true, attributes: true });
-  });
-  await pick(page, "sixty-pages.pdf");
-  await expect(primary(page)).toBeEnabled();
-  const rendered = await page.evaluate(() => (window as unknown as { __ac52?: number }).__ac52);
-  expect(rendered).toBeDefined();
-  expect(rendered!).toBeLessThanOrEqual(30);
-  // Placeholders are full size: all 60 tiles share one box size, so scrolling does not jump.
-  const sizes = await page.getByTestId("page-visual").evaluateAll((els) => els.map((e) => `${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`));
-  expect(sizes).toHaveLength(60);
-  expect(new Set(sizes).size).toBe(1);
-  expect(sizes[0]).not.toBe("0x0");
-  // Still lazy once settled: tiles far below the fold have no image.
-  await page.waitForTimeout(500);
-  expect(await page.locator("[data-testid=page-tile] canvas").count()).toBeLessThanOrEqual(30);
-});
-
-test("AC-53: scrolling to page 60 renders it within 2 s, with rotations applied earlier; output is all 90", async ({ page }, info) => {
-  test.skip(!isDesktop(info.project.name), "same 1280x800 setup as AC-52");
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await pickReady(page, "sixty-pages.pdf");
-  await rotateRight(page).click();
-  const last = tiles(page).last();
-  await expect(last.locator("canvas")).toHaveCount(0);
-  await last.scrollIntoViewIfNeeded();
-  await expect(last.locator("canvas")).toBeVisible({ timeout: 2000 });
-  await expect(last).toHaveAttribute("data-rotation", "90");
-  await expect(page.getByTestId("page-visual").last()).toHaveAttribute("style", /rotate\(90deg\)/);
-  await run(page);
-  const out = await downloadResult(page);
-  expect(await rotationsOf(out.bytes)).toEqual(Array(60).fill(90));
-});

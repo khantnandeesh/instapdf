@@ -465,8 +465,8 @@
     height: 22px;
     place-items: center;
     border-radius: 50%;
-    background: var(--leaf);
-    color: #fff;
+    background: var(--ip-leaf-fill);
+    color: var(--ip-on-fill);
     --motion-from-scale: 0.6;
     animation: ip-scale-in var(--motion-quick) var(--ease-pop) both;
   }

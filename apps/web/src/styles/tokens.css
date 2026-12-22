@@ -11,8 +11,11 @@
  * 2. Our --ip-* role tokens, mapped onto BerryPDF. Feature code keeps using these names.
  * 3. `@theme inline`: Tailwind utilities (bg-surface, text-fg-muted, bg-brand, bg-sand, ...).
  *
- * Dark mode: BerryPDF does not define one yet ("not yet defined"), so we ship light only.
- * `color-scheme: light` keeps native controls light when the OS is in dark mode.
+ * Two themes (docs/design/berrypdf.md "Dark mode", spec U8). Dark, "berry night", is the default: the
+ * server renders <html data-theme="dark"> and the block `:root[data-theme="dark"]` at the end of this
+ * file re-values the colour tokens. Light is the values below, unchanged, under data-theme="light"
+ * (ThemeScript sets it before first paint from the stored choice). The OS setting is not read.
+ * A colour that is the page's own (paper, a mark drawn on a page) has one value in both themes.
  */
 
 /* ---- 1. BerryPDF colour, spacing, duration and z-index tokens (exact values) -------------- */
@@ -163,8 +166,10 @@
   --ip-fg-muted: var(--muted);
   --ip-fg-disabled: var(--muted);
   --ip-paper: #ffffff;
-  --ip-inverse: var(--ink);
+  --ip-inverse: var(--ink); /* tooltips: the ground's opposite */
   --ip-on-inverse: #ffffff;
+  --ip-on-fill: #ffffff; /* ink on a solid fill or a scrim: ticks, badges, pills, the page viewer's chrome */
+  --ip-on-hue: #ffffff; /* the icon on a filled category disc */
 
   /* Berry */
   --ip-accent: var(--brand);
@@ -178,14 +183,23 @@
   --ip-primary-faint: var(--brand-tint);
   --ip-primary-ring: rgba(217, 43, 75, 0.16); /* field focus ring */
   --ip-focus-ring: var(--link);
+  --ip-primary-lip: var(--brand-strong); /* the solid lip under the berry button */
+  --ip-primary-glow: rgba(217, 43, 75, 0.22); /* the soft glow under it */
+  --ip-sheen: rgba(255, 255, 255, 0.35); /* the light line along its top */
+  --ip-pill: var(--brand-strong); /* the BETA / NEW pill's fill, under --ip-on-fill */
+  --ip-tab-on: #ffffff; /* the chosen tab's pill on its track */
+  --ip-knob: #ffffff; /* switch and slider thumbs */
 
   /* Status. BerryPDF: leaf for success, brick for errors, blueberry for information. */
   --ip-danger: var(--danger);
   --ip-danger-hover: var(--mp-alert-danger-ink);
   --ip-danger-soft: var(--mp-alert-danger-bg);
   --ip-danger-strong: var(--danger);
+  --ip-danger-fill: var(--danger); /* a danger fill under --ip-on-fill (text and icons use --danger) */
+  --ip-danger-ring: rgba(159, 29, 20, 0.16); /* focus ring of an invalid field */
   --ip-on-danger: #ffffff;
   --ip-success: var(--leaf);
+  --ip-leaf-fill: var(--leaf); /* a leaf fill under --ip-on-fill (the ticks) */
   --ip-success-soft: var(--mp-alert-ok-bg);
   --ip-warning: var(--mp-alert-info-ink);
   --ip-warning-soft: var(--band);
@@ -193,12 +207,46 @@
   /* Overlays */
   --ip-scrim: var(--mp-backdrop);
   --ip-drop-overlay: rgb(253 238 241 / 0.94); /* brand-tint, nearly opaque */
+  --ip-viewer-scrim: color-mix(in srgb, var(--ink-black) 92%, transparent); /* behind the full-screen page preview */
+  --ip-scrim-focus: var(--brand-tint); /* the focus ring on that scrim: pale pink */
+  --ip-menu-scrim: rgba(42, 28, 32, 0.22); /* the page behind the All tools panel (blurred) */
+  --ip-menu-scrim-solid: rgba(42, 28, 32, 0.4); /* the same without the blur (reduced transparency) */
+  --ip-sheet-scrim: rgb(58 20 30 / 0.16); /* over the page above the phone dock, behind a menu sheet */
+  --ip-veil: rgba(0, 0, 0, 0.06); /* hover on a control that takes its notice's colour */
+  --ip-shade: rgba(0, 0, 0, 0.2); /* the small shadow under a knob or a sticker */
+  --ip-swatch-edge: rgb(0 0 0 / 0.18); /* the hairline round a colour swatch, so white reads on white */
+  --ip-tool-press: rgba(49, 71, 184, 0.18); /* inset shade of a switched-on editing tool */
+  --ip-glass-edge: rgb(255 255 255 / 0.75); /* the light rim of a glass bar (the editor's) */
+  --ip-chrome-glass: color-mix(in srgb, var(--surface) 82%, transparent); /* the site header's glass */
+  --ip-chrome-line: var(--sand); /* its hairline */
+  --ip-sticker-edge: #ffffff; /* the die-cut sticker's rim */
+  --ip-floaty-shade: rgba(150, 24, 50, 0.24); /* under a floating berry; --mid and --far thin it */
 
   /* Elevation */
   --ip-shadow-sm: var(--shadow-card);
   --ip-shadow-md: var(--shadow-panel);
   --ip-shadow-lg: var(--shadow-menu);
   --ip-shadow-paper: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(58, 42, 46, 0.06); /* a PDF page on its tray */
+  --sh-card: rgba(217, 43, 75, 0.1) 0px 6px 16px 0px, rgba(0, 0, 0, 0.04) 0px 1px 2px 0px;
+  --sh-button: var(--ip-primary-lip) 0px 4px 0px 0px, var(--ip-primary-glow) 0px 10px 18px 0px;
+  --sh-menu: rgba(120, 20, 40, 0.16) 0px 12px 28px 0px;
+  --sh-lift: rgba(217, 43, 75, 0.16) 0px 12px 24px 0px, rgba(0, 0, 0, 0.05) 0px 2px 4px 0px;
+  --sh-pressed: var(--ip-primary-lip) 0px 1px 0px 0px;
+  --sh-panel: rgba(217, 43, 75, 0.07) 0px 3px 8px 0px;
+  --sh-glow: rgba(74, 99, 217, 0.14) 0px 0px 0px 4px, rgba(74, 99, 217, 0.16) 0px 6px 14px 0px;
+  --sh-tool-lift: rgba(74, 99, 217, 0.16) 0px 3px 10px 0px;
+  --sh-window: rgba(217, 43, 75, 0.1) 0px 6px 16px 0px;
+  /* Shadows with no BerryPDF name. A shadow is warm brown in light and black in dark (a brown one glows on a dark ground). */
+  --ip-shadow-modal: 0 30px 70px rgba(58, 20, 30, 0.3), 0 4px 12px rgba(58, 20, 30, 0.1);
+  --ip-shadow-sheet: 0 -12px 40px rgba(58, 20, 30, 0.18);
+  --ip-shadow-drop: 0 24px 48px -24px rgba(120, 20, 40, 0.28); /* the All tools panel under the bar */
+  --ip-shadow-tab: 0 2px 6px rgba(217, 43, 75, 0.16); /* the chosen tab's pill */
+  --ip-shadow-glass: 0 10px 30px -16px rgb(140 30 60 / 0.35), 0 1px 2px rgb(140 30 60 / 0.06); /* a glass bar */
+  --ip-shadow-sheet-page: 0 1px 2px rgb(58 20 30 / 0.1), 0 8px 24px -12px rgb(58 20 30 / 0.28); /* a page on the editor's canvas */
+  --ip-shadow-acts: 0 6px 16px -10px rgb(140 30 60 / 0.35); /* a small row of actions floating by a page */
+  --ip-shadow-thumb: 0 1px 3px rgb(58 20 30 / 0.16); /* a page in the editor's strip */
+  --ip-shadow-float: 0 6px 20px rgb(58 42 46 / 0.12); /* a panel floating on the page (forms mode) */
+  --ip-shadow-chip: var(--sh-menu); /* a small chip on a page's corner (a file's letter, a turn) */
 
   /* Catalogue categories -> BerryPDF's berry hues (icon disc and icon), plus a text shade for the
      UPPERCASE eyebrow. Deviation: three hues are under 4.5:1 for 15px text on the grid paper (measured
@@ -269,18 +317,19 @@
   --radius-tray: 14px; /* page preview trays */
   --radius-round: 24px; /* modals */
 
-  --shadow-card: rgba(217, 43, 75, 0.1) 0px 6px 16px 0px, rgba(0, 0, 0, 0.04) 0px 1px 2px 0px;
-  --shadow-button: #b01e3c 0px 4px 0px 0px, rgba(217, 43, 75, 0.22) 0px 10px 18px 0px;
-  --shadow-menu: rgba(120, 20, 40, 0.16) 0px 12px 28px 0px;
-  --shadow-plan: rgba(217, 43, 75, 0.16) 0px 12px 24px 0px, rgba(0, 0, 0, 0.05) 0px 2px 4px 0px;
-  --shadow-lift: rgba(217, 43, 75, 0.16) 0px 12px 24px 0px, rgba(0, 0, 0, 0.05) 0px 2px 4px 0px; /* = shadow-plan */
-  --shadow-pressed: #b01e3c 0px 1px 0px 0px;
-  --shadow-panel: rgba(217, 43, 75, 0.07) 0px 3px 8px 0px;
-  --shadow-glow: rgba(74, 99, 217, 0.14) 0px 0px 0px 4px, rgba(74, 99, 217, 0.16) 0px 6px 14px 0px;
+  /* The values are --sh-* (below, by theme): Tailwind writes a literal shadow into its utility, a var() it keeps. */
+  --shadow-card: var(--sh-card);
+  --shadow-button: var(--sh-button);
+  --shadow-menu: var(--sh-menu);
+  --shadow-plan: var(--sh-lift);
+  --shadow-lift: var(--sh-lift); /* = shadow-plan */
+  --shadow-pressed: var(--sh-pressed);
+  --shadow-panel: var(--sh-panel);
+  --shadow-glow: var(--sh-glow);
   /* The toolbar's Add files at rest: a soft blueberry lift, no ring, so it never reads as the focus ring
      (visual gate round 2). */
-  --shadow-tool-lift: rgba(74, 99, 217, 0.16) 0px 3px 10px 0px;
-  --shadow-window: rgba(217, 43, 75, 0.1) 0px 6px 16px 0px;
+  --shadow-tool-lift: var(--sh-tool-lift);
+  --shadow-window: var(--sh-window);
 
   --ease-pop: cubic-bezier(0.34, 1.4, 0.64, 1); /* overshoot: only the result tick and the download tick (motion.md §3) */
   --ease-out: cubic-bezier(0.215, 0.61, 0.355, 1); /* every enter (GSAP power3.out) */
@@ -391,6 +440,9 @@
   --color-field-line-hover: var(--ip-field-line-hover);
   --color-inverse: var(--ip-inverse);
   --color-on-inverse: var(--ip-on-inverse);
+  --color-on-fill: var(--ip-on-fill);
+  --color-leaf-fill: var(--ip-leaf-fill);
+  --color-danger-fill: var(--ip-danger-fill);
   --color-accent: var(--ip-accent);
   --color-primary: var(--ip-primary);
   --color-primary-hover: var(--ip-primary-hover);
@@ -453,6 +505,12 @@
  */
 :root {
   --ip-on-paper-muted: #7a6468; /* text on a blank page thumbnail (BerryPDF muted; pages are always white) */
+  --ip-on-paper: #3a2a2e; /* text shown on paper (a text file's preview): ink in both themes */
+  --ip-on-paper-strong: #2a1c20; /* ink a control draws on a page (a form's tick, the caret, the crop's shade): ink-black in both themes */
+  --ip-paper-mark: #4a63d9; /* a mark drawn on a page (handles, field boxes, their badges): blueberry in both themes, the page is white */
+  --ip-paper-on: #fdeef1; /* a chosen signature's paper: brand-tint as in light, under the signature's own ink */
+  --ip-paper-warn: #2c3fa8; /* the wavy line under a letter a page's font cannot draw */
+  --ip-paper-unset: #f7f0ed; /* a page not drawn yet: paper-tinted, in both themes */
   --ip-insert-size: 24px; /* visible insert-point circle; hit area is --ip-tap-min */
   --ip-slot-bar: 3px; /* drop / insert indicator in the grid gap */
   --ip-lift-scale: 1.03; /* dragged ghost */
@@ -486,4 +544,129 @@
   :root {
     --ip-work-h: clamp(320px, calc(100dvh - var(--ip-header-h) - var(--ip-intro-h) - var(--ip-fold-gap)), 640px);
   }
+}
+
+/*
+ * ---- Dark theme, "berry night" (spec U8; the default) ------------------------------------------
+ * Warm plum-black, never neutral grey. The strawberry red is still the one filled action; berry text
+ * and links lighten; the grid stays as a very faint rule. Every pair is measured (WCAG 2.1 AA):
+ * `node scripts/contrast.mjs` prints the table in docs/design/berrypdf.md, and
+ * src/lib/ui-rules/theme-tokens.test.ts fails the build on a pair under its floor or on a colour
+ * token that is used with no dark value. Paper tokens (--ip-paper, --ip-on-paper-muted,
+ * --ip-paper-mark, --ip-paper-unset) are not here: a page is white in both themes.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --brand-bright: #f4627e;
+  --brand-strong: #ff8fa3; /* berry text and links (7.89:1 on surface) */
+  --brand-tint: #33191f;
+  --brand-tint-border: #5c2634;
+  --brand-soft: #33191f;
+  --ink: #f1e6e8;
+  --ink-black: #fff5f6;
+  --muted: #b5a0a5; /* 6.94:1 on surface */
+  --subtle: #7d686d;
+  --surface: #211a1d;
+  --surface-soft: #2a2024;
+  --band: #2e1f24;
+  --sand: #3b2a30;
+  --border: #3b2a30;
+  --border-card: #40303a;
+  --link: #93a5ff;
+  --danger: #ff8a80;
+  --gooseberry: #9ccc3d;
+  --leaf: #5fbf78;
+  --blueberry: #8fa2ff;
+  --huckleberry: #5fb4de;
+  --blackberry: #b993d6;
+  --cloudberry: #f5a04d;
+  --elderberry: #a98bf5;
+  --mulberry: #d977c4;
+  --tool-active-bg: #262d5c;
+  --tool-active-ink: #c3ccff;
+  --tool-glow: #3a4380;
+  --canvas: #120e10;
+  --panel-border: #3b2a30;
+  --page-tray: #2a1c21;
+  --hint: #b5a0a5;
+  --code-yellow: #3d3215;
+  --berry-flesh: #6b2437; /* selection and the search mark, under ink */
+  --cream: #1b1517;
+  --milk: #2b1c21;
+
+  --mp-grid-ground: #161113;
+  --mp-grid-line: rgba(255, 143, 163, 0.045);
+  --mp-pink-hover: #45202a;
+  --mp-card-hover-border: #7a3344;
+  --mp-field-border-src: #4a3a40;
+  --mp-check-border-src: #6a4a55;
+  --mp-outline-border: #4a3a40;
+  --mp-outline-lip: #3b2a30;
+  --mp-choice-lip: #3b2a30;
+  --mp-tool-ink: #aab6ff;
+  --mp-tool-hover: #232845;
+  --mp-prose: #d9c9cc;
+  --mp-alert-ok-bg: #16291c;
+  --mp-alert-ok-ink: #9be0ac;
+  --mp-alert-ok-border: #2c5237;
+  --mp-alert-danger-bg: #33171a;
+  --mp-alert-danger-ink: #ffb3ab;
+  --mp-alert-danger-border: #6a2a27;
+  --mp-alert-info-bg: #1c2140;
+  --mp-alert-info-ink: #b9c4ff;
+  --mp-alert-info-border: #343d7a;
+  --mp-backdrop: rgba(0, 0, 0, 0.6);
+
+  --ip-field-line: #86727a; /* 3.82:1 on surface, 3.62:1 on brand-tint */
+  --ip-border-strong: #86727a;
+  --ip-on-inverse: #1b1517;
+  --ip-on-hue: #1b1517; /* the lightened hues carry dark ink (white on them is under 2:1) */
+  --ip-primary-lip: #96172f;
+  --ip-primary-glow: rgb(0 0 0 / 0.4);
+  --ip-pill: #b01e3c; /* white on it 6.78:1 */
+  --ip-tab-on: #4d2733;
+  --ip-knob: #fff5f6;
+  --ip-primary-ring: rgba(244, 98, 126, 0.28);
+  --ip-danger-fill: #c0392b; /* white on it 5.44:1; 3.14:1 on surface */
+  --ip-danger-ring: rgb(255 138 128 / 0.28);
+  --ip-leaf-fill: #287a3c; /* white on it 5.33:1 */
+  --ip-drop-overlay: rgb(51 25 31 / 0.94);
+  --ip-viewer-scrim: rgb(8 6 7 / 0.94);
+  --ip-scrim-focus: var(--brand-strong);
+  --ip-menu-scrim: rgb(0 0 0 / 0.5);
+  --ip-menu-scrim-solid: rgb(0 0 0 / 0.66);
+  --ip-sheet-scrim: rgb(0 0 0 / 0.5);
+  --ip-veil: rgb(255 255 255 / 0.1);
+  --ip-shade: rgb(0 0 0 / 0.5);
+  --ip-swatch-edge: rgb(255 255 255 / 0.28);
+  --ip-tool-press: rgb(0 0 0 / 0.3);
+  --ip-glass-edge: rgb(255 240 244 / 0.09);
+  --ip-chrome-glass: color-mix(in srgb, var(--cream) 78%, transparent);
+  --ip-chrome-line: rgb(255 240 244 / 0.09);
+  --ip-sticker-edge: #3b2a30;
+  --ip-floaty-shade: rgb(0 0 0 / 0.4);
+  --ip-cat-organize-text: var(--gooseberry);
+  --ip-cat-optimize-text: var(--huckleberry);
+  --ip-cat-convert-from-text: var(--cloudberry);
+  --ip-part-tone-2: #e0872c;
+
+  --ip-shadow-paper: 0 1px 3px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
+  --sh-card: rgb(0 0 0 / 0.32) 0px 6px 16px 0px, rgb(0 0 0 / 0.2) 0px 1px 2px 0px;
+  --sh-menu: rgb(0 0 0 / 0.5) 0px 12px 28px 0px;
+  --sh-lift: rgb(0 0 0 / 0.45) 0px 12px 24px 0px, rgb(0 0 0 / 0.2) 0px 2px 4px 0px;
+  --sh-panel: rgb(0 0 0 / 0.25) 0px 3px 8px 0px;
+  --sh-glow: rgb(143 162 255 / 0.16) 0px 0px 0px 4px, rgb(0 0 0 / 0.4) 0px 6px 14px 0px;
+  --sh-tool-lift: rgb(0 0 0 / 0.35) 0px 3px 10px 0px;
+  --sh-window: rgb(0 0 0 / 0.32) 0px 6px 16px 0px;
+  --ip-shadow-modal: 0 30px 70px rgb(0 0 0 / 0.6), 0 0 0 1px var(--sand);
+  --ip-shadow-sheet: 0 -12px 40px rgb(0 0 0 / 0.5);
+  --ip-shadow-drop: 0 24px 48px -24px rgb(0 0 0 / 0.7);
+  --ip-shadow-tab: 0 1px 3px rgb(0 0 0 / 0.4);
+  --ip-shadow-glass: 0 10px 30px -16px rgb(0 0 0 / 0.7), 0 1px 2px rgb(0 0 0 / 0.3);
+  --ip-shadow-sheet-page: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -12px rgb(0 0 0 / 0.6);
+  --ip-shadow-acts: 0 6px 16px -10px rgb(0 0 0 / 0.7);
+  --ip-shadow-thumb: 0 1px 3px rgb(0 0 0 / 0.5);
+  --ip-shadow-float: 0 6px 20px rgb(0 0 0 / 0.5);
+  --ip-shadow-chip: 0 1px 3px rgb(0 0 0 / 0.3); /* a dark chip on white paper needs no wide shadow */
 }

@@ -5,6 +5,7 @@ import { shortcutLook, ToolShortcutBody } from "../catalogue/ToolCard";
 import { Wordmark } from "./BrandMark";
 import { siteCopy } from "./copy";
 import { HeaderShortcuts } from "./HeaderShortcuts";
+import { ThemeSwitch } from "./ThemeSwitch";
 import { ToolMenu } from "./ToolMenu";
 import "./site-header.css";
 
@@ -12,7 +13,7 @@ import "./site-header.css";
  * Site header on every page (spec F2 §3c, H-4): a full-width frosted bar, 72px from 768px (owner
  * 2026-11-24: edge to edge, not an inset pill). Logo (the berry mark + "BerryPDF" in Fredoka 600), the "All tools" pill chip
  * (cream with a sand outline), then up to 5 shortcuts, each its tool's icon disc and name (3 below 1024 px, none below 768 px).
- * Sticky, so the menu opens without scrolling back up (F2 AC-32/AC-38).
+ * Sticky, so the menu opens without scrolling back up (F2 AC-32/AC-38). The theme switch ends the bar (spec U8).
  * The logo link is not prefetched, like every other site link: in a production build a prefetched
  * "/" fetched the home page's JS on every tool page at idle, which counts against the phone budget.
  */
@@ -31,6 +32,7 @@ export function SiteHeader() {
         </Link>
         <ToolMenu />
         {links.length > 0 && <HeaderShortcuts links={links} />}
+        <ThemeSwitch />
       </div>
     </header>
   );

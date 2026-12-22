@@ -128,8 +128,8 @@ export function PageTile({
           <TileCorner className={marked ? undefined : "ip-hover-hint"} data-testid={marked ? "marked-badge" : undefined}>
             <span
               className={cx(
-                "grid size-[26px] place-items-center rounded-full ring-2 ring-white transition-colors duration-(--motion-micro)",
-                marked ? "ip-badge-in bg-danger text-white" : "bg-surface text-danger",
+                "grid size-[26px] place-items-center rounded-full ring-2 ring-paper transition-colors duration-(--motion-micro)",
+                marked ? "ip-badge-in bg-danger-fill text-on-fill" : "bg-surface text-danger",
               )}
             >
               <TrashIcon size={15} />

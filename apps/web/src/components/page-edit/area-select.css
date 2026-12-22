@@ -15,7 +15,7 @@
   outline: none;
 }
 .ip-area__box:focus-visible {
-  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--brand);
+  box-shadow: 0 0 0 2px var(--ip-paper), 0 0 0 4px var(--brand);
 }
 /* The resize grip: a 12px dot on the corner inside a 28px touch target. */
 .ip-area__grip {
@@ -30,7 +30,7 @@
   content: "";
   position: absolute;
   inset: 8px;
-  border: 2px solid var(--surface);
+  border: 2px solid var(--ip-paper);
   border-radius: 50%;
   background: var(--brand);
 }
@@ -38,7 +38,7 @@
 .ip-area--page {
   overflow: hidden;
   border-radius: 6px;
-  background: #fff;
+  background: var(--ip-paper);
   box-shadow: 0 0 0 1px var(--border);
 }
 .ip-area__count {

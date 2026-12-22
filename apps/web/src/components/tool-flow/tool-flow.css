@@ -177,7 +177,7 @@ body:has([data-testid="drop-overlay"][data-active]) .mp-dropcard {
     flex: none;
     border: 1.5px solid var(--ip-field-line);
     border-radius: 7px;
-    background: #fff;
+    background: var(--surface);
     cursor: pointer;
     transition:
       background-color var(--motion-micro) var(--ease-out),
@@ -226,7 +226,7 @@ body:has([data-testid="drop-overlay"][data-active]) .mp-dropcard {
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     line-height: 1;
-    color: var(--surface);
+    color: var(--ip-on-primary);
     pointer-events: none;
   }
   .ip-more-count::after {
@@ -267,7 +267,7 @@ body:has([data-testid="drop-overlay"][data-active]) .mp-dropcard {
     border-width: 0;
     border-radius: 24px 24px 0 0;
     padding: 0 0 env(safe-area-inset-bottom) !important;
-    box-shadow: 0 -12px 40px rgba(58, 20, 30, 0.18);
+    box-shadow: var(--ip-shadow-sheet);
     transform-origin: bottom center;
   }
   .mp-menu[data-sheet]::backdrop {

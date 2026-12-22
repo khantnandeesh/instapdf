@@ -3,6 +3,7 @@
  * change here is a prompt to re-read /privacy, /terms and /cookies.
  */
 import { RECENT_KEY, RECENT_STORED_MAX } from "@/lib/recent-tools";
+import { THEME_KEY } from "@/lib/theme/theme";
 
 export const legalFacts = {
   hosting: "Google Cloud",
@@ -15,6 +16,8 @@ export const legalFacts = {
   logRetentionDays: 30,
   recentKey: RECENT_KEY,
   recentMax: RECENT_STORED_MAX,
+  /** localStorage key that holds "light" once the light theme is chosen; absent in dark (lib/theme). */
+  themeKey: THEME_KEY,
   /** sessionStorage key for the thumbnail-size slider (ToolFlow.tsx). */
   thumbKey: "ip-thumb-size",
   /** Cache Storage names the service worker keeps (scripts/sw/sw.template.js): pages per release, hashed files. */

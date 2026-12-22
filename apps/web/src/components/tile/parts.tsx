@@ -58,7 +58,7 @@ export function TileBadge({ children, muted, inline, className, ...rest }: { mut
       className={cx(
         !inline && BADGE_SPOT,
         // One line, cut with "…" when the page is too narrow for it (a size, "A4 → Letter").
-        "block h-6 max-w-[calc(100%-0.75rem)] min-w-6 truncate rounded-pill bg-surface-raised px-2 text-center font-display text-help leading-6 font-semibold tabular-nums shadow-menu",
+        "block h-6 max-w-[calc(100%-0.75rem)] min-w-6 truncate rounded-pill bg-surface-raised px-2 text-center font-display text-help leading-6 font-semibold tabular-nums shadow-(--ip-shadow-chip)",
         muted ? "text-muted" : "text-brand-strong",
         className,
       )}
@@ -116,7 +116,7 @@ export function TileRemove({ className, ...rest }: Omit<IconButtonProps, "icon" 
       className={cx(
         "absolute top-0 right-0 z-[2] bg-surface-raised text-brand-strong opacity-0 transition-[background-color,color,transform,opacity] duration-(--motion-micro)",
         "group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
-        "hover:rotate-90 hover:bg-brand hover:text-white focus-visible:bg-brand focus-visible:text-white motion-reduce:hover:rotate-0",
+        "hover:rotate-90 hover:bg-brand hover:text-on-primary focus-visible:bg-brand focus-visible:text-on-primary motion-reduce:hover:rotate-0",
         className,
       )}
     />
@@ -126,7 +126,7 @@ export function TileRemove({ className, ...rest }: Omit<IconButtonProps, "icon" 
 /** The selection tick: a leaf disc with a check when on, an empty ring when off. */
 export function TileCheck({ on, pop = true }: { on: boolean; pop?: boolean }) {
   return on ? (
-    <span className={cx("grid size-[22px] place-items-center rounded-full bg-leaf text-white ring-2 ring-white", pop && "mp-tick-in")}>
+    <span className={cx("grid size-[22px] place-items-center rounded-full bg-leaf-fill text-on-fill ring-2 ring-paper", pop && "mp-tick-in")}>
       <CheckIcon size={14} />
     </span>
   ) : (

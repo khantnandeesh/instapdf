@@ -69,7 +69,7 @@
     padding: 24px 28px;
     border-radius: var(--ip-page-radius);
     background: var(--ip-paper);
-    color: var(--ink);
+    color: var(--ip-on-paper);
     font: 14px/1.6 var(--font-ui);
     white-space: pre-wrap;
     overflow-wrap: anywhere;

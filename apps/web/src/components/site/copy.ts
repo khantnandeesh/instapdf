@@ -7,6 +7,7 @@ export const siteCopy = {
   menuButton: "All tools",
   menuClose: "Close all tools",
   shortcutsLabel: "Quick links",
+  themeLight: "Light theme",
   heroTitle: "Fast, private PDF tools",
   heroPitch: "Edit, convert and organize PDFs, right in your browser.",
   heroCta: "Find a tool",
