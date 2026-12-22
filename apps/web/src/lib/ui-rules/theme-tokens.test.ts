@@ -63,13 +63,16 @@ describe("theme tokens", () => {
       .map((f) => readFileSync(f, "utf8"))
       .join("\n");
     const own = readFileSync(tokensFile, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-    /** Used by the app: read as `var(--name)`, as the utility of its `--color-name`, or through a token that is. */
+    /** Used by the app: named in its code, drawn by the utility of its `--color-*` or `--shadow-*`, or read by a token that is. */
+    const UTIL = "(?:bg|text|border|ring|fill|stroke|outline|from|to|via|shadow|decoration|divide|accent|caret)";
     const used = (name: string, seen = new Set<string>()): boolean => {
       if (seen.has(name)) return false;
       seen.add(name);
-      if (new RegExp(`var\\(${name}[,)]`).test(app)) return true;
-      const utility = name.match(/^--color-(.+)$/)?.[1];
-      if (utility && new RegExp(`(?:bg|text|border|ring|fill|stroke|outline|from|to|via|shadow|decoration|divide|accent|caret)-${utility}(?![\\w-])`).test(app)) return true;
+      if (new RegExp(`${name}(?![\\w-])`).test(app)) return true;
+      const colour = name.match(/^--color-(.+)$/)?.[1];
+      if (colour && new RegExp(`${UTIL}-${colour}(?![\\w-])`).test(app)) return true;
+      const shadow = name.match(/^--shadow-(.+)$/)?.[1];
+      if (shadow && new RegExp(`shadow-${shadow}(?![\\w-])`).test(app)) return true;
       const readers = [...own.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].filter((d) => new RegExp(`var\\(${name}[,)]`).test(d[2])).map((d) => d[1]);
       return readers.some((r) => used(r, seen));
     };

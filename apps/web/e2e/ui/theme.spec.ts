@@ -12,7 +12,9 @@ import { fx } from "../support/flow";
 import { paintedTheme, THEME_COLOURS, themeSwitch, useLightTheme } from "../support/theme";
 
 const stored = (page: Page) => page.evaluate((k) => localStorage.getItem(k), THEME_KEY);
-const themeColor = (page: Page) => page.locator('meta[name="theme-color"]').getAttribute("content");
+/** The colour the browser's own bar takes: the first `theme-color` meta in the tree is the one a browser reads. */
+const themeColor = (page: Page) => page.locator('meta[name="theme-color"]').first().getAttribute("content");
+const themeColorCount = (page: Page) => page.locator('meta[name="theme-color"]').count();
 const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
 /**
@@ -53,6 +55,11 @@ for (const os of ["light", "dark", "no-preference"] as const) {
 }
 
 test("AC-2093, AC-2094: the switch turns light on at once, and the choice holds across a reload, a link and a new page, with no dark frame first", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
   await recordThemeAtBody(page);
   await page.goto("/");
   const sw = themeSwitch(page);
@@ -90,8 +97,12 @@ test("AC-2093, AC-2094: the switch turns light on at once, and the choice holds 
   expect(await stored(page)).toBeNull();
   await expect(themeSwitch(page)).toHaveAttribute("aria-pressed", "false");
   expect(await themeColor(page)).toBe(THEME_GROUND.dark);
+  // The light meta is the script's own and is gone again: the page's one meta is left.
+  expect(await themeColorCount(page)).toBe(1);
   await page.reload();
   expect(await themeAtBody(page)).toBe("dark");
+  // Nothing the script did upset React: no hydration or other error on any of these pages.
+  expect(errors).toEqual([]);
 });
 
 test("AC-2094: a stored value that is not a theme is ignored: the page is dark", async ({ page }) => {
@@ -180,7 +191,7 @@ test("AC-2096: light is as it was: the ground, the ink and the tokens the dark t
     "--ink": "#3a2a2e",
     "--ink-black": "#2a1c20",
     "--muted": "#7a6468",
-    "--surface": "#ffffff",
+    "--surface": "#fff",
     "--band": "#fff1f3",
     "--sand": "#fbe4e1",
     "--link": "#4a63d9",

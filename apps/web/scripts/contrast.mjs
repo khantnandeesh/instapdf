@@ -161,6 +161,10 @@ export const PAIRS = [
   ["", "--ip-paper-mark", ["--ip-paper"], UI],
   ["", "--ip-danger-fill", ["--ip-paper"], UI],
   ["", "--ip-paper-warn", ["--ip-paper"], UI],
+  // The editor's glass, where it floats over a white page.
+  ["Editor glass over paper: muted words / ink / the tool blue", "--muted", ["--ip-glass-fill over --ip-paper"], TEXT],
+  ["", "--ink", ["--ip-glass-fill over --ip-paper"], TEXT],
+  ["", "--mp-tool-ink", ["--ip-glass-fill over --ip-paper"], TEXT],
   // The viewer's scrim.
   ["Page viewer: white chrome and the focus ring on the scrim (over the page)", "--ip-on-fill", ["--ip-viewer-scrim over --mp-grid-ground"], TEXT],
   ["", "--ip-scrim-focus", ["--ip-viewer-scrim over --mp-grid-ground"], UI],

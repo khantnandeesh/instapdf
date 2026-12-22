@@ -28,7 +28,7 @@
   --brand-tint: #fdeef1; /* ghost and soft buttons, tab track, trays, selected tiles */
   --brand-tint-border: #f6cfd6; /* the pale lip under ghost buttons and selected tiles */
   --brand-deep: #b01e3c; /* NEW pill background, promo pill link text */
-  --brand-soft: #fdeef1; /* soft button, icon button and step-number fill */
+  --brand-soft: var(--brand-tint); /* #fdeef1: soft button, icon button and step-number fill */
   --ink: #3a2a2e; /* headings and body text: warm dark brown */
   --ink-black: #2a1c20; /* titles, prices, card names */
   --muted: #7a6468; /* descriptions, help, hints (5.45:1 on surface) */
@@ -63,7 +63,7 @@
   --tool-active-ink: #24338f; /* editor toolbar text, active */
   --tool-glow: #c5cdf7; /* blueberry halo around floating toolbars */
   --canvas: #f4eef0; /* warm grey behind the white page in the editor */
-  --panel-border: #fbe4e1;
+  --panel-border: var(--sand); /* #fbe4e1 */
   --page-tray: #fdeef1; /* tray behind a page preview thumbnail */
   --switch-off: #e6d3d6; /* defined; the off track uses --ip-field-line (deviation, see berrypdf.md) */
   --hint: #7a6468;
@@ -159,7 +159,7 @@
      They use the checkbox pink darkened to 3:1 on the pinkest ground (3.39:1 on surface). */
   --ip-field-line: #a2848a;
   --ip-field-line-hover: var(--muted);
-  --ip-border-strong: #a2848a;
+  --ip-border-strong: var(--ip-field-line);
 
   /* Text */
   --ip-fg: var(--ink);
@@ -218,6 +218,7 @@
   --ip-tool-press: rgba(49, 71, 184, 0.18); /* inset shade of a switched-on editing tool */
   --ip-glass-edge: rgb(255 255 255 / 0.75); /* the light rim of a glass bar (the editor's) */
   --ip-chrome-glass: color-mix(in srgb, var(--surface) 82%, transparent); /* the site header's glass */
+  --ip-glass-fill: color-mix(in srgb, var(--surface) 72%, transparent); /* the editor's floating glass (view pill, chips, phone strip): it sits over paper */
   --ip-chrome-line: var(--sand); /* its hairline */
   --ip-sticker-edge: #ffffff; /* the die-cut sticker's rim */
   --ip-floaty-shade: rgba(150, 24, 50, 0.24); /* under a floating berry; --mid and --far thin it */
@@ -562,7 +563,6 @@
   --brand-strong: #ff8fa3; /* berry text and links (7.89:1 on surface) */
   --brand-tint: #33191f;
   --brand-tint-border: #5c2634;
-  --brand-soft: #33191f;
   --ink: #f1e6e8;
   --ink-black: #fff5f6;
   --muted: #b5a0a5; /* 6.94:1 on surface */
@@ -587,9 +587,7 @@
   --tool-active-ink: #c3ccff;
   --tool-glow: #3a4380;
   --canvas: #120e10;
-  --panel-border: #3b2a30;
   --page-tray: #2a1c21;
-  --hint: #b5a0a5;
   --code-yellow: #3d3215;
   --berry-flesh: #6b2437; /* selection and the search mark, under ink */
   --cream: #1b1517;
@@ -619,7 +617,6 @@
   --mp-backdrop: rgba(0, 0, 0, 0.6);
 
   --ip-field-line: #86727a; /* 3.82:1 on surface, 3.62:1 on brand-tint */
-  --ip-border-strong: #86727a;
   --ip-on-inverse: #1b1517;
   --ip-on-hue: #1b1517; /* the lightened hues carry dark ink (white on them is under 2:1) */
   --ip-primary-lip: #96172f;
@@ -643,6 +640,7 @@
   --ip-tool-press: rgb(0 0 0 / 0.3);
   --ip-glass-edge: rgb(255 240 244 / 0.09);
   --ip-chrome-glass: color-mix(in srgb, var(--cream) 78%, transparent);
+  --ip-glass-fill: color-mix(in srgb, var(--surface) 90%, transparent); /* nearly solid: over white paper a thinner dark glass turns mid-grey and muted words fail on it */
   --ip-chrome-line: rgb(255 240 244 / 0.09);
   --ip-sticker-edge: #3b2a30;
   --ip-floaty-shade: rgb(0 0 0 / 0.4);
@@ -655,10 +653,7 @@
   --sh-card: rgb(0 0 0 / 0.32) 0px 6px 16px 0px, rgb(0 0 0 / 0.2) 0px 1px 2px 0px;
   --sh-menu: rgb(0 0 0 / 0.5) 0px 12px 28px 0px;
   --sh-lift: rgb(0 0 0 / 0.45) 0px 12px 24px 0px, rgb(0 0 0 / 0.2) 0px 2px 4px 0px;
-  --sh-panel: rgb(0 0 0 / 0.25) 0px 3px 8px 0px;
-  --sh-glow: rgb(143 162 255 / 0.16) 0px 0px 0px 4px, rgb(0 0 0 / 0.4) 0px 6px 14px 0px;
   --sh-tool-lift: rgb(0 0 0 / 0.35) 0px 3px 10px 0px;
-  --sh-window: rgb(0 0 0 / 0.32) 0px 6px 16px 0px;
   --ip-shadow-modal: 0 30px 70px rgb(0 0 0 / 0.6), 0 0 0 1px var(--sand);
   --ip-shadow-sheet: 0 -12px 40px rgb(0 0 0 / 0.5);
   --ip-shadow-drop: 0 24px 48px -24px rgb(0 0 0 / 0.7);

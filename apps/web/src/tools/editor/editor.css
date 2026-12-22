@@ -135,7 +135,7 @@ html[data-ed-box] .ed-wide {
 /* Glass, as the site header pill. */
 .ed-glass {
   border: 1px solid var(--ip-glass-edge);
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  background: var(--ip-glass-fill);
   -webkit-backdrop-filter: blur(18px) saturate(1.7);
   backdrop-filter: blur(18px) saturate(1.7);
   box-shadow: var(--ip-shadow-glass);

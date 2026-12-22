@@ -17,5 +17,9 @@ export const THEME_GROUND = { dark: "#161113", light: "#fffdfb" } as const;
  * <html data-theme>; after that it owns the switch: any click on `[data-theme-switch]` flips the
  * theme, stores it, and keeps the switch's `aria-pressed` and the browser bar's colour in step.
  * One delegated listener, so the switch is plain server HTML and no bundle carries theme code.
+ *
+ * The browser bar: the page's own `theme-color` meta is the dark ground and is never touched (React
+ * owns it, and would add a second one beside a changed one). In light the script puts its own meta
+ * first in <head>, and the first one in the tree is the one a browser reads; in dark it takes it out.
  */
-export const themeScript = `(function(){var d=document,h=d.documentElement,k=${JSON.stringify(THEME_KEY)},l=0;try{l=localStorage.getItem(k)=="light"}catch(e){}function s(){var b=d.querySelector("[data-theme-switch]"),m=d.querySelector('meta[name="theme-color"]');h.dataset.theme=l?"light":"dark";b&&b.setAttribute("aria-pressed",!!l);m&&(m.content=l?"${THEME_GROUND.light}":"${THEME_GROUND.dark}")}l&&(h.dataset.theme="light",d.addEventListener("DOMContentLoaded",s));d.addEventListener("click",function(e){var t=e.target;if(t.closest&&t.closest("[data-theme-switch]")){l=!l;try{l?localStorage.setItem(k,"light"):localStorage.removeItem(k)}catch(e){}s()}})})()`;
+export const themeScript = `(function(){var d=document,h=d.documentElement,k=${JSON.stringify(THEME_KEY)},l=0,m=d.createElement("meta");m.name="theme-color";m.content="${THEME_GROUND.light}";try{l=localStorage.getItem(k)=="light"}catch(e){}function s(){var b=d.querySelector("[data-theme-switch]");h.dataset.theme=l?"light":"dark";l?d.head.prepend(m):m.remove();b&&b.setAttribute("aria-pressed",!!l)}l&&(s(),d.addEventListener("DOMContentLoaded",s));d.addEventListener("click",function(e){var t=e.target;if(t.closest&&t.closest("[data-theme-switch]")){l=!l;try{l?localStorage.setItem(k,"light"):localStorage.removeItem(k)}catch(e){}s()}})})()`;

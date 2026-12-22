@@ -130,7 +130,7 @@ export function TileCheck({ on, pop = true }: { on: boolean; pop?: boolean }) {
       <CheckIcon size={14} />
     </span>
   ) : (
-    <span className="size-[22px] rounded-full border-[1.5px] border-field-line bg-surface-raised" />
+    <span className="size-[22px] rounded-full border-[1.5px] border-field-line bg-paper" />
   );
 }
 
