@@ -74,7 +74,7 @@ function Meta({ item }: { item: ToolIndexItem }) {
 }
 
 /** The 40px icon disc: the category berry at 16% behind the duotone icon in the full colour (BerryPDF ToolCard). */
-function Halo({ item }: { item: ToolIndexItem }) {
+function Halo({ item }: { item: Pick<ToolIndexItem, "icon"> }) {
   return <span className="mp-halo">{item.icon}</span>;
 }
 
@@ -107,6 +107,20 @@ export function ToolCard({ item, idPrefix = "cat", nameRange, summaryRange }: { 
 /** Popular-row card: the same card, without search highlights. */
 export function ToolTile({ item, idPrefix = "pop" }: { item: ToolIndexItem; idPrefix?: string }) {
   return <ToolCard item={item} idPrefix={idPrefix} />;
+}
+
+/**
+ * A header shortcut's content and look: the card's icon disc, small, then the name (`.mp-shortcut`). The disc is
+ * filled on the tool's own page (`aria-current`, set by `HeaderShortcuts`).
+ */
+export const shortcutLook = (category: ToolIndexItem["category"]) => `mp-navlink mp-shortcut ip-cat-${category}`;
+export function ToolShortcutBody({ item }: { item: Pick<ToolIndexItem, "icon" | "name"> }) {
+  return (
+    <>
+      <Halo item={item} />
+      {item.name}
+    </>
+  );
 }
 
 /** Recent-tools chip (usable tools only, so no badges): the BerryPDF nav chip, icon in its category colour. */

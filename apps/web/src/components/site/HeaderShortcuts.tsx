@@ -1,28 +1,29 @@
 "use client";
-import { ToolLink } from "./ToolLink";
 import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
 import { siteCopy } from "./copy";
+import { ToolLink } from "./ToolLink";
+
+/** One header shortcut: where it goes, its look (`.mp-shortcut` and the category hue) and its content, drawn on the server. */
+export type Shortcut = { slug: string; runtime: "client" | "server"; look: string; body: ReactNode };
 
 /**
  * Up to 5 usable-tool links (3 below 1024 px, none below 768 px). Never a planned tool (AC-31).
- * BerryPDF Header links: 16px, 8x12 padding, 10px radius; hover (and the current page) gets a milk-pink fill and berry text.
+ * This part only marks the current page; `SiteHeader` draws each link's icon disc and name (`ToolShortcutBody`),
+ * so the icons never ship as JS.
  */
-export function HeaderShortcuts({ links }: { links: { slug: string; name: string; runtime: "client" | "server" }[] }) {
+export function HeaderShortcuts({ links }: { links: Shortcut[] }) {
   const pathname = usePathname();
-  if (!links.length) return null;
   return (
     <nav aria-label={siteCopy.shortcutsLabel} className="hidden md:block">
-      <ul className="flex items-center gap-1">
-        {links.map((l, i) => {
-          const current = pathname === `/${l.slug}`;
-          return (
-            <li key={l.slug} className={i >= 3 ? "hidden lg:block" : undefined}>
-              <ToolLink tool={l} aria-current={current ? "page" : undefined} className="mp-navlink">
-                {l.name}
-              </ToolLink>
-            </li>
-          );
-        })}
+      <ul className="flex items-center max-lg:[&>:nth-child(n+4)]:hidden">
+        {links.map((l) => (
+          <li key={l.slug}>
+            <ToolLink tool={l} aria-current={pathname === `/${l.slug}` ? "page" : undefined} className={l.look}>
+              {l.body}
+            </ToolLink>
+          </li>
+        ))}
       </ul>
     </nav>
   );

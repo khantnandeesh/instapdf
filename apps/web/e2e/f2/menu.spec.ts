@@ -127,6 +127,26 @@ test.describe("desktop menu (1366x900)", () => {
     expect(hrefs).toEqual(["/rotate-pdf", "/compress-pdf", "/delete-pdf-pages", "/merge-pdf", "/split-pdf"]);
   });
 
+  test("each header shortcut shows its tool's icon disc, drawn on the server; on the tool's own page the disc is filled", async ({ page }) => {
+    await page.goto("/compress-pdf");
+    const shortcuts = page.getByRole("navigation", { name: "Quick links" }).getByRole("link");
+    // The icon is decoration: the link's name is the tool's name alone.
+    await expect(shortcuts).toHaveText(["Rotate", "Compress", "Delete pages", "Merge", "Split"]);
+    const discs = await shortcuts.evaluateAll((as) =>
+      as.map((a) => {
+        const disc = a.querySelector(".mp-halo");
+        return {
+          icon: disc?.querySelector("svg[aria-hidden=true]") ? Math.round(disc.getBoundingClientRect().width) : 0,
+          filled: disc ? getComputedStyle(disc, "::before").opacity : "",
+          current: a.getAttribute("aria-current"),
+        };
+      }),
+    );
+    expect(discs.map((d) => d.icon)).toEqual([28, 28, 28, 28, 28]);
+    expect(discs.map((d) => d.current)).toEqual([null, "page", null, null, null]);
+    expect(discs.map((d) => d.filled)).toEqual(["0.16", "1", "0.16", "0.16", "0.16"]);
+  });
+
   test("AC-32: opening the menu keeps the scroll position", async ({ page }) => {
     await page.mouse.wheel(0, 600);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(590);

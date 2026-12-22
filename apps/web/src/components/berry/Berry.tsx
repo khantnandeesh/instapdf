@@ -567,52 +567,30 @@ export function BerryLoader({ size = "md", label, className }: { size?: "sm" | "
   );
 }
 
-type Depth = "far" | "mid" | "back";
+type Depth = "far" | "mid";
 type Kind = "b" | "f";
 const SETS: Record<"hero" | "empty", [Depth, Kind][]> = {
   hero: [
     ["far", "b"],
     ["far", "b"],
-    ["far", "b"],
-    ["far", "b"],
-    ["far", "b"],
-    ["far", "b"],
     ["mid", "f"],
     ["mid", "f"],
-    ["back", "b"],
-    ["back", "b"],
-    ["back", "b"],
-    ["back", "b"],
-    ["back", "f"],
-    ["back", "f"],
   ],
   empty: [
     ["far", "b"],
     ["far", "b"],
     ["far", "b"],
     ["far", "b"],
-    ["far", "b"],
-    ["far", "b"],
-    ["far", "b"],
-    ["far", "b"],
-    ["far", "b"],
     ["mid", "f"],
-    ["mid", "f"],
-    ["far", "f"],
-    ["back", "b"],
-    ["back", "b"],
-    ["back", "b"],
-    ["back", "b"],
-    ["back", "f"],
-    ["back", "f"],
-    ["back", "f"],
   ],
 };
 
 /**
- * Small, pale berries and blossoms floating behind a hero or an empty state (the levitation
- * effect). Positions, sizes, tilts and timings are per item in globals.css (.mp-floaties--hero,
- * .mp-floaties--empty), so nothing moves in step. Behind the text layer; ignores the pointer.
+ * A few small, pale berries and blossoms floating behind a hero or an empty state (the levitation
+ * effect): four behind the hero, five around an empty state, two on a phone (owner, 22 Dec 2026: the
+ * berries are the theme, not the subject, so the fewer the better). Positions, sizes, tilts and timings
+ * are per item in globals.css (.mp-floaties--hero, .mp-floaties--empty), so nothing moves in step. They
+ * sit in the margins, behind the text layer, and ignore the pointer.
  */
 export function Floaties({ set, className }: { set: "hero" | "empty"; className?: string }) {
   return (

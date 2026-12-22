@@ -148,6 +148,36 @@ test.describe("polish guards (desktop)", () => {
   });
 });
 
+/** The floating berries a reader can see, and whether any of them touches the words or the card it floats around. */
+const berries = (page: Page) =>
+  page.evaluate(() => {
+    const shown = [...document.querySelectorAll<HTMLElement>(".mp-floaty")].filter((el) => getComputedStyle(el).display !== "none");
+    const solid = [...document.querySelectorAll<HTMLElement>("h1, .mp-dropcard, .mp-hero__sub, .mp-hero__note, .mp-hero a, .mp-hero button")].map((el) => el.getBoundingClientRect());
+    const touching = shown.filter((el) => {
+      const b = el.getBoundingClientRect();
+      return solid.some((r) => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top);
+    });
+    return { shown: shown.length, touching: touching.length };
+  });
+
+test.describe("few berries (owner, 22 Dec 2026: the theme, not the subject)", () => {
+  for (const [name, viewport, most] of [
+    ["desktop", { width: 1280, height: 800 }, 5],
+    ["phone", { width: 390, height: 844 }, 2],
+  ] as const) {
+    test(`${name}: at most ${most} float around a tool's drop card and behind the home hero, none on the words or the card`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      for (const path of ["/pdf-to-ppt", "/rotate-pdf", "/"]) {
+        await page.goto(path);
+        const seen = await berries(page);
+        expect(seen.shown, path).toBeGreaterThan(0);
+        expect(seen.shown, path).toBeLessThanOrEqual(most);
+        expect(seen.touching, path).toBe(0);
+      }
+    });
+  }
+});
+
 test.describe("polish guards (phone)", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
