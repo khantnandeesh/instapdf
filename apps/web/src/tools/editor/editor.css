@@ -506,6 +506,14 @@ html[data-ed-box] .ed-wide {
   overflow: hidden;
   border-radius: 99px;
 }
+/* A word button in a tool's bar (Signature, Initials: the kit's dense tool button, 40px for a finger,
+   with a 3px focus ring 3px away) needs 6px above and below it and the round ends' width beside it,
+   or the strip cuts its ring (spec U7 §7). */
+.ed-strip:has(.ed-bar .mp-btn--tool) {
+  height: auto;
+  min-height: 52px;
+  padding: 6px 16px;
+}
 
 /* ---- property bars ---------------------------------------------------------------------- */
 .ed-bar {
