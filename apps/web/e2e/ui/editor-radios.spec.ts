@@ -329,13 +329,14 @@ test.describe("U7f: the editor's choose-one controls are the kit's", () => {
     const panel = page.locator(".bf-props");
     const bw = panel.getByRole("radiogroup", { name: "Border width", exact: true });
     const widths = () => bw.getByRole("radio").evaluateAll((els) => els.map((el) => `${el.textContent}${el.getAttribute("aria-checked") === "true" ? " (chosen)" : ""}`));
+    const undo = page.getByRole("button", { name: "Undo", exact: true });
     for (const [name, want] of [
-      ["thick_border", ["1 pt", "2 pt", "3 pt", "4 pt (chosen)"]],
       ["hairline", ["0.5 pt (chosen)", "1 pt", "2 pt", "3 pt"]],
       ["two_pt", ["1 pt", "2 pt (chosen)", "3 pt"]],
       // A width is named to a hundredth of a point, and one that reads as one of the three is that one.
       ["a_third", ["0.33 pt (chosen)", "1 pt", "2 pt", "3 pt"]],
       ["nearly_one", ["1 pt (chosen)", "2 pt", "3 pt"]],
+      ["thick_border", ["1 pt", "2 pt", "3 pt", "4 pt (chosen)"]],
     ] as const) {
       await page.locator(".bf-field", { hasText: name }).click();
       await expect(panel).toHaveAccessibleName(`Text field ${name}`);
@@ -344,10 +345,18 @@ test.describe("U7f: the editor's choose-one controls are the kit's", () => {
       await expect(bw).toBeVisible();
       expect(await widths(), name).toEqual(want);
       expect(await stops(bw), name).toEqual([want.find((w) => w.endsWith("(chosen)"))!.replace(" (chosen)", "")]);
+      if (name === "a_third") {
+        // The chosen one chosen again changes nothing: the file's own number is not rewritten as the rounded one.
+        await bw.getByRole("radio", { name: "0.33 pt", exact: true }).click();
+        expect(await widths()).toEqual(want);
+        await expect(undo).toBeDisabled();
+      }
       if (name === "thick_border") {
+        await expect(undo).toBeDisabled();
         // One of the three chosen: the field's old width is no longer offered.
         await bw.getByRole("radio", { name: "2 pt", exact: true }).click();
         expect(await widths()).toEqual(["1 pt", "2 pt (chosen)", "3 pt"]);
+        await expect(undo).toBeEnabled();
       }
       await page.keyboard.press("Escape");
       await expect(panel).toHaveCount(0);
