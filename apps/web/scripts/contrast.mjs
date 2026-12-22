@@ -105,7 +105,7 @@ export const PAIRS = [
   ["Leaf text and icons on surface / band", "--leaf", ["--surface", "--band"], TEXT],
   // Fills that carry a label.
   ["White on the berry button (`brand`)", "--ip-on-primary", ["--brand"], TEXT],
-  ["White on the pill (`--ip-pill`) / leaf fill / danger fill / paper mark", "--ip-on-fill", ["--ip-pill", "--ip-leaf-fill", "--ip-danger-fill", "--ip-paper-mark"], TEXT],
+  ["White on the pill (`brand-deep`) / leaf fill / danger fill / paper mark", "--ip-on-fill", ["--brand-deep", "--ip-leaf-fill", "--ip-danger-fill", "--ip-paper-mark"], TEXT],
   // A disabled control is outside 1.4.3; light measures 4.49 and stays as it is.
   ["Disabled primary: muted on sand", "--muted", ["--sand"], TEXT, { lightKnown: true }],
   ["Chosen tab: berry text on its pill (`--ip-tab-on`)", "--brand-strong", ["--ip-tab-on"], TEXT],
@@ -161,6 +161,8 @@ export const PAIRS = [
   ["", "--ip-paper-mark", ["--ip-paper"], UI],
   ["", "--ip-danger-fill", ["--ip-paper"], UI],
   ["", "--ip-paper-warn", ["--ip-paper"], UI],
+  // A control that sits on a page (the corner Enlarge, a file tile's remove): its ring is the paper mark.
+  ["Keyboard ring of a control on a page (`--ip-paper-mark`): on paper / where it runs off onto cream (non-text)", "--ip-paper-mark", ["--ip-paper", "--cream"], UI],
   // The editor's glass, where it floats over a white page.
   ["Editor glass over paper: muted words / ink / the tool blue", "--muted", ["--ip-glass-fill over --ip-paper"], TEXT],
   ["", "--ink", ["--ip-glass-fill over --ip-paper"], TEXT],

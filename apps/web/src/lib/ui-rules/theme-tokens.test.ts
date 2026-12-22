@@ -5,6 +5,7 @@
  * - every colour pair in scripts/contrast.mjs meets its WCAG 2.1 AA floor in both themes;
  * - a colour token the app uses has a dark value, or is on the short list of colours that are the
  *   same in both themes (paper and what is drawn on it, white on a fill, the berry fill itself);
+ * - a BerryPDF shadow that is still a literal (no screen uses it yet) stays unused until it is themed;
  * - the dark block only re-values names the light theme defines (a typo would style nothing);
  * - the pre-paint ground (lib/theme) is the page ground of each theme.
  */
@@ -22,7 +23,7 @@ const SAME_IN_BOTH: Record<string, string> = {
   "--brand": "the one filled action: strawberry red under white words in both themes",
   "--ip-on-primary": "white on the berry fill",
   "--ip-on-fill": "white on a leaf, danger or pill fill",
-  "--ip-on-danger": "white on the danger fill",
+  "--brand-deep": "the BETA / NEW pill's fill: deep berry under white words in both themes",
   "--ip-sheen": "the light along the top of the berry button",
   "--blossom-heart": "the blossom sticker's yellow heart: a picture",
   "--ip-paper": "a page is white paper in both themes",
@@ -46,6 +47,27 @@ function files(dir: string, out: string[] = []): string[] {
 
 const LITERAL = /#[0-9a-f]{3,8}\b|\brgba?\(/i;
 
+const TOKENS_CSS = join(SRC, "styles/tokens.css");
+/** Everything but tokens.css: what the app draws with. */
+const app = files(SRC)
+  .filter((f) => f !== TOKENS_CSS)
+  .map((f) => readFileSync(f, "utf8"))
+  .join("\n");
+const own = readFileSync(TOKENS_CSS, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+/** Used by the app: named in its code, drawn by the utility of its `--color-*` or `--shadow-*`, or read by a token that is. */
+const UTIL = "(?:bg|text|border|ring|fill|stroke|outline|from|to|via|shadow|decoration|divide|accent|caret)";
+function used(name: string, seen = new Set<string>()): boolean {
+  if (seen.has(name)) return false;
+  seen.add(name);
+  if (new RegExp(`${name}(?![\\w-])`).test(app)) return true;
+  const colour = name.match(/^--color-(.+)$/)?.[1];
+  if (colour && new RegExp(`${UTIL}-${colour}(?![\\w-])`).test(app)) return true;
+  const shadow = name.match(/^--shadow-(.+)$/)?.[1];
+  if (shadow && new RegExp(`shadow-${shadow}(?![\\w-])`).test(app)) return true;
+  const readers = [...own.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].filter((d) => new RegExp(`var\\(${name}[,)]`).test(d[2])).map((d) => d[1]);
+  return readers.some((r) => used(r, seen));
+}
+
 describe("theme tokens", () => {
   for (const theme of ["dark", "light"] as const) {
     it(`${theme}: every measured pair meets its floor`, () => {
@@ -57,31 +79,22 @@ describe("theme tokens", () => {
   }
 
   it("a colour token in use has a dark value or is the same in both themes on purpose", () => {
-    const tokensFile = join(SRC, "styles/tokens.css");
-    const app = files(SRC)
-      .filter((f) => f !== tokensFile)
-      .map((f) => readFileSync(f, "utf8"))
-      .join("\n");
-    const own = readFileSync(tokensFile, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-    /** Used by the app: named in its code, drawn by the utility of its `--color-*` or `--shadow-*`, or read by a token that is. */
-    const UTIL = "(?:bg|text|border|ring|fill|stroke|outline|from|to|via|shadow|decoration|divide|accent|caret)";
-    const used = (name: string, seen = new Set<string>()): boolean => {
-      if (seen.has(name)) return false;
-      seen.add(name);
-      if (new RegExp(`${name}(?![\\w-])`).test(app)) return true;
-      const colour = name.match(/^--color-(.+)$/)?.[1];
-      if (colour && new RegExp(`${UTIL}-${colour}(?![\\w-])`).test(app)) return true;
-      const shadow = name.match(/^--shadow-(.+)$/)?.[1];
-      if (shadow && new RegExp(`shadow-${shadow}(?![\\w-])`).test(app)) return true;
-      const readers = [...own.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].filter((d) => new RegExp(`var\\(${name}[,)]`).test(d[2])).map((d) => d[1]);
-      return readers.some((r) => used(r, seen));
-    };
     const missing = Object.entries(tokens.light)
       .filter(([name, value]) => LITERAL.test(value) && !(name in tokens.darkOnly) && !(name in SAME_IN_BOTH))
       // A shadow or a scrim counts too: its colour is a literal in the light value.
       .filter(([name]) => used(name))
       .map(([name]) => name);
     expect(missing, "give each a value under :root[data-theme=\"dark\"] in styles/tokens.css").toEqual([]);
+  });
+
+  it("a shadow utility in use is themed: a literal left in @theme is one no screen uses", () => {
+    // Tailwind's shadow values live in `@theme static`, outside :root, so the check above does not see them.
+    // One in use reads a --sh-* token (a value per theme); a literal there is light's pink in dark too.
+    const theme = [...own.matchAll(/@theme[^{]*\{([^}]*)\}/g)].map((m) => m[1]).join("\n");
+    const literal = [...theme.matchAll(/(--shadow-[\w-]+)\s*:\s*([^;]+);/g)].filter((d) => LITERAL.test(d[2]));
+    expect(theme, "the @theme block that holds the shadows is read").toContain("--shadow-card:");
+    const inUse = literal.map((d) => d[1]).filter((name) => used(name));
+    expect(inUse, "move its value to a --sh-* token in :root, with a dark value, and point the --shadow-* at it").toEqual([]);
   });
 
   it("the list of same-in-both colours holds no stale name", () => {

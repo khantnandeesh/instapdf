@@ -27,7 +27,7 @@
   --brand-strong: #b01e3c; /* berry text and links at body size (6.78:1 on surface) */
   --brand-tint: #fdeef1; /* ghost and soft buttons, tab track, trays, selected tiles */
   --brand-tint-border: #f6cfd6; /* the pale lip under ghost buttons and selected tiles */
-  --brand-deep: #b01e3c; /* NEW pill background, promo pill link text */
+  --brand-deep: #b01e3c; /* the BETA / NEW pill's fill, under --ip-on-fill (white 6.78:1): one value in both themes */
   --brand-soft: var(--brand-tint); /* #fdeef1: soft button, icon button and step-number fill */
   --ink: #3a2a2e; /* headings and body text: warm dark brown */
   --ink-black: #2a1c20; /* titles, prices, card names */
@@ -186,9 +186,8 @@
   --ip-primary-lip: var(--brand-strong); /* the solid lip under the berry button */
   --ip-primary-glow: rgba(217, 43, 75, 0.22); /* the soft glow under it */
   --ip-sheen: rgba(255, 255, 255, 0.35); /* the light line along its top */
-  --ip-pill: var(--brand-strong); /* the BETA / NEW pill's fill, under --ip-on-fill */
   --ip-tab-on: #ffffff; /* the chosen tab's pill on its track */
-  --ip-knob: #ffffff; /* switch and slider thumbs */
+  --ip-knob: #ffffff; /* the switch's knob */
 
   /* Status. BerryPDF: leaf for success, brick for errors, blueberry for information. */
   --ip-danger: var(--danger);
@@ -197,7 +196,6 @@
   --ip-danger-strong: var(--danger);
   --ip-danger-fill: var(--danger); /* a danger fill under --ip-on-fill (text and icons use --danger) */
   --ip-danger-ring: rgba(159, 29, 20, 0.16); /* focus ring of an invalid field */
-  --ip-on-danger: #ffffff;
   --ip-success: var(--leaf);
   --ip-leaf-fill: var(--leaf); /* a leaf fill under --ip-on-fill (the ticks) */
   --ip-success-soft: var(--mp-alert-ok-bg);
@@ -233,10 +231,7 @@
   --sh-menu: rgba(120, 20, 40, 0.16) 0px 12px 28px 0px;
   --sh-lift: rgba(217, 43, 75, 0.16) 0px 12px 24px 0px, rgba(0, 0, 0, 0.05) 0px 2px 4px 0px;
   --sh-pressed: var(--ip-primary-lip) 0px 1px 0px 0px;
-  --sh-panel: rgba(217, 43, 75, 0.07) 0px 3px 8px 0px;
-  --sh-glow: rgba(74, 99, 217, 0.14) 0px 0px 0px 4px, rgba(74, 99, 217, 0.16) 0px 6px 14px 0px;
   --sh-tool-lift: rgba(74, 99, 217, 0.16) 0px 3px 10px 0px;
-  --sh-window: rgba(217, 43, 75, 0.1) 0px 6px 16px 0px;
   /* Shadows with no BerryPDF name. A shadow is warm brown in light and black in dark (a brown one glows on a dark ground). */
   --ip-shadow-modal: 0 30px 70px rgba(58, 20, 30, 0.3), 0 4px 12px rgba(58, 20, 30, 0.1);
   --ip-shadow-sheet: 0 -12px 40px rgba(58, 20, 30, 0.18);
@@ -319,19 +314,21 @@
   --radius-tray: 14px; /* page preview trays */
   --radius-round: 24px; /* modals */
 
-  /* The values are --sh-* (below, by theme): Tailwind writes a literal shadow into its utility, a var() it keeps. */
+  /* A shadow in use takes its value from --sh-* (section 2, by theme): Tailwind writes a literal shadow into its
+     utility, a var() it keeps. The three no screen uses yet (panel, glow, window) keep BerryPDF's literal and have
+     no dark value; theme-tokens.test.ts fails when one is first used, and it gets a --sh-* then. */
   --shadow-card: var(--sh-card);
   --shadow-button: var(--sh-button);
   --shadow-menu: var(--sh-menu);
   --shadow-plan: var(--sh-lift);
   --shadow-lift: var(--sh-lift); /* = shadow-plan */
   --shadow-pressed: var(--sh-pressed);
-  --shadow-panel: var(--sh-panel);
-  --shadow-glow: var(--sh-glow);
+  --shadow-panel: rgba(217, 43, 75, 0.07) 0px 3px 8px 0px;
+  --shadow-glow: rgba(74, 99, 217, 0.14) 0px 0px 0px 4px, rgba(74, 99, 217, 0.16) 0px 6px 14px 0px;
   /* The toolbar's Add files at rest: a soft blueberry lift, no ring, so it never reads as the focus ring
      (visual gate round 2). */
   --shadow-tool-lift: var(--sh-tool-lift);
-  --shadow-window: var(--sh-window);
+  --shadow-window: rgba(217, 43, 75, 0.1) 0px 6px 16px 0px;
 
   --ease-pop: cubic-bezier(0.34, 1.4, 0.64, 1); /* overshoot: only the result tick and the download tick (motion.md §3) */
   --ease-out: cubic-bezier(0.215, 0.61, 0.355, 1); /* every enter (GSAP power3.out) */
@@ -465,7 +462,6 @@
   --color-danger-hover: var(--ip-danger-hover);
   --color-danger-soft: var(--ip-danger-soft);
   --color-danger-strong: var(--ip-danger-strong);
-  --color-on-danger: var(--ip-on-danger);
   --color-success: var(--ip-success);
   --color-success-soft: var(--ip-success-soft);
   --color-warning: var(--ip-warning);
@@ -622,7 +618,6 @@
   --ip-on-hue: #1b1517; /* the lightened hues carry dark ink (white on them is under 2:1) */
   --ip-primary-lip: #96172f;
   --ip-primary-glow: rgb(0 0 0 / 0.4);
-  --ip-pill: #b01e3c; /* white on it 6.78:1 */
   --ip-tab-on: #4d2733;
   --ip-knob: #fff5f6;
   --ip-primary-ring: rgba(244, 98, 126, 0.28);

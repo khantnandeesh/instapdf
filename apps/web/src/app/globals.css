@@ -998,7 +998,7 @@
     text-transform: uppercase;
     letter-spacing: 0.5px;
     color: var(--ip-on-fill);
-    background: var(--ip-pill);
+    background: var(--brand-deep);
     padding: 4px 8px;
     border-radius: 999px;
     vertical-align: middle;

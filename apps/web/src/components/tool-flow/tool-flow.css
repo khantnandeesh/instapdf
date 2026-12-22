@@ -153,6 +153,12 @@ body:has([data-testid="drop-overlay"][data-active]) .mp-dropcard {
     aspect-ratio: var(--ip-tile-aspect);
     width: 100%;
   }
+  /* A control that sits on the page itself (a file tile's remove, the corner Enlarge) is on paper, white
+     in both themes: its keyboard ring is the paper mark (5.15:1 on paper, 3.50:1 where it runs off onto
+     the stage). The theme's ring is light blue in dark, 2.32:1 on paper. In light the two are one blue. */
+  :is(.ip-tile__box, .ip-corner-enlarge) > .mp-iconbtn:focus-visible {
+    outline-color: var(--ip-paper-mark);
+  }
   @media (min-width: 640px) {
     .ip-tile__box {
       width: var(--ip-thumb-size);

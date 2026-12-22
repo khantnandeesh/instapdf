@@ -301,6 +301,35 @@ test("AC-2097: a mark on a page keeps paper's colours, the same mark under the p
   expect(await page.locator("html").evaluate(scheme)).toBe("dark");
 });
 
+test("AC-2097: a control on a page has the paper mark as its keyboard ring, and one beside the page keeps the theme's ring", async ({ page }) => {
+  // From 1024 px the corner Enlarge and a file tile's remove sit on the page itself.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const PAPER_MARK = "solid rgb(74, 99, 217)"; // --ip-paper-mark: 5.15:1 on white paper
+  const THEME_RING = "solid rgb(147, 165, 255)"; // --link in dark: 2.32:1 on paper, so not for a control on it
+  const load = async (path: string, ...files: string[]) => {
+    await page.goto(path);
+    await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
+    await page.getByTestId("file-input").setInputFiles(files.map(fx));
+    await expect(page.getByTestId("tool-flow")).toHaveAttribute("data-state", "ready");
+    await page.keyboard.press("Tab"); // rings are for the keyboard
+  };
+  const ring = async (name: string) => {
+    const control = page.getByRole("button", { name, exact: true }).first();
+    await control.focus();
+    return control.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return el.matches(":focus-visible") ? `${s.outlineStyle} ${s.outlineColor}` : "no ring";
+    });
+  };
+  await load("/delete-pdf-pages", "three-pages.pdf");
+  expect((await paintedTheme(page)).theme).toBe("dark");
+  expect(await ring("Enlarge page 1")).toBe(PAPER_MARK);
+  await load("/merge-pdf", "three-pages.pdf", "alpha.pdf");
+  expect(await ring("Remove three-pages.pdf")).toBe(PAPER_MARK);
+  // In the actions pill, a piece of the dark surface, the ring is the theme's.
+  expect(await ring("Rotate three-pages.pdf left")).toBe(THEME_RING);
+});
+
 for (const [width, height] of [
   [1024, 700],
   [768, 700],
@@ -322,10 +351,14 @@ for (const [width, height] of [
             .filter((el) => !el.hasAttribute("data-theme-switch") && (el as HTMLElement).offsetParent !== null)
             .map((el) => el.getBoundingClientRect())
             .filter((r) => r.width > 0);
-          return { left: sw.left, right: sw.right, lastOther: Math.max(...others.map((r) => r.right)), view: document.documentElement.clientWidth };
+          const row = bar.querySelector("[data-theme-switch]")!.parentElement!;
+          const gutter = row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight);
+          return { left: sw.left, right: sw.right, gutter, lastOther: Math.max(...others.map((r) => r.right)), view: document.documentElement.clientWidth };
         });
         // Inside the screen, with the page's gutter to its right, and clear of the control before it.
         expect(layout.right, `${path}: inside the screen`).toBeLessThanOrEqual(layout.view - 8);
+        // The row holds it: the bar's own gutter is whole, nothing before the switch has pushed it out.
+        expect(layout.right, `${path}: inside the row's gutter`).toBeLessThanOrEqual(layout.gutter + 0.5);
         expect(layout.left, `${path}: after everything else in the bar`).toBeGreaterThanOrEqual(layout.lastOther + 4);
       }
     });
