@@ -145,3 +145,21 @@ test("forced colors: a tool button that is on has a Highlight border, and one th
   expect(off.width).toBe(1);
   expect(off.color).not.toBe(off.highlight);
 });
+
+test("forced colors: the Sign tool's word in force has a Highlight border, the other its plain edge (the kit's tool button, spec U7 section 7)", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "the same rule at every width");
+  await page.goto("/edit-pdf");
+  await page.getByTestId("editor-input").setInputFiles("../../tests/parity/editor/report-form-3p.pdf");
+  await expect(page.getByTestId("page-1")).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
+  await page.getByTestId("canvas").focus();
+  await page.keyboard.press("s");
+  const dialog = page.getByRole("dialog", { name: "Add your signature", exact: true });
+  await dialog.getByPlaceholder("Your name").fill("Asha Rao");
+  await dialog.getByRole("button", { name: "Place", exact: true }).click();
+  const group = page.getByRole("group", { name: "Sign", exact: true });
+  const on = await border(group.getByRole("button", { name: "Signature", exact: true }));
+  expect({ style: on.style, width: on.width, color: on.color }).toEqual({ style: "solid", width: 2, color: on.highlight });
+  const off = await border(group.getByRole("button", { name: "Initials", exact: true }));
+  expect(off.width).toBe(1);
+  expect(off.color).not.toBe(off.highlight);
+});

@@ -9,6 +9,7 @@
  */
 import { FormsToolOptions } from "@/tools/forms/lazy";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { IconRadios } from "@/components/ui/IconRadios";
 import { MenuButton, type MenuEntry } from "@/components/ui/Menu";
@@ -109,9 +110,9 @@ export function ColorButton({ label, value, onChange, palette = INK, allowNone, 
       {(close) => (
         <div className="flex flex-col gap-3">
           {extra && (
-            <button type="button" className={cx("ed-chip", extra.active && "ed-chip--on")} aria-pressed={extra.active} onClick={() => (extra.onPick(), close())}>
+            <Button variant="tool" size="xs" aria-pressed={extra.active} onClick={() => (extra.onPick(), close())}>
               {extra.label}
-            </button>
+            </Button>
           )}
           <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
             {palette.map((c) => {
@@ -660,11 +661,11 @@ function SignRole() {
   const ctl = useCtl();
   const role = useStore(ctl.store, (s) => s.defaults.sign.role);
   return (
-    <div role="group" aria-label="Sign" className="ed-seg">
+    <div role="group" aria-label="Sign" className="flex items-center gap-1">
       {(["signature", "initials"] as const).map((r) => (
-        <button key={r} type="button" className={cx("ed-ctl ed-ctl--text", role === r && "ed-ctl--on")} aria-pressed={role === r} onClick={() => (ctl.store.set((s) => ({ defaults: { ...s.defaults, sign: { role: r } } })), ctl.openSign?.(r))}>
+        <Button key={r} variant="tool" size="xs" aria-pressed={role === r} onClick={() => (ctl.store.set((s) => ({ defaults: { ...s.defaults, sign: { role: r } } })), ctl.openSign?.(r))}>
           {r === "signature" ? "Signature" : "Initials"}
-        </button>
+        </Button>
       ))}
     </div>
   );

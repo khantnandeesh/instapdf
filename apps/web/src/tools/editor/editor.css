@@ -219,7 +219,6 @@ html[data-ed-box] .ed-wide {
 .ed-sheettool:focus-visible,
 .ed-face:focus-visible,
 .ed-swatch:focus-visible,
-.ed-chip:focus-visible,
 .ed-menurow:focus-visible,
 .ed-pagechip:focus-visible,
 .ed-home:focus-visible,
@@ -227,14 +226,6 @@ html[data-ed-box] .ed-wide {
   outline: 2.5px solid var(--color-focus);
   outline-offset: 1px;
 }
-/* Switched on outranks hover and a press, as on the shared button. */
-.ed-ctl--on,
-.ed-ctl[aria-pressed="true"],
-.ed-ctl:is(.ed-ctl--on, [aria-pressed="true"]):is(:hover, :active):not(:disabled) {
-  background: var(--tool-active-bg);
-  color: var(--tool-active-ink);
-}
-.ed-ctl--text,
 .ed-ctl--wide,
 .ed-zoom {
   display: inline-flex;
@@ -515,6 +506,15 @@ html[data-ed-box] .ed-wide {
   overflow: hidden;
   border-radius: 99px;
 }
+/* A word button in a tool's bar (Signature, Initials: the kit's dense tool button, 40px for a finger,
+   with a 3px focus ring 3px away) needs 6px above and below it and the round ends' width beside it,
+   or the strip cuts its ring (spec U7 §7). Not one inside a panel the bar opens (the whiteout's Page
+   color): a popover is in the top layer, and the strip must not change size when it opens. */
+.ed-strip:has(.ed-bar .mp-btn--tool:not([popover] *)) {
+  height: auto;
+  min-height: 52px;
+  padding: 6px 16px;
+}
 
 /* ---- property bars ---------------------------------------------------------------------- */
 .ed-bar {
@@ -531,11 +531,6 @@ html[data-ed-box] .ed-wide {
   align-items: center;
   gap: 6px;
   min-width: 0;
-}
-.ed-seg {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
 }
 .ed-field {
   height: 36px;
@@ -609,11 +604,6 @@ html[data-ed-box] .ed-wide {
   border-radius: 99px;
   font-size: 13px;
   font-weight: 600;
-}
-.ed-chip--on {
-  border-color: var(--color-brand);
-  background: var(--color-brand-tint);
-  color: var(--color-brand-strong);
 }
 .ed-menurow {
   display: flex;
@@ -2189,7 +2179,6 @@ html[data-ed-box] .ed-wide {
     backdrop-filter: none;
   }
   .ed-tool--on,
-  .ed-ctl--on,
   .ed-tab--on,
   .ed-thumb--current .ed-thumb__img {
     outline: 2px solid Highlight;

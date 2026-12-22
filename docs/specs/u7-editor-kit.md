@@ -11,8 +11,9 @@ The pass is done in slices, one pull request each, so that each can be looked at
 | 7c | The popover (`Pop`) into the kit as `PopoverButton`; the font notice on the shared notice | §3, done (#163) |
 | 7d | The forms mode's action buttons and links (`bf-act`, the review pill's, `bf-link`) | §4, done (#164) |
 | 7e | One tooltip (the editor had its own `Tip`, the browser's `title` and the kit's `.ip-tooltip`) | §5, done (#166) |
-| 7f | The choose-one controls (`Seg`, `bf-kind`, `bf-seg`) and the tab order's sort row | §6 |
-| later | The word toggles in the options strip (`.ed-ctl--text`, `bf-optbtn`); the forms panel's fields (`bf-text`, `bf-color`, `bf-toggle`, its size stepper) | not started |
+| 7f | The choose-one controls (`Seg`, `bf-kind`, `bf-seg`) and the tab order's sort row | §6, done (#167) |
+| 7g | The word toggles (`.ed-ctl--text`, `bf-optbtn`, the whiteout's Page color chip) | §7 |
+| later | The forms panel's fields (`bf-text`, `bf-color`, `bf-toggle`, its size stepper) | not started |
 
 ## 1. Slice 7a: icon buttons
 
@@ -372,3 +373,51 @@ What a user sees: nothing changes in the editor's own bar (the same pixels). In 
 - **In forced colors the sort in force is 2 px higher than the others** (its border is 2 px where theirs is 1 px), as every switched-on kit part there.
 - **Not tested:** the mark's kind group (the same component as the three tested; the reviewer walked it by hand); the sorts after a drag (none on); a kind's hit area at a neighbour's edge (the icon row's rule has its test in AC-2049); `IconRadios` with nothing chosen (no caller: a selection of marks of mixed kinds shows the first one's).
 - **Budgets**, built here (CI's numbers differ by where the build is made and are in the pull request): first load, plain build, `/jpg-to-pdf` 33 to 35 B of room where the slice before had 38 B; cloud build, tightest 45 B (`/merge-pdf`) where it had 55 B; critical bytes, tightest about 1070 B where it had about 1123 B (the dense track's and the switched-on rule's CSS is in `globals.css`).
+
+## 7. Slice 7g: the word toggles
+
+### 7.1 What was found
+
+Three hand-made looks for "a word that can be switched on", beside the kit's tool button (`Button variant="tool"`), which is that part and which the tab order's sorts already use (section 6):
+
+| Where | Made of | Look |
+|---|---|---|
+| The Sign tool's Signature and Initials, in the options strip while a signature waits for its place | `.ed-ctl.ed-ctl--text`, on by the class `.ed-ctl--on` | Bare 14 px words, 36 px high on a phone too; on is the pale blueberry pair |
+| The forms mode's Detect and Tab order | `bf-optbtn` in `forms.css` | Bare 13 px words with an icon, 34 px (40 px for a finger); on is the same pair, as a background only, which forced colors drop: nothing marked an open tab order there |
+| "Page color" in the whiteout's color panel | `.ed-chip` with `.ed-chip--on` | A 32 px pill with a 1.5 px line; on is berry pink, the last switched-on control of the bar in the brand's color (section 1 left it for its slice) |
+
+### 7.2 What changed
+
+- **All five are `Button variant="tool" size="xs"` with `aria-pressed`**: 32 px, 40 px for a finger, 13 px words, the light blueberry edge, the tool hover, the pale blueberry pair with its inner shade when on (also under the pointer), the kit's focus ring, and the `Highlight` border in forced colors (the kit's rule of section 6). Detect and Tab order pass their icon as `iconStart`. Names, descriptions, tooltips and what a press does are as they were: Detect is still named "Detect fields" with its sentence as description; Signature and Initials still open the dialog for that kind.
+- **Signature and Initials stay two buttons that can be on, not a choose-one track.** A press opens a dialog, also on the one already on (to draw another signature); a track's arrow keys would open it on every step. The same reason as the sorts.
+- **What is gone:** `.ed-ctl--text`, `.ed-ctl--on`, `.ed-seg`, `.ed-chip--on` and the editor's own switched-on rule for `.ed-ctl` (no `.ed-ctl` can be on any more: what is left of it are triggers of a popover or a menu and the color field's label), with its forced-colors line; `bf-optbtn` and its four rules. `.ed-chip` stays for the save chip, which is a status and not a button. Hand-written buttons: `Properties.tsx` 9 to 7, `FormToolOptions.tsx` 3 to 1.
+- **The phone's strip gives a word button room for its focus ring** (first review). The strip is a 52 px pill that clips, with 6 px beside its content; a 40 px button with the kit's ring (3 px, 3 px away) is 52 px high, and the round ends cut its corners: about 40% of the ring of Signature and of Initials was cut with a finger, 10% with a mouse, none on main (whose ring was thinner and closer). A strip whose bar itself holds a tool button now has 6 px above and below and 16 px beside (`.ed-strip:has(.ed-bar .mp-btn--tool:not([popover] *))` in `editor.css`; a button inside a panel the bar opens does not count, or the whiteout's strip would grow 20 px while its color panel is open: second review): with a finger the Sign strip is 177 × 54 where it was 159 × 52, growing upward (its bottom edge stays). The forms strip has its own rows and room, and its buttons' rings were whole.
+- **Sizes, measured at 1280 px and on a 412 px phone:** Signature 81 × 36 to 78 × 32 (40 high on the phone, was 36), Initials 62 to 60 wide; Detect 84 × 34 to 85 × 32, Tab order 101 to 103 wide (both 40 high on the phone, as before); Page color 206 × 32 with a mouse as before and 40 high with a finger (was 32; its panel 190 px, was 182), its words in the middle where they were at the left. The forms strip is as wide as it was and, with a finger, as high (two rows, 86 px); with a mouse it is 2 px lower (116 px at 1280, was 118).
+
+### 7.3 Acceptance criteria
+
+- **AC-2087** With a signature waiting for its place, the strip's Signature and Initials are the kit's tool button in its dense size (32 px; 40 px for a finger), with no class of the editor's own. The one in force has `aria-pressed="true"` and the switched-on pair, also under the pointer; the other shows the tool hover under it. A press on Initials opens "Add your initials"; closed, Initials is the one on.
+- **AC-2088** The forms mode's Detect and Tab order are the same button, each with one icon, its whole word, inside the options strip and on one row. Detect is named "Detect fields" and described by its sentence. Detect is on, in the pair, while its proposals wait; Tab order is on, in the pair, while its panel is open, and Detect is not then.
+- **AC-2089** The whiteout's bar (the phone's strip, the panel from 1024 px) has the same box with its color panel open as at rest. In that panel "Page color" is the same button (40 px for a finger too): on while the page's color is the fill, off after a color is picked, on again after it is pressed.
+- **AC-2090** No element has `.ed-ctl--text`, `.ed-ctl--on`, `.ed-seg`, `.bf-optbtn` or `.ed-chip--on`.
+- **AC-2091** On a phone (412 px and 320 px, with a finger) the strip cuts none of the keyboard focus ring of Signature or of Initials: the ring's pixels with the strip as it is are at least 99% of those with the strip not clipping.
+- Forced colors: the word in force has a 2 px `Highlight` border, the other its 1 px edge.
+
+### 7.4 Tests
+
+- `e2e/ui/editor-toggles.spec.ts`: AC-2087, AC-2088 and AC-2089 on both projects, AC-2090 inside each, AC-2091 on the mobile project. Each was seen to fail with its behaviour taken out of the served build (Tab order never on; Detect never on; Signature always on; the dense size dropped; on losing to hover; Page color never on; the strip's room for the ring: 53% of Signature's ring shows without it).
+- `e2e/ui/forced-colors.spec.ts`: the Sign tool's words.
+- `src/lib/ui-rules/one-off-guard.test.ts`: the baseline fell by four hand-written buttons.
+
+### 7.5 Not in this slice
+
+- **The font picks in a line's hint** (`.ed-input__pick`, on in berry pink) stay their own: each is a sample of its font at 11.5 px inside one line of help under the text being typed, where a 32 px button does not fit. They are the last switched-on button of the properties bar and its panels in the brand's color (the armed tool in the rail and the dock, the side tabs, a chosen menu row and the ring round a chosen color swatch are the brand's on purpose).
+- **Word triggers of a popover** (`.ed-ctl--wide`: the font, a line's width, the opacity) keep their look: the class is the caller's on the kit's `PopoverButton`.
+- **The on button is 32 px beside 34 px icon buttons** in the same strip (the kinds beside Detect): the kit's two dense sizes.
+- **A tool button that is on in forced colors is 2 px higher** than one that is off, as in section 6.
+- **In forced colors Page color, off, has a 1 px `Highlight` edge while it has the focus** (the panel opens with the focus on it; Chromium gives a focused button that edge), and 2 px when on: told apart by width. Main showed no difference there.
+- **At a display scale of 125% to 175% the buttons are 31.1 to 31.6 px high**: the kit's 1 px edge snaps to a device pixel. The tab order's sorts do the same.
+- **Older than this slice, the same on main:** after Escape in the dialog that Signature or Initials opened, the focus is on `body`, not back on the button; the properties bar's arrow keys do not reach these two (they sit one level deeper than the bar looks).
+- **Second review (changes required, at fa34f79):** the first fix's rule also matched the whiteout's strip while its color panel was open (Page color is a tool button, and a popover's panel is inside the bar in the document), which made that strip 20 px wider on open and back on close: the rule leaves a popover's content out, and AC-2089 holds the bar's box. The ring fix itself held at 320 to 1023 px and at display scales 1 to 3 (at scale 1 with a finger 2 of about 610 ring pixels are still cut, not to be seen). AC-2091 fails with 12 px beside the button (97%) and with one pixel less above it (75%).
+- **First review (changes required, at 7302eea):** the cut focus ring on a phone (above, AC-2091); Detect's on state had no test (AC-2088 now asserts it); four sentences of this section were not exact (Page color's height with a finger, the forms strip's height with a mouse, "the last switched-on control in the brand's color", the users of `.ed-ctl--wide`) and are corrected; AC-2089 now runs with a finger too.
+- **The forms panel's fields** (`bf-text`, `bf-color`, `bf-toggle`, the size stepper): the next slice.

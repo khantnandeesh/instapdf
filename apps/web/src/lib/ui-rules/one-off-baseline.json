@@ -16,13 +16,13 @@
     "tools/editor/EngineProgress.tsx": 1,
     "tools/editor/FontMenu.tsx": 1,
     "tools/editor/LineEditBox.tsx": 2,
-    "tools/editor/Properties.tsx": 9,
+    "tools/editor/Properties.tsx": 7,
     "tools/editor/RecentImages.tsx": 2,
     "tools/editor/SidePanel.tsx": 3,
     "tools/editor/SignDialog.tsx": 4,
     "tools/forms/FieldLayer.tsx": 4,
     "tools/forms/FieldProps.tsx": 2,
-    "tools/forms/FormToolOptions.tsx": 3,
+    "tools/forms/FormToolOptions.tsx": 1,
     "tools/split/SplitTool.tsx": 1
   },
   "own-dialog-or-menu": {

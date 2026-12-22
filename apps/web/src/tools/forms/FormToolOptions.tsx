@@ -4,6 +4,7 @@
  * top bar's tool-options slot on wide screens and in the context strip below 1024 px.
  */
 import { memo, useId, type ReactNode } from "react";
+import { Button } from "@/components/ui/Button";
 import { IconRadios } from "@/components/ui/IconRadios";
 import { CheckboxIcon, DetectIcon, DropdownIcon, ListIcon, MultilineIcon, RadioIcon, SignatureIcon, TabOrderIcon, TextFieldIcon } from "./icons";
 import "./forms.css";
@@ -39,17 +40,15 @@ export const FormToolOptions = memo(function FormToolOptions({ kind, onKind, det
     <div className="bf-formopts" data-testid="form-tool-options">
       <IconRadios label="Field to add" value={kind} options={DRAW_KINDS} onChange={onKind} className="ip-icon-row" />
       <span className="bf-divider" aria-hidden />
-      <button type="button" className="bf-optbtn" aria-pressed={!!detecting} onClick={onDetect} data-tip="Detect fields" data-tip-hint={DETECT_HELP} aria-label="Detect fields" aria-describedby={help}>
-        <DetectIcon />
-        <span>Detect</span>
-      </button>
+      <Button variant="tool" size="xs" iconStart={<DetectIcon />} aria-pressed={!!detecting} onClick={onDetect} data-tip="Detect fields" data-tip-hint={DETECT_HELP} aria-label="Detect fields" aria-describedby={help}>
+        Detect
+      </Button>
       <span id={help} hidden>
         {DETECT_HELP}
       </span>
-      <button type="button" className="bf-optbtn" aria-pressed={!!tabOrderOpen} onClick={onTabOrder}>
-        <TabOrderIcon />
-        <span>Tab order</span>
-      </button>
+      <Button variant="tool" size="xs" iconStart={<TabOrderIcon />} aria-pressed={!!tabOrderOpen} onClick={onTabOrder}>
+        Tab order
+      </Button>
     </div>
   );
 });
