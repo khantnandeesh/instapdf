@@ -517,16 +517,15 @@
     transition: color var(--motion-quick) var(--ease-out);
   }
   /* Hover (and keyboard focus): the disc fills, the icon turns white and tips 8 degrees. */
-  .mp-card:hover .mp-halo,
-  .mp-card:focus-visible .mp-halo {
+  :is(.mp-card, .mp-shortcut):is(:hover, :focus-visible) .mp-halo {
     transform: rotate(-8deg) scale(1.06);
   }
-  .mp-card:hover .mp-halo::before,
-  .mp-card:focus-visible .mp-halo::before {
+  :is(.mp-card, .mp-shortcut):is(:hover, :focus-visible) .mp-halo::before,
+  .mp-shortcut[aria-current="page"] .mp-halo::before {
     opacity: 1;
   }
-  .mp-card:hover .mp-halo svg,
-  .mp-card:focus-visible .mp-halo svg {
+  :is(.mp-card, .mp-shortcut):is(:hover, :focus-visible) .mp-halo svg,
+  .mp-shortcut[aria-current="page"] .mp-halo svg {
     color: #fff;
   }
   /* A planned tool: same card, neutral disc (the eyebrow above still names its category). */
@@ -595,6 +594,33 @@
     box-shadow: inset 0 0 0 1.5px var(--sand);
     border-radius: 999px;
     padding: 8px 14px;
+  }
+  /* A header shortcut: the tool card's icon disc at 28px, then the name. A pill under the pointer; on the
+     tool's own page the disc is filled (above) and the name is ink-black and heavier. */
+  .mp-shortcut {
+    gap: 8px;
+    padding: 6px 14px 6px 6px;
+    border-radius: 999px;
+    font-weight: 500;
+  }
+  .mp-shortcut .mp-halo {
+    width: 28px;
+    height: 28px;
+  }
+  .mp-shortcut .mp-halo svg {
+    width: 17px;
+    height: 17px;
+  }
+  .mp-shortcut:hover,
+  .mp-shortcut[aria-current="page"] {
+    background: none;
+    color: var(--ink-black);
+  }
+  .mp-shortcut:hover {
+    background: var(--band);
+  }
+  .mp-shortcut[aria-current="page"] {
+    font-weight: 600;
   }
 
   /* ---- Menu and popover: one surface, one motion ------------------------------------------- */
@@ -1254,21 +1280,11 @@
     filter: drop-shadow(0 5px 4px rgba(150, 24, 50, 0.12));
     opacity: 0.6;
   }
-  .mp-floaty--back {
-    filter: none;
-    opacity: 0.3;
-  }
+  /* A phone keeps two, in the corners, clear of the words and the card. */
   @media (max-width: 640px) {
-    .mp-floaty:not(.mp-floaty--far):not(.mp-floaty--back) {
-      display: none;
-    }
-    /* The hero's back layer is placed for a wide hero; on phones it would sit on the words. */
-    .mp-floaties--hero .mp-floaty--back {
-      display: none;
-    }
-    /* Word-only empty states (404): on a phone the words span the width, so any berry would sit on them.
-       The picker's drop card keeps its berries around the card. */
-    .mp-empty:not(:has(.mp-dropcard)) .mp-floaties--empty .mp-floaty {
+    .mp-floaty:nth-child(n + 3),
+    /* Word-only empty states (404): on a phone the words span the width, so any berry would sit on them. */
+    .mp-empty:not(:has(.mp-dropcard)) .mp-floaty {
       display: none;
     }
   }
@@ -1596,40 +1612,23 @@
 }
 
 /* ---- Floaty positions (hero, empty state) --------------------------------------------------------------- */
-.mp-floaties--hero > :nth-child(1) { --x:6%;--y:66%;--s:30px;--r:-16deg;--d:7.2s;--amp:7px;--delay:0s; }
-.mp-floaties--hero > :nth-child(2) { --x:11%;--y:44%;--s:30px;--r:22deg;--d:5.4s;--amp:7px;--delay:-1.4s; }
-.mp-floaties--hero > :nth-child(3) { --x:3%;--y:20%;--s:26px;--r:-10deg;--d:6.0s;--amp:6px;--delay:-3.1s; }
-.mp-floaties--hero > :nth-child(4) { --x:94%;--y:62%;--s:28px;--r:14deg;--d:6.6s;--amp:7px;--delay:-2.6s; }
-.mp-floaties--hero > :nth-child(5) { --x:89%;--y:42%;--s:28px;--r:-24deg;--d:5.2s;--amp:6px;--delay:-4.0s; }
-.mp-floaties--hero > :nth-child(6) { --x:97%;--y:18%;--s:24px;--r:12deg;--d:5.8s;--amp:6px;--delay:-0.8s; }
-.mp-floaties--hero > :nth-child(7) { --x:18%;--y:72%;--s:24px;--r:0deg;--d:5.6s;--amp:6px;--delay:-2.2s; }
-.mp-floaties--hero > :nth-child(8) { --x:83%;--y:74%;--s:26px;--r:0deg;--d:6.2s;--amp:7px;--delay:-3.6s; }
-.mp-floaties--hero > :nth-child(9) { --x:27%;--y:7%;--s:28px;--r:-12deg;--d:6.4s;--amp:7px;--delay:-1.1s; }
-.mp-floaties--hero > :nth-child(10) { --x:26%;--y:90%;--s:34px;--r:10deg;--d:7.0s;--amp:7px;--delay:-2.9s; }
-.mp-floaties--hero > :nth-child(11) { --x:74%;--y:90%;--s:30px;--r:-16deg;--d:6.6s;--amp:7px;--delay:-4.3s; }
-.mp-floaties--hero > :nth-child(12) { --x:74%;--y:6%;--s:26px;--r:18deg;--d:5.9s;--amp:6px;--delay:-0.4s; }
-.mp-floaties--hero > :nth-child(13) { --x:12%;--y:92%;--s:18px;--r:0deg;--d:5.5s;--amp:5px;--delay:-3.3s; }
-.mp-floaties--hero > :nth-child(14) { --x:35%;--y:62%;--s:20px;--r:0deg;--d:6.1s;--amp:6px;--delay:-5.1s; }
+/* In the side margins, never between the title and the card. The first two of each set are the phone's. */
+.mp-floaties--hero > :nth-child(1) { --x:12%;--y:18%;--s:28px;--r:-16deg;--d:7.2s;--amp:7px;--delay:0s; }
+.mp-floaties--hero > :nth-child(2) { --x:89%;--y:16%;--s:26px;--r:14deg;--d:6.6s;--amp:7px;--delay:-2.6s; }
+.mp-floaties--hero > :nth-child(3) { --x:20%;--y:80%;--s:22px;--r:0deg;--d:5.6s;--amp:6px;--delay:-2.2s; }
+.mp-floaties--hero > :nth-child(4) { --x:81%;--y:82%;--s:22px;--r:0deg;--d:6.2s;--amp:6px;--delay:-3.6s; }
 
-.mp-floaties--empty > :nth-child(1) { --x:7%;--y:26%;--s:34px;--r:-18deg;--d:7.5s;--amp:7px;--delay:0s; }
-.mp-floaties--empty > :nth-child(2) { --x:15%;--y:76%;--s:30px;--r:14deg;--d:6.2s;--amp:7px;--delay:-2.1s; }
-.mp-floaties--empty > :nth-child(3) { --x:18%;--y:16%;--s:30px;--r:24deg;--d:5.4s;--amp:7px;--delay:-1.2s; }
-.mp-floaties--empty > :nth-child(4) { --x:89%;--y:22%;--s:32px;--r:16deg;--d:6.8s;--amp:7px;--delay:-3.4s; }
-.mp-floaties--empty > :nth-child(5) { --x:96%;--y:56%;--s:28px;--r:-12deg;--d:5.8s;--amp:7px;--delay:-0.6s; }
-.mp-floaties--empty > :nth-child(6) { --x:86%;--y:80%;--s:34px;--r:-8deg;--d:8.2s;--amp:7px;--delay:-4.6s; }
-.mp-floaties--empty > :nth-child(7) { --x:97%;--y:90%;--s:26px;--r:-26deg;--d:5.0s;--amp:6px;--delay:-2.8s; }
-.mp-floaties--empty > :nth-child(8) { --x:5%;--y:92%;--s:34px;--r:10deg;--d:5.6s;--amp:7px;--delay:-3.9s; }
-.mp-floaties--empty > :nth-child(9) { --x:3%;--y:58%;--s:32px;--r:28deg;--d:6.4s;--amp:8px;--delay:-5.2s; }
-.mp-floaties--empty > :nth-child(10) { --x:17%;--y:46%;--s:24px;--r:0deg;--d:5.2s;--amp:6px;--delay:-1.7s; }
-.mp-floaties--empty > :nth-child(11) { --x:83%;--y:50%;--s:26px;--r:0deg;--d:6.0s;--amp:7px;--delay:-4.1s; }
-.mp-floaties--empty > :nth-child(12) { --x:78%;--y:12%;--s:20px;--r:0deg;--d:5.5s;--amp:5px;--delay:-2.4s; }
-.mp-floaties--empty > :nth-child(13) { --x:31%;--y:24%;--s:34px;--r:-14deg;--d:6.6s;--amp:7px;--delay:-0.9s; }
-.mp-floaties--empty > :nth-child(14) { --x:44%;--y:78%;--s:40px;--r:12deg;--d:7.4s;--amp:8px;--delay:-3.3s; }
-.mp-floaties--empty > :nth-child(15) { --x:58%;--y:18%;--s:28px;--r:20deg;--d:5.9s;--amp:6px;--delay:-4.4s; }
-.mp-floaties--empty > :nth-child(16) { --x:69%;--y:70%;--s:36px;--r:-10deg;--d:6.9s;--amp:7px;--delay:-1.9s; }
-.mp-floaties--empty > :nth-child(17) { --x:36%;--y:58%;--s:22px;--r:0deg;--d:5.7s;--amp:6px;--delay:-2.7s; }
-.mp-floaties--empty > :nth-child(18) { --x:63%;--y:44%;--s:22px;--r:0deg;--d:6.3s;--amp:6px;--delay:-5.0s; }
-.mp-floaties--empty > :nth-child(19) { --x:50%;--y:10%;--s:18px;--r:0deg;--d:5.3s;--amp:5px;--delay:-3.7s; }
+.mp-floaties--empty > :nth-child(1) { --x:10%;--y:22%;--s:32px;--r:-18deg;--d:7.5s;--amp:7px;--delay:0s; }
+.mp-floaties--empty > :nth-child(2) { --x:88%;--y:80%;--s:32px;--r:-8deg;--d:8.2s;--amp:7px;--delay:-4.6s; }
+.mp-floaties--empty > :nth-child(3) { --x:90%;--y:24%;--s:28px;--r:16deg;--d:6.8s;--amp:7px;--delay:-3.4s; }
+.mp-floaties--empty > :nth-child(4) { --x:14%;--y:78%;--s:28px;--r:14deg;--d:6.2s;--amp:7px;--delay:-2.1s; }
+.mp-floaties--empty > :nth-child(5) { --x:76%;--y:12%;--s:22px;--r:0deg;--d:5.5s;--amp:5px;--delay:-2.4s; }
+@media (max-width: 640px) {
+  .mp-floaties--hero > :nth-child(1) { --x:7%;--y:12%;--s:24px; }
+  .mp-floaties--hero > :nth-child(2) { --x:93%;--y:14%;--s:22px; }
+  .mp-floaties--empty > :nth-child(1) { --x:12%;--y:9%;--s:26px; }
+  .mp-floaties--empty > :nth-child(2) { --x:88%;--y:92%;--s:26px; }
+}
 
 /* Sticky search bar on long lists (home catalogue): only the search pins under the header, fully
    transparent (owner, 2026-11-24): no ground, blur, border or shadow (no rule needed: transparent is the
