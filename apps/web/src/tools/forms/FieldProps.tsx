@@ -11,6 +11,7 @@ import type { FieldStyle, FormField, FormPage, FormState } from "@/lib/forms/typ
 import { Button } from "@/components/ui/Button";
 import { MinusIcon, PlusIcon } from "@/components/ui/icons";
 import { LinkButton } from "@/components/ui/LinkButton";
+import { PanelColor, PanelRow, PanelSwitch, PanelText } from "@/components/ui/PanelFields";
 import { SegmentedControl, type SegmentOption } from "@/components/ui/SegmentedControl";
 import "./forms.css";
 
@@ -60,21 +61,20 @@ export const FieldProps = memo(function FieldProps({ form, fieldId, widgetId, pa
       case "name":
         return <NameInput key={k} id={`${uid}-name`} form={form} field={f} label={f.kind === "radio" ? "Group name" : "Name"} onChange={onChange} />;
       case "required":
-        return <Toggle key={k} label="Required" checked={f.required} onChange={(v) => patch({ required: v }, v ? "Make field required" : "Make field optional")} />;
+        return <PanelSwitch key={k} label="Required" checked={f.required} onChange={(v) => patch({ required: v }, v ? "Make field required" : "Make field optional")} />;
       case "readOnly":
-        return <Toggle key={k} label="Read-only" checked={f.readOnly} onChange={(v) => patch({ readOnly: v }, v ? "Make field read-only" : "Make field editable")} />;
+        return <PanelSwitch key={k} label="Read-only" checked={f.readOnly} onChange={(v) => patch({ readOnly: v }, v ? "Make field read-only" : "Make field editable")} />;
       case "multiline":
-        return <Toggle key={k} label="Multi-line" checked={f.multiline} disabled={f.comb} onChange={(v) => patch({ multiline: v }, "Change multi-line")} />;
+        return <PanelSwitch key={k} label="Multi-line" checked={f.multiline} disabled={f.comb} onChange={(v) => patch({ multiline: v }, "Change multi-line")} />;
       case "comb":
-        return <Toggle key={k} label={f.maxLen ? `Comb (${f.maxLen} boxes)` : "Comb (set a max length)"} checked={f.comb} disabled={!f.maxLen} onChange={(v) => patch({ comb: v, multiline: v ? false : f.multiline }, "Change comb")} />;
+        return <PanelSwitch key={k} label={f.maxLen ? `Comb (${f.maxLen} boxes)` : "Comb (set a max length)"} checked={f.comb} disabled={!f.maxLen} onChange={(v) => patch({ comb: v, multiline: v ? false : f.multiline }, "Change comb")} />;
       case "editable":
-        return <Toggle key={k} label="Allow own text" checked={f.editable} onChange={(v) => patch({ editable: v }, "Change dropdown typing")} />;
+        return <PanelSwitch key={k} label="Allow own text" checked={f.editable} onChange={(v) => patch({ editable: v }, "Change dropdown typing")} />;
       case "multiSelect":
-        return <Toggle key={k} label="Pick more than one" checked={f.multiSelect} onChange={(v) => patch({ multiSelect: v, value: v ? f.value : (f.value as string[]).slice(0, 1) }, "Change multi-select")} />;
+        return <PanelSwitch key={k} label="Pick more than one" checked={f.multiSelect} onChange={(v) => patch({ multiSelect: v, value: v ? f.value : (f.value as string[]).slice(0, 1) }, "Change multi-select")} />;
       case "size":
         return (
-          <div key={k} className="bf-prop bf-prop--tight" role="group" aria-label="Text size">
-            <span className="bf-prop-label">Size</span>
+          <PanelRow key={k} label="Size" className="bf-prop--tight" role="group" aria-label="Text size">
             <span className="ip-stepper ip-stepper--sm" style={{ "--ip-stepper-ch": 5 } as CSSProperties}>
               <button type="button" className="ip-stepper__btn" aria-label="Smaller text" data-tip="Smaller text" disabled={f.style.fontSize > 0 && f.style.fontSize <= 4} onClick={() => style({ fontSize: Math.max(4, (f.style.fontSize || 12) - 1) }, "Change text size")}><MinusIcon size={14} /></button>
               <span className="ip-stepper__value grid place-items-center" aria-live="polite">{f.style.fontSize ? `${f.style.fontSize} pt` : "Auto"}</span>
@@ -83,7 +83,7 @@ export const FieldProps = memo(function FieldProps({ form, fieldId, widgetId, pa
             {f.style.fontSize > 0 && (
               <LinkButton kind="inline" onClick={() => style({ fontSize: 0 }, "Fit text to field")}>Auto</LinkButton>
             )}
-          </div>
+          </PanelRow>
         );
       case "color":
         return <ColorInput key={k} label="Color" value={f.style.color} onChange={(c) => style({ color: c ?? "#000000" }, "Change text color")} />;
@@ -93,10 +93,9 @@ export const FieldProps = memo(function FieldProps({ form, fieldId, widgetId, pa
           <div key={k} className={f.style.border ? "bf-propgroup bf-prop--wide" : "bf-propgroup"}>
             <ColorInput label="Border" value={f.style.border} allowNone onChange={(c) => style({ border: c, borderWidth: c && !f.style.borderWidth ? 1 : f.style.borderWidth }, "Change border")} />
             {f.style.border && (
-              <div className="bf-prop">
-                <span className="bf-prop-label">Width</span>
+              <PanelRow label="Width">
                 <SegmentedControl look="tabs" className="mp-tabs--xs" label="Border width" value={`${shownWidth(f)}`} options={borderWidths(shownWidth(f))} onChange={(n) => +n !== shownWidth(f) && style({ borderWidth: +n }, "Change border width")} />
-              </div>
+              </PanelRow>
             )}
           </div>
         );
@@ -104,10 +103,9 @@ export const FieldProps = memo(function FieldProps({ form, fieldId, widgetId, pa
         return <ColorInput key={k} label="Fill" value={f.style.background} allowNone onChange={(c) => style({ background: c }, "Change fill")} />;
       case "align":
         return (
-          <div key={k} className="bf-prop bf-prop--wide">
-            <span className="bf-prop-label">Align</span>
+          <PanelRow key={k} label="Align" className="bf-prop--wide">
             <SegmentedControl look="tabs" className="mp-tabs--xs" label="Align text" value={f.style.align} options={ALIGNS} onChange={(align) => style({ align }, "Align text")} />
-          </div>
+          </PanelRow>
         );
       case "tooltip":
         return <TextInput key={k} label="Tooltip" value={f.tooltip} placeholder="For screen readers" onCommit={(v) => patch({ tooltip: v }, "Change tooltip")} />;
@@ -207,11 +205,36 @@ function useCommitOnUnmount(pending: () => void) {
   useEffect(() => () => latest.current(), []);
 }
 
+/**
+ * Text as typed, held until it is taken: the focus leaves, Enter, or the panel goes away. Taken once
+ * (a blur and the panel's going can come together), and what was taken is forgotten when the value
+ * changes under the box (an Undo), so the same text typed again is taken again.
+ */
+function useDraft(value: string, take: (draft: string) => void) {
+  const [draft, setDraft] = useState(value);
+  const done = useRef(value);
+  useEffect(() => {
+    setDraft(value);
+    done.current = value;
+  }, [value]);
+  const commit = () => {
+    if (draft === value || draft === done.current) return;
+    done.current = draft;
+    take(draft);
+  };
+  useCommitOnUnmount(commit);
+  return [draft, setDraft, commit] as const;
+}
+
 function NameInput({ id, form, field, label, onChange }: { id: string; form: FormState; field: FormField; label: string; onChange: FieldPropsProps["onChange"] }) {
   const [draft, setDraft] = useState(field.name);
-  useEffect(() => setDraft(field.name), [field.name]);
-  const check = draft === field.name ? ({ ok: true } as const) : checkFieldName(form, field.id, draft);
   const done = useRef(field.name);
+  // As in useDraft: what was taken is forgotten when the name changes under the box (an Undo).
+  useEffect(() => {
+    setDraft(field.name);
+    done.current = field.name;
+  }, [field.name]);
+  const check = draft === field.name ? ({ ok: true } as const) : checkFieldName(form, field.id, draft);
   const commit = (name: string) => {
     done.current = name;
     const r = renameField(form, field.id, name);
@@ -221,21 +244,7 @@ function NameInput({ id, form, field, label, onChange }: { id: string; form: For
     if (draft !== field.name && draft !== done.current && check.ok) commit(draft);
   });
   return (
-    <div className="bf-prop bf-prop--name">
-      <label htmlFor={id} className="bf-prop-label">{label}</label>
-      <input
-        id={id}
-        className="bf-text"
-        value={draft}
-        spellCheck={false}
-        aria-invalid={!check.ok || undefined}
-        aria-describedby={!check.ok ? `${id}-note` : undefined}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => (check.ok ? commit(draft) : undefined)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && check.ok) commit(draft);
-        }}
-      />
+    <PanelText id={id} label={label} className="bf-prop--name" value={draft} invalid={!check.ok} describedBy={!check.ok ? `${id}-note` : undefined} onChange={setDraft} onCommit={() => (check.ok ? commit(draft) : undefined)}>
       {!check.ok && (
         <p id={`${id}-note`} className="bf-note">
           <span aria-hidden>⚠</span> {check.reason === "empty" ? "A name is needed." : check.reason === "dot" ? "Names cannot have a dot." : "Another field has this name."}{" "}
@@ -250,70 +259,41 @@ function NameInput({ id, form, field, label, onChange }: { id: string; form: For
           </LinkButton>
         </p>
       )}
-    </div>
-  );
-}
-
-function Toggle({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className="bf-prop bf-toggle" data-disabled={disabled || undefined}>
-      <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
-      <span>{label}</span>
-    </label>
+    </PanelText>
   );
 }
 
 function TextInput({ label, value, placeholder, inputMode, onCommit }: { label: string; value: string; placeholder?: string; inputMode?: "numeric"; onCommit: (v: string) => void }) {
   const id = useId();
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  const done = useRef(value);
-  const commit = () => {
-    if (draft === value || draft === done.current) return;
-    done.current = draft;
-    onCommit(draft);
-  };
-  useCommitOnUnmount(commit);
-  return (
-    <div className="bf-prop">
-      <label htmlFor={id} className="bf-prop-label">{label}</label>
-      <input id={id} className="bf-text" value={draft} placeholder={placeholder} inputMode={inputMode} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />
-    </div>
-  );
+  const [draft, setDraft, commit] = useDraft(value, onCommit);
+  return <PanelText id={id} label={label} value={draft} placeholder={placeholder} inputMode={inputMode} onChange={setDraft} onCommit={commit} />;
 }
 
 function ColorInput({ label, value, allowNone, onChange }: { label: string; value: string | null; allowNone?: boolean; onChange: (v: string | null) => void }) {
   const id = useId();
   return (
-    <div className="bf-prop">
-      <label htmlFor={id} className="bf-prop-label">{label}</label>
-      <input id={id} type="color" className="bf-color" value={value ?? "#ffffff"} data-none={value == null || undefined} onChange={(e) => onChange(e.target.value)} />
+    <PanelColor id={id} label={label} value={value} onChange={onChange}>
       {allowNone && value != null && (
         <LinkButton kind="inline" onClick={() => onChange(null)}>
           None
         </LinkButton>
       )}
-    </div>
+    </PanelColor>
   );
 }
 
 function DefaultControl({ form, field: f, widgetOn, onChange }: { form: FormState; field: FormField; widgetOn?: string; onChange: FieldPropsProps["onChange"] }) {
   if (f.kind === "checkbox")
-    return <Toggle label="Checked by default" checked={!!f.defaultValue} onChange={(v) => onChange(setDefaultValue(form, f.id, v ? (widgetOn ?? "Yes") : ""), "Change default")} />;
+    return <PanelSwitch label="Checked by default" checked={!!f.defaultValue} onChange={(v) => onChange(setDefaultValue(form, f.id, v ? (widgetOn ?? "Yes") : ""), "Change default")} />;
   if (f.kind === "radio")
-    return <Toggle label="This button by default" checked={!!widgetOn && f.defaultValue === widgetOn} onChange={(v) => onChange(setDefaultValue(form, f.id, v ? (widgetOn ?? "") : ""), "Change default")} />;
+    return <PanelSwitch label="This button by default" checked={!!widgetOn && f.defaultValue === widgetOn} onChange={(v) => onChange(setDefaultValue(form, f.id, v ? (widgetOn ?? "") : ""), "Change default")} />;
   return <TextInput label="Default value" value={String(f.defaultValue)} onCommit={(v) => onChange(setDefaultValue(form, f.id, v), "Change default")} />;
 }
 
 /** One option per line; the field's default is picked below the box. */
 function OptionsEditor({ id, field, onCommit }: { id: string; field: FormField; onCommit: (lines: string[]) => void }) {
-  const text = field.options.join("\n");
-  const [draft, setDraft] = useState(text);
-  useEffect(() => setDraft(text), [text]);
+  const [draft, setDraft, commit] = useDraft(field.options.join("\n"), (text) => onCommit(text.split(/\r?\n/)));
   return (
-    <div className="bf-prop bf-prop--options">
-      <label htmlFor={id} className="bf-prop-label">Options, one per line</label>
-      <textarea id={id} className="bf-text bf-options" rows={Math.min(6, Math.max(3, field.options.length))} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => draft !== text && onCommit(draft.split(/\r?\n/))} />
-    </div>
+    <PanelText id={id} label="Options, one per line" className="bf-prop--options" rows={Math.min(6, Math.max(3, field.options.length))} value={draft} onChange={setDraft} onCommit={commit} />
   );
 }
