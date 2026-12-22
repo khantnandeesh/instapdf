@@ -49,33 +49,22 @@ textarea.bf-input { padding: 0.15em 0.2em; white-space: pre-wrap; overflow: hidd
 .bf-chip-name { flex: 1; overflow-wrap: anywhere; }
 .bf-chip-kind { color: var(--muted); font-size: 11px; }
 /* Field properties popover (U-F4) */
-.bf-props { display: flex; flex-direction: column; gap: 8px; width: max-content; max-width: min(680px, calc(100vw - 32px)); padding: 8px; background: var(--surface); border: 1.5px solid var(--sand); border-radius: 14px; box-shadow: var(--ip-shadow-float); font: 400 13px/1.3 Fredoka, sans-serif; color: var(--ink); animation: ip-scale-in var(--motion-micro) var(--ease-out) both; }
+.bf-props { display: flex; flex-direction: column; gap: 8px; width: max-content; max-width: min(720px, calc(100vw - 32px)); padding: 8px; background: var(--surface); border: 1.5px solid var(--sand); border-radius: 14px; box-shadow: var(--ip-shadow-float); font: 400 13px/1.3 Fredoka, sans-serif; color: var(--ink); animation: ip-scale-in var(--motion-micro) var(--ease-out) both; }
 .bf-props-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .bf-props-actions { display: flex; gap: 6px; margin-left: auto; }
 .bf-props-row > .bf-prop--options { flex-basis: 100%; order: 1; }
 .bf-props-more { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px 12px; padding-top: 8px; border-top: 1px solid var(--border); }
-.bf-prop { display: flex; align-items: center; gap: 6px; min-height: 32px; }
 .bf-prop--name { flex-wrap: wrap; }
 .bf-props-more .bf-prop--wide { grid-column: span 2; }
 /* Two 170px columns need the panel (100vw - 32px, less its padding and its edge) 403px of screen where the edge is drawn 1.5px, 402px where it is 1px. Below that there is one column: a part that spans two would add a second, squeezed one, so it takes the row instead (where there are two, the row is the two). */
 @media (max-width: 402.98px) { .bf-props-more .bf-prop--wide { grid-column: 1 / -1; } }
 .bf-props-more > .mp-btn { place-self: center start; }
 .bf-prop--options { flex-direction: column; align-items: stretch; grid-column: 1 / -1; }
-.bf-prop-label { color: var(--muted); font-weight: 500; white-space: nowrap; }
-.bf-text { height: 30px; min-width: 0; width: 9.5em; padding: 0 8px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--surface); font: 400 13px/1 Fredoka, sans-serif; color: var(--ink); }
-.bf-props-more .bf-text { width: 100%; }
-.bf-text[aria-invalid] { border-color: var(--brand); }
-.bf-text:focus-visible, .bf-color:focus-visible, .bf-toggle input:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
-textarea.bf-options { height: auto; padding: 6px 8px; line-height: 1.4; resize: vertical; width: 100%; box-sizing: border-box; }
-.bf-color { width: 30px; height: 30px; padding: 2px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--surface); cursor: pointer; }
-.bf-color[data-none] { background: repeating-linear-gradient(135deg, var(--surface) 0 4px, var(--border) 4px 5px); }
-.bf-color[data-none]::-webkit-color-swatch { opacity: 0; }
-.bf-toggle { cursor: pointer; user-select: none; }
-.bf-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--brand); cursor: inherit; }
-.bf-toggle[data-disabled] { opacity: 0.5; cursor: default; }
+/* The panel's fields are the kit's dense ones (components/ui/PanelFields): here only how wide a one-line box is in each part (the options box is stretched by its column). */
+.bf-props-row input.ip-field { width: 9.5em; }
+.bf-props-more input.ip-field { width: 100%; }
 .bf-note { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--ink); }
 /* The panel's action buttons and links are the kit's Button xs and LinkButton, its stepper the kit's, each with the kit's ring. */
-@media (pointer: coarse) { .bf-text, .bf-color { min-height: 40px; } }
 @media (prefers-reduced-motion: reduce) { .bf-props { animation: none; } }
 .bf-prop--tight { gap: 4px; }
 .bf-propgroup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }

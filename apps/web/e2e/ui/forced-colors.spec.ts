@@ -146,6 +146,27 @@ test("forced colors: a tool button that is on has a Highlight border, and one th
   expect(off.color).not.toBe(off.highlight);
 });
 
+test("forced colors: a field's color well still shows the color, and the hatch for none (the user's color is not the theme's, spec U7 section 8)", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "the same rule at every width");
+  await page.goto("/edit-pdf");
+  await page.getByTestId("editor-input").setInputFiles("../../tests/parity/editor/report-form-3p.pdf");
+  await expect(page.getByTestId("page-1")).toHaveAttribute("data-drawn", "true", { timeout: 15_000 });
+  await page.getByTestId("canvas").focus();
+  await page.keyboard.press("f");
+  await page.getByRole("button", { name: "Detect fields" }).click();
+  await expect(page.locator(".bf-proposal").first()).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Add all", exact: true }).click();
+  await expect(page.locator(".bf-field")).toHaveCount(7);
+  await page.locator('.bf-field[data-kind="text"]').first().click();
+  const panel = page.locator(".bf-props");
+  await panel.getByRole("button", { name: "More", exact: true }).click();
+  const dot = (label: string) => panel.getByLabel(label, { exact: true }).locator("xpath=preceding-sibling::span[1]");
+  await panel.getByLabel("Border", { exact: true }).fill("#d92b4b");
+  await expect(dot("Border")).toHaveCSS("background-color", "rgb(217, 43, 75)");
+  await expect(dot("Fill")).toHaveAttribute("data-none", "true");
+  expect(await dot("Fill").evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("repeating-linear-gradient");
+});
+
 test("forced colors: the Sign tool's word in force has a Highlight border, the other its plain edge (the kit's tool button, spec U7 section 7)", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "the same rule at every width");
   await page.goto("/edit-pdf");

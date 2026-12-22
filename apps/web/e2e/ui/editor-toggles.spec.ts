@@ -8,6 +8,8 @@
  *          its proposals wait; Tab order is on while its panel is open.
  * AC-2089: the whiteout color panel's "Page color" is the same button (40 px with a finger too): on
  *          while the page's color is the fill, off once a color is picked.
+ *          The bar that holds the trigger is the same box with the panel open as at rest (a phone's
+ *          strip must not grow for a button inside the panel; only the mobile project can fail this).
  * AC-2090: none of these is a button of the editor's or the forms mode's own any more.
  * AC-2091: on a phone the options strip does not cut the keyboard focus ring of Signature or Initials
  *          (412 px and 320 px, with a finger).

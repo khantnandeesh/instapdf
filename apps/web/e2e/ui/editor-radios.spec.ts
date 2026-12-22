@@ -271,7 +271,7 @@ test.describe("U7f: the editor's choose-one controls are the kit's", () => {
     const p = (await panel.boundingBox())!;
     const g = (await bw.boundingBox())!;
     expect(g.x + g.width).toBeLessThanOrEqual(p.x + p.width);
-    const fill = (await panel.locator(".bf-prop", { has: page.getByLabel("Fill", { exact: true }) }).boundingBox())!;
+    const fill = (await panel.locator(".bf-props-more > div", { has: page.getByLabel("Fill", { exact: true }) }).boundingBox())!;
     const overlap = g.x < fill.x + fill.width && fill.x < g.x + g.width && g.y < fill.y + fill.height && fill.y < g.y + g.height;
     expect(overlap, "the width's track and the Fill cell").toBe(false);
     // AC-2083: no radio of the forms mode's own is left.

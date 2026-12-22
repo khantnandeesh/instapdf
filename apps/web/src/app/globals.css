@@ -775,6 +775,28 @@
   .ip-field::placeholder {
     color: var(--muted);
   }
+  /* Dense (components/ui/PanelFields, spec U7 §8): the field of a panel floating on the page, 30px and
+     40px for a finger; its colour well shows "none" as a hatch. */
+  .ip-field--xs {
+    height: 30px;
+    min-width: 0;
+    padding: 0 8px;
+    font-size: 13px;
+    border-radius: 10px;
+  }
+  textarea.ip-field--xs {
+    height: auto;
+    padding: 6px 8px;
+    resize: vertical;
+  }
+  .ip-well[data-none] {
+    background: repeating-linear-gradient(135deg, var(--surface) 0 4px, var(--ip-field-line) 4px 5px);
+  }
+  @media (pointer: coarse) {
+    .ip-field--xs {
+      min-height: 40px;
+    }
+  }
 
   /* ---- Stepper (one look for every number stepper; owner 2026-11-27) ------------------------- */
   /* [− | value | +] joined in one field-shaped control: the field's border, radius and height; the
@@ -955,6 +977,18 @@
   }
   .mp-switch-track[data-on]::before {
     transform: translateX(22px);
+  }
+  /* Dense: 34x20 with a 14px thumb (PanelFields). */
+  .mp-switch-track--xs {
+    width: 34px;
+    height: 20px;
+  }
+  .mp-switch-track--xs::before {
+    width: 14px;
+    height: 14px;
+  }
+  .mp-switch-track--xs[data-on]::before {
+    transform: translateX(14px);
   }
 
   /* ---- Pills -------------------------------------------------------------------------------- */
