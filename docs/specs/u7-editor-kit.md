@@ -11,8 +11,9 @@ The pass is done in slices, one pull request each, so that each can be looked at
 | 7c | The popover (`Pop`) into the kit as `PopoverButton`; the font notice on the shared notice | §3, done (#163) |
 | 7d | The forms mode's action buttons and links (`bf-act`, the review pill's, `bf-link`) | §4, done (#164) |
 | 7e | One tooltip (the editor had its own `Tip`, the browser's `title` and the kit's `.ip-tooltip`) | §5, done (#166) |
-| 7f | The choose-one controls (`Seg`, `bf-kind`, `bf-seg`) and the tab order's sort row | §6 |
-| later | The word toggles in the options strip (`.ed-ctl--text`, `bf-optbtn`); the forms panel's fields (`bf-text`, `bf-color`, `bf-toggle`, its size stepper) | not started |
+| 7f | The choose-one controls (`Seg`, `bf-kind`, `bf-seg`) and the tab order's sort row | §6, done (#167) |
+| 7g | The word toggles (`.ed-ctl--text`, `bf-optbtn`, the whiteout's Page color chip) | §7 |
+| later | The forms panel's fields (`bf-text`, `bf-color`, `bf-toggle`, its size stepper) | not started |
 
 ## 1. Slice 7a: icon buttons
 
@@ -372,3 +373,44 @@ What a user sees: nothing changes in the editor's own bar (the same pixels). In 
 - **In forced colors the sort in force is 2 px higher than the others** (its border is 2 px where theirs is 1 px), as every switched-on kit part there.
 - **Not tested:** the mark's kind group (the same component as the three tested; the reviewer walked it by hand); the sorts after a drag (none on); a kind's hit area at a neighbour's edge (the icon row's rule has its test in AC-2049); `IconRadios` with nothing chosen (no caller: a selection of marks of mixed kinds shows the first one's).
 - **Budgets**, built here (CI's numbers differ by where the build is made and are in the pull request): first load, plain build, `/jpg-to-pdf` 33 to 35 B of room where the slice before had 38 B; cloud build, tightest 45 B (`/merge-pdf`) where it had 55 B; critical bytes, tightest about 1070 B where it had about 1123 B (the dense track's and the switched-on rule's CSS is in `globals.css`).
+
+## 7. Slice 7g: the word toggles
+
+### 7.1 What was found
+
+Three hand-made looks for "a word that can be switched on", beside the kit's tool button (`Button variant="tool"`), which is that part and which the tab order's sorts already use (section 6):
+
+| Where | Made of | Look |
+|---|---|---|
+| The Sign tool's Signature and Initials, in the options strip while a signature waits for its place | `.ed-ctl.ed-ctl--text`, on by the class `.ed-ctl--on` | Bare 14 px words, 36 px high on a phone too; on is the pale blueberry pair |
+| The forms mode's Detect and Tab order | `bf-optbtn` in `forms.css` | Bare 13 px words with an icon, 34 px (40 px for a finger); on is the same pair, as a background only, which forced colors drop: nothing marked an open tab order there |
+| "Page color" in the whiteout's color panel | `.ed-chip` with `.ed-chip--on` | A 32 px pill with a 1.5 px line; on is berry pink, the last switched-on control of the bar in the brand's color (section 1 left it for its slice) |
+
+### 7.2 What changed
+
+- **All five are `Button variant="tool" size="xs"` with `aria-pressed`**: 32 px, 40 px for a finger, 13 px words, the light blueberry edge, the tool hover, the pale blueberry pair with its inner shade when on (also under the pointer), the kit's focus ring, and the `Highlight` border in forced colors (the kit's rule of section 6). Detect and Tab order pass their icon as `iconStart`. Names, descriptions, tooltips and what a press does are as they were: Detect is still named "Detect fields" with its sentence as description; Signature and Initials still open the dialog for that kind.
+- **Signature and Initials stay two buttons that can be on, not a choose-one track.** A press opens a dialog, also on the one already on (to draw another signature); a track's arrow keys would open it on every step. The same reason as the sorts.
+- **What is gone:** `.ed-ctl--text`, `.ed-ctl--on`, `.ed-seg`, `.ed-chip--on` and the editor's own switched-on rule for `.ed-ctl` (no `.ed-ctl` can be on any more: what is left of it are triggers of a popover or a menu and the color field's label), with its forced-colors line; `bf-optbtn` and its four rules. `.ed-chip` stays for the save chip, which is a status and not a button. Hand-written buttons: `Properties.tsx` 9 to 7, `FormToolOptions.tsx` 3 to 1.
+- **Sizes, measured at 1280 px and on a 412 px phone:** Signature 81 × 36 to 78 × 32 (40 high on the phone, was 36), Initials 62 to 60 wide; Detect 84 × 34 to 85 × 32, Tab order 101 to 103 wide (both 40 high on the phone, as before); Page color 206 × 32 as before, its words in the middle where they were at the left. The forms strip is as wide and as high as it was (246 px at 1280, two rows on a phone).
+
+### 7.3 Acceptance criteria
+
+- **AC-2087** With a signature waiting for its place, the strip's Signature and Initials are the kit's tool button in its dense size (32 px; 40 px for a finger), with no class of the editor's own. The one in force has `aria-pressed="true"` and the switched-on pair, also under the pointer; the other shows the tool hover under it. A press on Initials opens "Add your initials"; closed, Initials is the one on.
+- **AC-2088** The forms mode's Detect and Tab order are the same button, each with one icon, its whole word, inside the options strip and on one row. Detect is named "Detect fields" and described by its sentence. Tab order is on, in the pair, while its panel is open; Detect is not.
+- **AC-2089** In the whiteout's color panel "Page color" is the same button: on while the page's color is the fill, off after a color is picked, on again after it is pressed.
+- **AC-2090** No element has `.ed-ctl--text`, `.ed-ctl--on`, `.ed-seg`, `.bf-optbtn` or `.ed-chip--on`.
+- Forced colors: the word in force has a 2 px `Highlight` border, the other its 1 px edge.
+
+### 7.4 Tests
+
+- `e2e/ui/editor-toggles.spec.ts`: AC-2087 and AC-2088 on both projects, AC-2089 on desktop; AC-2090 inside each. Each was seen to fail with its behaviour taken out of the served build (Tab order never on; Signature always on; the dense size dropped; on losing to hover; Page color never on).
+- `e2e/ui/forced-colors.spec.ts`: the Sign tool's words.
+- `src/lib/ui-rules/one-off-guard.test.ts`: the baseline fell by four hand-written buttons.
+
+### 7.5 Not in this slice
+
+- **The font picks in a line's hint** (`.ed-input__pick`, on in berry pink) stay their own: each is a sample of its font at 11.5 px inside one line of help under the text being typed, where a 32 px button does not fit. They are the last switched-on control in the brand's color.
+- **Word triggers of a popover** (`.ed-ctl--wide`: the font, the size, the opacity) keep their look: the class is the caller's on the kit's `PopoverButton`.
+- **The on button is 32 px beside 34 px icon buttons** in the same strip (the kinds beside Detect): the kit's two dense sizes.
+- **A tool button that is on in forced colors is 2 px higher** than one that is off, as in section 6.
+- **The forms panel's fields** (`bf-text`, `bf-color`, `bf-toggle`, the size stepper): the next slice.

@@ -219,7 +219,6 @@ html[data-ed-box] .ed-wide {
 .ed-sheettool:focus-visible,
 .ed-face:focus-visible,
 .ed-swatch:focus-visible,
-.ed-chip:focus-visible,
 .ed-menurow:focus-visible,
 .ed-pagechip:focus-visible,
 .ed-home:focus-visible,
@@ -227,14 +226,6 @@ html[data-ed-box] .ed-wide {
   outline: 2.5px solid var(--color-focus);
   outline-offset: 1px;
 }
-/* Switched on outranks hover and a press, as on the shared button. */
-.ed-ctl--on,
-.ed-ctl[aria-pressed="true"],
-.ed-ctl:is(.ed-ctl--on, [aria-pressed="true"]):is(:hover, :active):not(:disabled) {
-  background: var(--tool-active-bg);
-  color: var(--tool-active-ink);
-}
-.ed-ctl--text,
 .ed-ctl--wide,
 .ed-zoom {
   display: inline-flex;
@@ -532,11 +523,6 @@ html[data-ed-box] .ed-wide {
   gap: 6px;
   min-width: 0;
 }
-.ed-seg {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
 .ed-field {
   height: 36px;
   padding: 0 10px;
@@ -609,11 +595,6 @@ html[data-ed-box] .ed-wide {
   border-radius: 99px;
   font-size: 13px;
   font-weight: 600;
-}
-.ed-chip--on {
-  border-color: var(--color-brand);
-  background: var(--color-brand-tint);
-  color: var(--color-brand-strong);
 }
 .ed-menurow {
   display: flex;
@@ -2189,7 +2170,6 @@ html[data-ed-box] .ed-wide {
     backdrop-filter: none;
   }
   .ed-tool--on,
-  .ed-ctl--on,
   .ed-tab--on,
   .ed-thumb--current .ed-thumb__img {
     outline: 2px solid Highlight;
