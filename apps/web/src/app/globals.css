@@ -599,7 +599,7 @@
      tool's own page the disc is filled (above) and the name is ink-black and heavier. */
   .mp-shortcut {
     gap: 8px;
-    padding: 6px 14px 6px 6px;
+    padding: 6px 12px 6px 6px;
     border-radius: 999px;
     font-weight: 500;
   }

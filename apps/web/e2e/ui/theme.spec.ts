@@ -7,9 +7,9 @@
  * page, a thumbnail) is white in both themes.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import { THEME_GROUND, THEME_KEY } from "../../src/lib/theme/theme";
-import { fx } from "../support/flow";
+import { fx, run } from "../support/flow";
 import { paintedTheme, THEME_COLOURS, themeSwitch, useLightTheme } from "../support/theme";
 
 const stored = (page: Page) => page.evaluate((k) => localStorage.getItem(k), THEME_KEY);
@@ -104,6 +104,49 @@ test("AC-2093, AC-2094: the switch turns light on at once, and the choice holds 
   expect(await themeAtBody(page)).toBe("dark");
   // Nothing the script did upset React: no hydration or other error on any of these pages.
   expect(errors).toEqual([]);
+});
+
+test("AC-2106: another open page follows the choice, and a page shown again from the browser's history takes the stored theme", async ({ page, context }) => {
+  await page.goto("/");
+  const other = await context.newPage();
+  await other.goto("/privacy");
+  expect(await paintedTheme(other)).toEqual({ theme: "dark", ...THEME_COLOURS.dark });
+  // Light is chosen on the first page: the second follows without a reload, its switch and browser bar too.
+  await themeSwitch(page).click();
+  await expect.poll(() => paintedTheme(other)).toEqual({ theme: "light", ...THEME_COLOURS.light });
+  await expect(themeSwitch(other)).toHaveAttribute("aria-pressed", "true");
+  expect(await themeColor(other)).toBe(THEME_GROUND.light);
+  // And back, from the second page.
+  await themeSwitch(other).click();
+  await expect.poll(() => paintedTheme(page)).toEqual({ theme: "dark", ...THEME_COLOURS.dark });
+  await expect(themeSwitch(page)).toHaveAttribute("aria-pressed", "false");
+  expect(await themeColorCount(page)).toBe(1);
+  // A page the browser kept and shows again (back or forward) reads the choice when it is shown: the
+  // choice changed while it was away, and no storage event reaches a page that was not live.
+  await page.evaluate((k) => {
+    localStorage.setItem(k, "light");
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  }, THEME_KEY);
+  expect(await paintedTheme(page)).toEqual({ theme: "light", ...THEME_COLOURS.light });
+  await expect(themeSwitch(page)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("AC-2107: a print-out is ink on white: the dark values are for screens only", async ({ page }) => {
+  await page.goto("/privacy");
+  const link = page.getByRole("main").getByRole("link").first();
+  await expect(link).toBeAttached();
+  const linkColour = () => link.evaluate((el) => getComputedStyle(el).color);
+  expect(await paintedTheme(page)).toEqual({ theme: "dark", ...THEME_COLOURS.dark });
+  const onDark = await linkColour();
+  await page.emulateMedia({ media: "print" });
+  expect(await paintedTheme(page)).toEqual({ theme: "dark", ...THEME_COLOURS.light });
+  const printed = await linkColour();
+  await page.emulateMedia({ media: "screen" });
+  expect(await paintedTheme(page)).toEqual({ theme: "dark", ...THEME_COLOURS.dark });
+  // A link too: printed, it is the light theme's colour, not dark's pale one, which would not read on white paper.
+  await themeSwitch(page).click();
+  expect(printed).toBe(await linkColour());
+  expect(printed).not.toBe(onDark);
 });
 
 test("AC-2094: a stored value that is not a theme is ignored: the page is dark", async ({ page }) => {
@@ -301,6 +344,46 @@ test("AC-2097: a mark on a page keeps paper's colours, the same mark under the p
   expect(await page.locator("html").evaluate(scheme)).toBe("dark");
 });
 
+test("AC-2097: words on a sheet of paper are paper's ink: a text preview and its closing line read on white in the dark theme", async ({ page }) => {
+  // A text longer than the preview shows (300 kB): the sheet ends with the line "The preview ends here".
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const line = "The quick brown fox jumps over the lazy dog and runs on to the end of the line. ";
+  for (let n = 0; n < 80; n++) {
+    const sheet = doc.addPage([612, 792]);
+    for (let row = 0; row < 60; row++) sheet.drawText(`${n + 1}.${row + 1} ${line}`, { x: 36, y: 756 - row * 12, size: 9, font });
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/pdf-to-text");
+  await expect(page.locator("[data-testid=tool-flow][data-hydrated]")).toBeVisible();
+  await page.getByTestId("file-input").setInputFiles({ name: "long.pdf", mimeType: "application/pdf", buffer: Buffer.from(await doc.save()) });
+  await expect(page.getByTestId("tool-flow")).toHaveAttribute("data-state", "ready");
+  await run(page);
+  expect((await paintedTheme(page)).theme).toBe("dark");
+  const sheet = page.locator("pre[data-testid=result-preview]");
+  await expect(sheet).toBeVisible();
+  await expect(sheet.locator(".ip-viewer__more")).toHaveText(/The preview ends here/);
+  const words = await sheet.evaluate((el) => {
+    const rgb = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    const lum = (c: string) => {
+      const [r, g, b] = rgb(c).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const paper = getComputedStyle(el).backgroundColor;
+    return [el, ...el.querySelectorAll("*")].map((n) => {
+      const ink = getComputedStyle(n).color;
+      const [hi, lo] = [lum(ink), lum(paper)].sort((a, b) => b - a);
+      return { paper, ink, ratio: (hi + 0.05) / (lo + 0.05) };
+    });
+  });
+  expect(words.length).toBeGreaterThanOrEqual(2);
+  expect(words[0].paper).toBe("rgb(255, 255, 255)");
+  // The sheet's own words are paper's ink, the closing line paper's muted ink; both read on white (4.5:1).
+  expect(words[0].ink).toBe("rgb(58, 42, 46)");
+  expect(words.at(-1)!.ink).toBe("rgb(122, 100, 104)");
+  for (const w of words) expect(w.ratio, `${w.ink} on paper`).toBeGreaterThanOrEqual(4.5);
+});
+
 test("AC-2097: a control on a page has the paper mark as its keyboard ring, and one beside the page keeps the theme's ring", async ({ page }) => {
   // From 1024 px the corner Enlarge and a file tile's remove sit on the page itself.
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -360,6 +443,17 @@ for (const [width, height] of [
         // The row holds it: the bar's own gutter is whole, nothing before the switch has pushed it out.
         expect(layout.right, `${path}: inside the row's gutter`).toBeLessThanOrEqual(layout.gutter + 0.5);
         expect(layout.left, `${path}: after everything else in the bar`).toBeGreaterThanOrEqual(layout.lastOther + 4);
+        // Spare room where the shortcuts show: text is a few px wider on another machine (CI put the switch
+        // 1 px past the gutter at 768 px), so the row must still hold everything with 12 px taken from it.
+        if (width >= 768) {
+          const tight = await page.getByRole("banner").evaluate((bar) => {
+            const sw = bar.querySelector("[data-theme-switch]")!;
+            const row = sw.parentElement!;
+            row.style.paddingInlineEnd = `${parseFloat(getComputedStyle(row).paddingRight) + 12}px`;
+            return { right: sw.getBoundingClientRect().right, gutter: row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight) };
+          });
+          expect(tight.right, `${path}: fits with 12px less room`).toBeLessThanOrEqual(tight.gutter + 0.5);
+        }
       }
     });
   });
