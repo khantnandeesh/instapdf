@@ -129,6 +129,21 @@ test("AC-2106: another open page follows the choice, and a page shown again from
   }, THEME_KEY);
   expect(await paintedTheme(page)).toEqual({ theme: "light", ...THEME_COLOURS.light });
   await expect(themeSwitch(page)).toHaveAttribute("aria-pressed", "true");
+  // Where the browser can read but not write (storage full), a choice lives for the visit only: another
+  // tab's write of some other key must not undo it.
+  await themeSwitch(other).click();
+  await expect.poll(() => paintedTheme(page)).toEqual({ theme: "dark", ...THEME_COLOURS.dark });
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+  });
+  await themeSwitch(page).click();
+  expect(await stored(page)).toBeNull();
+  expect((await paintedTheme(page)).theme).toBe("light");
+  await other.evaluate(() => localStorage.setItem("some-other-key", "1"));
+  await page.waitForTimeout(250);
+  expect(await paintedTheme(page)).toEqual({ theme: "light", ...THEME_COLOURS.light });
 });
 
 test("AC-2107: a print-out is ink on white: the dark values are for screens only", async ({ page }) => {
