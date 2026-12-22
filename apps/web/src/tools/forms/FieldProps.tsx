@@ -205,6 +205,27 @@ function useCommitOnUnmount(pending: () => void) {
   useEffect(() => () => latest.current(), []);
 }
 
+/**
+ * Text as typed, held until it is taken: the focus leaves, Enter, or the panel goes away. Taken once
+ * (a blur and the panel's going can come together), and what was taken is forgotten when the value
+ * changes under the box (an Undo), so the same text typed again is taken again.
+ */
+function useDraft(value: string, take: (draft: string) => void) {
+  const [draft, setDraft] = useState(value);
+  const done = useRef(value);
+  useEffect(() => {
+    setDraft(value);
+    done.current = value;
+  }, [value]);
+  const commit = () => {
+    if (draft === value || draft === done.current) return;
+    done.current = draft;
+    take(draft);
+  };
+  useCommitOnUnmount(commit);
+  return [draft, setDraft, commit] as const;
+}
+
 function NameInput({ id, form, field, label, onChange }: { id: string; form: FormState; field: FormField; label: string; onChange: FieldPropsProps["onChange"] }) {
   const [draft, setDraft] = useState(field.name);
   useEffect(() => setDraft(field.name), [field.name]);
@@ -240,15 +261,7 @@ function NameInput({ id, form, field, label, onChange }: { id: string; form: For
 
 function TextInput({ label, value, placeholder, inputMode, onCommit }: { label: string; value: string; placeholder?: string; inputMode?: "numeric"; onCommit: (v: string) => void }) {
   const id = useId();
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  const done = useRef(value);
-  const commit = () => {
-    if (draft === value || draft === done.current) return;
-    done.current = draft;
-    onCommit(draft);
-  };
-  useCommitOnUnmount(commit);
+  const [draft, setDraft, commit] = useDraft(value, onCommit);
   return <PanelText id={id} label={label} value={draft} placeholder={placeholder} inputMode={inputMode} onChange={setDraft} onCommit={commit} />;
 }
 
@@ -275,16 +288,7 @@ function DefaultControl({ form, field: f, widgetOn, onChange }: { form: FormStat
 
 /** One option per line; the field's default is picked below the box. */
 function OptionsEditor({ id, field, onCommit }: { id: string; field: FormField; onCommit: (lines: string[]) => void }) {
-  const text = field.options.join("\n");
-  const [draft, setDraft] = useState(text);
-  useEffect(() => setDraft(text), [text]);
-  const done = useRef(text);
-  const commit = () => {
-    if (draft === text || draft === done.current) return;
-    done.current = draft;
-    onCommit(draft.split(/\r?\n/));
-  };
-  useCommitOnUnmount(commit);
+  const [draft, setDraft, commit] = useDraft(field.options.join("\n"), (text) => onCommit(text.split(/\r?\n/)));
   return (
     <PanelText id={id} label="Options, one per line" className="bf-prop--options" rows={Math.min(6, Math.max(3, field.options.length))} value={draft} onChange={setDraft} onCommit={commit} />
   );

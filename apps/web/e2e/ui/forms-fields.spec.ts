@@ -15,8 +15,10 @@
  *          than the screen.
  * AC-2098: reached by keyboard, a switch's track and a color's well have the kit's focus ring.
  * AC-2099: a list's options are the kit's dense field over several lines, as wide as the panel; what is
- *          typed is taken when the focus leaves, and also when the panel closes with the focus in it.
- * AC-2100: text typed in a one-line box is taken when the panel closes (Escape) with the focus in it.
+ *          typed is taken when the focus leaves, and also when the panel closes with the focus in it;
+ *          the same text typed again after an Undo is taken again.
+ * AC-2100: text typed in a one-line box is taken when the panel closes (Escape) with the focus in it,
+ *          and again when typed again after an Undo.
  * AC-2101: on a wide screen a text field with a size set keeps More and Delete on the panel's first row.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -241,6 +243,19 @@ test.describe("U7h: the forms mode's field panel is made of the kit's dense fiel
     // Changes to one property of one field in a row are one step: Undo brings the three back.
     await undo.click();
     await expect.poll(listed).toEqual(["India", "Germany", "Japan"]);
+    // The same text typed again after an Undo is taken again (what was taken is not remembered past it).
+    const back = await panelOf(page, "dropdown");
+    const retyped = back.getByLabel("Options, one per line", { exact: true });
+    await expect(retyped).toHaveValue("India\nGermany\nJapan");
+    await retyped.fill("India\nGermany\nJapan\nKenya");
+    await back.getByLabel("Name", { exact: true }).focus();
+    await expect.poll(listed).toEqual(["India", "Germany", "Japan", "Kenya"]);
+    await undo.click();
+    await expect.poll(listed).toEqual(["India", "Germany", "Japan"]);
+    await expect(retyped).toHaveValue("India\nGermany\nJapan");
+    await retyped.fill("India\nGermany\nJapan\nKenya");
+    await back.getByLabel("Name", { exact: true }).focus();
+    await expect.poll(listed).toEqual(["India", "Germany", "Japan", "Kenya"]);
   });
 
   test("AC-2100: text typed in a one-line box is taken when Escape closes the panel", async ({ page }) => {
@@ -251,7 +266,15 @@ test.describe("U7h: the forms mode's field panel is made of the kit's dense fiel
     await expect(panel).toHaveCount(0);
     await expect(page.locator('[data-tip^="Undo"]').first()).toHaveAttribute("data-tip", "Undo change tooltip");
     const again = await panelOf(page, "text");
-    await expect(again.getByLabel("Tooltip", { exact: true })).toHaveValue("Your full name");
+    const tip = again.getByLabel("Tooltip", { exact: true });
+    await expect(tip).toHaveValue("Your full name");
+    // Undone, then typed again: taken again.
+    const undo = page.locator('[data-tip^="Undo"]').first();
+    await undo.click();
+    await expect(tip).toHaveValue("Full name");
+    await tip.fill("Your full name");
+    await again.getByLabel("Max length", { exact: true }).focus();
+    await expect(undo).toHaveAttribute("data-tip", "Undo change tooltip");
   });
 
   test("AC-2101: on a wide screen a text field with a size set keeps More and Delete on the first row", async ({ page }) => {
